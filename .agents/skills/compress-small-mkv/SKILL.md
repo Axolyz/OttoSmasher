@@ -9,7 +9,7 @@ description: 用 FFmpeg 将完整 MKV 压成小体积 MKV，包括 SVT-AV1 视�
 
 ## 视频
 
-- 普通 1080p SDR 逐行 4:2:0 动画使用 `libsvtav1`、`yuv420p10le`、`preset 5`、`CRF 30` 和 `tune=0`。画面常要放大、裁切或特别在意暗部渐变时，从 CRF 26–28 起步。CRF 决定质量取舍，体积以实测为准。
+- 普通 1080p SDR 逐行 4:2:0 动画使用 `libsvtav1`、`yuv420p10le`、`preset 5`、`CRF 36` 和 `tune=0`。画面常要放大、裁切或特别在意暗部渐变时，从 CRF 26–28 起步。CRF 决定质量取舍，体积以实测为准。
 - 保持原分辨率和帧时间。约 5 秒的关键帧间隔是取材的起点，例如 23.976 或 24 fps 用 120 帧，25 fps 用 125 帧。普通动画先关合成颗粒，按片源决定是否使用画面预处理。HDR、隔行、多主视频轨和特殊色度格式需根据探测结果单独配置。
 - 兼容性优先时可用 `libx265 -preset medium -crf 21`，按实际体积和观感调整，省略 SVT-AV1 专用参数。只有音频需要压缩时，直接复制视频。
 
@@ -26,7 +26,7 @@ description: 用 FFmpeg 将完整 MKV 压成小体积 MKV，包括 SVT-AV1 视�
 ffmpeg -n -copyts -i "input.mkv" \
   -map 0 -map_metadata 0 -map_chapters 0 \
   -c copy -c:v:0 libsvtav1 -pix_fmt:v:0 yuv420p10le \
-  -preset 5 -crf 30 -svtav1-params "tune=0:film-grain=0" \
+  -preset 5 -crf 36 -svtav1-params "tune=0:film-grain=0" \
   -g:v:0 120 -fps_mode:v:0 passthrough -enc_time_base:v:0 demux \
   -c:a:0 libopus -b:a:0 192k -vbr:a:0 on \
   -application:a:0 audio -frame_duration:a:0 20 \
