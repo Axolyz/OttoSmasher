@@ -15,7 +15,7 @@ description: 用 FFmpeg 将完整 MKV 压成小体积 MKV，包括 SVT-AV1 视�
 
 ## 音频
 
-- 双声道 FLAC / PCM 默认用 `libopus`、160 kbps VBR、`application=audio`、20 ms。更侧重音乐、音效或希望接近 ktnbytes 时选 192 kbps，观看优先可试 128 kbps。24 分钟约为 27、33、22 MiB。保留声道布局，按轨指定编码。
+- 双声道 FLAC / PCM 默认用 `libopus`、192 kbps VBR、`application=audio`、20 ms，24 分钟约 33 MiB。更优先节省空间时可试 160 或 128 kbps，约 27 或 22 MiB。保留声道布局，按轨指定编码。
 - 已有 AAC、Opus 或 MP3 默认直拷，避免再次有损编码。多声道轨先直拷，只有明确要求压缩时才按原声道布局配置。需要保留原音质时直拷 FLAC 或 PCM。
 
 ## 单集示例
@@ -28,7 +28,7 @@ ffmpeg -n -copyts -i "input.mkv" \
   -c copy -c:v:0 libsvtav1 -pix_fmt:v:0 yuv420p10le \
   -preset 5 -crf 30 -svtav1-params "tune=0:film-grain=0" \
   -g:v:0 120 -fps_mode:v:0 passthrough -enc_time_base:v:0 demux \
-  -c:a:0 libopus -b:a:0 160k -vbr:a:0 on \
+  -c:a:0 libopus -b:a:0 192k -vbr:a:0 on \
   -application:a:0 audio -frame_duration:a:0 20 \
   -avoid_negative_ts disabled "output.av1.mkv"
 ```
