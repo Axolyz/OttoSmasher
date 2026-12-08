@@ -3127,6 +3127,317 @@ export interface VisualPrepared {
   bindingId: string;
 }
 
+export interface VoicebankAlias {
+  alias: string;
+  phones: string[];
+}
+
+export interface VoicebankAlignmentProposal {
+  clipId: string;
+  phones: AlignedPhone[];
+  stale: boolean;
+}
+
+export interface VoicebankApproval {
+  actor: string;
+  session?: string;
+}
+
+export interface VoicebankArchiveParams {
+  archived: boolean;
+  id: string;
+  version: number;
+}
+
+/** start/end/onset are asset seconds. sourceRange is the corresponding source-clock interval. */
+export interface VoicebankCandidate {
+  analysisVersions: Record<string, string>;
+  assetId: string;
+  coverage: number | null;
+  end: number;
+  fingerprint: string;
+  id: string;
+  issues: string[];
+  midi: number | null;
+  onset: number;
+  sampleId: string;
+  sourceId: string;
+  sourceRange: number[];
+  speaker: string;
+  spread: number | null;
+  start: number;
+  text: string;
+}
+
+export interface VoicebankClip {
+  analysisVersions: Record<string, string>;
+  approvals: Record<string, VoicebankApproval | null>;
+  assetId: string;
+  end: number;
+  excluded: boolean;
+  fingerprint: string;
+  id: string;
+  issues: string[];
+  original: VoicebankOriginal;
+  phones: AlignedPhone[];
+  sampleId: string;
+  segmentId?: string;
+  sourceId: string;
+  sourceRange: number[];
+  speaker: string;
+  spotCheck: boolean;
+  stale: boolean;
+  start: number;
+  text: string;
+  validation?: boolean | null;
+}
+
+export interface VoicebankClipChange {
+  after: VoicebankClip | null;
+  before: VoicebankClip | null;
+  id: string;
+}
+
+export interface VoicebankClipEdit {
+  alignmentJobId?: string;
+  approve?: boolean;
+  end?: number;
+  excluded?: boolean;
+  id: string;
+  phones?: AlignedPhone[];
+  refresh?: boolean;
+  speaker?: string;
+  start?: number;
+  target?: "diffsinger" | "gpt-sovits" | "so-vits-svc";
+  text?: string;
+  validation?: boolean | null;
+}
+
+export interface VoicebankCollectParams {
+  id: string;
+  sampleIds?: string[];
+  version: number;
+}
+
+export interface VoicebankCollectionCoverage {
+  added: number;
+  attempted: number;
+  duplicates: number;
+  noAnalysis: number;
+  unavailable: number;
+}
+
+export interface VoicebankCreateParams {
+  kind: "corpus" | "utau";
+  name: string;
+}
+
+export interface VoicebankExportIssue {
+  id: string;
+  reason: string;
+}
+
+export interface VoicebankExportItem {
+  alias: string | null;
+  end: number;
+  id: string;
+  speaker: string;
+  start: number;
+}
+
+export interface VoicebankExportParams {
+  id: string;
+  partial?: boolean;
+  target: "diffsinger" | "gpt-sovits" | "so-vits-svc" | "utau";
+  token: string;
+  version: number;
+}
+
+export interface VoicebankExportPreview {
+  blockers: VoicebankExportIssue[];
+  count: number;
+  id: string;
+  items: VoicebankExportItem[];
+  skipped: VoicebankExportIssue[];
+  target: "diffsinger" | "gpt-sovits" | "so-vits-svc" | "utau";
+  token: string;
+  version: number;
+}
+
+export interface VoicebankExportPreviewParams {
+  id: string;
+  partial?: boolean;
+  target: "diffsinger" | "gpt-sovits" | "so-vits-svc" | "utau";
+  version: number;
+}
+
+/** Draft or original clip in asset seconds, with sourceRange in original-source seconds. */
+export interface VoicebankOriginal {
+  end: number;
+  phones: AlignedPhone[];
+  sourceRange: number[];
+  speaker: string;
+  start: number;
+  text: string;
+}
+
+/** UTAU 原音设定，全部以导出 WAV 起点为基准、毫秒。 */
+export interface VoicebankOto {
+  consonant: number;
+  cutoff: number;
+  offset: number;
+  overlap: number;
+  preutter: number;
+}
+
+export interface VoicebankPresets {
+  cv: VoicebankAlias[];
+  vowels: VoicebankAlias[];
+}
+
+export interface VoicebankProject {
+  aliases: VoicebankAlias[];
+  archived: boolean;
+  canUndo: boolean;
+  clips: VoicebankClip[];
+  collectionCoverage: VoicebankCollectionCoverage | null;
+  id: string;
+  kind: "corpus" | "utau";
+  name: string;
+  registers: VoicebankRegister[];
+  scope: VoicebankScope;
+  searchCoverage: VoicebankSearchCoverage | null;
+  slots: VoicebankSlot[];
+  updatedAt: string;
+  version: number;
+}
+
+export interface VoicebankRealignParams {
+  clipId: string;
+  id: string;
+  version: number;
+}
+
+export interface VoicebankRealignResultsParams {
+  id: string;
+  jobId: string;
+}
+
+/** Capture MIDI bounds filter source candidates. minMidi and maxMidi select the bank for score notes. */
+export interface VoicebankRegister {
+  captureMaxMidi: number;
+  captureMidi: number;
+  captureMinMidi: number;
+  id: string;
+  maxMidi: number;
+  minMidi: number;
+  name: string;
+}
+
+export interface VoicebankReviewPage {
+  id: string;
+  items: VoicebankClip[];
+  offset: number;
+  total: number;
+  version: number;
+}
+
+export interface VoicebankReviewPageParams {
+  id: string;
+  limit?: number;
+  offset?: number;
+  version?: number;
+  view?: "all" | "issues" | "spot-check";
+}
+
+/** An explicit sample selection is intersected with the remaining library filters. */
+export interface VoicebankScope {
+  createdBySession?: string;
+  expr?: string;
+  languages?: string[] | null;
+  metrics?: MetricFilter | null;
+  natures?: string[] | null;
+  projectTag?: string;
+  sampleIds?: string[];
+  sourceId?: string | null;
+  starred?: boolean | null;
+  tags?: TagScope | null;
+  text?: string;
+}
+
+export interface VoicebankSearchCoverage {
+  missing: number;
+  searched: number;
+  stale: number;
+  total: number;
+}
+
+export interface VoicebankSlot {
+  alias: string;
+  approved: boolean;
+  candidates: VoicebankCandidate[];
+  id: string;
+  oto: VoicebankOto | null;
+  registerId: string;
+  reviewer: VoicebankApproval | null;
+  selected: VoicebankCandidate | null;
+  stale: boolean;
+}
+
+export interface VoicebankSlotChange {
+  after: VoicebankSlot | null;
+  before: VoicebankSlot | null;
+  id: string;
+}
+
+export interface VoicebankSlotEdit {
+  approve?: boolean;
+  end?: number;
+  id: string;
+  oto?: VoicebankOto;
+  selectedId?: string | null;
+  start?: number;
+}
+
+export interface VoicebankSummary {
+  archived: boolean;
+  id: string;
+  kind: "corpus" | "utau";
+  name: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface VoicebankUpdateParams {
+  aliases?: VoicebankAlias[];
+  clip?: VoicebankClipEdit;
+  clips?: VoicebankClipEdit[];
+  id: string;
+  name?: string;
+  previewToken?: string;
+  refresh?: boolean;
+  registers?: VoicebankRegister[];
+  scope?: VoicebankScope;
+  slot?: VoicebankSlotEdit;
+  version: number;
+}
+
+export interface VoicebankUpdatePreview {
+  changed: boolean;
+  clipIds: string[];
+  clips: VoicebankClipChange[];
+  id: string;
+  slotIds: string[];
+  slots: VoicebankSlotChange[];
+  token: string;
+  version: number;
+}
+
+export interface VoicebankVersionParams {
+  id: string;
+  version: number;
+}
+
 /** 作品文件夹：原片文件夹的第一层子文件夹。 */
 export interface WorkFolder {
   bindPictures: boolean;
@@ -3536,6 +3847,36 @@ export interface Commands {
   "visuals.matchPlan": { params: IdsParams; result: MatchItem[]; effect: "read" };
   /** Register a picture file (video / animation / image) as a not-yet-attached binding; attach by editing visual_binding_id (undoable). */
   "visuals.prepare": { params: VisualPrepareParams; result: VisualPrepared; effect: "write" };
+  /** Archive or reopen a voicebank project. */
+  "voicebanks.archive": { params: VoicebankArchiveParams; result: VoicebankProject; effect: "write" };
+  /** Collect existing Japanese subtitle audio and phone timing into a corpus draft. */
+  "voicebanks.collect": { params: VoicebankCollectParams; result: VoicebankProject; effect: "write" };
+  /** Create a UTAU or training corpus project. */
+  "voicebanks.create": { params: VoicebankCreateParams; result: VoicebankProject; effect: "write" };
+  /** Write a target voicebank package using a current export preview token. */
+  "voicebanks.export": { params: VoicebankExportParams; result: JobSummary; effect: "job" };
+  /** Preview the contents, blockers, and skipped items of a target package. */
+  "voicebanks.exportPreview": { params: VoicebankExportPreviewParams; result: VoicebankExportPreview; effect: "read" };
+  /** Read a voicebank project with selections, drafts, and per-target approvals. */
+  "voicebanks.get": { params: IdParams; result: VoicebankProject; effect: "read" };
+  /** List voicebank projects, including archived projects. */
+  "voicebanks.list": { params: NoParams; result: VoicebankSummary[]; effect: "read" };
+  /** Japanese vowel and standard CV alias presets. */
+  "voicebanks.presets": { params: NoParams; result: VoicebankPresets; effect: "read" };
+  /** Validate an edit and freeze the changed item IDs without saving. */
+  "voicebanks.previewUpdate": { params: VoicebankUpdateParams; result: VoicebankUpdatePreview; effect: "read" };
+  /** Run pydomino for a corpus clip without changing its current project alignment. */
+  "voicebanks.realign": { params: VoicebankRealignParams; result: JobSummary; effect: "job" };
+  /** Read a project-local pydomino alignment proposal and whether it is still current. */
+  "voicebanks.realignResults": { params: VoicebankRealignResultsParams; result: VoicebankAlignmentProposal; effect: "read" };
+  /** Page corpus clips with draft, baseline, issues, and review evidence. */
+  "voicebanks.reviewPage": { params: VoicebankReviewPageParams; result: VoicebankReviewPage; effect: "read" };
+  /** Rank up to five indexed UTAU clips for each alias and capture register. */
+  "voicebanks.search": { params: VoicebankVersionParams; result: JobSummary; effect: "job" };
+  /** Undo the last saved project change. */
+  "voicebanks.undo": { params: VoicebankVersionParams; result: VoicebankProject; effect: "write" };
+  /** Edit a project at the stated version, with an optional token from previewUpdate. */
+  "voicebanks.update": { params: VoicebankUpdateParams; result: VoicebankProject; effect: "write" };
   /** Read the current desktop project, its exact tag and the target BPM. */
   "workflow.context": { params: NoParams; result: WorkflowContext; effect: "read" };
   /** Work folders (first-level subfolders of source folders). */
@@ -3588,6 +3929,8 @@ export interface Events {
   "sources.scanned": SourcesScanned;
   /** List thumbnails became available. */
   "thumbs.ready": ThumbsReady;
+  /** A voicebank project changed; read its latest version. */
+  "voicebanks.changed": VoicebankVersionParams;
 }
 
 /** Core error codes (argument names: docs/api/commands.json, errors). */
@@ -3792,6 +4135,11 @@ export type ErrorCode =
   | "visual-changed"
   | "visual-invalid"
   | "visual-none"
+  | "voicebank-changed"
+  | "voicebank-export-invalid"
+  | "voicebank-invalid"
+  | "voicebank-not-found"
+  | "voicebank-stale"
   | "work-folder-exists"
   | "work-folder-missing"
   | "work-name-invalid"

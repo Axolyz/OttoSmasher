@@ -464,6 +464,12 @@ def _samples_independ(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     return run_job(params, ctx)
 
 
+def _voicebank_export(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+    from .voicebank_export import run_job
+
+    return run_job(params, ctx)
+
+
 def _primitive(name: str) -> Callable[[dict[str, Any], Ctx], dict[str, Any]]:
     def run(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
         from . import primitives
@@ -473,11 +479,19 @@ def _primitive(name: str) -> Callable[[dict[str, Any], Ctx], dict[str, Any]]:
     return run
 
 
+def _voicebank_search(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+    from ..core.voicebank_search import run
+
+    return run(params, ctx)
+
+
 HANDLERS: dict[str, Callable[[dict[str, Any], Ctx], dict[str, Any]]] = {
     "speech.align": _primitive("speech_align"),
     "text.analyze": _primitive("text_analyze"),
     "f0.track": _primitive("f0_track"),
     "export.video": _export_video,
+    "voicebank.export": _voicebank_export,
+    "voicebank.search": _voicebank_search,
     "samples.independ": _samples_independ,
     "acoustic.measure": _acoustic_measure,
     "search.index": _search_index,

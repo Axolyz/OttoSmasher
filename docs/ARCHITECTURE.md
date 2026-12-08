@@ -151,7 +151,7 @@ app/                     Electron + 前端（TypeScript）
     library/             采样库：列表、查找栏与范围行、检索浮层与画布、详情区
     sources/             原素材页：列表（含台词搜索）、查看器（画面 + 台本 + 时间线）、准备清单、各种对话框
     workbenches/         设置、字幕规则等全屏工作台
-    tools/               工具页（组件样张、开发期 mpv 探针；只在开发版显示）
+    tools/               工具页（日语 UTAU 声库和训练语料，开发版另显示组件样张与 mpv 探针）
     components/          组件库（React Aria 包一层）：CollectionList / ActionList（统一选择规则）、Menu、Overlay、Fields、WaveCard（自研波形画布）……
     state/               zustand：store.ts（全局状态）、commands.ts（命令面板来源）、settings.ts
     i18n/                t()、locales/zh-CN.json、en.json、伪语言
@@ -168,7 +168,7 @@ core/
     media/               ffprobe、区间解码、MP3 V0 编码、WAV、峰值、缩略图、拉伸渲染、视频片段
     studio/              PyMSS Studio 适配（发现、worker 协议）
     jobs/                任务进程入口（worker.py 按任务种类分发）
-    store/               db.py（连接、迁移、备份）、migrations/（0001–0018，只增不改）、workspace.py（工作区布局与锁）
+    store/               db.py（连接、迁移、备份）、migrations/（只增不改）、workspace.py（工作区布局与锁）
     platform/            进程组 / 作业对象
     cli/                 命令行 otto：main.py、client.py、skills.py、guide/（说明书、内置 skill、playbook 模板）
     resources.py         “仓库还是 Resources”的统一判断（源码运行 / 发布版）
@@ -333,6 +333,12 @@ docs/                    开发文档；spec/（原始规格）、history/（过
     整个文件夹搬家用「更换位置…」按相对路径找回。不在原片文件夹里的文件仍用导入框登记。
   - 查看器只有一种，只按内容调整：没有视频时画面区显示绑定的画面或“纯音频”占位；没有视频又没有字幕时上面一行缩矮（2026-10-07 取消“短音频简化查看器”）。
 - 数据上不需要新表；`source` 增加 `import_root`（导入时选的根文件夹，供批量重新定位用相对路径）。
+
+### 4.11 日语声库项目
+
+「工具」页的 UTAU 和训练语料使用同一组 `voicebanks.*` Core 命令。项目属于当前资料库，持久保存项目版本、采样和音轨引用、原片位置、审核和修订。UTAU 的候选与定稿以发音和音区为单位；训练条目使用整句或乐句，每个训练目标独立审核。
+
+项目选区和音素使用资产秒。导出时按目标实际生成的 WAV 帧计算文件秒；通过 `domain.mapping` 转回原片位置。原片和分析更新后，项目保留原参考以便复查。试听沿用资产播放和导出接口。
 
 ## 5. 统一编辑通道
 
@@ -536,6 +542,7 @@ class LanguageProfile:
 - 任务进程启动时加载需要的 ONNX 会话（统一会话工厂：CPU 默认；开启加速时 [CoreML/DirectML, CPU]，请求的 EP 没进入会话就报错；
   首次推理后用 profiling 统计各 EP 节点数，写 `model_probe`）。
 - 有逐条工作但一条都没做成的任务记为失败（`job-all-items-failed`），不显示成“完成”；部分失败记成完成 + 提醒（P6）。
+- 声库导出先冻结项目版本、入选素材和目标配置。worker 在任务暂存目录生成完整包和选材清单，Core 验证通过后将整包发布到 `Library/Exports/Voicebanks`。失败可按任务逐条查看，重试使用原冻结范围。
 - 日志：每任务一个日志文件 + 外部工具的命令/版本/设备/输入输出路径；保留上限（按数量与天数滚动）。
 
 ### 11.1 PyMSS Studio 适配（规格 14 §14.6）

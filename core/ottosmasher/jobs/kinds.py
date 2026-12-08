@@ -20,6 +20,8 @@ KINDS: dict[str, str] = {
     "f0.measure": "model",
     "acoustic.measure": "model",
     "export.video": "light",
+    "voicebank.export": "light",
+    "voicebank.search": "light",
     "samples.independ": "light",
     # 原始能力（只算、不登记）
     "speech.align": "model",

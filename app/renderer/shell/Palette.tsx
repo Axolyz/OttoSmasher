@@ -49,7 +49,7 @@ function useGlobalCommands(peek: EditLabel | null) {
       st.setPage(p);
     };
     const items: PaletteCommand[] = [
-      ...visiblePages(st.hello?.dev ?? false).map((p, i) => ({ key: `global/page-${p}`, label: t("cmd.goto", { page: t(`nav.${p}`) }), group: g, shortcut: `⌘${i + 1}`, disabled: st.page === p && !st.settingsOpen, run: go(p) })),
+      ...visiblePages().map((p, i) => ({ key: `global/page-${p}`, label: t("cmd.goto", { page: t(`nav.${p}`) }), group: g, shortcut: `⌘${i + 1}`, disabled: st.page === p && !st.settingsOpen, run: go(p) })),
       {
         key: "global/undo",
         label: peek ? t("top.undo.tip", { label: describeLabel(peek) }) : t("top.undo.none"),

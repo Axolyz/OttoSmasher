@@ -46,10 +46,6 @@ export function App() {
   const jobs = useJobs();
   const undo = useUndo();
   useFlattenDoneToast();
-  // 以前保存的页面可能是工具页；发布版没有这一页，回到采样库
-  useEffect(() => {
-    if (st.hello && !st.hello.dev && st.page === "tools") st.setPage("library");
-  }, [st.hello, st.page]);
   const restored = useRef(false);
   const active = jobs.filter((j) => j.status === "queued" || j.status === "running").length;
 
@@ -70,7 +66,7 @@ export function App() {
       if (h.interrupted_on_start > 0) st.toast({ text: t("tasks.interruptedOnStart", { n: h.interrupted_on_start }) });
     });
     void call("ui.get", { page: "shell" }).then((v) => {
-      if (typeof v.page === "string" && visiblePages(true).includes(v.page as Page)) st.setPage(v.page as Page);
+      if (typeof v.page === "string" && visiblePages().includes(v.page as Page)) st.setPage(v.page as Page);
       if (v.theme === "light" || v.theme === "dark") st.setTheme(v.theme);
       st.setProjectAutoJoin(v.projectAutoJoin !== false);
       st.setCurrentProject(typeof v.currentProject === "string" ? v.currentProject : null);
@@ -160,7 +156,7 @@ export function App() {
         st.setPaletteOpen(!useApp.getState().paletteOpen);
       } else if (mod && ["1", "2", "3"].includes(e.key)) {
         e.preventDefault();
-        const target = visiblePages(useApp.getState().hello?.dev ?? false)[Number(e.key) - 1];
+        const target = visiblePages()[Number(e.key) - 1];
         if (target) {
           st.setSettingsOpen(false);
           st.setPage(target);
@@ -197,11 +193,9 @@ export function App() {
           <div className={`${s.page} ${st.page === "sources" ? "" : s.hidden}`}>
             <SourcesPage />
           </div>
-          {st.hello?.dev ? (
-            <div className={`${s.page} ${st.page === "tools" ? "" : s.hidden}`}>
-              <ToolsPage />
-            </div>
-          ) : null}
+          <div className={`${s.page} ${st.page === "tools" ? "" : s.hidden}`}>
+            <ToolsPage active={st.page === "tools"} />
+          </div>
         </div>
         <Dock />
       </div>
@@ -219,7 +213,7 @@ export function App() {
           <tbody>
             {[
               ["⌘K", t("top.command")],
-              [st.hello?.dev ? "⌘1 / ⌘2 / ⌘3" : "⌘1 / ⌘2", t("shortcuts.pages")],
+              ["⌘1 / ⌘2 / ⌘3", t("shortcuts.pages")],
               ["⌘,", t("shortcuts.settings")],
               ["⌘J", t("shortcuts.tasks")],
               ["⌘Z", t("shortcuts.undo")],

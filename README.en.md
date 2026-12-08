@@ -123,9 +123,9 @@ Use OttoSmasher as a material library and toolkit for LLM-assisted otoMAD. The h
 - Built-in skills cover subtitle cleanup, timing and speaker labels. Edit them or put your preferences in the playbook. Connect audio-mcp to let the agent inspect spectrograms, measure loudness and make timed transcripts.
 - There's even a just-for-fun **“do it all” mode (都爆模式)** ([`picking-instruments`](docs/user/agents.md#修改-skill-和约定), guide in Chinese): give the agent MIDI and material, and let it find samples and make previews. The results are pretty rough; it's there for fun. The point is to help you create faster, not to create for you.
 
-### Human VOCALOID workflow
+### Japanese voicebank workbenches
 
-Batch-cutting phonemes and semi-automatic UTAU voicebank creation are worth exploring, but the developer isn't familiar enough with human VOCALOID workflows to know how they should fit into the app. If you make otoMADs with this workflow, ideas are very welcome.
+Open Tools to build a multi-pitch UTAU CV bank from analyzed Japanese audio or review whole lines and phrases for GPT‑SoVITS, so‑vits‑svc, or DiffSinger. Both workbenches save projects so you can resume your review. See the [user guide](docs/user/how-to.md#制作日语声库).
 
 ## Using LLM agents with the OttoSmasher harness
 
@@ -247,4 +247,4 @@ This section is for developers; regular users can skip it. These documents are i
 ## Friends
 
 - [HiFiShifter](https://github.com/ARounder-183/HiFiShifter) (a friendly nudge here for its stretch marker feature; we will support it as soon as it lands)
-- [HachiShifter](https://github.com/openhachimi/HachiShifter) (future support for the human VOCALOID workflow will target this project first)
+- [HachiShifter](https://github.com/openhachimi/HachiShifter) (an editor for human VOCALOID projects)

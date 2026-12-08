@@ -120,9 +120,9 @@ PyMSS 模型处理（如人声分离）、截取片段、音高拉平、回导�
 - 洗字幕、对轴、标说话人这类复杂任务有内置 skill，可以自行修改，也可以在 playbook 里加自己的要求。接上 audio-mcp 后，agent 还能看频谱、量响度、做带时间戳的转写。
 - Skill 里自带图一乐的**都爆模式**（[`picking-instruments`](docs/user/agents.md#修改-skill-和约定)）：给定 MIDI 和素材，让 agent 找采样、做试听（效果比较抽卡）。
 
-### 人力 VOCALOID 工作流
+### 日语声库工作台
 
-按照现在项目的成熟度，批量裁切拼字的音素、乃至半自动制作 UTAU 音源都有探索空间，但开发者不熟悉人力 VOCALOID 工作流，不知道怎么做到软件里。如果你是一位熟悉上述工作流的音 mader，非常欢迎提这方面的开发思路。
+在「工具」里，从库内已完成日语语音分析的素材做多音阶 UTAU CV 声库，或复查整句与乐句并导出 GPT‑SoVITS、so‑vits‑svc、DiffSinger 的训练语料。两个入口都能保存项目并续审。见[操作指南](docs/user/how-to.md#制作日语声库)。
 
 ## 配合 LLM agent 使用
 
@@ -265,5 +265,5 @@ OttoSmasher 基于 [GPL-3.0-or-later](LICENSE) 发布，可以自由使用、修
 ## 友情链接
 
 - [HiFiShifter](https://github.com/ARounder-183/HiFiShifter)（我要在这里催更一下拉伸标记功能，将在更新后第一时间适配）
-- [HachiShifter](https://github.com/openhachimi/HachiShifter)（之后对人力 VOCALOID 工作流的适配会以这个项目为主要适配对象）
+- [HachiShifter](https://github.com/openhachimi/HachiShifter)（人力 VOCALOID 编辑器）
 
