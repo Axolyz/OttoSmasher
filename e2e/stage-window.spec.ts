@@ -52,10 +52,12 @@ test("详情区窗口：余量、缩放边界、在余量里截取", async () =>
   await expect(page.getByTestId("stage-readout")).toHaveAttribute("data-a", "4.5");
   // 截取 4.5–6.0（伸进余量的选区照常截取）
   await page.getByTestId("stage-actions").getByTestId("clip").click();
-  await page.getByTestId("clip-panel").getByTestId("clip-name").fill("よはく");
-  await page.getByTestId("clip-panel").getByTestId("clip-save").click();
-  await refreshLists(page);
-  await expect(page.getByText("よはく").first()).toBeVisible(); // 保存是异步的，建好再读
+  const panel = page.getByTestId("clip-panel");
+  const save = panel.getByTestId("clip-save");
+  await expect(save).toBeEnabled();
+  await panel.getByTestId("clip-name").fill("よはく");
+  await save.click();
+  await expect(page.getByTestId("stage-title")).toHaveText("よはく");
   const made = await page.evaluate(async () => {
     const r = (await window.otto.core.request("samples.list", { offset: 0, limit: 10 })) as { r: { rows: Array<{ name: string; start: number; end: number }> } };
     return r.r.rows.find((x) => x.name === "よはく");
