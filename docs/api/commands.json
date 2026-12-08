@@ -3986,6 +3986,14 @@
    "summary": "Subtitle preview is out of date; preview again."
   },
   {
+   "code": "subtitle-replace-unreadable",
+   "args": [
+    "n",
+    "lines"
+   ],
+   "summary": "Cannot replace imported subtitles because the new file has unreadable blocks."
+  },
+  {
    "code": "subtitle-rule-invalid",
    "args": [
     "setting",

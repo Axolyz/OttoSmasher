@@ -156,6 +156,7 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "subtitle-format": (("format",), "Unsupported subtitle format."),
     "subtitle-not-associated": (("id",), "Source has no associated subtitle file."),
     "subtitle-preview-stale": (("id",), "Subtitle preview is out of date; preview again."),
+    "subtitle-replace-unreadable": (("n", "lines"), "Cannot replace imported subtitles because the new file has unreadable blocks."),
     "subtitle-rule-invalid": (("setting", *_RULE_ARGS), "A subtitle rule is invalid."),
     "subtitle-rule-timeout": (("setting",), "A subtitle rule took too long."),
     "oped-not-found": (("id",), "No such OP/ED range."),

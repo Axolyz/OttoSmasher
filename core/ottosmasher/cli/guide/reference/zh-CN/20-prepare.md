@@ -43,7 +43,7 @@ otto call sources.rescan --wait                            # 改过、新加过�
 
 导入：把预览给的 `token` 交给 `subtitles.import` / `subtitles.importMany {"items": [{"sourceId", "token"}]}`；字幕里的 OP/ED 标记一起导入。
 **重新导入**只替换和新字幕时间有交叠的旧对象；时间不交叠的旧段会留下（按规格），要删就用编辑。新字幕碰到**受保护**的旧对象（段被改过、或有手动音素；音效提示被改过或手动加的；OP/ED 人工标过）时，这一条新字幕跳过（预览里 `status: skip`、`reason: protected`）；`options` 里 `replace: false` 则保留所有旧对象，`force` 可以逐条强制替换（`otto describe subtitles.preview`）。
-普通重导会保留同文同轴段的说话人和原文。要用修订版替换单个原素材的字幕，预览和导入都传 `options: {"replaceAll": true}`，先看 `removed`。受保护的段会保留，同文同轴的段可原地补说话人或更新原文。
+普通重导会保留同文同轴段的说话人和原文。要用修订版替换单个原素材的字幕，预览和导入都传 `options: {"replaceAll": true}`，先看 `removed`。受保护的段会保留，同文同轴的段可原地补说话人或更新原文。若 `problems` 报出读不出时间轴的条目，整批替换会被拒绝。修正对应文件行号后重新预览。
 
 OP/ED 类型可在 `options` 中显式指定：`{"opedConfirm": [{"index": 0, "kind": "OP"}]}`。index 是预览 `oped` / `pairs` 的配对序号（从 0 起），不是字幕行号；kind 为 OP 或 ED。用同一份 options 重新预览并导入，适用于独立 OP/ED 片段或需要修正类型推断时。
 

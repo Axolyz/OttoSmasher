@@ -251,13 +251,28 @@ test("字幕候选随替换更新，标签让选中片段留在库里", async ()
     await expect(page.getByTestId("stage-tags")).toContainText("keep-me");
     await expect(clip).not.toContainText("字幕候选");
 
-    writeFileSync(srt, "1\n00:00:02,100 --> 00:00:02,900\n新しい台詞\n");
+    writeFileSync(srt, "1\n00:00:AB,000 --> 00:00:02,000\n壊れた台詞\n");
     await page.keyboard.press("ControlOrMeta+2");
-    await page.getByTestId("viewer-menu").click();
-    await page.getByTestId("menu-subimport").click();
-    const sheet = page.getByTestId("subtitle-import");
-    await sheet.getByRole("radio", { name: "替换已导入的字幕" }).click();
+    const openReplacement = async () => {
+      await page.getByTestId("viewer-menu").click();
+      await page.getByTestId("menu-subimport").click();
+      const sheet = page.getByTestId("subtitle-import");
+      await sheet.getByRole("radio", { name: "替换已导入的字幕" }).click();
+      return sheet;
+    };
+    const blocked = await openReplacement();
+    await expect(blocked.getByTestId("subimport-replace-blocked")).toContainText("文件第 1 行");
+    await expect(blocked.getByTestId("subimport-run")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(blocked).toBeHidden();
+
+    writeFileSync(srt, "1\n00:00:01,000 --> 00:00:02,000\n（結衣）こんにちは\n\n2\n00:00:02,100 --> 00:00:02,900\n新しい台詞\n");
+    const sheet = await openReplacement();
+    await expect(sheet.getByTestId("stat-new")).toContainText("1");
+    await expect(sheet.getByTestId("stat-updated")).toContainText("1");
+    await expect(sheet.getByTestId("stat-removed")).toContainText("1");
     await sheet.getByTestId("subimport-run").click();
+    await expect(page.getByText("已替换字幕。新增 1 条，更新 1 条，移除 1 条。")).toBeVisible();
     await expect(sheet).toBeHidden();
     await page.keyboard.press("ControlOrMeta+1");
     await expect(page.getByTestId("sample-row").filter({ hasText: "新しい台詞" })).toContainText("字幕候选");

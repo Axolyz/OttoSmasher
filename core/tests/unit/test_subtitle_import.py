@@ -194,3 +194,29 @@ def test_replace_imported_updates_speakers_and_removes_missing(db, env):
     assert actual[0]["id"] == initial[0]["id"]
     edits.undo()
     assert [(r["id"], r["speakers"]) for r in segs(db, sid)] == [(r["id"], r["speakers"]) for r in initial]
+
+
+@pytest.mark.parametrize("include_readable", [False, True])
+def test_replace_imported_refuses_unreadable_file_without_changes(db, env, include_readable):
+    sid, path, importer, _, changes = env
+    importer.import_default(sid)
+    initial = segs(db, sid), hints(db, sid), opeds(db, sid)
+    changes.clear()
+    broken = "1\n00:00:AB,000 --> 00:00:02,000\nUnreadable\n\n"
+    good = srt((42.0, 43.0, "Readable"))
+    path.write_text(broken + (good if include_readable else ""), encoding="utf-8")
+    opts = {"replaceAll": True}
+    preview = importer.preview(sid, options=opts)
+    assert preview["problems"] == [{"line": 1, "reason": "no-timing"}]
+    assert all(not rows for rows in preview["removed"].values())
+    assert all(row["status"] == "excluded" for row in preview["segments"])
+    with pytest.raises(CoreError) as failure:
+        importer.import_(sid, preview["token"], opts)
+    assert failure.value.code == "subtitle-replace-unreadable"
+    assert failure.value.args_ == {"n": 1, "lines": "1"}
+    assert (segs(db, sid), hints(db, sid), opeds(db, sid)) == initial
+    assert not changes
+
+    if include_readable:
+        importer.import_(sid, importer.preview(sid)["token"])
+        assert [row["text"] for row in segs(db, sid)][-1] == "Readable"
