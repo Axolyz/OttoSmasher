@@ -62,6 +62,7 @@ class SearchService:
         self.index = SpeechIndex(conn)
         self.pool: SearchPool | None = None
         self.inline = False  # 测试：分片在调用线程里跑、结果同步写入
+        self.candidate_revision = 0
         self._active: dict[str, dict[str, Any]] = {}
         self._done: dict[str, dict[str, Any]] = {}
         jobs.adopters["search.index"] = self._adopt_index
@@ -234,6 +235,8 @@ class SearchService:
 
     def _finish(self, sid: str, res: list[dict[str, Any]] | None, err: BaseException | None, ctx: dict[str, Any]) -> None:
         a = self._active.pop(sid, None)
+        if err is None and res is not None and ctx.get("candidateRevision", self.candidate_revision) != self.candidate_revision:
+            err = CoreError("subtitle-candidates-changed")
         if a is not None and self.pool is not None:
             self.pool.release(a["slot"])
         ms = int(round((time.monotonic() - (a["t0"] if a else time.monotonic())) * 1000))
@@ -256,16 +259,20 @@ class SearchService:
 
     # ---- 语音检索
 
-    def run_speech(self, query: dict[str, Any], scope: dict[str, Any] | None) -> dict[str, Any]:
+    def run_speech(self, query: dict[str, Any], scope: dict[str, Any] | None, *, bpm_override: dict[str, Any] | None = None) -> dict[str, Any]:
         ss.parse_query(query)  # 先校验：查询不对立即报错
         bpm = self.rhythm.bpm() if self.rhythm is not None else None
+        if bpm_override is not None and "bpm" in bpm_override:
+            from ..algo.stretch import check_bpm
+
+            bpm = check_bpm(bpm_override["bpm"])
         ids = self.scope_ids(scope)
         st = self.index.status(ids)
         ready = st["ready"]
         workers = self._pool().workers
         shards = [(sh, query, bpm) for sh in shards_of(ready, workers) if sh]
         ctx = {
-            "kind": "speech", "query": query, "scope": scope or {}, "bpm": bpm,
+            "kind": "speech", "query": query, "scope": scope or {}, "bpm": bpm, "candidateRevision": self.candidate_revision,
             "pre": {"total": len(ids), "searched": len(ready), "noAnalysis": len(st["missing"]) + len(st["none"]), "stale": len(st["stale"])},
         }
         return self._launch("speech", speech_shard, shards, ctx)
@@ -331,6 +338,8 @@ class SearchService:
         shards = [(sh, blocks, params or {}, mode) for sh in shards_of(items, workers, weight=lambda e: sum(s[1] - s[0] for s in e["spans"])) if sh]
         ctx = {"kind": "pitch", "query": {"blocks": blocks, "params": params or {}, "mode": mode}, "scope": scope or {}, "mode": mode, "pre": pre,
                "frames": q.frames}
+        if mode == "samples":
+            ctx["candidateRevision"] = self.candidate_revision
         return self._launch("pitch", pitch_shard, shards, ctx)
 
     def _track_plan(self, scope: dict[str, Any] | None) -> tuple[list[Any], dict[str, dict[str, Any]]]:
@@ -463,6 +472,13 @@ class SearchService:
 
     def _write_set(self, kind: str, query: Any, scope: Any, params: Any, stats: dict[str, Any],
                    members: list[tuple[str | None, str | None, dict[str, Any], list[dict[str, Any]]]]) -> str:
+        candidate_ids = set()
+        member_ids = [sid for sid, _, _, _ in members if sid]
+        for i in range(0, len(member_ids), 900):
+            chunk = member_ids[i:i + 900]
+            candidate_ids.update(r[0] for r in self.conn.execute(
+                f"SELECT id FROM sample WHERE candidate_state=1 AND id IN ({','.join('?' * len(chunk))})", chunk
+            ))
         rid = new_id()
         with transaction(self.conn):
             self.conn.execute(
@@ -471,7 +487,7 @@ class SearchService:
             )
             self.conn.executemany(
                 "INSERT INTO result_member(result_id, rank, sample_id, asset_id, binding_snapshot, hits) VALUES (?, ?, ?, ?, ?, ?)",
-                ((rid, i, sid, aid, dumps(snap), dumps(hs)) for i, (sid, aid, snap, hs) in enumerate(members)),
+                ((rid, i, sid, aid, dumps(snap | {"subtitleCandidate": True} if sid in candidate_ids else snap), dumps(hs)) for i, (sid, aid, snap, hs) in enumerate(members)),
             )
         return rid
 
@@ -507,7 +523,7 @@ class SearchService:
                 sample = cur.get(m["sample_id"])
                 n = now.get(m["sample_id"])
                 if sample is None:
-                    state = "deleted"
+                    state = "stale" if snap.get("subtitleCandidate") else "deleted"
                 elif n is None or (n["assetId"], n["start"], n["end"]) != (snap.get("assetId"), snap.get("start"), snap.get("end")):
                     state = "changed"
                 elif (r["kind"] == "speech" and n.get("analysis") != snap.get("analysis")) or (r["kind"] == "pitch" and n.get("f0") != snap.get("f0")):

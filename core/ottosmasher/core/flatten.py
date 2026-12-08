@@ -112,7 +112,7 @@ class FlattenService:
         except CoreError:
             return unavailable("mapping-unavailable")
         if sample_id:
-            s = self.conn.execute(f"SELECT {self.speech._SAMPLE_COLS} FROM sample WHERE id=?", (sample_id,)).fetchone()
+            s = self.conn.execute(f"SELECT {self.speech._SAMPLE_COLS} FROM sample WHERE id=? AND candidate_state<>2", (sample_id,)).fetchone()
             if s is not None and s["asset_id"] == asset_id and abs(s["start"] - start) < 1e-6 and abs(s["end"] - end) < 1e-6:
                 rd = self.speech.reading(s)
                 head = rd["head"]
@@ -168,7 +168,7 @@ class FlattenService:
         al = self._alignment(asset_id, a, b, snap, sample_id, issues)
         name = None
         if sample_id:
-            s = self.conn.execute('SELECT name, asset_id, start, "end" FROM sample WHERE id=?', (sample_id,)).fetchone()
+            s = self.conn.execute('SELECT name, asset_id, start, "end" FROM sample WHERE id=? AND candidate_state<>2', (sample_id,)).fetchone()
             if s is not None and s["asset_id"] == asset_id and abs(s["start"] - a) < 1e-6 and abs(s["end"] - b) < 1e-6:
                 name = s["name"]
         if name is None:
@@ -255,6 +255,9 @@ class FlattenService:
                 "fcpe": {"id": fcpe.MODEL_ID, "sha256": fc_sha, "frontend": fcpe.FRONTEND_VERSION}}  # fmt: skip
 
     def _item(self, idx: int, token: dict[str, Any], o: dict[str, Any], name: str, sample_id: str | None, ver: dict[str, Any]) -> dict[str, Any]:
+        sample = self.conn.execute("SELECT candidate_state FROM sample WHERE id=? AND candidate_state<>2", (sample_id,)).fetchone() if sample_id else None
+        if sample_id and sample is None:
+            raise CoreError("sample-not-found", id=sample_id)
         asset, ref, win, media = self._check_frozen(token)
         a, b = float(token["start"]), float(token["end"])
         sr = ref.sample_rate
@@ -265,6 +268,8 @@ class FlattenService:
             "frames": [fa, fb], "snapshot": media["snap"], "media": token["media"], "range": o["range"],
             "target": {"method": o["target"], "side": o["side"], "manual": o.get("manual")},
         }  # fmt: skip
+        if sample is not None and sample["candidate_state"] == 1:
+            it["subtitleCandidate"] = True
         if o["range"] == "inner":
             it["inner"], it["trans"] = o["inner"], o["trans"]
             fl.check_inner(b - a, tuple(o["inner"]), tuple(o["trans"]))  # type: ignore[arg-type]
@@ -322,7 +327,7 @@ class FlattenService:
     def _batch_items(self, sample_ids: list[str], o: dict[str, Any], ver: dict[str, Any]) -> list[dict[str, Any]]:
         items = []
         for idx, sid in enumerate(dict.fromkeys(sample_ids)):
-            s = self.conn.execute('SELECT id, asset_id, start, "end", name FROM sample WHERE id=?', (sid,)).fetchone()
+            s = self.conn.execute('SELECT id, asset_id, start, "end", name FROM sample WHERE id=? AND candidate_state<>2', (sid,)).fetchone()
             if s is None:
                 raise CoreError("sample-not-found", id=sid)
             try:
@@ -352,6 +357,11 @@ class FlattenService:
         items = [it for it in params["items"] if it["idx"] in failed]
         if not items:
             raise CoreError("flatten-invalid", reason="nothing-failed", field="job")
+        for item in items:
+            if item.get("subtitleCandidate") and not self.conn.execute(
+                "SELECT 1 FROM sample WHERE id=? AND candidate_state<>2", (item["sample"],)
+            ).fetchone():
+                raise CoreError("subtitle-candidate-expired")
         ver = self._versions()
         o = params["options"]
         if not params.get("batch"):
@@ -480,7 +490,7 @@ class FlattenService:
         out = []
         for r in self.conn.execute("SELECT idx, target, status, error FROM job_item WHERE job_id=? ORDER BY idx", (job_id,)):
             it = items.get(r["idx"], {})
-            exists = bool(it.get("sample")) and self.conn.execute("SELECT 1 FROM sample WHERE id=?", (it["sample"],)).fetchone() is not None
+            exists = bool(it.get("sample")) and self.conn.execute("SELECT 1 FROM sample WHERE id=? AND candidate_state<>2", (it["sample"],)).fetchone() is not None
             p = products.get(r["idx"], {})
             out.append({
                 "idx": r["idx"], "sampleId": it.get("sample"), "name": it.get("name"), "deleted": bool(it.get("sample")) and not exists,

@@ -2455,5 +2455,17 @@
   "error.music-original-bpm-required": "Set the original BPM in source settings",
   "error.music-target-bpm-required": "Set the target BPM in the toolbar",
   "error.music-nature-required": "Select a music sample",
-  "error.music-wav-handoff": "Use WAV handoff for music samples"
+  "error.music-wav-handoff": "Use WAV handoff for music samples",
+  "error.subtitle-candidate-save-first": "Save this subtitle candidate as a sample first.",
+  "error.subtitle-candidates-changed": "Subtitle candidates changed. Search again.",
+  "sources.subtitleCandidates": "Include subtitle clips in the sample library",
+  "sources.subtitleCandidateTrack": "Vocal track: {track}",
+  "sources.subtitleCandidateNoTrack": "Set an available default vocal track in the track settings.",
+  "library.subtitleCandidate": "Subtitle candidate",
+  "library.keepSubtitleCandidate": "Save as sample",
+  "subimport.overlap.replaceAll": "Replace imported subtitles",
+  "subimport.status.update": "Update annotations",
+  "edit.label.sample-keep-candidate": "Save subtitle candidate",
+  "error.subtitle-candidate-managed": "Edit the line or turn off subtitle candidates in the source settings.",
+  "error.subtitle-candidate-expired": "The subtitle candidate expired. Select the current segment and try again."
 }

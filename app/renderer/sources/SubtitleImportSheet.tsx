@@ -28,12 +28,13 @@ interface Opts {
   speakers: boolean;
   oped: boolean;
   replace: boolean;
+  replaceAll: boolean;
   exclude: ReadonlySet<number>;
   force: ReadonlySet<number>;
   opedForce: ReadonlySet<number>;
   opedConfirm: ReadonlyMap<number, Kind>;
 }
-const DEFAULTS: Opts = { segments: true, hints: true, speakers: true, oped: true, replace: true, exclude: new Set(), force: new Set(), opedForce: new Set(), opedConfirm: new Map() };
+const DEFAULTS: Opts = { segments: true, hints: true, speakers: true, oped: true, replace: true, replaceAll: false, exclude: new Set(), force: new Set(), opedForce: new Set(), opedConfirm: new Map() };
 const CATS = ["segments", "hints", "speakers", "oped"] as const;
 
 const wire = (o: Opts): SubtitleImportOptions => ({
@@ -42,6 +43,7 @@ const wire = (o: Opts): SubtitleImportOptions => ({
   speakers: o.speakers,
   oped: o.oped,
   replace: o.replace,
+  replaceAll: o.replaceAll,
   exclude: [...o.exclude],
   force: [...o.force],
   opedForce: [...o.opedForce],
@@ -95,6 +97,7 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
   const [from, setFrom] = useState<number | null>(null);
   const [to, setTo] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadingPreview, setLoadingPreview] = useState(false);
   const [confirm, setConfirm] = useState<{ kind: "line"; row: SubtitleRow } | { kind: "pair"; row: SubtitlePairRow } | null>(null);
   const seq = useRef(0);
   const open = props.source != null;
@@ -103,6 +106,7 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
     async (p: string | undefined, o: Opts) => {
       if (!props.source) return null;
       const my = ++seq.current;
+      setLoadingPreview(true);
       setError(null);
       try {
         const r = await call("subtitles.preview", { sourceId: props.source.id, path: p ?? null, options: wire(o) });
@@ -113,6 +117,8 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
         setPv(null);
         setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
         return null;
+      } finally {
+        if (my === seq.current) setLoadingPreview(false);
       }
     },
     [props.source],
@@ -166,13 +172,13 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
   };
 
   const c = pv?.counts;
-  const sum = (k: "new" | "unchanged" | "replace" | "skip" | "excluded" | "invalid" | "removed" | "removedProtected") =>
+  const sum = (k: "new" | "unchanged" | "update" | "replace" | "skip" | "excluded" | "invalid" | "removed" | "removedProtected") =>
     c ? c.segments[k] + c.hints[k] + c.oped[k] : 0;
-  const n = sum("new") + sum("replace");
+  const n = sum("new") + sum("replace") + sum("update");
   const opedErrors = pv?.oped.errors ?? [];
 
   const run = async () => {
-    if (!pv || !props.source || busy) return;
+    if (!pv || !props.source || busy || loadingPreview) return;
     setBusy(true);
     try {
       const r = await call("subtitles.import", { sourceId: props.source.id, token: pv.token, options: wire(opts), path: path ?? null });
@@ -200,7 +206,7 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
       <span className={s.lineStatus} data-status={r.status} data-testid="subimport-status">
         {statusText(r)}
       </span>
-      {r.status === "skip" ? (
+      {r.status === "skip" && !opts.replaceAll ? (
         <Button size="sm" variant="flat" onPress={() => force(true)} data-testid="subimport-force">
           {t("subimport.force")}
         </Button>
@@ -233,7 +239,7 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
           <Button variant="flat" onPress={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" isDisabled={!pv || busy || (n === 0 && sum("removed") === 0)} onPress={() => void run()} data-testid="subimport-run">
+          <Button variant="primary" isDisabled={!pv || busy || loadingPreview || (n === 0 && sum("removed") === 0)} onPress={() => void run()} data-testid="subimport-run">
             {t("subimport.run", { n })}
           </Button>
         </>
@@ -262,14 +268,15 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
               ))}
               <span className={s.grow} />
               <span className={s.groupLabel}>{t("subimport.overlap")}</span>
-              <Segmented<"replace" | "keep">
+              <Segmented<"replace" | "keep" | "replaceAll">
                 size="sm"
                 label={t("subimport.overlap")}
-                value={opts.replace ? "replace" : "keep"}
-                onChange={(v) => change({ ...opts, replace: v === "replace" })}
+                value={opts.replaceAll ? "replaceAll" : opts.replace ? "replace" : "keep"}
+                onChange={(v) => change({ ...opts, replace: v !== "keep", replaceAll: v === "replaceAll" })}
                 options={[
                   { id: "replace", label: t("subimport.overlap.replace") },
                   { id: "keep", label: t("subimport.overlap.keep") },
+                  { id: "replaceAll", label: t("subimport.overlap.replaceAll") },
                 ]}
                 testId="subimport-overlap"
               />
@@ -277,6 +284,7 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
             <Stats
               items={[
                 { n: sum("new"), label: t("subimport.stat.new"), testId: "stat-new" },
+                ...(sum("update") ? [{ n: sum("update"), label: t("subimport.status.update") }] : []),
                 { n: sum("unchanged"), label: t("subimport.stat.unchanged"), tone: "muted", testId: "stat-unchanged" },
                 {
                   n: sum("replace"),
@@ -476,7 +484,7 @@ export function SubtitleBatchSheet(props: { sources: SourceRow[]; onClose: () =>
   const open = props.sources.length > 0;
   const byId = useMemo(() => new Map(props.sources.map((r) => [r.id, r])), [props.sources]);
   const ok = (r: SubtitleBatchRow): r is BatchOk => "token" in r && r.counts != null;
-  const total = (r: BatchOk, k: "new" | "unchanged" | "replace" | "skip" | "removed") => r.counts.segments[k] + r.counts.hints[k] + r.counts.oped[k];
+  const total = (r: BatchOk, k: "new" | "unchanged" | "update" | "replace" | "skip" | "removed") => r.counts.segments[k] + r.counts.hints[k] + r.counts.oped[k];
   const usable = (r: SubtitleBatchRow) => ok(r) && (total(r, "new") + total(r, "replace") > 0 || total(r, "removed") > 0);
 
   useEffect(() => {
@@ -512,7 +520,7 @@ export function SubtitleBatchSheet(props: { sources: SourceRow[]; onClose: () =>
   if (!open) return null;
   const n = rows ? rows.filter((r) => checked.has(r.sourceId) && usable(r)).length : 0;
   const tableRows = (rows ?? []).map((r) => ({ ...r, id: r.sourceId }));
-  const num = (r: SubtitleBatchRow, k: "new" | "unchanged" | "replace" | "skip") => (ok(r) ? <span className="num">{total(r, k)}</span> : "");
+  const num = (r: SubtitleBatchRow, k: "new" | "unchanged" | "update" | "replace" | "skip") => (ok(r) ? <span className="num">{total(r, k)}</span> : "");
   return (
     <Sheet
       isOpen={open}

@@ -549,7 +549,13 @@ class SourceStream(TypedDict):
     is_attached_pic: bool
 
 
+class SubtitleCandidateConfig(TypedDict):
+    assetId: str
+    pads: list[float]
+
+
 class SourceDetail(TypedDict):
+    subtitle_candidates: SubtitleCandidateConfig | None
     id: str
     path: str
     path_key: str | None
@@ -1089,6 +1095,7 @@ class SampleDetail(TypedDict):
 
 
 class SampleRow(TypedDict):
+    subtitle_candidate: bool
     id: str
     asset_id: str
     # 资产局部秒
@@ -1536,6 +1543,7 @@ class SubtitleImportOptions(TypedDict):
     speakers: NotRequired[bool]
     oped: NotRequired[bool]
     replace: NotRequired[bool]
+    replaceAll: NotRequired[bool]
     exclude: NotRequired[list[int]]
     force: NotRequired[list[int]]
     opedForce: NotRequired[list[int]]
@@ -1554,7 +1562,7 @@ class SubtitleConflict(TypedDict):
     usedBy: int
 
 
-SubtitleStatus = Literal["new", "unchanged", "replace", "skip", "excluded", "invalid"]
+SubtitleStatus = Literal["new", "unchanged", "replace", "skip", "excluded", "invalid", "update"]
 
 
 class SubtitleRow(TypedDict):
@@ -1597,6 +1605,7 @@ class SubtitleOped(TypedDict):
 
 
 class SubtitleCategoryCounts(TypedDict):
+    update: int
     new: int
     unchanged: int
     replace: int
@@ -2670,6 +2679,7 @@ class SpeechQueryInput(TypedDict):
 
 
 class SearchSpeechParams(TypedDict):
+    bpm: NotRequired[float | None]
     query: SpeechQueryInput
     scope: NotRequired[SampleFilter | None]
 

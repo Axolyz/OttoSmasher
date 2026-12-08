@@ -285,6 +285,7 @@ class SourceService:
             raise CoreError("source-not-found", id=source_id)
         d = dict(row)
         d["file_snapshot"] = loads(d["file_snapshot"]) if d["file_snapshot"] else None
+        d["subtitle_candidates"] = loads(d["subtitle_candidates"])
         d["streams"] = [
             dict(r) | {"is_attached_pic": bool(r["is_attached_pic"])}
             for r in self.conn.execute(

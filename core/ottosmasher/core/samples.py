@@ -153,7 +153,7 @@ class SampleService:
     def insert_checked(
         self, asset_id: str, start: float, end: float, *, name: str, nature: str | None = None, created_via: str = "manual",
         origin: dict[str, Any] | None = None, snapshot: dict[str, Any] | None = None,
-        judge: tuple[float, float] | None = None, local_tags: list[str] | None = None,
+        judge: tuple[float, float] | None = None, local_tags: list[str] | None = None, candidate_state: int = 0,
     ) -> str:
         """校验并新建一个采样，在调用方的写事务里（批量新建整批原子）。判定区间没给 = 选区。"""
         asset = assets_mod.get(self.conn, asset_id)
@@ -174,9 +174,9 @@ class SampleService:
         js, je = (round(judge[0], 6), round(judge[1], 6)) if judge else (None, None)
         self.conn.execute(
             'INSERT INTO sample(id, asset_id, start, "end", name, nature, language, created_via,'
-            " origin, text_snapshot, tag_judge_start, tag_judge_end, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " origin, text_snapshot, tag_judge_start, tag_judge_end, created_at, updated_at, candidate_state) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (sid, asset_id, start, end, name, nature, asset["language"], created_via,
-             dumps(origin) if origin else None, dumps(snapshot) if snapshot else None, js, je, ts, ts),
+             dumps(origin) if origin else None, dumps(snapshot) if snapshot else None, js, je, ts, ts, candidate_state),
         )
         insert_local_tags(self.conn, sid, tags)
         effective_tags.refresh(self.conn, [sid])
@@ -186,7 +186,7 @@ class SampleService:
 
     _COLUMNS = (
         's.id, s.asset_id, s.start, s."end", s.name, s.nature, s.starred, s.rating, s.language, s.created_via,'
-        " s.src_start AS source_start, s.src_end AS source_end, s.created_at, s.version, s.independent,"
+        " s.src_start AS source_start, s.src_end AS source_end, s.created_at, s.version, s.independent, s.candidate_state,"
         " a.source_id, a.mapping, a.origin AS asset_origin, a.stream_ordinal,"
         " src.work, src.episode, src.path AS source_path, src.original_bpm AS source_bpm, src.media_state,"
         # 语音分析状态（所有者 2026-10-08：分析属于文本单元，采样按规则读取）：manual / ok / partial（◐）/ failed / none
@@ -203,12 +203,13 @@ class SampleService:
         d["duration"] = d["end"] - d["start"]
         d["starred"] = bool(d["starred"])
         d["independent"] = bool(d["independent"])
+        d["subtitle_candidate"] = d.pop("candidate_state") == 1
         d["source_name"] = source_display_name(d["work"], d["episode"], d["source_path"])
         return d
 
     def get(self, sample_id: str) -> dict[str, Any]:
         self._memo = {}
-        r = self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.id=?", (sample_id,)).fetchone()
+        r = self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.id=? AND s.candidate_state<>2", (sample_id,)).fetchone()
         if r is None:
             raise CoreError("sample-not-found", id=sample_id)
         d = self._row(r)
@@ -244,7 +245,7 @@ class SampleService:
         if s is None:
             raise CoreError("sample-not-found", id=sample_id)
         lo, hi = float(s["src_start"]), float(s["src_end"])
-        cond = (" WHERE a.source_id = ? AND s.id <> ? AND s.src_start < ? - 1e-6 AND s.src_end > ? + 1e-6")
+        cond = (" WHERE a.source_id = ? AND s.candidate_state<>2 AND s.id <> ? AND s.src_start < ? - 1e-6 AND s.src_end > ? + 1e-6")
         args = [s["source_id"], sample_id, hi, lo]
         total = self.conn.execute(f"SELECT COUNT(*){self._FROM}{cond}", args).fetchone()[0]
         limit = max(1, min(int(limit), 200))
@@ -270,7 +271,7 @@ class SampleService:
         out: dict[str, dict[str, Any]] = {}
         for i in range(0, len(ids), 900):
             part = ids[i : i + 900]
-            for r in self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.id IN ({','.join('?' * len(part))})", part):
+            for r in self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.candidate_state<>2 AND s.id IN ({','.join('?' * len(part))})", part):
                 d = self._row(r)
                 out[d["id"]] = d
         ppl = effective_tags.people(self.conn, list(out))
@@ -315,7 +316,10 @@ class SampleService:
         if not ids:
             return {"deleted": 0}
         marks = ",".join("?" * len(ids))
-        found = [r[0] for r in self.conn.execute(f"SELECT id FROM sample WHERE id IN ({marks})", ids)]
+        rows = self.conn.execute(f"SELECT s.id, s.candidate_state, a.source_id FROM sample s JOIN sound_asset a ON a.id=s.asset_id WHERE s.id IN ({marks})", ids).fetchall()
+        found = [r[0] for r in rows]
+        if any(r["candidate_state"] for r in rows):
+            raise CoreError("subtitle-candidate-managed")
         if len(found) != len(ids):
             raise CoreError("sample-not-found", id=next(i for i in ids if i not in found))
         active = []
@@ -329,7 +333,13 @@ class SampleService:
             # 语音分析属于文本单元（所有者 2026-10-08），删采样不删分析（P9）
             x(f"DELETE FROM visual_binding WHERE owner_type='sample' AND owner_id IN ({marks})", ids)
             x(f"DELETE FROM sample WHERE id IN ({marks})", ids)  # 本地标签、有效标签级联
-        self._changed("sample", ids)
+            from .subtitle_candidates import refresh
+
+            changes = refresh(self.conn, {r["source_id"] for r in rows})
+            for sid in ids:
+                changes.add("sample", sid)
+        if self.on_change:
+            self.on_change(changes)
         return {"deleted": len(ids)}
 
     def _changed(self, entity: str, ids: list[str]) -> None:

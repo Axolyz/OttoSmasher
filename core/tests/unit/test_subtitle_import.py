@@ -175,3 +175,22 @@ def test_preview_marks_what_import_would_refuse_as_too_long(db, env, tmp_path):
     r = imp.import_(sid, pv["token"])
     assert r["created"]["segments"] == 1 and r["created"]["hints"] == 0
     assert sorted(x["reason"] for x in r["invalid"]) == ["too-long", "too-long"]
+
+
+def test_replace_imported_updates_speakers_and_removes_missing(db, env):
+    sid, path, importer, edits, _ = env
+    importer.import_default(sid)
+    initial = segs(db, sid)
+    path.write_text(srt((1.0, 2.0, "（結衣）こんにちは"), (42.0, 43.0, "新しい")), encoding="utf-8")
+    opts = {"replaceAll": True}
+    preview = importer.preview(sid, options=opts)
+    assert [(r["status"], r["same"]) for r in preview["segments"] if "same" in r] == [("update", initial[0]["id"])]
+    assert preview["counts"]["segments"]["removed"] == len(initial) - 1
+    with pytest.raises(CoreError, match="subtitle-preview-stale"):
+        importer.import_(sid, preview["token"], {**opts, "speakers": False})
+    importer.import_(sid, preview["token"], opts)
+    actual = segs(db, sid)
+    assert [(r["text"], r["speakers"]) for r in actual] == [("こんにちは", '["結衣"]'), ("新しい", "[]")]
+    assert actual[0]["id"] == initial[0]["id"]
+    edits.undo()
+    assert [(r["id"], r["speakers"]) for r in segs(db, sid)] == [(r["id"], r["speakers"]) for r in initial]

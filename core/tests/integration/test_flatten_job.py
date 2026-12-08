@@ -155,3 +155,45 @@ def test_flatten_end_to_end(tmp_path):
     finally:
         c.p.stdin.close()
         c.p.wait(timeout=15)
+
+
+def test_flatten_finishes_after_subtitle_candidate_leaves(tmp_path):
+    root = tmp_path / "ws"
+    root.mkdir()
+    (root / "Models").symlink_to(MODELS)
+    wav = tmp_path / "tone.wav"
+    tone(wav)
+    c = CoreProc(root)
+    try:
+        assert c.call("edits.apply", batch={"ops": [{
+            "entity": "setting", "id": "analysis.auto_prepare", "version": 0, "fields": {"value": False},
+        }]})["ok"]
+        source = c.call("sources.add", paths=[str(wav)])["r"][0]
+        sid, aid = source["sourceId"], source["assets"][0]["assetId"]
+        assert c.call("tracks.originalAsVocal", sourceIds=[sid])["ok"]
+        assert c.call("edits.apply", batch={"ops": [{"entity": "segment", "op": "create", "fields": {
+            "source_id": sid, "start": 0.4, "end": 2.4, "text": "candidate", "origin": "typed",
+        }}]})["ok"]
+
+        def toggle(enabled):
+            version = c.call("sources.get", id=sid)["r"]["version"]
+            assert c.call("edits.apply", batch={"ops": [{
+                "entity": "source", "id": sid, "version": version, "fields": {"subtitle_candidates": enabled},
+            }]})["ok"]
+
+        toggle(True)
+        candidate, = c.call("samples.list", sourceId=sid)["r"]["rows"]
+        assert candidate["subtitle_candidate"]
+        op = c.call("flatten.open", assetId=aid, start=candidate["start"], end=candidate["end"],
+                    entry="single", sampleId=candidate["id"])["r"]
+        job = c.call("flatten.submit", token=op["token"], name="candidate product", sampleId=candidate["id"],
+                     options={"range": "whole", "target": "auto"})["r"]
+        toggle(False)
+        assert c.call("samples.get", id=candidate["id"])["e"]["code"] == "sample-not-found"
+        assert wait(c, job["id"])["status"] == "succeeded"
+        item, = c.call("flatten.results", jobId=job["id"])["r"]
+        assert item["deleted"] and item["status"] == "ok"
+        assert c.call("samples.ids", sourceId=sid)["r"] == [item["productId"]]
+    finally:
+        c.p.stdin.close()
+        c.p.wait(timeout=15)

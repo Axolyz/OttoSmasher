@@ -250,6 +250,8 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 | `Data/Measurements/f0/<asset_id>/<身份>/` | 每 60 秒一段 `<段号>.npy`（6000×3：F0、置信度、能量，float32 逐帧无损，两侧各 1 秒上下文推理）+ `manifest.json` | 按资产共享；身份 = 文件快照 + 音频流 + 存储窗口 + 映射 + 模型与算法版本（`models/f0store.py`）；只测用到且没测过的段；测量记录 kind=f0、归属 asset（阶段 4.5b） |
 | （音高检索索引） | 阶段 7：完整检索直接读 F0 测量（上一行），不另建 50 ms 摘要；“已索引” = 范围所在的 F0 段都已测 | F0 就是音高检索索引，**不当缓存删**（规格 10 §10.2.5） |
 
+字幕候选（DECISIONS §5，迁移 0020）沿用 `sample` 与语音、标签索引。原素材的 `subtitle_candidates` 记录启用时的轨道和留白，采样的 `candidate_state` 区分普通、候选和退场后仍被活动任务引用的行。通用编辑与撤销在事务内同步受影响的原素材，转正沿用采样 ID 和 `origin.segment`，以 `origin.subtitleCandidate` 识别该来源。候选退场后沿用固定结果的过期状态，活动任务完成后清理暂存行。
+
 拉平成品的 `pitch:` 标签来自资产 `production.target`（登记时记录的目标音），不来自重测（规格 11 §11.4）。
 拉平（阶段 5，`core/flatten.py` + 任务进程 `jobs/flatten.py`，算法 `algo/flatten.py`、声码器前端 `models/hifigan.py`）：拉平台打开时冻结“资产 + 外选区 + 文件快照指纹”，提交时核对；
 任务对冻结的输入重新测 F0、定音、重合成、掩码拼接、编码 MP3 V0，再对成品测 F0；登记一个 origin=flatten 的资产（`production` 记目标音〔名称、MIDI、Hz、原始 MIDI、偏移〕、范围与实际处理区间、定音方式与参考区间、内区与过渡、所用对齐、算法与模型版本、输入指纹）

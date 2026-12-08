@@ -243,7 +243,7 @@ def export_samples(svc: ExportService, ids: list[str], words: dict[str, str]) ->
     """整个采样导出 WAV（拖出、交接）：内容 = 采样当前名称；同一请求复用同一文件。"""
     out = []
     for sid in dict.fromkeys(ids):
-        row = svc.conn.execute('SELECT asset_id, start, "end", name FROM sample WHERE id=?', (sid,)).fetchone()
+        row = svc.conn.execute('SELECT asset_id, start, "end", name FROM sample WHERE id=? AND candidate_state<>2', (sid,)).fetchone()
         if row is None:
             raise CoreError("sample-not-found", id=sid)
         asset = assets_mod.get(svc.conn, row[0])

@@ -127,6 +127,10 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "import-empty": ((), "Nothing to import."),
     "import-expired": (("job",), "Import preview expired; scan again."),
     # ---- 采样与标签
+    "subtitle-candidate-expired": ((), "The subtitle candidate expired. Select the current segment and try again."),
+    "subtitle-candidate-managed": ((), "Edit the line or turn off subtitle candidates on the source."),
+    "subtitle-candidate-save-first": ((), "Save this subtitle candidate as a sample first."),
+    "subtitle-candidates-changed": ((), "Subtitle candidates changed. Search again."),
     "sample-not-found": (("id",), "No such sample."),
     "sample-invalid": (("field", "max", "reason"), "Sample value rejected."),
     "sample-has-active-jobs": (("jobs",), "Sample cannot be deleted while jobs use it."),

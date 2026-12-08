@@ -1,5 +1,7 @@
 # 采样：建立、语音分析、标签、查找
 
+指定默认人声轨后，对原素材发带版本的编辑 `fields: {"subtitle_candidates": true}`，即可把当前台词加入采样库。设成 false 会移除候选。采样行的 `subtitle_candidate` 标记候选。添加本地标签会就地保存。仅保存时，对采样发带版本的编辑 `fields: {"candidate_state": 0}`。
+
 ## 读台词
 
 ```sh

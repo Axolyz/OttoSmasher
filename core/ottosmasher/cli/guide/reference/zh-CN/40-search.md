@@ -25,6 +25,7 @@ otto call search.speech '{"query": {"blocks": [{"vowel": "a"}, {"vowel": "i"}]},
 `strategy`：`free`（默认：只看顺序）、`strict` / `rank`（节奏：每块都要 `note: [起拍, 止拍]`，按顺序、
 不重叠；相邻起拍间距大于 2 × `tolerance`；`tolerance` 默认 0.1 拍）。`edge`、`scope`、`speedRange`、
 `maxGap`、`length` 进一步限定——`otto describe search.speech` 列出全部。
+要重跑固定的语音检索，传回旧查询、范围和 `bpm`（null 表示原速）。退出采样库的字幕候选命中过期。
 写错的查询报 `speech-query-invalid`，指出字段和第几块。
 
 ## 音高检索

@@ -53,7 +53,7 @@ class HandoffService:
     def _sample(self, sample_id: str) -> sqlite3.Row:
         r = self.conn.execute(
             'SELECT s.id, s.asset_id, s.start, s."end", s.name, s.nature, src.original_bpm'
-            ' FROM sample s JOIN sound_asset a ON a.id=s.asset_id JOIN source src ON src.id=a.source_id WHERE s.id=?', (sample_id,)
+            ' FROM sample s JOIN sound_asset a ON a.id=s.asset_id JOIN source src ON src.id=a.source_id WHERE s.id=? AND s.candidate_state<>2', (sample_id,)
         ).fetchone()
         if r is None:
             raise CoreError("sample-not-found", id=sample_id)

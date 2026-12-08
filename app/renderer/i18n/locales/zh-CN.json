@@ -2455,5 +2455,17 @@
   "error.music-original-bpm-required": "请先在原素材设置里填写原曲 BPM",
   "error.music-target-bpm-required": "请先在顶栏填写目标 BPM",
   "error.music-nature-required": "请选择音乐采样",
-  "error.music-wav-handoff": "音乐采样请用 WAV 交接"
+  "error.music-wav-handoff": "音乐采样请用 WAV 交接",
+  "error.subtitle-candidate-save-first": "请先将字幕候选保存为采样。",
+  "error.subtitle-candidates-changed": "字幕候选已变化，请重新搜索。",
+  "sources.subtitleCandidates": "把字幕创建的采样段加入采样库",
+  "sources.subtitleCandidateTrack": "采用人声轨 {track}",
+  "sources.subtitleCandidateNoTrack": "请在「人声／音效与默认轨」里指定可用的默认人声轨。",
+  "library.subtitleCandidate": "字幕候选",
+  "library.keepSubtitleCandidate": "保存为采样",
+  "subimport.overlap.replaceAll": "替换已导入的字幕",
+  "subimport.status.update": "更新标注",
+  "edit.label.sample-keep-candidate": "保存字幕候选",
+  "error.subtitle-candidate-managed": "请编辑对应台词，或在原片设置中关闭字幕候选。",
+  "error.subtitle-candidate-expired": "字幕候选已过期，请重新选段再试。"
 }

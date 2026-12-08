@@ -241,3 +241,35 @@ def test_pool_cancel_and_rebuild(tmp_path):
         assert res and not res[0]["cancelled"]  # 新的进程池可用
     finally:
         pool.shutdown()
+
+
+def test_retired_subtitle_hit_and_inflight_search(core):
+    from test_subtitle_candidates import change
+
+    inline(core)
+    sid = core.conn.execute("SELECT source_id FROM sound_asset WHERE id=?", (core.aid,)).fetchone()[0]
+    core.edits.apply({"ops": [{"entity": "segment", "op": "create", "fields": {
+        "source_id": sid, "start": 1, "end": 2, "text": "test", "origin": "typed",
+    }}]})
+    core.edits.apply({"ops": [
+        {"entity": "asset", "id": core.aid, "version": 1, "fields": {"roles": ["vocal"]}},
+        {"entity": "source", "id": sid, "version": core.sources.get(sid)["version"], "fields": {"default_vocal": core.aid}},
+    ]})
+    change(core.conn, core.edits, "source", "source", sid, subtitle_candidates=True)
+    candidate, = core.samples.ids(sourceId=sid)
+    core.rhythm.set_bpm(120)
+    started = core.search.run_speech({"blocks": [{"vowel": "a"}]}, {}, bpm_override={"bpm": 170})
+    status = core.search.status(started["searchId"])
+    assert status["stats"]["bpm"] == 170
+    header = core.search.page(status["resultId"])["result"]
+    snapshot = core.search._speech_snapshots([candidate])[candidate]
+    hit = {"start": 1.0, "end": 1.5}
+    rid = core.search._write_set("speech", header["query"], header["scope"], header["params"], header["stats"],
+                                 [(candidate, None, snapshot, [hit])])
+    revision = core.search.candidate_revision
+    change(core.conn, core.edits, "source", "source", sid, subtitle_candidates=False)
+    assert core.search.page(rid)["rows"][0]["state"] == "stale"
+    with pytest.raises(CoreError, match="hit-stale"):
+        core.hits.resolve(rid, 0, 0)
+    core.search._finish("in-flight", [], None, {"kind": "speech", "candidateRevision": revision})
+    assert core.search.status("in-flight")["error"]["code"] == "subtitle-candidates-changed"

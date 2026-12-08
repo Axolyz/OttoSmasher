@@ -274,6 +274,7 @@ _register(
             "starred": FieldSpec(v_bool),
             "nature": FieldSpec(v_enum("speech", "pitched", "unpitched", "unclassified", "music")),
             "local_tags": FieldSpec(validate_local_tags, custom="local_tags"),
+            "candidate_state": FieldSpec(v_opt_int(0, 0)),
             # 判定区间（所有者 2026-10-09）：资产局部秒，存成原片秒；决定标签继承和读哪些文本段；必须在采样范围内
             "judge": FieldSpec(v_judge, custom="judge"),
             # 节奏参数（规格 09 §9.3–§9.4「分组与停顿」「人工占格」；阶段 6）：灵敏度、语段阈值、绑定分析版本的人工项
@@ -292,6 +293,7 @@ _register(
             "episode": FieldSpec(v_text(max_len=200)),
             "source_type": FieldSpec(v_text(max_len=100)),
             "original_bpm": FieldSpec(v_original_bpm),
+            "subtitle_candidates": FieldSpec(v_json, json=True),
             # 「作品与输入设置」（规格 05 §5.2）：分析音轨 = 第几条音频流；字幕文件只关联不导入，可清除
             "default_audio_stream": FieldSpec(v_opt_int(0, 999)),
             "subtitle_path": FieldSpec(v_opt_path),
@@ -318,11 +320,11 @@ _register(
             "edited": FieldSpec(v_bool),
             "speaker_edited": FieldSpec(v_bool),
             "speakers_withheld": FieldSpec(v_bool),
+            "provenance": FieldSpec(v_json, json=True),
         },
         creatable={
             "source_id": FieldSpec(v_text(min_len=1, max_len=64)),
             "origin": FieldSpec(v_enum("subtitle", "typed")),
-            "provenance": FieldSpec(v_json, json=True),
         },
         create_required=("source_id", "start", "end", "text", "origin"),
         soft_delete_column="deleted",
@@ -571,10 +573,25 @@ class EditService:
             if cur is None:
                 raise CoreError("edit-not-found", index=i, entity=entity, id=entity_id)
             before, version = cur
+            if entity == "source" and "subtitle_candidates" in new:
+                from .subtitle_candidates import configuration
+
+                enabled = new["subtitle_candidates"]
+                if not isinstance(enabled, bool):
+                    raise CoreError("edit-invalid", index=i, entity=entity, field="subtitle_candidates", reason="not-an-option")
+                new["subtitle_candidates"] = (before["subtitle_candidates"] or configuration(self.conn, entity_id)) if enabled else None
             expected = op.get("version")
             if expected != version:
                 raise CoreError("edit-conflict", index=i, entity=entity, id=entity_id, expected=expected, actual=version)
             diffs = {n: (before[n], v) for n, v in new.items() if before[n] != v}
+            if entity == "sample":
+                state = self._read(spec, entity_id, ["candidate_state"])[0]["candidate_state"]
+                if "candidate_state" in new and new["candidate_state"] is None:
+                    raise CoreError("edit-invalid", index=i, entity=entity, field="candidate_state", reason="not-an-option")
+                if state == 2:
+                    raise CoreError("sample-not-found", id=entity_id)
+                if state == 1 and diffs:
+                    diffs["candidate_state"] = (1, 0)
             # 用户改过的自动标记（撤销时随修改一起恢复）：段 / 音效提示改文本或边界 → edited；段改说话人 → speaker_edited；OP/ED 改边界 → edited
             for flag, names in _AUTO_FLAGS.get(spec.name, ()):
                 if flag not in new and set(diffs) & names:
@@ -806,6 +823,14 @@ class EditService:
         for p in plan:
             affected += effective_tags.affected_by_change(self.conn, p["entity"], p["id"], p["diffs"].keys())
         effective_tags.refresh(self.conn, affected)
+        from . import subtitle_candidates
+
+        sources = subtitle_candidates.affected(self.conn, plan)
+        changes = subtitle_candidates.refresh(self.conn, sources)
+        if any("candidate_state" in p["diffs"] for p in plan):
+            for source_id in sources:
+                changes.add("subtitle_candidates", source_id)
+        plan[-1]["derived_changes"] = changes.entities
         return edit_id
 
     def _encode_col(self, spec: EntitySpec, name: str, value: Any) -> Any:
@@ -1045,6 +1070,8 @@ def _changeset(plan: list[dict[str, Any]]) -> ChangeSet:
     cs = ChangeSet()
     for p in plan:
         cs.add(p["entity"], p["id"])
+        for entity, ids in p.get("derived_changes", {}).items():
+            cs.entities.setdefault(entity, set()).update(ids)
         if p["entity"] == "segment" and (p["op"] == "create" or set(p["diffs"]) & set(SEGMENT_CONTENT) or "deleted" in p["diffs"]):
             cs.add("segment_content", p["id"])
     return cs

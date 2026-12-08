@@ -56,7 +56,9 @@ class IndependenceService:
         """每个采样：时长、切片大约多大、要不要生成画面片段、是否已独立化。"""
         out = []
         for sid in dict.fromkeys(ids):
-            r = self.conn.execute('SELECT s.id, s.name, s.asset_id, s.start, s."end", s.independent FROM sample s WHERE s.id = ?', (sid,)).fetchone()
+            r = self.conn.execute('SELECT s.id, s.name, s.asset_id, s.start, s."end", s.independent, s.candidate_state FROM sample s WHERE s.id = ?', (sid,)).fetchone()
+            if r is not None and r["candidate_state"]:
+                raise CoreError("subtitle-candidate-save-first")
             if r is None:
                 raise CoreError("sample-not-found", id=sid)
             asset = assets_mod.get(self.conn, r["asset_id"])
@@ -74,7 +76,9 @@ class IndependenceService:
     def submit(self, ids: list[str], delete_source: str | None = None) -> dict[str, Any]:
         items = []
         for sid in dict.fromkeys(ids):
-            r = self.conn.execute('SELECT id, name, asset_id, start, "end", independent FROM sample WHERE id = ?', (sid,)).fetchone()
+            r = self.conn.execute('SELECT id, name, asset_id, start, "end", independent, candidate_state FROM sample WHERE id = ?', (sid,)).fetchone()
+            if r is not None and r["candidate_state"]:
+                raise CoreError("subtitle-candidate-save-first")
             if r is None:
                 raise CoreError("sample-not-found", id=sid)
             if r["independent"]:
