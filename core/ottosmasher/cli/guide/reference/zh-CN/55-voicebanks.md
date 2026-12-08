@@ -10,7 +10,7 @@
 | 试听 | 用 `playback.resolveAsset`，或按条目的资产局部坐标用 `exports.range` 导出 WAV。听上下文时使用同一音轨的原句范围。基频测量和音素对齐分别核对。 |
 | 审核 | 用 `voicebanks.previewUpdate` 预览修改。把同一份修改、版本和 `previewToken` 交给 `voicebanks.update`，其中包含要处理的格或条目 ID 以及审核决定。发生版本冲突时重新读取再提交。用抽查与疑点条目各自的证据确认。 |
 | 重跑单条对齐 | 运行 `voicebanks.realign --wait`，用 `voicebanks.realignResults` 读建议。试听比较后再写入项目。 |
-| 撤销 | `voicebanks.undo` 撤销对应项目最近的修改。核对项目里的结果再继续操作。 |
+| 撤销 | `voicebanks.undo` 撤销对应项目最近的修改。项目修改也出现在 `edits.history`，可按记录的 agent 会话撤回。核对项目里的结果再继续操作。 |
 | 导出 | 用 `voicebanks.exportPreview` 核对覆盖范围、待审条目与错误。带上预览的版本和目标，运行 `voicebanks.export --wait`。 |
 
 `otto call voicebanks.create '{"name":"日语 CV 试听","kind":"utau"}'` 可以新建空项目。逐步把选择写进项目，在桌面工作台打开同一个项目继续核对。

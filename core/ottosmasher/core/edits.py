@@ -250,6 +250,7 @@ class EntitySpec:
     creatable: dict[str, FieldSpec] = field(default_factory=dict)  # 新建时可给的额外字段
     create_required: tuple[str, ...] = ()
     soft_delete_column: str | None = None  # 新建被撤销时置 1
+    internal: bool = False
 
 
 def _q(col: str) -> str:
@@ -421,6 +422,10 @@ _register(
 )
 # 设置：键值对象，ID = 设置键，唯一字段 value；没存过的取默认值（版本 0）
 _register(EntitySpec("setting", "setting", {"value": FieldSpec(v_json, json=True)}))
+_register(EntitySpec("voicebank_project", "voicebank_project", {
+    "name": FieldSpec(v_text(min_len=1, max_len=120)),
+    "state": FieldSpec(v_json, json=True),
+}, internal=True))
 
 _BOOL_COLUMNS = {"starred", "deleted", "user_edited", "independent", "bind_pictures", "edited", "speaker_edited", "speakers_withheld"}
 # 段长度上限（秒）：采样读段的查询用它作下界（3 万条时保持 0.1 秒级）
@@ -525,7 +530,7 @@ class EditService:
 
     # ---------- 校验与对比（预览、应用共用）
 
-    def _plan(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
+    def _plan(self, batch: dict[str, Any], *, internal: bool = False) -> list[dict[str, Any]]:
         ops = batch.get("ops")
         if not isinstance(ops, list) or not ops:
             raise CoreError("edit-empty")
@@ -543,7 +548,7 @@ class EditService:
         for i, op in enumerate(ops):
             entity = op.get("entity")
             spec = ENTITIES.get(entity)  # type: ignore[arg-type]
-            if spec is None:
+            if spec is None or (spec.internal and not internal):
                 raise CoreError("edit-unknown-entity", index=i, entity=entity)
             kind = op.get("op", "update")
             fields = op.get("fields")
@@ -758,10 +763,10 @@ class EditService:
         plan = self._plan(batch)
         return {"changes": [_wire(p) for p in plan]}
 
-    def apply(self, batch: dict[str, Any]) -> dict[str, Any]:
+    def apply(self, batch: dict[str, Any], *, internal: bool = False) -> dict[str, Any]:
         label = batch.get("label") or {"code": "edit", "args": {}}
         with transaction(self.conn):
-            plan = self._plan(batch)  # 在写事务里重新校验，避免预览与应用之间被改
+            plan = self._plan(batch, internal=internal)  # 在写事务里重新校验，避免预览与应用之间被改
             real = [p for p in plan if p["diffs"]]
             if not real:
                 return {"edit_id": None, "changes": []}
@@ -1017,6 +1022,15 @@ class EditService:
             return False
         changes = self.conn.execute("SELECT * FROM edit_change WHERE edit_id=? ORDER BY idx", (e["id"],)).fetchall()
         return all(self._still_after(c) for c in changes)
+
+    def latest_for_entity(self, entity: str, entity_id: str) -> tuple[str, bool] | None:
+        row = self.conn.execute(
+            "SELECT e.* FROM edit e JOIN edit_change c ON c.edit_id=e.id"
+            " WHERE c.entity=? AND c.entity_id=? AND e.undo_of IS NULL AND e.undone_by IS NULL"
+            " ORDER BY e.seq DESC LIMIT 1",
+            (entity, entity_id),
+        ).fetchone()
+        return None if row is None else (row["id"], self._undoable(row, self._barrier_seq()))
 
     def undo_one(self, edit_id: str) -> dict[str, Any]:
         """撤销指定的一条（操作历史面板）：只撤它改过、之后又没被别的修改动过的那条；否则说明为什么不行。"""

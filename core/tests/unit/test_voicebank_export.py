@@ -15,7 +15,7 @@ from ottosmasher.core import assets
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.sources import SourceService
 from ottosmasher.core.voicebank_exports import VoicebankExportService
-from ottosmasher.jobs.voicebank_export import JOB_KIND, RATE, publish, run_job
+from ottosmasher.jobs.voicebank_export import JOB_KIND, RATE, export_issues, publish, run_job
 from ottosmasher.media import peaks
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
@@ -146,7 +146,7 @@ def test_diffsinger_alignment_covers_wave_and_holds_out_whole_episode(params, tm
     }
 
 
-def test_diffsinger_manual_split_is_per_role_and_checks_both_splits_across_corpus(params, tmp_path):
+def test_diffsinger_manual_split_checks_both_splits_across_roles(params, tmp_path):
     first, second, third = params["items"]
     first["validation"] = False
     second["validation"] = None
@@ -159,6 +159,16 @@ def test_diffsinger_manual_split_is_per_role_and_checks_both_splits_across_corpu
     coverage = list(manifest["phonemeCoverage"].values())
     assert [x["splitPolicy"] for x in coverage] == ["manual", "manual"]
     assert [(x["trainClips"], x["validationClips"]) for x in coverage] == [(0, 1), (2, 0)]
+
+
+def test_diffsinger_automatic_clips_follow_explicit_held_out_source(params, tmp_path):
+    first, second, third = params["items"]
+    first["validation"] = True
+    second.update(sourceId=first["sourceId"], speaker="京子")
+    third["validation"] = False
+    out = _run(params, tmp_path, "diffsinger")
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert [clip["split"] for clip in manifest["items"]] == ["validation", "validation", "train"]
 
 
 @pytest.mark.parametrize(("validation", "reason"), [
@@ -182,6 +192,17 @@ def test_invalid_metadata_does_not_leave_a_package(params, tmp_path):
         run_job({**params, "target": "gpt-sovits"}, ctx)
     assert exc.value.args_ == {"id": "item-1", "reason": "gpt-text"}
     assert not ctx.job_dir.exists()
+
+
+def test_export_preflight_identifies_each_item_with_invalid_metadata(params):
+    params["items"][0]["text"] = "a|b"
+    params["items"][1]["text"] = "a\nb"
+    params["items"][2]["speaker"] = " "
+    assert [issue.args_ for issue in export_issues({**params, "target": "gpt-sovits"})] == [
+        {"id": "item-1", "reason": "gpt-text"},
+        {"id": "item-2", "reason": "gpt-text"},
+        {"id": "item-3", "reason": "speaker-required"},
+    ]
 
 
 @pytest.mark.parametrize(("missing_sp", "missing_ap", "reason"), [

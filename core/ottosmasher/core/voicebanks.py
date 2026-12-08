@@ -148,13 +148,14 @@ def _spot_check(clips: list[Dict]) -> None:
 
 
 class VoicebankService:
-    def __init__(self, conn, ws, jobs, samples, speech, primitives, emit) -> None:
+    def __init__(self, conn, ws, jobs, samples, speech, primitives, edits, emit) -> None:
         self.conn = conn
         self.ws = ws
         self.jobs = jobs
         self.samples = samples
         self.speech = speech
         self.primitives = primitives
+        self.edits = edits
         self.emit = emit
         jobs.adopters[JOB_KIND] = self._adopt_search
 
@@ -185,9 +186,8 @@ class VoicebankService:
             slot["stale"] = bool(slot["selected"] and self._stale(slot["selected"], checks))
         for clip in state["clips"]:
             clip["stale"] = self._stale(clip, checks)
-        state["canUndo"] = self.conn.execute(
-            "SELECT 1 FROM voicebank_revision WHERE project_id=? LIMIT 1", (project_id,)
-        ).fetchone() is not None
+        edit = self.edits.latest_for_entity("voicebank_project", project_id)
+        state["canUndo"] = edit[1] if edit is not None else self._legacy_revision(project_id) is not None
         return state | _summary(row, state)
 
     def create(self, name: str, kind: str) -> Dict:
@@ -219,24 +219,13 @@ class VoicebankService:
         return self.get(project_id)
 
     def _save(self, row: Any, state: Dict, name: str | None = None, *, result: bool = True):
-        encoded = dumps(state)
         name = row["name"] if name is None else name
-        if encoded == row["state"] and name == row["name"]:
-            return self.get(row["id"]) if result else None
-        with transaction(self.conn):
-            who, session = actor.current(self.conn)
-            cur = self.conn.execute("UPDATE voicebank_project SET state=?,name=?,version=version+1,updated_at=? WHERE id=? AND version=?",
-                                    (encoded, name, now_iso(), row["id"], row["version"]))
-            if cur.rowcount != 1:
-                self._load(row["id"], row["version"])
-            self.conn.execute(
-                "INSERT INTO voicebank_revision(project_id,version,name,state,actor,session) VALUES (?,?,?,?,?,?)",
-                (row["id"], row["version"], row["name"], row["state"], who, session),
-            )
-        if result:
-            return self._changed(row["id"], row["version"] + 1)
-        self.emit("voicebanks.changed", {"id": row["id"], "version": row["version"] + 1})
-        return None
+        self.edits.apply({
+            "label": {"code": "voicebank-project", "args": {"name": name}},
+            "ops": [{"entity": "voicebank_project", "id": row["id"], "version": row["version"],
+                     "fields": {"name": name, "state": state}}],
+        }, internal=True)
+        return self.get(row["id"]) if result else None
 
     def archive(self, project_id: str, version: int, archived: bool) -> Dict:
         row, state = self._load(project_id, version)
@@ -245,10 +234,12 @@ class VoicebankService:
 
     def undo(self, project_id: str, version: int) -> Dict:
         row, _state = self._load(project_id, version)
+        edit = self.edits.latest_for_entity("voicebank_project", project_id)
+        if edit is not None:
+            self.edits.undo_one(edit[0])
+            return self.get(project_id)
         with transaction(self.conn):
-            previous = self.conn.execute(
-                "SELECT * FROM voicebank_revision WHERE project_id=? ORDER BY version DESC LIMIT 1", (project_id,)
-            ).fetchone()
+            previous = self._legacy_revision(project_id)
             if previous is None:
                 raise _invalid("nothing-to-undo")
             cur = self.conn.execute("UPDATE voicebank_project SET name=?,state=?,version=version+1,updated_at=? WHERE id=? AND version=?",
@@ -257,6 +248,11 @@ class VoicebankService:
                 self._load(project_id, version)
             self.conn.execute("DELETE FROM voicebank_revision WHERE project_id=? AND version=?", (project_id, previous["version"]))
         return self._changed(project_id, version + 1)
+
+    def _legacy_revision(self, project_id: str):
+        return self.conn.execute(
+            "SELECT * FROM voicebank_revision WHERE project_id=? ORDER BY version DESC LIMIT 1", (project_id,)
+        ).fetchone()
 
     def _sound(self, asset_id: str, start: float, end: float, memo: Dict | None = None) -> tuple:
         key = ("asset", asset_id)
@@ -727,9 +723,15 @@ class VoicebankService:
                 self.verify_item(clip)
                 if clip["excluded"] or not clip["speaker"] or (target != "so-vits-svc" and not clip["text"]):
                     raise _invalid("clip-incomplete")
+                if target == "gpt-sovits" and any(char in clip["text"] for char in "|\n\r"):
+                    raise _invalid("gpt-text")
+                if target == "so-vits-svc" and clip["end"] - clip["start"] < 0.3:
+                    raise _invalid("svc-too-short")
                 if target == "diffsinger":
                     if not any(p["label"] not in _PAUSES for p in clip["phones"]):
                         raise _invalid("clip-incomplete")
+                    if any("/" in p["label"] or any(char.isspace() for char in p["label"]) for p in clip["phones"]):
+                        raise _invalid("phoneme-label")
                     _check_phones(clip["phones"], clip["start"], clip["end"])
             clip["approvals"][target] = self._reviewer() if edit["approve"] else None
         self._quality(clip)

@@ -173,61 +173,77 @@ def _pitch_map(registers: list[dict[str, Any]]) -> dict[int, str]:
     return pitch_map
 
 
-def validate_export(params: dict[str, Any]) -> None:
-    """Preflight every item with exact source and output sample bounds, without rendering."""
+def export_issues(params: dict[str, Any]) -> list[CoreError]:
+    """Report package and item errors using the exact bounds the worker will render."""
     target, items = params["target"], params["items"]
     if target not in TARGETS or not items:
-        raise _invalid("empty-export")
+        return [_invalid("empty-export")]
     if any(char in params["name"] for char in "\r\n"):
-        raise _invalid("invalid-name")
+        return [_invalid("invalid-name")]
+    issues: list[CoreError] = []
     if target == "utau":
-        _pitch_map(params["registers"])
+        try:
+            _pitch_map(params["registers"])
+        except CoreError as exc:
+            issues.append(exc)
         registers = {reg["id"] for reg in params["registers"]}
         seen: set[tuple[str, str]] = set()
         for item in items:
             alias, reg = item["alias"], item["registerId"]
             key = (alias.casefold(), reg)
             if not alias.strip() or _NO_ALIASES.search(alias) or key in seen or reg not in registers:
-                raise _invalid("utau-alias", item)
+                issues.append(_invalid("utau-alias", item))
+                continue
             seen.add(key)
-            _oto_values(item, _output_frames(item["audio"]))
-        return
+            try:
+                _oto_values(item, _output_frames(item["audio"]))
+            except CoreError as exc:
+                issues.append(exc)
+        return issues
     counts = Counter(item["speaker"].strip() for item in items)
     phonemes: set[str] = set()
-    roles: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for item in items:
-        speaker = item["speaker"].strip()
-        if not speaker:
-            raise _invalid("speaker-required", item)
-        frames = _output_frames(item["audio"])
-        if frames <= 0:
-            raise _invalid("wav-duration", item)
-        if target == "gpt-sovits":
-            text = item["text"].strip()
-            if not text or any(char in text for char in "|\n\r"):
-                raise _invalid("gpt-text", item)
-        elif target == "so-vits-svc":
-            if frames < round(RATE * .3):
-                raise _invalid("svc-too-short", item)
-            if counts[speaker] < 3:
-                raise _invalid("svc-speaker-needs-three", item)
-        else:
-            roles[speaker].append(item)
-            phonemes.update(label for label, _, _ in _span(item.get("phones", []), item["audio"], frames, item))
-    if target == "diffsinger":
+        try:
+            speaker = item["speaker"].strip()
+            if not speaker:
+                raise _invalid("speaker-required", item)
+            frames = _output_frames(item["audio"])
+            if frames <= 0:
+                raise _invalid("wav-duration", item)
+            if target == "gpt-sovits":
+                text = item["text"].strip()
+                if not text or any(char in text for char in "|\n\r"):
+                    raise _invalid("gpt-text", item)
+            elif target == "so-vits-svc":
+                if frames < round(RATE * .3):
+                    raise _invalid("svc-too-short", item)
+                if counts[speaker] < 3:
+                    raise _invalid("svc-speaker-needs-three", item)
+            else:
+                phonemes.update(label for label, _, _ in _span(item.get("phones", []), item["audio"], frames, item))
+        except CoreError as exc:
+            issues.append(exc)
+    if target == "diffsinger" and not issues:
         # DiffSinger's acoustic binarizer always checks that both reserved phones occur in the corpus.
         missing = {"SP", "AP"} - phonemes
         if missing == {"SP", "AP"}:
-            raise _invalid("diffsinger-silence-and-breath-required")
-        if "SP" in missing:
-            raise _invalid("diffsinger-silence-required")
-        if "AP" in missing:
-            raise _invalid("diffsinger-breath-required")
-        validation_count = sum(len(_validation_ids(role_items)[0]) for role_items in roles.values())
+            issues.append(_invalid("diffsinger-silence-and-breath-required"))
+        elif "SP" in missing:
+            issues.append(_invalid("diffsinger-silence-required"))
+        elif "AP" in missing:
+            issues.append(_invalid("diffsinger-breath-required"))
+        validation_count = len(_validation_ids(items)[0])
         if not validation_count:
-            raise _invalid("diffsinger-validation-required")
-        if validation_count == len(items):
-            raise _invalid("diffsinger-training-required")
+            issues.append(_invalid("diffsinger-validation-required"))
+        elif validation_count == len(items):
+            issues.append(_invalid("diffsinger-training-required"))
+    return issues
+
+
+def validate_export(params: dict[str, Any]) -> None:
+    issues = export_issues(params)
+    if issues:
+        raise issues[0]
 
 
 def _write_utau(package: Path, params: dict[str, Any], rendered: list[dict[str, Any]]) -> None:
@@ -264,14 +280,22 @@ def _write_gpt(package: Path, rendered: list[dict[str, Any]]) -> None:
 
 
 def _validation_ids(items: list[dict[str, Any]]) -> tuple[set[str], str]:
-    """Choose explicit validation clips, or hold out one complete source where possible."""
-    if any(item.get("validation") is not None for item in items):
-        return {item["id"] for item in items if item.get("validation") is True}, "manual"
+    """Hold out a complete source unless clips in it were explicitly placed in both splits."""
+    explicit = [item for item in items if item.get("validation") is not None]
+    validation_sources = {item["sourceId"] for item in explicit if item["validation"]}
+    train_sources = {item["sourceId"] for item in explicit if not item["validation"]}
+    if validation_sources:
+        validation = {item["id"] for item in items if item.get("validation") is True
+                      or (item.get("validation") is None and item["sourceId"] in validation_sources - train_sources)}
+        return validation, "manual"
     sources = Counter(item["sourceId"] for item in items)
-    if len(sources) > 1:
-        test_source = min(sources, key=lambda source: (sources[source], source))
-        return {item["id"] for item in items if item["sourceId"] == test_source}, "source"
-    return {items[-1]["id"]} if len(items) > 1 else set(), "clip"
+    eligible = sources.keys() - train_sources
+    if len(sources) > 1 and eligible:
+        test_source = min(eligible, key=lambda source: (sources[source], source))
+        return {item["id"] for item in items if item["sourceId"] == test_source}, "manual" if explicit else "source"
+    last_auto = next((item["id"] for item in reversed(items) if item.get("validation") is None), None)
+    validation = {last_auto} if len(items) > 1 and last_auto is not None else set()
+    return validation, "manual" if explicit else "clip"
 
 
 def _write_diffsinger(package: Path, rendered: list[dict[str, Any]]) -> dict[str, Any]:
@@ -296,9 +320,9 @@ def _write_diffsinger(package: Path, rendered: list[dict[str, Any]]) -> dict[str
     _write_text(package / "dictionaries" / "ja.txt", "".join(f"{p}\t{p}\n" for p in sorted(phonemes - {"AP", "SP"})))
     datasets = []
     coverage: dict[str, Any] = {}
+    validation_ids, split_policy = _validation_ids(rendered)
     for speaker_id, (role, role_items) in enumerate(sorted(recordings.items())):
         _write_csv(package / "dataset" / role / "transcriptions.csv", ["name", "ph_seq", "ph_dur"], rows[role])
-        validation_ids, split_policy = _validation_ids(role_items)
         validation = [Path(item["file"]).stem for item in role_items if item["id"] in validation_ids]
         for item in role_items:
             item["split"] = "validation" if item["id"] in validation_ids else "train"

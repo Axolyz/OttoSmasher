@@ -20,17 +20,23 @@ export function VoicebankExport({ project, target, onTarget, disabled }: { proje
   const [partial, setPartial] = useState(false);
   const [snapshot, setSnapshot] = useState<{ partial: boolean; value: Result<"voicebanks.exportPreview"> } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [job, setJob] = useState<JobSummary | null>(null);
+  const [jobs, setJobs] = useState<Partial<Record<"utau" | TrainingTarget, { version: number; job: JobSummary }>>>({});
   const setTasksOpen = useApp((state) => state.setTasksOpen);
   const nextRequest = useGeneration();
   const format = project.kind === "utau" ? "utau" : target;
+  const savedJob = jobs[format];
+  const job = savedJob?.version === project.version ? savedJob.job : undefined;
   const preview = snapshot && snapshot.value.version === project.version && snapshot.value.target === format && snapshot.partial === partial ? snapshot.value : null;
   const running = job && !job.finished_at;
   const path = job?.status === "succeeded" ? (job.result as { path?: unknown } | null)?.path : null;
 
   useCoreEvent("job.updated", (data) => {
     const changed = data as JobSummary;
-    if (changed.id === job?.id) setJob(changed);
+    setJobs((previous) => {
+      const owner = (["utau", ...TARGETS] as const).find((key) => previous[key]?.job.id === changed.id);
+      const saved = owner && previous[owner];
+      return owner && saved ? { ...previous, [owner]: { ...saved, job: changed } } : previous;
+    });
   });
   const refresh = async () => {
     const current = nextRequest();
@@ -49,10 +55,11 @@ export function VoicebankExport({ project, target, onTarget, disabled }: { proje
     setBusy(true);
     try {
       const result = await call("voicebanks.export", { id: project.id, version: project.version, target: format, partial, token: preview.token });
-      setJob(result);
+      setJobs((previous) => ({ ...previous, [format]: { version: project.version, job: result } }));
       setTasksOpen(true);
       const latest = await call("jobs.get", { id: result.id });
-      setJob((previous) => previous?.id === latest.id && previous.finished_at ? previous : latest);
+      setJobs((previous) => previous[format]?.job.id === latest.id && !previous[format]?.job.finished_at
+        ? { ...previous, [format]: { version: project.version, job: latest } } : previous);
     } catch (error) {
       reportError(error);
     } finally {

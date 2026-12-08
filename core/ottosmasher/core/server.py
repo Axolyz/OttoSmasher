@@ -608,7 +608,7 @@ class Core:
         from .voicebank_exports import VoicebankExportService
         from .voicebanks import VoicebankService
 
-        self.voicebanks = VoicebankService(self.conn, self.ws, self.jobs, self.samples, self.speech, self.primitives, self.emit)
+        self.voicebanks = VoicebankService(self.conn, self.ws, self.jobs, self.samples, self.speech, self.primitives, self.edits, self.emit)
         self.voicebank_exports = VoicebankExportService(self.conn, self.ws, self.jobs, self.voicebanks)
         from .hits import HitService
 
@@ -691,6 +691,10 @@ class Core:
         return result
 
     def _on_change(self, cs: ChangeSet) -> None:
+        for project_id in sorted(cs.entities.get("voicebank_project", ())):
+            row = self.conn.execute("SELECT version FROM voicebank_project WHERE id=?", (project_id,)).fetchone()
+            if row is not None:
+                self.emit("voicebanks.changed", {"id": project_id, "version": row["version"]})
         if "subtitle_candidates" in cs.entities and getattr(self, "search", None):
             self.search.candidate_revision += 1
         self.emit("data.changed", cs.to_wire())
