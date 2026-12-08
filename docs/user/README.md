@@ -7,6 +7,7 @@
 | 手头没有任何字幕 | [处理没有字幕的视频](how-to.md#处理没有字幕的视频) |
 | 清洗、对轴、拆行和标说话人 | [预处理字幕](how-to.md#预处理字幕) |
 | 完成某件具体的事     | [操作指南](how-to.md)                   |
+| 制作日语声库 | [UTAU 声库和训练语料](how-to.md#制作日语声库) |
 | 让 agent 帮你做  | [让 agent 操作 OttoSmasher](agents.md) |
 | 查字幕写法、快捷键、设置 | [参考](reference.md)                  |
 | 弄清楚它是怎么工作的   | [概念](concepts.md)                   |

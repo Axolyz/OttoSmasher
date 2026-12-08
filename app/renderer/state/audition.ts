@@ -12,6 +12,7 @@ type AuditionTarget =
   | { kind: "sample"; sampleId: string }
   | { kind: "hit"; ref: HitRefParams }
   | { kind: "stem"; assetId: string }
+  | { kind: "voicebank"; id: string }
   | { kind: "flatten" };
 
 interface AuditionRequest {

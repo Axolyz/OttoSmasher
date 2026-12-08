@@ -19,3 +19,28 @@
 .ctxTarget { border: 1px dashed var(--line); border-radius: var(--r-md); padding: 10px 14px; color: var(--muted); font-size: var(--fs-sm); }
 .demoBox { height: 300px; display: flex; border: 1px solid var(--line2); border-radius: var(--r-lg); overflow: hidden; background: var(--bg); }
 .demoTable { height: 340px; display: flex; flex-direction: column; }
+
+.workspace { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.workspace h2, .workspace h3, .workspace h4, .section h3, .section h4 { margin: 0; }
+.workspace h2 { font-size: var(--fs-lg); }
+.workspace h3, .section h3 { font-size: var(--fs-md); }
+.workspace h4, .section h4 { font-size: var(--fs-sm); }
+.projectName { align-self: center; overflow-wrap: anywhere; }
+.section { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line2); border-radius: var(--r-xl); background: var(--s1); }
+.hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.regions { display: flex; flex-direction: column; gap: 10px; padding: 2px 6px 14px 8px; min-width: 0; }
+.regions ul { margin: 0; padding-inline-start: 18px; }
+.regions h3 { overflow-wrap: anywhere; }
+.register { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: 8px; align-items: end; padding: 8px; background: var(--bg); border-radius: var(--r-md); }
+.register > div, .fields > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.register > div > span, .fields > div > span { color: var(--muted); font-size: var(--fs-xs); }
+.fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.candidates { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.candidates button, .ellipsis { max-width: 100%; }
+.candidates button > span:first-child, .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evidence { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: var(--fs-sm); }
+.wave { min-width: 0; }
+.phoneButtons { display: flex; flex-wrap: wrap; max-height: 125px; overflow: auto; gap: 4px; }
+.corpusList { position: relative; min-width: 0; }
+.corpusList:has([data-testid="voicebank-batch"]) { padding-bottom: 42px; }

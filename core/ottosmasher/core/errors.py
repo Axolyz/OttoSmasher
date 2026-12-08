@@ -28,6 +28,11 @@ class CoreError(Exception):
 _RULE_ARGS = ("reason", "max", "detail", "group", "sample")
 
 ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
+    "voicebank-invalid": (("reason",), "The voicebank project operation or value is invalid."),
+    "voicebank-not-found": (("id",), "No such voicebank project."),
+    "voicebank-changed": (("expected", "actual"), "The voicebank project has changed since you opened it."),
+    "voicebank-stale": (("id",), "The saved audio or analysis for this entry has changed."),
+    "voicebank-export-invalid": (("reason", "id"), "The selected clips cannot be exported as a valid voicebank package."),
     "external-track-format": (("path",), "Choose an external audio file with one audio stream."),
     "external-track-duration": (("expected", "actual"), "External audio must have exactly the decoded duration of the source."),
     "source-media-unavailable": (("id",), "The source no longer has its original media."),

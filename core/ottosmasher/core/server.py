@@ -36,6 +36,7 @@ from . import text_layer as text_layer_mod
 from . import assets as assets_mod
 from . import playback as playback_mod
 from . import sample_filter, saved_filters, text_search
+from . import voicebank_review
 from . import visuals as visuals_mod
 from .exports import ExportService, export_range
 from .samples import SampleService
@@ -399,6 +400,37 @@ class Core:
         r("measure.f0", "read", T.AssetRangeParams, T.F0Frames, "FCPE pitch/confidence/energy frames of an asset range (unmeasured frames are NaN).",
           lambda p: self.speech.f0(p["assetId"], float(p["start"]), float(p["end"])))
         r("speech.results", "read", T.JobIdParams, list[T.SpeechResultRow], "Per-item results of a speech analysis job.", lambda p: self.speech.results(p["jobId"]))
+        # ---- Voicebank workbenches
+        r("voicebanks.list", "read", T.NoParams, list[T.VoicebankSummary], "List voicebank projects, including archived projects.",
+          lambda p: self.voicebanks.list())
+        r("voicebanks.get", "read", T.IdParams, T.VoicebankProject, "Read a voicebank project with selections, drafts, and per-target approvals.",
+          lambda p: self.voicebanks.get(p["id"]))
+        r("voicebanks.reviewPage", "read", T.VoicebankReviewPageParams, T.VoicebankReviewPage, "Page corpus clips with draft, baseline, issues, and review evidence.",
+          lambda p: voicebank_review.page(self.voicebanks, p))
+        r("voicebanks.presets", "read", T.NoParams, T.VoicebankPresets, "Japanese vowel and standard CV alias presets.",
+          lambda p: self.voicebanks.presets())
+        r("voicebanks.create", "write", T.VoicebankCreateParams, T.VoicebankProject, "Create a UTAU or training corpus project.",
+          lambda p: self.voicebanks.create(p["name"], p["kind"]))
+        r("voicebanks.previewUpdate", "read", T.VoicebankUpdateParams, T.VoicebankUpdatePreview, "Validate an edit and freeze the changed item IDs without saving.",
+          lambda p: voicebank_review.preview_update(self.voicebanks, p))
+        r("voicebanks.update", "write", T.VoicebankUpdateParams, T.VoicebankProject, "Edit a project at the stated version, with an optional token from previewUpdate.",
+          lambda p: voicebank_review.update(self.voicebanks, p))
+        r("voicebanks.archive", "write", T.VoicebankArchiveParams, T.VoicebankProject, "Archive or reopen a voicebank project.",
+          lambda p: self.voicebanks.archive(p["id"], p["version"], p["archived"]))
+        r("voicebanks.undo", "write", T.VoicebankVersionParams, T.VoicebankProject, "Undo the last saved project change.",
+          lambda p: self.voicebanks.undo(p["id"], p["version"]))
+        r("voicebanks.search", "job", T.VoicebankVersionParams, T.JobSummary, "Rank up to five indexed UTAU clips for each alias and capture register.",
+          lambda p: self.voicebanks.search(p["id"], p["version"]))
+        r("voicebanks.collect", "write", T.VoicebankCollectParams, T.VoicebankProject, "Collect existing Japanese subtitle audio and phone timing into a corpus draft.",
+          lambda p: self.voicebanks.collect(p["id"], p["version"], p.get("sampleIds")))
+        r("voicebanks.realign", "job", T.VoicebankRealignParams, T.JobSummary, "Run pydomino for a corpus clip without changing its current project alignment.",
+          lambda p: self.voicebanks.realign(p["id"], p["version"], p["clipId"]))
+        r("voicebanks.realignResults", "read", T.VoicebankRealignResultsParams, T.VoicebankAlignmentProposal, "Read a project-local pydomino alignment proposal and whether it is still current.",
+          lambda p: self.voicebanks.realign_results(p["id"], p["jobId"]))
+        r("voicebanks.exportPreview", "read", T.VoicebankExportPreviewParams, T.VoicebankExportPreview, "Preview the contents, blockers, and skipped items of a target package.",
+          lambda p: self.voicebank_exports.preview(p))
+        r("voicebanks.export", "job", T.VoicebankExportParams, T.JobSummary, "Write a target voicebank package using a current export preview token.",
+          lambda p: self.voicebank_exports.submit(p))
         # 原始能力（layer = primitive）：只算、不改资料库；声音可以是库里的音轨或任意文件
         r("speech.align", "job", T.SpeechAlignParams, T.JobSummary,
           "Align Japanese text to audio (asset range or any file) without storing anything: phoneme / mora / word times; `lines` instead of `text` also gives each line's span. The window must tightly bracket the speech.",
@@ -573,6 +605,11 @@ class Core:
         from .acoustic import AcousticService
 
         self.search = SearchService(self.conn, self.ws, self.jobs, self.samples, self.speech, self.support_dir, emit=self.emit, rhythm=self.rhythm, post=self.post)
+        from .voicebank_exports import VoicebankExportService
+        from .voicebanks import VoicebankService
+
+        self.voicebanks = VoicebankService(self.conn, self.ws, self.jobs, self.samples, self.speech, self.primitives, self.emit)
+        self.voicebank_exports = VoicebankExportService(self.conn, self.ws, self.jobs, self.voicebanks)
         from .hits import HitService
 
         self.hits = HitService(self.conn, self.search, self.rhythm, self.handoff, self.exports)

@@ -34,6 +34,8 @@ export function PagedTable<T extends { id: string }>(props: {
   onChecked?: (next: Set<string>) => void;
   isSelectable?: (row: T) => boolean;
   checkLabel?: (row: T) => string;
+  /** 服务端分页时只勾当前表中的条目。 */
+  checkAllLabel?: string;
   /** 不可勾选的行是否画淡（默认是：不可选 = 不可用）；结果表里不可勾的行只是不需要勾，传 false */
   fadeUnselectable?: boolean;
   pageSize?: number;
@@ -78,7 +80,7 @@ export function PagedTable<T extends { id: string }>(props: {
                   isIndeterminate={head === "some"}
                   isDisabled={!selectableIds.length}
                   onChange={() => props.onChecked?.(toggleHeader(checked, selectableIds))}
-                  label={t("table.checkAllPages", { n: selectableIds.length })}
+                  label={props.checkAllLabel ?? t("table.checkAllPages", { n: selectableIds.length })}
                   testId="table-check-all"
                 />
               </Column>

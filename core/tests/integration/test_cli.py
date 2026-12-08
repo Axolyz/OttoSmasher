@@ -52,6 +52,49 @@ def test_status_call_and_exit_codes(app):
     assert rc == 0 and u["undone"] == 1
 
 
+def test_voicebank_projects_share_versions_with_desktop_and_survive_restart(tmp_path):
+    root = tmp_path / "声库"
+
+    def call(method, params, session="voicebank-test"):
+        rc, result, error = otto(root, "call", method, json.dumps(params), session=session)
+        assert rc == 0, (result, error)
+        return result
+
+    core = CoreProc(root)
+    try:
+        bank = call("voicebanks.create", {"kind": "utau", "name": "日语 CV"})
+        expected = {"id": bank["id"], "version": bank["version"]}
+        assert len(bank["slots"]) == 5
+        preview = call("voicebanks.previewUpdate", {**expected, "name": "CV review"})
+        assert preview["changed"] and call("voicebanks.get", {"id": bank["id"]})["name"] == bank["name"]
+        rc, bad_token, _ = otto(root, "call", "voicebanks.update", json.dumps(
+            {**expected, "name": "Different draft", "previewToken": preview["token"]}), session="voicebank-test")
+        assert rc != 0 and bad_token["error"]["args"]["reason"] == "stale-preview"
+        updated = call("voicebanks.update", {**expected, "name": "CV review", "previewToken": preview["token"]})
+        desktop = core.call("voicebanks.update", id=bank["id"], version=updated["version"], name="Desktop review")["r"]
+
+        rc, conflict, _ = otto(root, "call", "voicebanks.update", json.dumps({**expected, "name": "Old edit"}))
+        assert rc != 0 and conflict["error"]["code"] == "voicebank-changed"
+        assert conflict["error"]["args"]["actual"] == desktop["version"]
+
+        archived = call("voicebanks.archive", {"id": bank["id"], "version": desktop["version"], "archived": True})
+        assert archived["archived"]
+    finally:
+        core.p.stdin.close()
+        core.p.wait(timeout=20)
+
+    core = CoreProc(root)
+    try:
+        saved = call("voicebanks.get", {"id": bank["id"]})
+        assert saved["archived"] and saved["name"] == "Desktop review"
+        assert [row["id"] for row in saved["slots"]] == [row["id"] for row in bank["slots"]]
+        reopened = call("voicebanks.undo", {"id": bank["id"], "version": saved["version"]})
+        assert not reopened["archived"] and reopened["version"] > saved["version"]
+    finally:
+        core.p.stdin.close()
+        core.p.wait(timeout=20)
+
+
 def test_workflow_context_and_project_membership_are_opt_in(app, tmp_path):
     import numpy as np
     from ottosmasher.media import wavfile
