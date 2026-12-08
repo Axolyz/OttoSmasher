@@ -39,7 +39,7 @@ test("边界编辑、区段标签、编辑段文本、添加台词切开、提�
   };
   const y = box.y + 50;
 
-  // 1) 拖共用边界 2.0 → 2.5，保存（一次编辑，两段一起动），撤销
+  // 1) 两句相接时，用上方把手只拖下一句的起点 2.0 → 2.5，再撤销。
   await page.getByTestId("edit-bounds").click();
   await expect(page.getByTestId("edit-bar")).toBeVisible();
   await page.mouse.move(await xOf(2), y);
@@ -48,10 +48,11 @@ test("边界编辑、区段标签、编辑段文本、添加台词切开、提�
   await page.mouse.up();
   await expect(page.getByTestId("edit-start")).toBeVisible(); // 表单显示正在编辑的那条
   await page.getByTestId("edit-save").click();
-  await expect.poll(async () => (await anns(page, sid)).map((a) => [a.start, a.end].map((v) => v.toFixed(1)).join("-"))).toEqual(["1.0-2.5", "2.5-3.0"]);
+  const ranges = async () => (await anns(page, sid)).map((a) => [a.start, a.end].map((v) => v.toFixed(1)).join("-"));
+  await expect.poll(ranges).toEqual(["1.0-2.0", "2.5-3.0"]);
   await page.screenshot({ path: ".cache/playwright-results/bounds-saved.png" });
   await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(async () => (await anns(page, sid)).map((a) => a.end.toFixed(1))).toEqual(["2.0", "3.0"]);
+  await expect.poll(ranges).toEqual(["1.0-2.0", "2.0-3.0"]);
 
   // 2) Esc 放弃
   await page.getByTestId("edit-bounds").click();
