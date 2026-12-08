@@ -13,6 +13,7 @@ import type { Layer } from "../sources/Timeline";
 import { ReviewWave } from "./VoicebankReview";
 import { VoicebankScope } from "./VoicebankScope";
 import type { VoicebankCandidate, VoicebankProject, VoicebankSlot, WorkbenchProps } from "./VoicebankTypes";
+import { useVoicebankDraft } from "./useVoicebankDraft";
 import s from "./Tools.module.css";
 
 const OTO_FIELDS = ["offset", "consonant", "cutoff", "preutter", "overlap"] as const;
@@ -197,12 +198,19 @@ function UtauTake(props: {
   onSaved: (approved: boolean) => void;
 }) {
   const { take, slot } = props;
-  const usingSaved = !slot.stale && slot.selected?.id === take.id;
-  const initial = usingSaved ? slot.selected! : take;
-  const [range, setRange] = useState({ a: initial.start, b: initial.end });
   const [baseline] = useState(slot);
-  const changed = JSON.stringify(slot) !== JSON.stringify(baseline);
-  const [oto, setOto] = useState(usingSaved && slot.oto ? slot.oto : draftOto(take, range.a, range.b));
+  const usingSaved = !baseline.stale && baseline.selected?.id === take.id;
+  const initial = usingSaved ? baseline.selected! : take;
+  const baselineKey = JSON.stringify(baseline);
+  const changed = JSON.stringify(slot) !== baselineKey;
+  const initialDraft = {
+    range: { a: initial.start, b: initial.end },
+    oto: usingSaved && baseline.oto ? baseline.oto : draftOto(take, initial.start, initial.end),
+  };
+  const draft = useVoicebankDraft(`voicebank.${props.project.id}.utau.${slot.id}.${take.id}`, baselineKey, initialDraft);
+  const { range, oto } = draft.value;
+  const dirty = JSON.stringify(draft.value) !== JSON.stringify(initialDraft);
+  const editing = draft.ready && !props.busy && !changed;
   const offset = range.a + oto.offset / 1000;
   const end = oto.cutoff >= 0 ? range.b - oto.cutoff / 1000 : offset - oto.cutoff / 1000;
   const point = (field: typeof OTO_FIELDS[number], time: number) => ({ a: time, b: time, label: t(`voicebank.oto.${field}`), tone: "line" as const });
@@ -216,7 +224,10 @@ function UtauTake(props: {
   const valid = range.a <= take.onset && take.onset < range.b && offset >= range.a && end >= offset && end <= range.b + 0.000001 &&
     oto.preutter >= 0 && oto.consonant >= oto.preutter && offset + oto.consonant / 1000 <= end + 0.000001 && oto.overlap <= oto.preutter;
   const save = (approve: boolean) => void props.update({ slot: { id: slot.id, selectedId: take.id, start: range.a, end: range.b, oto, approve } }, props.project.version).then((next) => {
-    if (next) props.onSaved(approve);
+    if (next) {
+      draft.discard();
+      props.onSaved(approve);
+    }
   });
   return (
     <>
@@ -227,16 +238,22 @@ function UtauTake(props: {
       </div>
       {take.issues.length ? <Callout tone="warn"><ul>{take.issues.map((issue) => <li key={issue}>{issueText(issue)}</li>)}</ul></Callout> : null}
       {changed ? <Callout tone="warn">{t("voicebank.changed")}</Callout> : null}
-      <ReviewWave region={{ ...take, name: take.text }} range={range} context={take.contextRange} rangeDisabled={props.busy || changed} onRange={setRange} lanes={lanes} />
+      {dirty && !changed ? <p className={s.hint}>{t("voicebank.localDraft")}</p> : null}
+      <ReviewWave region={{ ...take, name: take.text }} range={range} context={take.contextRange} rangeDisabled={!editing}
+        onRange={(range) => draft.patch({ range })} lanes={lanes} />
       {!valid ? <Callout tone="warn">{t("voicebank.badOto")}</Callout> : null}
       <div className={s.fields}>
-        {OTO_FIELDS.map((field) => <div key={field}><span>{t(`voicebank.oto.${field}`)}</span><NumberField label={t(`voicebank.oto.${field}`)} value={oto[field]} onChange={(value) => setOto({ ...oto, [field]: value })} /></div>)}
+        {OTO_FIELDS.map((field) => <div key={field}><span>{t(`voicebank.oto.${field}`)}</span><NumberField label={t(`voicebank.oto.${field}`)}
+          value={oto[field]} isDisabled={!editing} onChange={(value) => draft.patch({ oto: { ...oto, [field]: value } })} /></div>)}
       </div>
       <div className={s.btns}>
-        <Button size="sm" variant="flat" isDisabled={props.busy || changed} onPress={() => setOto(draftOto(take, range.a, range.b))}>{t("voicebank.resetOto")}</Button>
-        {changed ? <Button size="sm" variant="flat" onPress={() => props.onSaved(false)}>{t("voicebank.resetDraft")}</Button> : null}
-        <Button isDisabled={props.busy || changed || !valid || !usable} onPress={() => save(false)} data-testid="voicebank-take-save">{t("voicebank.saveDraft")}</Button>
-        <Button variant="primary" isDisabled={props.busy || changed || !valid || !usable} onPress={() => save(true)} data-testid="voicebank-take-approve">{t("voicebank.approveNext")}</Button>
+        <Button size="sm" variant="flat" isDisabled={!editing} onPress={() => draft.patch({ oto: draftOto(take, range.a, range.b) })}>{t("voicebank.resetOto")}</Button>
+        {changed || dirty ? <Button size="sm" variant="flat" isDisabled={props.busy} onPress={() => {
+          draft.discard();
+          props.onSaved(false);
+        }}>{t(changed ? "voicebank.resetDraft" : "voicebank.discardDraft")}</Button> : null}
+        <Button isDisabled={!editing || !valid || !usable} onPress={() => save(false)} data-testid="voicebank-take-save">{t("voicebank.saveDraft")}</Button>
+        <Button variant="primary" isDisabled={!editing || !valid || !usable} onPress={() => save(true)} data-testid="voicebank-take-approve">{t("voicebank.approveNext")}</Button>
       </div>
     </>
   );

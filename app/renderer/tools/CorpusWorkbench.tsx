@@ -14,6 +14,7 @@ import { issueText, reviewerLabel } from "./UtauWorkbench";
 import { ReviewWave, type ReviewPhone } from "./VoicebankReview";
 import type { TrainingClip, TrainingTarget, WorkbenchProps } from "./VoicebankTypes";
 import { TARGETS, reportError } from "./VoicebankTypes";
+import { useVoicebankDraft } from "./useVoicebankDraft";
 import s from "./Tools.module.css";
 
 export function TargetPicker<K extends string>({ options, value, onChange }: { options: readonly K[]; value: K; onChange: (value: K) => void }) {
@@ -147,12 +148,13 @@ function ClipReview({ project, busy, update, clip, target, onSaved, onReload }: 
   clip: TrainingClip; target: TrainingTarget; onSaved: (advance: boolean) => void; onReload: () => void;
 }) {
   const [baseline] = useState(clip);
-  const changedExternally = JSON.stringify(clip) !== JSON.stringify(baseline);
-  const [range, setRange] = useState({ a: clip.start, b: clip.end });
-  const [text, setText] = useState(clip.text);
-  const [speaker, setSpeaker] = useState(clip.speaker);
-  const [phones, setPhones] = useState(clip.phones);
-  const [validation, setValidation] = useState(clip.validation ?? null);
+  const baselineKey = JSON.stringify(baseline);
+  const changedExternally = JSON.stringify(clip) !== baselineKey;
+  const draft = useVoicebankDraft(`voicebank.${project.id}.corpus.${clip.id}.${target}`, baselineKey, {
+    range: { a: baseline.start, b: baseline.end }, text: baseline.text, speaker: baseline.speaker,
+    phones: baseline.phones, validation: baseline.validation ?? null,
+  });
+  const { range, text, speaker, phones, validation } = draft.value;
   const [focus, setFocus] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -160,11 +162,12 @@ function ClipReview({ project, busy, update, clip, target, onSaved, onReload }: 
   const [job, setJob] = useState<JobSummary | null>(null);
   const [proposal, setProposal] = useState<Result<"voicebanks.realignResults"> | null>(null);
   const align = target === "diffsinger";
-  const editing = !busy && !changedExternally && !clip.stale && !clip.excluded;
+  const editing = draft.ready && !busy && !changedExternally && !clip.stale && !clip.excluded;
   const approval = clip.approvals[target];
   const rangeChanged = range.a !== clip.start || range.b !== clip.end;
   const splitChanged = align && validation !== (clip.validation ?? null);
-  const dirty = rangeChanged || text.trim() !== clip.text || speaker.trim() !== clip.speaker || phones !== clip.phones || splitChanged;
+  const phonesChanged = phones !== clip.phones && JSON.stringify(phones) !== JSON.stringify(clip.phones);
+  const dirty = rangeChanged || text.trim() !== clip.text || speaker.trim() !== clip.speaker || phonesChanged || splitChanged;
 
   useCoreEvent("job.updated", (data) => {
     const update = data as JobSummary;
@@ -193,12 +196,17 @@ function ClipReview({ project, busy, update, clip, target, onSaved, onReload }: 
       ...(!reset && rangeChanged ? { start: range.a, end: range.b } : {}),
       ...(!reset && text.trim() !== clip.text ? { text: text.trim() } : {}),
       ...(!reset && speaker.trim() !== clip.speaker ? { speaker: speaker.trim() } : {}),
-      ...(!reset && align && phones !== clip.phones ? { phones } : {}),
+      ...(!reset && align && phonesChanged ? { phones } : {}),
       ...(!reset && splitChanged ? { validation } : {}),
       ...(approve === undefined ? {} : { approve }),
       ...(excluded === undefined ? {} : { excluded }),
     };
-    void update({ clip: patch }, project.version).then((next) => { if (next) onSaved(approve === true || excluded === true); });
+    void update({ clip: patch }, project.version).then((next) => {
+      if (next) {
+        draft.discard();
+        onSaved(approve === true || excluded === true);
+      }
+    });
   };
   const requestAlignment = async () => {
     setStarting(true);
@@ -215,28 +223,33 @@ function ClipReview({ project, busy, update, clip, target, onSaved, onReload }: 
   };
   const applyAlignment = () => {
     if (!jobId || !proposal || proposal.stale) return;
-    void update({ clip: { id: clip.id, alignmentJobId: jobId, target } }, project.version).then((next) => { if (next) onSaved(false); });
+    void update({ clip: { id: clip.id, alignmentJobId: jobId, target } }, project.version).then((next) => {
+      if (next) {
+        draft.discard();
+        onSaved(false);
+      }
+    });
   };
   const replacePhones = (next: ReviewPhone[]) => {
-    setPhones(next.map((phone, index) => ({ ...phones[index], ...phone })));
+    draft.patch({ phones: next.map((phone, index) => ({ ...phones[index], ...phone })) });
     setProposal(null);
   };
   const index = focus === null ? -1 : Number(focus);
   const active = phones[index];
   const patchPhone = (patch: Partial<ReviewPhone>) => {
-    setPhones((rows) => rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+    draft.patch({ phones: phones.map((row, i) => i === index ? { ...row, ...patch } : row) });
     setProposal(null);
   };
   const splitPhone = () => {
     if (!active) return;
     const boundary = (active.start + active.end) / 2;
-    setPhones([...phones.slice(0, index), { ...active, end: boundary }, { ...active, start: boundary }, ...phones.slice(index + 1)]);
+    draft.patch({ phones: [...phones.slice(0, index), { ...active, end: boundary }, { ...active, start: boundary }, ...phones.slice(index + 1)] });
     setProposal(null);
   };
   const mergePhone = () => {
     const next = phones[index + 1];
     if (!active || !next) return;
-    setPhones([...phones.slice(0, index), { ...active, end: next.end }, ...phones.slice(index + 2)]);
+    draft.patch({ phones: [...phones.slice(0, index), { ...active, end: next.end }, ...phones.slice(index + 2)] });
     setProposal(null);
   };
   const process = starting || job?.status === "running" || job?.status === "queued" || (jobId !== null && job === null);
@@ -244,10 +257,12 @@ function ClipReview({ project, busy, update, clip, target, onSaved, onReload }: 
     (!align || phones.every((phone, i) => /^\S+$/u.test(phone.label) && phone.start >= range.a &&
       phone.start < phone.end && phone.end <= range.b && (!i || phone.start + 1e-6 >= phones[i - 1]!.end))));
   const setClipRange = (next: typeof range) => {
-    setRange(next);
     if (align && phones.some((phone) => phone.start < next.a || phone.end > next.b)) {
-      setPhones(phones.map((phone) => ({ ...phone, start: Math.max(next.a, phone.start), end: Math.min(next.b, phone.end) })).filter((phone) => phone.end > phone.start));
+      const clipped = phones.map((phone) => ({ ...phone, start: Math.max(next.a, phone.start), end: Math.min(next.b, phone.end) })).filter((phone) => phone.end > phone.start);
+      draft.patch({ range: next, phones: clipped });
       setFocus(null);
+    } else {
+      draft.patch({ range: next });
     }
     setProposal(null);
   };
@@ -255,17 +270,26 @@ function ClipReview({ project, busy, update, clip, target, onSaved, onReload }: 
   return <>
     <div className={s.toolbar}>
       <h3 lang="ja" data-user-data>{clip.text}</h3>
-      {(changedExternally || clip.stale) ? <Button size="sm" icon={<RotateCcw />} onPress={onReload}>{t("voicebank.resetDraft")}</Button> : null}
+      {(changedExternally || clip.stale || dirty) ? <Button size="sm" icon={<RotateCcw />} onPress={() => {
+        draft.discard();
+        onReload();
+      }}>{t(changedExternally || clip.stale ? "voicebank.resetDraft" : "voicebank.discardDraft")}</Button> : null}
     </div>
     {changedExternally ? <Callout tone="warn">{t("voicebank.changed")}</Callout> : null}
     {clip.stale ? <Callout tone="warn">
       <div className={s.btns}><span>{t("voicebank.clipStale")}</span><Button size="sm" isDisabled={busy} onPress={() => {
-        void update({ clip: { id: clip.id, refresh: true } }, project.version).then((next) => { if (next) onSaved(false); });
+        void update({ clip: { id: clip.id, refresh: true } }, project.version).then((next) => {
+          if (next) {
+            draft.discard();
+            onSaved(false);
+          }
+        });
       }}>{t("voicebank.refreshClip")}</Button></div>
     </Callout> : null}
     {clip.issues.length ? <Callout tone="warn"><ul>{clip.issues.map((issue) => <li key={issue}>{issueText(issue)}</li>)}</ul></Callout> : null}
     {clip.spotCheck ? <p className={s.hint}>{t("voicebank.spotHint")}</p> : null}
     {approval ? <p className={s.hint}>{reviewerLabel(approval.actor, approval.session)}</p> : null}
+    {dirty && editing ? <p className={s.hint}>{t("voicebank.localDraft")}</p> : null}
     <ReviewWave region={{ ...clip, name: clip.text }} range={range} context={[clip.original.start, clip.original.end]}
       rangeDisabled={!editing} onRange={setClipRange}
       phones={phones}
@@ -275,16 +299,16 @@ function ClipReview({ project, busy, update, clip, target, onSaved, onReload }: 
     <div className={s.fields}>
       <div>
         <span>{t("voicebank.text")}</span>
-        {editing ? <TextArea label={t("voicebank.text")} rows={2} value={text} lang="ja" onChange={(text) => { setText(text); setProposal(null); }} testId="voicebank-clip-text" /> : <p lang="ja" data-user-data>{text}</p>}
+        {editing ? <TextArea label={t("voicebank.text")} rows={2} value={text} lang="ja" onChange={(text) => { draft.patch({ text }); setProposal(null); }} testId="voicebank-clip-text" /> : <p lang="ja" data-user-data>{text}</p>}
       </div>
-      <div><span>{t("voicebank.speaker")}</span><TextField label={t("voicebank.speaker")} value={speaker} isDisabled={!editing} onChange={setSpeaker} /></div>
+      <div><span>{t("voicebank.speaker")}</span><TextField label={t("voicebank.speaker")} value={speaker} isDisabled={!editing} onChange={(speaker) => draft.patch({ speaker })} /></div>
     </div>
     {align ? <section className={s.section}>
       <div className={s.toolbar}>
         <h4>{t("voicebank.phones")}</h4>
         <Select label={t("voicebank.dataSplit")} prefix={t("voicebank.dataSplit")}
           value={validation === null ? "auto" : validation ? "validation" : "training"}
-          onChange={(split) => setValidation(split === "auto" ? null : split === "validation")}
+          onChange={(split) => draft.patch({ validation: split === "auto" ? null : split === "validation" })}
           options={[
             { id: "auto", label: t("voicebank.splitAuto") }, { id: "training", label: t("voicebank.splitTraining") },
             { id: "validation", label: t("voicebank.splitValidation") },

@@ -198,6 +198,11 @@ test("声库工作台：agent 更新同一条时，桌面旧草稿不能覆盖",
 
     await text.fill("かき");
     await expect(save).toBeEnabled();
+    await stage(page, "导出");
+    await stage(page, "复查");
+    await page.getByTestId("voicebank-clip").getByText("か").click();
+    await expect(text).toHaveValue("かき");
+    expect((await otto("voicebanks.get", { id: project.id })).version).toBe(before.version);
     const newer = await otto("voicebanks.update", {
       id: project.id, version: before.version,
       clip: { id: clip.id, text: "かー", target: "diffsinger", approve: true },

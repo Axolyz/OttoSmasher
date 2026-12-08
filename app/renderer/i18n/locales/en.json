@@ -2561,6 +2561,8 @@
   "voicebank.registers": "Recording and playback registers",
   "voicebank.removeBand": "Remove register {n}",
   "voicebank.resetDraft": "Reload draft",
+  "voicebank.discardDraft": "Discard draft edits",
+  "voicebank.localDraft": "Local draft · Save to update the project",
   "voicebank.resetOto": "Recalculate OTO from selection",
   "voicebank.restoreClip": "Restore clip",
   "voicebank.restoreProject": "Restore project",
