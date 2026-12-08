@@ -256,6 +256,7 @@
   "models.goDownload": "Download",
   "undo.done": "Undone: {label}",
   "edit.label.edit": "Data edit",
+  "edit.label.voicebank-project": "Edit voicebank project {name}",
   "edit.label.setting": "Change setting \"{name}\"",
   "edit.label.undo": "Undo",
   "edit.label.dictionary-save": "Save user dictionary (entries: {n})",

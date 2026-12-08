@@ -7,7 +7,7 @@ import shutil
 import sqlite3
 from typing import Any
 
-from ..jobs.voicebank_export import JOB_KIND, TARGETS, freeze_audio, path_component, publish, validate_export
+from ..jobs.voicebank_export import JOB_KIND, TARGETS, export_issues, freeze_audio, path_component, publish
 from ..media import probe
 from ..store.workspace import Workspace
 from .edits import dumps, loads
@@ -71,11 +71,8 @@ class VoicebankExportService:
             "scope": project["scope"], "partial": target == "utau" and params.get("partial", False),
             "cache": str(self.ws.data / "Cache"), "registers": project["registers"], "items": frozen,
         }
-        if not blockers:
-            try:
-                validate_export(payload)
-            except CoreError as exc:
-                blockers.append({"id": exc.args_["id"], "reason": exc.args_["reason"]})
+        if frozen or not blockers:
+            blockers.extend({"id": exc.args_["id"], "reason": exc.args_["reason"]} for exc in export_issues(payload))
         token = hashlib.sha256(dumps(payload).encode("utf-8")).hexdigest()
         return {
             "id": project["id"], "version": project["version"], "target": target, "token": token,

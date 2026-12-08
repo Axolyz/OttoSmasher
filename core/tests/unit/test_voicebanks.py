@@ -55,6 +55,21 @@ def test_project_edit_archive_and_undo_preserve_version_history(core):
     assert reverted["slots"] == original["slots"] and reverted["name"] == "One"
 
 
+def test_voicebank_edit_uses_shared_history_without_exposing_raw_state_writes(core):
+    project = rpc(core, "create", name="Bank", kind="corpus")
+    update = rpc(core, "update", actor={"kind": "agent", "session": "bank-edit"},
+                 id=project["id"], version=project["version"], name="Reviewed bank")
+    history = core.edits.history(session="bank-edit")
+    assert len(history) == 1 and history[0]["label"]["code"] == "voicebank-project" and history[0]["undoable"]
+    raw = core.dispatch({"id": 2, "m": "edits.apply", "p": {"batch": {"ops": [{
+        "entity": "voicebank_project", "id": project["id"], "version": update["version"], "fields": {"state": {}},
+    }]}}})
+    assert raw["e"]["code"] == "edit-unknown-entity"
+    assert core.edits.undo_session("bank-edit")["undone"] == 1
+    saved = rpc(core, "get", id=project["id"])
+    assert saved["version"] > update["version"] and saved["name"] == "Bank" and not saved["canUndo"]
+
+
 def test_corpus_original_preserves_source_and_approvals_are_per_target(core):
     seg = add_segment(core, 1.0, 2.3, speakers=["Speaker 1"])
     phones = [{"label": "k", "start": 1.06, "end": 1.2}, {"label": "a", "start": 1.2, "end": 2.24}]

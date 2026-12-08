@@ -256,6 +256,7 @@
   "models.goDownload": "去下载",
   "undo.done": "已撤销：{label}",
   "edit.label.edit": "资料修改",
+  "edit.label.voicebank-project": "修改声库项目 {name}",
   "edit.label.setting": "修改设置「{name}」",
   "edit.label.undo": "撤销",
   "edit.label.dictionary-save": "保存用户辞典（{n} 条）",
