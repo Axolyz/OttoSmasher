@@ -2,7 +2,7 @@
 // 统一列表（CollectionList：UI_PLAN §6.1 的全部集合规则）、批量条、可拖动的分栏、右侧舞台。
 // 本页自己的键（集合区）：Space 试听焦点的原声 · B 试听默认卡拍（近快；单音没有）· 1/2/3/0 设性质（勾选集或焦点，可撤销；改完留在原位，刷新后归位）·
 // S 星标 · ⌘F 聚焦查找栏的文字。条件变化清空勾选并提示；翻页保留勾选。
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Crosshair, MoreHorizontal, Plus, SquareStack, Star } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Crosshair, GripVertical, MoreHorizontal, Plus, SquareStack, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
 import { useThumb } from "../api/thumbs";
@@ -16,7 +16,7 @@ import { TextField } from "../components/Fields";
 import { Menu, type MenuItems, type MenuSpec, useContextMenu } from "../components/Menu";
 import { NATURES, NATURE_KEYS, NatureDot, NaturePicker } from "../components/NaturePicker";
 import { AnchoredPanel } from "../components/Panel";
-import { ConfirmDialog } from "../components/Overlay";
+import { ConfirmDialog, Tip } from "../components/Overlay";
 import { SplitPane } from "../components/SplitPane";
 import { Thumb } from "../components/Thumb";
 import { beginDragOut } from "../dragout";
@@ -43,8 +43,9 @@ import { StagePicture } from "./StagePicture";
 import { VideoDialog, type VideoRequest } from "./VideoDialog";
 import { IndependDialog } from "./IndependDialog";
 import { VisualDialog, type VisualTarget } from "../sources/VisualDialog";
+import { InputSettingsDialog, ReplaceMediaDialog, pickReplacement, type ReplacementRequest } from "../sources/SourceDialogs";
 import { Composer, type ComposerMode } from "./search/Composer";
-import { HitChips, HitLine } from "./search/HitLine";
+import { HitChips, HitLine, hitDragLabel } from "./search/HitLine";
 import { metricFilter, newMetricsDraft, restoreMetricsDraft } from "./search/MetricsComposer";
 import { newPitchDraft, pitchBlocks, pitchParams } from "./search/PitchComposer";
 import ss from "./search/Search.module.css";
@@ -63,8 +64,8 @@ const FIT_ROW_HEIGHT = 72;
 /** 导出文件名“音轨”段的固定词（随界面语言，规格 12 §12.1） */
 const trackWords = exportWords;
 type Purpose = "all" | Nature;
-const PURPOSES: Purpose[] = ["all", "speech", "pitched", "unpitched", "unclassified"];
-const KEY_OF: Record<Nature, string> = { speech: "1", pitched: "2", unpitched: "3", unclassified: "0" };
+const PURPOSES: Purpose[] = ["all", ...NATURES];
+const KEY_OF: Record<Nature, string> = { speech: "1", pitched: "2", unpitched: "3", music: "4", unclassified: "0" };
 /** 单音（调谐/非调谐）没有卡拍、没有 REAPER 交接（所有者 2026-10-06） */
 const isSingle = (n: Nature) => n === "pitched" || n === "unpitched";
 
@@ -75,7 +76,7 @@ function stubRow(id: string, name: string, assetId: string): SampleRow {
   return {
     id, asset_id: assetId, start: 0, end: 0, duration: 0, name, nature: "unclassified", starred: false, rating: null, language: null, created_via: "manual",
     created_at: "", version: 0, source_id: "", asset_origin: "", stream_ordinal: null, work: "", episode: "",
-    source_name: "", source_path: "", source_start: null, source_end: null, back_asset_id: null, media_state: "available", independent: false, people: [], analysis: "none",
+    source_name: "", source_bpm: null, source_path: "", source_start: null, source_end: null, back_asset_id: null, media_state: "available", independent: false, people: [], analysis: "none",
   } as SampleRow;
 }
 
@@ -133,6 +134,7 @@ export function LibraryPage() {
   const [purpose, setPurpose] = useState<Purpose>("all");
   // 检索浮层与固定结果（UI_PLAN §2.1、§2.4）
   const bpm = useApp((st) => st.bpm);
+  const tempoParams = bpm == null ? {} : { targetBpm: bpm };
   const [composer, setComposer] = useState<ComposerMode | null>(null);
   const [speechDraft, setSpeechDraft] = useState(newSpeechDraft);
   const [pitchDraft, setPitchDraft] = useState(newPitchDraft);
@@ -165,6 +167,8 @@ export function LibraryPage() {
   const [filterDialog, setFilterDialog] = useState<"save" | "manage" | "expr" | null>(null);
   const [batch, setBatch] = useState<{ kind: BatchKind; ids: string[] } | null>(null);
   const [visualFor, setVisualFor] = useState<VisualTarget | null>(null);
+  const [replaceFor, setReplaceFor] = useState<ReplacementRequest | null>(null);
+  const [sourceSettings, setSourceSettings] = useState<string | null>(null);
   const [videoFor, setVideoFor] = useState<VideoRequest | null>(null);
   const [independFor, setIndependFor] = useState<string[] | null>(null);
   const [picWide, setPicWide] = useState(false);
@@ -469,6 +473,7 @@ export function LibraryPage() {
     }
     if (version === "original" && sound === "voice") return playRange(r, r.start, r.end);
     return startAudition({ target: { kind: "sample", sampleId: r.id }, name: r.name, version, sound }, async () => {
+      if (version === "stretched" && r.nature === "music") return call("music.render", { id: r.id, ...tempoParams });
       const audio = await call("rhythm.render", { id: r.id, version, sound, plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false });
       return { ...audio, assetStart: version === "original" ? r.start : undefined };
     });
@@ -500,7 +505,7 @@ export function LibraryPage() {
     const done: string[] = [];
     for (const id of ids) {
       try {
-        const r = await call("exports.stretched", { id, words: trackWords(), plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false });
+        const r = await call("exports.stretched", { id, words: trackWords(), plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false, ...tempoParams });
         done.push(r.path);
         if (ids.length === 1) reveal(r.path, r.reused);
       } catch (e) {
@@ -539,9 +544,18 @@ export function LibraryPage() {
       fail(e);
     }
   };
-  /** 「交接 ▾」与右键里的导出项：整个采样（单音只有原声） */
+  const musicTempoLabel = (r: SampleRow) => r.source_bpm == null ? t("error.music-original-bpm-required")
+    : bpm == null ? t("error.music-target-bpm-required")
+    : t("music.tempo", { source: r.source_bpm, target: bpm });
+  /** 「交接 ▾」与右键里的导出项，按性质选择适用的动作。 */
   const handoffItems = (r: SampleRow, opts: AuditionOpts = {}): MenuItems =>
-    isSingle(r.nature)
+    r.nature === "music"
+      ? [
+          { id: "wav", label: t("handoff.wav"), run: () => void exportOriginal([r.id]) },
+          { id: "music-tempo", label: t("music.export", { tempo: musicTempoLabel(r) }), disabled: r.source_bpm == null || bpm == null, run: () => void exportStretched([r.id]) },
+          { id: "video", label: t("video.menu"), run: () => setVideoFor({ sample: r, ...opts }) },
+        ]
+      : isSingle(r.nature)
       ? [
           { id: "wav", label: t("handoff.wav"), run: () => void exportOriginal([r.id]) },
           { id: "video", label: t("video.menu"), run: () => setVideoFor({ sample: r, ...opts }) },
@@ -876,6 +890,19 @@ export function LibraryPage() {
   /** 舞台上的临时选择（方案、纯 mora）只作用于舞台上的试听与交接（所有者 2026-10-08） */
   const stageOpts = (id: string): AuditionOpts =>
     stageRhythm.sampleId === id ? { plan: stageRhythm.plan, mora: stageRhythm.mora, longVowel: stageRhythm.longVowel } : {};
+
+  const dragSamples = (e: React.PointerEvent, ids: string[], handle = false) => {
+    const opts = ids.length === 1 ? stageOpts(ids[0]!) : {};
+    const plan: RhythmPlan = opts.plan ?? "near_fast";
+    const params = { ids, words: trackWords(), plan, mora: opts.mora ?? false, longVowel: opts.longVowel ?? false };
+    if (e.altKey && (e.metaKey || e.ctrlKey)) {
+      beginDragOut(e, async () => [(await call("reaper.template", params)).path], handle);
+      return;
+    }
+    const version = e.altKey && e.shiftKey ? "stretched" : "original";
+    const versions = Object.fromEntries(ids.map((id) => [id, version] as const));
+    beginDragOut(e, () => call("exports.samples", { ...params, versions, ...tempoParams }), handle);
+  };
   /** ``entry``：舞台的 ⋯ 是“采样详情”入口（拉平默认首元音起 + 交界左），列表右键是其他单个入口（11 §11.2） */
   const sampleMenu = (r: SampleRow, ids: string[], multi: boolean, entry: "detail" | "single" = "single"): MenuSpec =>
     multi
@@ -884,7 +911,7 @@ export function LibraryPage() {
           head: t("menu.on", { name: r.name }),
           items: [
             { id: "audition", label: t("library.auditionOriginal"), shortcut: "Space", run: () => void audition(r) },
-            ...(isSingle(r.nature) ? [] : [{ id: "auditionStretched", label: t("library.auditionStretched"), shortcut: "B", run: () => void audition(r, "stretched") }]),
+            ...(isSingle(r.nature) ? [] : [{ id: "auditionStretched", label: t(r.nature === "music" ? "music.audition" : "library.auditionStretched"), shortcut: "B", run: () => void audition(r, "stretched") }]),
             "-",
             ...projectItems([r.id]),
             { id: "tags-add", label: t("library.addTags"), run: () => setBatch({ kind: "tags-add", ids: [r.id] }) },
@@ -900,6 +927,9 @@ export function LibraryPage() {
             { id: "flatten", label: t("flatten.menu"), run: () => requestFlatten({ kind: "single", assetId: r.asset_id, start: r.start, end: r.end, entry, sampleId: r.id }) },
             "-",
             ...handoffItems(r, entry === "detail" ? stageOpts(r.id) : {}),
+            ...(entry === "detail" && r.media_state === "available" && r.source_id ? [
+              { id: "replace-media", label: t("sources.replaceMedia"), run: () => void pickReplacement(r.source_id, setReplaceFor) },
+            ] : []),
             "-",
             { id: "delete", label: t("library.deleteDots"), danger: true, shortcut: "⌫", run: () => setDeleteIds([r.id]) },
           ],
@@ -1029,6 +1059,7 @@ export function LibraryPage() {
           <span className={s.toolbarLabel}>{t("import.button")}</span>
         </Button>
         <span className={ss.hunt}>
+          {purpose !== "music" ? (
           <Button
             size="sm"
             variant={composer ? "primary" : "secondary"}
@@ -1039,6 +1070,7 @@ export function LibraryPage() {
           >
             <span className={s.toolbarLabel}>{t(`search.hunt.${HUNT[purpose]}`)}</span>
           </Button>
+          ) : null}
           <Menu
             head={t("search.kindMenu")}
             items={(["speech", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), run: () => setComposer(k) }))}
@@ -1120,25 +1152,25 @@ export function LibraryPage() {
         fixedRowHeight={fitBrowse ? FIT_ROW_HEIGHT : undefined}
         rowTestId="sample-row"
         // 行里的试听按钮跟着这些状态变（所有者 2026-10-30：播完按钮停在“停止”，因为行被缓存、没重画）
-        renderDeps={[playing, playingVer, hitPlaying]}
+        renderDeps={[playing, playingVer, hitPlaying, bpm]}
         rowData={(r): Record<string, string> => (r._res ? { "data-nature": r.nature, "data-top": "" } : { "data-nature": r.nature })}
         onRowPointerDown={(e, r) => {
-          // ⌥ 拖出原声、⌥⇧ 拖出卡拍（所有者 2026-10-08 选丙）；⌥⌘ 拖出 REAPER 条目：带拉伸标记，哪种跟 ⌘C 的设置（所有者 2026-11-04）；
-          // 在勾选集里且 ≥2 → 整个勾选集；按钮、复选框上按下不接管（规格 12 §12.2）
-          if ((e.target as Element).closest("button, input, label")) return;
+          if (!e.altKey || e.button !== 0 || r.dead || (r._res && !r._res.sample)) return;
+          const target = e.target as Element;
+          const marker = target.closest<HTMLElement>("[data-hit-drag]");
+          const control = target.closest("button, input, label");
+          if (control && control !== marker) return;
           const ids = checked.has(r.id) && checked.size >= 2 ? [...checked] : [r.id];
-          if (e.metaKey || e.ctrlKey) {
-            const opts = ids.length === 1 ? stageOpts(ids[0]!) : {};
-            beginDragOut(e, async () => [
-              (await call("reaper.template", { ids, words: trackWords(), plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false })).path,
-            ]);
+          const reaper = e.metaKey || e.ctrlKey;
+          if (r._res && resPage?.result.kind === "speech" && (e.shiftKey || reaper) && (marker || ids.length === 1)) {
+            const hit = { ...hitRef(r._res, Number(marker?.dataset.hitDrag ?? 0)), wholePlan: true };
+            const words = trackWords();
+            beginDragOut(e, async () => [reaper
+              ? (await call("reaper.template", { ids: [], hits: [hit], words })).path
+              : (await call("hits.export", { ...hit, version: "stretched", words })).path]);
             return;
           }
-          const version = e.shiftKey ? "stretched" : "original";
-          const versions = Object.fromEntries(ids.map((id) => [id, version] as const));
-          // 单条卡拍用舞台上选的方案，和 ⌘C、⌥⌘ 一致（所有者 2026-11-04）；批量用默认方案
-          const opts = ids.length === 1 ? stageOpts(ids[0]!) : {};
-          beginDragOut(e, () => call("exports.samples", { ids, words: trackWords(), versions, plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false }));
+          if (!marker) dragSamples(e, ids);
         }}
         empty={
           data ? (
@@ -1175,7 +1207,7 @@ export function LibraryPage() {
                 playing: playing === r.id,
                 onPress: () => void audition(r),
                 onSecondary: isSingle(r.nature) ? undefined : () => void audition(r, "stretched"),
-                label: playing === r.id ? t("library.stop") : t(isSingle(r.nature) ? "library.audition" : "library.auditionBoth"),
+                label: playing === r.id ? t("library.stop") : t(r.nature === "music" ? "music.auditionBoth" : isSingle(r.nature) ? "library.audition" : "library.auditionBoth"),
                 testId: "sample-play",
               }}
             />
@@ -1218,6 +1250,11 @@ export function LibraryPage() {
                     onLocate={(i) => locate(r, i)}
                     onMenu={(i, e) => openHitMenu(r, i, e)}
                   />
+                  {resPage?.result.kind === "speech" && r._res.state === "ok" && r._res.hits[0] ? (
+                    <span className={ss.hint} data-testid="hit-row-drag-plan">
+                      {r._res.hits.length > 1 ? t("search.hit.dragFirst", { plan: hitDragLabel(r._res.hits[0], r.start) }) : hitDragLabel(r._res.hits[0], r.start)}
+                    </span>
+                  ) : null}
                   {focus === r.id && r._res.state === "ok" ? (
                     <HitChips
                       hits={r._res.hits}
@@ -1290,6 +1327,12 @@ export function LibraryPage() {
                 </Button>
               }
             />
+            <span className={s.stageDrag} onPointerDownCapture={(e) => dragSamples(e, [focusRow.id], true)}>
+              <Tip content={t("handoff.dragSample")}>
+                <Button size="sm" variant="flat" icon={<GripVertical />} aria-label={t("handoff.dragSample")} data-testid="stage-drag"
+                  onPress={(e) => { if (e.pointerType === "keyboard" || e.pointerType === "virtual") void exportOriginal([focusRow.id]); }} />
+              </Tip>
+            </span>
             <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail")} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} />} />
           </div>
           <div className={s.stageTop} data-wide={picWide || undefined}>
@@ -1307,6 +1350,11 @@ export function LibraryPage() {
               {t(`nature.${focusRow.nature}`)}
             </span>
             <span className="num">{t("format.sec", { v: seconds(focusRow.duration) })}</span>
+            {focusRow.nature === "music" ? (
+              <Button size="sm" variant="flat" onPress={() => setSourceSettings(focusRow.source_id)} title={t("sources.originalBpm")} data-testid="stage-music-tempo">
+                {musicTempoLabel(focusRow)}
+              </Button>
+            ) : null}
             <span className={s.stageSource} data-user-data="" data-testid="stage-source">
               {focusRow.source_name} · {clock(focusRow.source_start)}
             </span>
@@ -1390,7 +1438,7 @@ export function LibraryPage() {
             hit={stageHit ? { a: stageHit.start, b: stageHit.end, approx: !!stageHit.evidence && !stageHit.evidence.strict, key: `${results.active}:${focusHit?.index}` } : null}
             clipTick={clipTick}
           />
-          {isSingle(focusRow.nature) ? null : (
+          {isSingle(focusRow.nature) || focusRow.nature === "music" ? null : (
             <StageRhythm
               sample={focusRow}
               playingKey={playing === focusRow.id ? playingVer : null}
@@ -1459,6 +1507,8 @@ export function LibraryPage() {
         />
       </TopSlot>
       <VisualDialog target={visualFor} onClose={() => setVisualFor(null)} />
+      <InputSettingsDialog sourceId={sourceSettings} onClose={() => setSourceSettings(null)} onSaved={reloadFocus} />
+      <ReplaceMediaDialog request={replaceFor} onClose={() => setReplaceFor(null)} />
       <IndependDialog ids={independFor} onClose={() => setIndependFor(null)} />
       <VideoDialog
         req={videoFor}

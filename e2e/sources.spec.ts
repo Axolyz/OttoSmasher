@@ -6,6 +6,109 @@ import { expect, test } from "@playwright/test";
 import type { PlayerState } from "../app/shared/protocol";
 import { launch } from "./helpers";
 
+test("台词相接时从下方把手单独拖短上一句", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "otto-segment-edges-"));
+  const wav = join(directory, "dialogue.wav");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=2", wav]);
+  const { app, page } = await launch();
+  try {
+    const sourceId = await page.evaluate(async (path) => {
+      const req = window.otto.core.request;
+      const result = await req<Array<{ sourceId: string }>>("sources.add", { paths: [path] });
+      if (!result.ok) throw new Error(result.e.code);
+      const id = result.r[0]!.sourceId;
+      for (const [start, end, text] of [[0.25, 1, "まえ"], [1, 1.75, "あと"]] as const) {
+        const added = await req("segments.add", { sourceId: id, start, end, text });
+        if (!added.ok) throw new Error(added.e.code);
+      }
+      return id;
+    }, wav);
+    await page.keyboard.press("ControlOrMeta+2");
+    await page.getByTestId("source-group").click();
+    await page.getByTestId("source-row").click();
+    const timeline = page.getByTestId("source-viewer").getByTestId("timeline");
+    await expect(timeline).toHaveAttribute("data-peaks", "ready");
+    await page.getByTestId("edit-bounds").click();
+    const [start, end] = (await timeline.getAttribute("data-view"))!.split(",").map(Number);
+    const box = (await timeline.boundingBox())!;
+    const x = (t: number) => box.x + (t - start!) / (end! - start!) * box.width;
+    const y = box.y + 123;
+    await page.mouse.move(x(1), y);
+    await page.mouse.down();
+    await page.mouse.move(x(0.8), y, { steps: 4 });
+    await page.mouse.up();
+    await page.getByTestId("edit-save").click();
+    const segments = await page.evaluate(async (id) => {
+      const result = await window.otto.core.request<{ segments: Array<{ start: number; end: number }> }>("textLayer.list", { sourceId: id });
+      if (!result.ok) throw new Error(result.e.code);
+      return result.r.segments;
+    }, sourceId);
+    expect(segments[0]!.end).toBeCloseTo(0.8, 2);
+    expect(segments[1]!.start).toBe(1);
+  } finally {
+    await app.close();
+  }
+});
+
+test("外部等长音轨和替换原素材保留采样绑定", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "otto-media-replace-"));
+  const source = join(directory, "original.wav");
+  const voice = join(directory, "voice.wav");
+  const replacement = join(directory, "replacement.flac");
+  for (const path of [source, voice, replacement]) {
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=sample_rate=48000:duration=2", path]);
+  }
+  const { app, page } = await launch();
+  try {
+    const { sid, aid, sample } = await page.evaluate(async (path) => {
+      const req = window.otto.core.request;
+      const added = await req<Array<{ sourceId: string; assets: Array<{ assetId: string }> }>>("sources.add", { paths: [path] });
+      if (!added.ok) throw new Error(added.e.code);
+      const sid = added.r[0]!.sourceId;
+      const aid = added.r[0]!.assets[0]!.assetId;
+      const sample = await req<{ id: string }>("samples.create", { assetId: aid, start: 0.25, end: 1, nature: "music" });
+      if (!sample.ok) throw new Error(sample.e.code);
+      return { sid, aid, sample: sample.r.id };
+    }, source);
+    await app.evaluate(({ dialog }, paths) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [paths.shift()!] })) as typeof dialog.showOpenDialog;
+    }, [voice, replacement]);
+    await page.keyboard.press("ControlOrMeta+2");
+    await page.getByTestId("source-group").click();
+    await page.getByTestId("source-row").click();
+    await page.getByTestId("source-add-track").click();
+    await expect(page.getByTestId("audio-source")).toContainText("voice.wav");
+    await page.getByTestId("viewer-menu").click();
+    await page.getByRole("menuitem", { name: "替换原素材文件…" }).click();
+    const dialog = page.getByTestId("replace-media");
+    await expect(dialog.getByText("replacement.flac")).toBeVisible();
+    await expect(dialog.getByText("第 1 条音轨 · flac")).toBeVisible();
+    await dialog.getByTestId("confirm-ok").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("audio-source")).toContainText("voice.wav");
+    await expect.poll(() => page.evaluate(async ({ sid, aid, sample }) => {
+      const req = window.otto.core.request;
+      const src = await req<{ path: string }>("sources.get", { id: sid });
+      const row = await req<{ asset_id: string; start: number }>("samples.get", { id: sample });
+      return src.ok && row.ok && src.r.path.endsWith("replacement.flac") && row.r.asset_id === aid && row.r.start === 0.25;
+    }, { sid, aid, sample })).toBe(true);
+    await page.keyboard.press("ControlOrMeta+1");
+    await page.getByTestId("sample-row").click();
+    const tempo = page.getByTestId("stage-music-tempo");
+    await expect(tempo).toHaveText("请先在原素材设置里填写原曲 BPM");
+    await tempo.click();
+    await page.getByTestId("source-original-bpm").fill("120");
+    await page.getByTestId("source-settings").getByTestId("confirm-ok").click();
+    await page.getByTestId("bpm").fill("150");
+    await page.getByTestId("bpm").press("Enter");
+    await expect(tempo).toHaveText("原曲 120 → 目标 150 BPM");
+    await page.getByTestId("stage-stretched").click();
+    await expect(page.getByTestId("stage-stretched")).toHaveText("停止");
+  } finally {
+    await app.close();
+  }
+});
+
 // 原素材页（UI_PLAN §4、§6.1、§6.2）：分组折叠、打开、时间线选区与缩放、播放选区（引擎截停）、导出 WAV、作品与输入设置、删除。
 test("原素材页：列表、时间线、导出、设置、删除", async () => {
   const dir = mkdtempSync(join(tmpdir(), "otto-src-"));

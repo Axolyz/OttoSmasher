@@ -135,7 +135,7 @@ def locate(
 ) -> tuple[dec.StreamRef, FileWindow, dict[str, Any]]:
     """资产局部区间 [start, end) → 存放它的文件、流与文件时间窗口（主存储优先）。找不到覆盖它的存储 → 报错。"""
     rows = conn.execute(
-        "SELECT s.range_start, s.range_end, m.id, m.path, m.location, m.file_snapshot, m.format, s.kind"
+        "SELECT s.range_start, s.range_end, m.id, m.path, m.location, m.file_snapshot, m.format, s.kind, m.measurement_snapshot"
         " FROM asset_storage s JOIN media_file m ON m.id = s.media_file_id WHERE s.asset_id=?"
         " ORDER BY s.kind='primary' DESC",
         (asset["id"],),
@@ -169,7 +169,10 @@ def locate(
             ordinal, rate, channels, codec = 0, pr.audio[0].sample_rate, pr.audio[0].channels, pr.audio[0].codec
         if not rate or not channels:
             raise CoreError("decode-failed", path=path, detail="unknown-format")
-        return dec.StreamRef(path, ordinal, rate, channels, codec, r[6]), win, {"media_file_id": r[2], "path": path, "snapshot": snap, "ordinal": ordinal}
+        return dec.StreamRef(path, ordinal, rate, channels, codec, r[6]), win, {
+            "media_file_id": r[2], "path": path, "snapshot": snap, "ordinal": ordinal,
+            "measurement_snapshot": loads(r[8]) if r[8] else None,
+        }
     released = conn.execute("SELECT media_state FROM source WHERE id=?", (asset["source_id"],)).fetchone()
     if released is not None and released[0] == "released":
         raise CoreError("media-released", id=asset["id"], start=start, end=end)  # D2：独立化切片范围外
@@ -181,7 +184,8 @@ def measured_as(media: dict[str, Any], win: Any) -> dict[str, Any]:
     o = media.get("origin")
     if o:
         return {"media": o["media_file_id"], "snapshot": o["snapshot"], "storage": o["storage"], "ordinal": o["ordinal"]}
-    return {"media": media["media_file_id"], "snapshot": {k: (media["snapshot"] or {}).get(k) for k in ("size", "mtime_ns")},
+    snapshot = media.get("measurement_snapshot") or media["snapshot"] or {}
+    return {"media": media["media_file_id"], "snapshot": {k: snapshot.get(k) for k in ("size", "mtime_ns")},
             "storage": [win.local_start, win.local_end, win.file_start], "ordinal": media.get("ordinal")}
 
 

@@ -134,6 +134,7 @@ export function ScopeRow(props: {
 }) {
   const { find, setFind, filters } = props;
   const [q, setQ] = useState("");
+  const [expanded, setExpanded] = useState<Facet[]>([]);
   const tags = find.tags;
   const preset = filters.find((f) => f.id === find.preset) ?? null;
   const expr = scopeExpression(tags, find.legacyExpr);
@@ -156,21 +157,23 @@ export function ScopeRow(props: {
       const label = t(`facet.${f}`);
       const vals = (props.facets?.[f] ?? []).filter((v) => !needle || v.value.toLowerCase().includes(needle) || label.toLowerCase().includes(needle));
       if (!vals.length) continue;
+      const visible = expanded.includes(f) ? vals.length : needle ? 50 : 8;
+      const items = vals.slice(0, visible).map((v) => ({
+        id: `${f}\x1f${v.value}`,
+        label: v.value,
+        detail: f === "person" && v.single != null && v.single !== v.count ? t("scope.countSingle", { n: v.count, m: v.single }) : String(v.count),
+        lang: f === "person" || f === "work" ? "ja" : undefined,
+      }));
       out.push({
         id: `g:${f}`,
-        title: label,
-        items: vals.slice(0, needle ? 50 : 8).map((v) => ({
-          id: `${f}\x1f${v.value}`,
-          label: v.value,
-          detail: f === "person" && v.single != null && v.single !== v.count ? t("scope.countSingle", { n: v.count, m: v.single }) : String(v.count),
-          lang: f === "person" || f === "work" ? "ja" : undefined,
-        })),
+        title: t("scope.groupCount", { label, n: vals.length }),
+        items: vals.length > visible ? [...items, { id: `more:${f}`, label: t("scope.moreTags", { n: vals.length - visible }) }] : items,
       });
     }
     out.push({ id: "g:adv", title: t("scope.advanced"), items: [{ id: "adv:expr", label: t("scope.addExpr") }] });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, props.facets]);
+  }, [q, expanded, props.facets]);
 
   const chips: ChipItem[] = [
     ...tags.facets.map((f, i) => ({
@@ -233,9 +236,13 @@ export function ScopeRow(props: {
             <Suggest
               groups={groups}
               query={q}
-              onQuery={setQ}
+              onQuery={(value) => { setQ(value); setExpanded([]); }}
               onPick={(id) => {
                 if (id === "adv:expr") return props.onEditExpr();
+                if (id.startsWith("more:")) {
+                  setExpanded((current) => [...current, id.slice(5) as Facet]);
+                  return false;
+                }
                 const [facet, value] = id.split("\x1f") as [Facet, string];
                 add(facet, value);
               }}

@@ -13,7 +13,7 @@ import { errorText, t } from "../i18n";
 import { useCommands } from "../state/commands";
 import { useApp } from "../state/store";
 import { type PaletteSection, fromMenu } from "../components/CommandPalette";
-import { DeleteDialog, InputSettingsDialog, RelocateDialog } from "./SourceDialogs";
+import { DeleteDialog, InputSettingsDialog, RelocateDialog, ReplaceMediaDialog, pickReplacement, type ReplacementRequest } from "./SourceDialogs";
 import { SourceList, displayName, displayTitle } from "./SourceList";
 import { STAGE_SPLIT, SourceViewer } from "./SourceViewer";
 
@@ -302,6 +302,7 @@ export function SourcesPage() {
   const [visualFor, setVisualFor] = useState<VisualTarget | null>(null);
   const [matchFor, setMatchFor] = useState<string[] | null>(null);
   const [relocateFor, setRelocateFor] = useState<{ ids: string[]; folder: string } | null>(null);
+  const [replaceFor, setReplaceFor] = useState<ReplacementRequest | null>(null);
   const relocate = async (id: string) => {
     const [path] = await window.otto.files.pick("media-one");
     if (!path) return;
@@ -376,6 +377,7 @@ export function SourcesPage() {
             { id: "settings", label: t("sources.settings"), run: () => setSettingsFor(r.id) },
             { id: "visual", label: t("visual.menu"), run: () => setVisualFor({ ownerType: "source", id: r.id, name: displayName(r) }) },
             { id: "relocate", label: t("sources.relocate"), run: () => void relocate(r.id) },
+            { id: "replace-media", label: t("sources.replaceMedia"), run: () => void pickReplacement(r.id, setReplaceFor) },
             "-",
             { id: "reveal", label: t("sources.reveal"), run: () => void window.otto.files.reveal(r.path) },
             { id: "library", label: t("sources.openLibrary"), run: () => void openLibrary() },
@@ -516,6 +518,7 @@ export function SourcesPage() {
       <VisualDialog target={visualFor} onClose={() => setVisualFor(null)} onDone={() => void reload()} />
       <MatchPicturesDialog ids={matchFor} onClose={() => setMatchFor(null)} onDone={() => void reload()} />
       <RelocateDialog req={relocateFor} rows={rows ?? []} onClose={() => setRelocateFor(null)} onDone={() => void reload()} />
+      <ReplaceMediaDialog request={replaceFor} onClose={() => setReplaceFor(null)} />
       <OpedDialog source={opedFor?.row ?? null} initial={opedFor?.initial ?? null} canPreview={opedFor?.row.id === current} onClose={() => setOpedFor(null)} />
       <SubtitleImportSheet source={importFor} onClose={() => setImportFor(null)} onDone={() => void reload()} />
       <SubtitleBatchSheet sources={batchImport} onClose={() => setBatchImport([])} onDone={() => void reload()} />

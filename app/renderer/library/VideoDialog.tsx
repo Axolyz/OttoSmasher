@@ -23,13 +23,13 @@ export interface VideoRequest {
   hit?: { resultId: string; rank: number; index: number; label: string; stretch: boolean };
 }
 
-const isSingle = (n: string) => n === "pitched" || n === "unpitched";
+const hasSpeechStretch = (nature: string) => nature === "speech" || nature === "unclassified";
 
 export function VideoDialog(props: { req: VideoRequest | null; onClose: () => void; onBind: (r: SampleRow) => void }) {
   const toast = useApp((st) => st.toast);
   const r = props.req?.sample ?? null;
   const hit = props.req?.hit ?? null;
-  const canStretch = hit ? hit.stretch : !!r && !isSingle(r.nature);
+  const canStretch = hit ? hit.stretch : !!r && hasSpeechStretch(r.nature);
   const [version, setVersion] = useState<"original" | "stretched">("original");
   const [picture, setPicture] = useState<"synced" | "original">("synced");
   const [audio, setAudio] = useState(true);

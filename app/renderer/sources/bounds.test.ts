@@ -46,4 +46,14 @@ describe("overlay boundary editing", () => {
     expect(boundaryNear(all, 203, toX, 5)).toBe(1);
     expect(boundaryNear(all, 250, toX, 5)).toBe(-1);
   });
+  it("lets either subtitle handle move past the other, including a shared time", () => {
+    const overlapping = [{ key: "x", a: 1, b: 2.5 }, B[1]!];
+    for (const bands of [B.slice(0, 2), overlapping]) {
+      const all = boundaries(bands, true);
+      const end = boundaryNear(all, bands[0]!.b * 100, (t) => t * 100, 5, "b");
+      const start = boundaryNear(all, 200, (t) => t * 100, 5, "a");
+      expect(moveBoundary(bands, all[end]!, 1.5, limits(all, end, bands, 4, true))).toEqual([{ key: "x", a: 1, b: 1.5 }, bands[1]]);
+      expect(moveBoundary(bands, all[start]!, 2.75, limits(all, start, bands, 4, true))).toEqual([bands[0], { key: "y", a: 2.75, b: 3 }]);
+    }
+  });
 });

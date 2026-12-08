@@ -6,6 +6,34 @@ import { expect, test } from "@playwright/test";
 import type { PlayerState } from "../app/shared/protocol";
 import { launch, refreshLists } from "./helpers";
 
+test("标签弹层可展开第九个人物", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "otto-facets-"));
+  const wav = join(directory, "facets.wav");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=2", wav]);
+  const { app, page } = await launch();
+  try {
+    await page.evaluate(async (path) => {
+      const req = window.otto.core.request;
+      const added = await req<Array<{ assets: Array<{ assetId: string }> }>>("sources.add", { paths: [path] });
+      if (!added.ok) throw new Error(added.e.code);
+      const sample = await req("samples.create", {
+        assetId: added.r[0]!.assets[0]!.assetId, start: 0, end: 1, name: "Facet test",
+        localTags: Array.from({ length: 10 }, (_, i) => `character:Test-${i + 10}`),
+      });
+      if (!sample.ok) throw new Error(sample.e.code);
+    }, wav);
+    await refreshLists(page);
+    await page.getByTestId("scope-add").click();
+    const list = page.getByTestId("scope-add-list");
+    await expect(list).toContainText("人物 · 10");
+    await list.getByRole("option", { name: "显示其余 2 项" }).click();
+    await list.getByRole("option", { name: /^Test-18/ }).click();
+    await expect(page.getByTestId("scope-chips")).toContainText("Test-18");
+  } finally {
+    await app.close();
+  }
+});
+
 test("采样详情文字可拖选，复制有选区时让给文字", async () => {
   const dir = mkdtempSync(join(tmpdir(), "otto-lib-copy-"));
   const wav = join(dir, "copy-source.wav");

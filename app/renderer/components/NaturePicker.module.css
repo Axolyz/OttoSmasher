@@ -3,3 +3,4 @@
 .dot[data-nature="pitched"] { background: var(--nat-pitched); }
 .dot[data-nature="unpitched"] { background: var(--nat-unpitched); }
 .dot[data-nature="unclassified"] { background: var(--nat-unclassified); }
+.dot[data-nature="music"] { background: var(--nat-music); }

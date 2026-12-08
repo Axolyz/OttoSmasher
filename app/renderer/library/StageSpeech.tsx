@@ -602,7 +602,7 @@ export function StageSpeech(props: {
             />
             {props.onStretched ? (
               <Button variant="flat" icon={props.stretchedPlaying ? <Square /> : <Music2 />} onPress={props.onStretched} isDisabled={editing} data-testid="stage-stretched">
-                {props.stretchedPlaying ? t("library.stop") : t("stage.stretched")}
+                {props.stretchedPlaying ? t("library.stop") : t(smp.nature === "music" ? "music.audition" : "stage.stretched")}
               </Button>
             ) : null}
           </>
@@ -793,7 +793,7 @@ export function StageSpeech(props: {
             {t("speech.addLine")}
           </Button>
           <div className={s.grow} />
-          {smp.nature === "pitched" || smp.nature === "unpitched" ? null : <GroupingPanel sample={smp} isDisabled={editing} />}
+          {smp.nature === "pitched" || smp.nature === "unpitched" || smp.nature === "music" ? null : <GroupingPanel sample={smp} isDisabled={editing} />}
           <Button size="sm" variant="flat" isDisabled={editing || !unit} onPress={() => void editSegment()} data-testid="speech-text-edit">
             {t("speech.editSegment")}
           </Button>

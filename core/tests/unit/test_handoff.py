@@ -21,6 +21,29 @@ need_rb = pytest.mark.skipif(shutil.which("rubberband") is None, reason="rubberb
 WORDS = {"original": "原混音", "vocal": "人声", "stretch": "卡拍"}
 
 
+@need_rb
+def test_music_tempo_uses_source_bpm_independently_of_speech_analysis(core):
+    sid = sample(core, start=2.0, end=3.4, nature="music")
+    row = core.samples.get(sid)
+    assert row["source_bpm"] is None
+    core.rhythm.set_bpm(150)
+    with pytest.raises(CoreError, match="music-original-bpm-required"):
+        core.handoff.export_stretched(sid, WORDS)
+    src = core.sources.get(row["source_id"])
+    core.edits.apply({"ops": [{"entity": "source", "id": src["id"], "version": src["version"], "fields": {"original_bpm": 120}}]})
+    align(core, sid)
+    assert core.samples.get(sid)["analysis"] in ("ok", "partial")
+    audition = core.handoff.render_music(sid, 150)
+    assert audition["plan"] is None and audition["duration"] == pytest.approx(1.12)
+    export = core.handoff.export_stretched(sid, WORDS, "near_slow")
+    data, rate = wavfile.load_wav24(export["path"])
+    cached, _ = wavfile.load_wav24(core.rhythm.resolve_render(audition["key"])["path"])
+    assert np.array_equal(data, cached)
+    assert export["mapping"] == [[0.0, 2.0], [1.12, 3.4]]
+    peak = np.argmax(np.abs(np.fft.rfft(data[:, 0]))) * rate / len(data)
+    assert peak == pytest.approx(200, abs=2)
+
+
 # ---------------------------------------------------------------- 清单的两层映射（R21.4）
 
 

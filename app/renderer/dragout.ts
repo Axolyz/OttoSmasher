@@ -29,8 +29,8 @@ export class DragOut {
   private token = 0;
 
   /** 按下：只有左键 + ⌥/Alt 才接管。返回是否接管（接管时调用方应阻止普通的选区/拖动行为）。 */
-  press(e: { button: number; altKey: boolean; clientX: number; clientY: number }, deps: DragOutDeps): boolean {
-    if (e.button !== 0 || !e.altKey) return false;
+  press(e: { button: number; altKey: boolean; clientX: number; clientY: number }, deps: DragOutDeps, handle = false): boolean {
+    if (e.button !== 0 || (!e.altKey && !handle)) return false;
     this.x0 = e.clientX;
     this.y0 = e.clientY;
     this.deps = deps;
@@ -90,7 +90,7 @@ export class DragOut {
 const shared = new DragOut();
 
 /** 在 pointerdown 里调用：⌥ + 左键时接管这次拖动，返回 true（调用方随后不要做普通的选区/拖动）。 */
-export function beginDragOut(e: PointerEvent | React.PointerEvent, generate: () => Promise<string[]>): boolean {
+export function beginDragOut(e: PointerEvent | React.PointerEvent, generate: () => Promise<string[]>, handle = false): boolean {
   const { toast, dismiss } = useApp.getState();
   let hint = 0;
   const cleanup = () => {
@@ -126,7 +126,7 @@ export function beginDragOut(e: PointerEvent | React.PointerEvent, generate: () 
         toast({ text: err instanceof CoreFailure ? errorText(err.wire) : String(err), tone: "error" });
       } else if (phase === "cancelled") toast({ text: t("dragout.cancelled") });
     },
-  });
+  }, handle);
   if (!took) return false;
   e.preventDefault();
   window.addEventListener("pointermove", onMove, true);

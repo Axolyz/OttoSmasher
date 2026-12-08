@@ -182,6 +182,7 @@ export const Timeline = forwardRef<
     onBandPress?: (laneId: string, bands: LayerBand[], at: { clientX: number; clientY: number }) => boolean;
     /** 编辑覆盖层边界（UI_PLAN §3.1）：只有带 id 的覆盖层区间可拖；相邻共用的边界一起动，不越过邻居。编辑期间不建选区、不跳播放头 */
     editing?: boolean;
+    independentEdges?: boolean;
     /** 正在编辑的那条（边界表单显示它） */
     editFocus?: string | null;
     onEditBands?: (bands: LayerBand[]) => void;
@@ -270,6 +271,12 @@ export const Timeline = forwardRef<
 
   // 峰值：整段（粗）与视口（细）
   const [nonce, setNonce] = useState(0);
+  useCoreEvent("data.changed", (d) => {
+    if (!assetId || !(d as { asset?: string[] }).asset?.includes(assetId)) return;
+    setWhole(null);
+    setDetail(null);
+    setNonce((n) => n + 1);
+  });
   useCoreEvent("peaks.ready", (d) => {
     if (assetId && (d as { assetIds: string[] }).assetIds.includes(assetId)) setNonce((n) => n + 1);
   });
@@ -578,9 +585,9 @@ export const Timeline = forwardRef<
         ctx.fillStyle = cssVar("--accent");
         const wide = xb - xa >= 12;
         if (xb - xa < 4) continue; // 太密：不额外画，放大后再编辑
-        for (const x of [xa, xb]) {
+        for (const [side, x] of [["a", xa], ["b", xb]] as const) {
           ctx.fillRect(Math.round(x) - (wide ? 1 : 0), waveTop, wide ? 2 : 1, waveH);
-          if (wide) ctx.fillRect(Math.round(x) - 3, waveTop, 6, 10);
+          if (wide) ctx.fillRect(Math.round(x) - 3, props.independentEdges && side === "b" ? waveTop + waveH - 10 : waveTop, 6, 10);
         }
       }
       ctx.lineWidth = 1;
@@ -645,7 +652,7 @@ export const Timeline = forwardRef<
     ctx.strokeStyle = cssVar("--accent");
     ctx.lineWidth = 1;
     ctx.strokeRect(((v0 - lo) / extent) * size.w + 0.5, oy + 0.5, Math.max(3, (span / extent) * size.w) - 1, OVERVIEW_H - 1);
-  }, [size, view, whole, detail, duration, waveTop, waveH, covered[0], covered[1], props.overlay, props.curve, props.lanes, props.editing, props.editFocus, spec, props.spectrum, props.focus?.a, props.focus?.b, lo, extent, laneLayouts, maxLines, props.pitchTarget]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [size, view, whole, detail, duration, waveTop, waveH, covered[0], covered[1], props.overlay, props.curve, props.lanes, props.editing, props.independentEdges, props.editFocus, spec, props.spectrum, props.focus?.a, props.focus?.b, lo, extent, laneLayouts, maxLines, props.pitchTarget]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 上层：选区 + 播放头（每帧），播放时视口跟随
   useEffect(() => {
@@ -732,6 +739,12 @@ export const Timeline = forwardRef<
     const [v0, v1] = viewRef.current;
     return r.left + ((tt - v0) / (v1 - v0)) * r.width;
   };
+  const editEdgeAt = (all: Boundary[], x: number, y: number) => {
+    if (!propsRef.current.independentEdges) return boundaryNear(all, x, toX, HANDLE_PX);
+    const side = y < waveTop + waveH / 2 ? "a" : "b";
+    const preferred = boundaryNear(all, x, toX, HANDLE_PX, side, propsRef.current.editFocus);
+    return preferred >= 0 ? preferred : boundaryNear(all, x, toX, HANDLE_PX, side === "a" ? "b" : "a", propsRef.current.editFocus);
+  };
   const laneAt = (clientY: number): number => {
     const r = wrap.current!.getBoundingClientRect();
     const y = clientY - r.top;
@@ -760,10 +773,11 @@ export const Timeline = forwardRef<
     if (propsRef.current.editing && y >= waveTop && y < waveTop + waveH) {
       // 编辑模式：按在边界上 = 拖边界；按在区间里 = 让表单显示它
       const bands = editable();
-      const all = boundaries(bands);
-      const i = boundaryNear(all, e.clientX, toX, HANDLE_PX);
+      const independent = propsRef.current.independentEdges;
+      const all = boundaries(bands, independent);
+      const i = editEdgeAt(all, e.clientX, y);
       if (i >= 0) {
-        edge.current = { all, i, lim: limits(all, i, bands, duration), bands };
+        edge.current = { all, i, lim: limits(all, i, bands, duration, independent), bands };
         propsRef.current.onEditFocus?.(all[i]!.items[0]!.key);
       } else {
         const hit = bandAt(timeAt(e.clientX), propsRef.current.overlay?.bands.filter((x) => x.id) ?? []);
@@ -813,7 +827,7 @@ export const Timeline = forwardRef<
     if (propsRef.current.editing && !drag.current) {
       const r = wrap.current!.getBoundingClientRect();
       const y = e.clientY - r.top;
-      const near = y >= waveTop && y < waveTop + waveH && boundaryNear(boundaries(editable()), e.clientX, toX, HANDLE_PX) >= 0;
+      const near = y >= waveTop && y < waveTop + waveH && editEdgeAt(boundaries(editable(), propsRef.current.independentEdges), e.clientX, y) >= 0;
       wrap.current!.style.cursor = near ? "ew-resize" : "default";
       return;
     }

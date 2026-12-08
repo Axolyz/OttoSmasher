@@ -21,3 +21,5 @@ After a video export finishes, its path is also in the job result (`result.path`
 
 Video export fails with an error (no black video) when a sample has no picture; bind one first (topic `combine`).
 The global BPM for stretched versions: `rhythm.bpm` (read). It is set by the user in the app.
+
+For `nature: "music"`, a stretched export uses the source’s `original_bpm` and the target BPM for a uniform, pitch-preserving stretch. `exports.samples` and `exports.stretched` can take `targetBpm` explicitly; `music.render {"id", "targetBpm"}` renders the music audition. For a speech hit, `hits.export` with `version: "stretched", wholePlan: true` exports the complete sentence or phrase used to compute the selected scheme. The same `wholePlan` option works in a hit reference passed to `reaper.template`.

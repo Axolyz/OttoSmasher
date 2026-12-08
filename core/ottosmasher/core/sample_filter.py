@@ -18,7 +18,7 @@ from ..domain import tagexpr
 from . import text_search
 from .errors import CoreError
 
-NATURES = ("speech", "pitched", "unpitched", "unclassified")
+NATURES = ("speech", "pitched", "unpitched", "unclassified", "music")
 FACETS = ("work", "type", "person", "pitch", "other")
 _PREFIX = {"work": "work:", "type": "type:", "pitch": "pitch:"}
 

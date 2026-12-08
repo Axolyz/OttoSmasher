@@ -556,7 +556,7 @@
    "name": "hits.export",
    "effect": "write",
    "layer": "library",
-   "summary": "Export a hit as WAV (original, or stretched with its evidence scheme).",
+   "summary": "Export a hit as WAV; wholePlan includes the full sentence or phrase of the stretched scheme.",
    "params": {
     "$ref": "#/$defs/HitExportParams"
    },
@@ -838,6 +838,18 @@
    },
    "result": {
     "$ref": "#/$defs/JobSummary"
+   }
+  },
+  {
+   "name": "music.render",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Render a music audition at the target BPM, preserving pitch.",
+   "params": {
+    "$ref": "#/$defs/MusicRenderParams"
+   },
+   "result": {
+    "$ref": "#/$defs/RhythmRendered"
    }
   },
   {
@@ -1705,6 +1717,30 @@
    }
   },
   {
+   "name": "sources.replaceMedia",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Apply a confirmed equivalent replacement, retaining existing audio identities, mappings and measurements.",
+   "params": {
+    "$ref": "#/$defs/SourceMediaParams"
+   },
+   "result": {
+    "$ref": "#/$defs/SourceRelocated"
+   }
+  },
+  {
+   "name": "sources.replaceMediaPreview",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Validate an equivalent replacement file and show the audio tracks matched by ordinal.",
+   "params": {
+    "$ref": "#/$defs/RelocateParams"
+   },
+   "result": {
+    "$ref": "#/$defs/SourceMediaPlan"
+   }
+  },
+  {
    "name": "sources.rescan",
    "effect": "job",
    "layer": "library",
@@ -2171,6 +2207,18 @@
     "items": {
      "$ref": "#/$defs/ThumbResult"
     }
+   }
+  },
+  {
+   "name": "tracks.addExternal",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Attach one zero-aligned external audio file of exactly the source's decoded duration.",
+   "params": {
+    "$ref": "#/$defs/RelocateParams"
+   },
+   "result": {
+    "$ref": "#/$defs/ExternalTrackAdded"
    }
   },
   {
@@ -2830,6 +2878,21 @@
    "summary": "A previously exported file was modified."
   },
   {
+   "code": "external-track-duration",
+   "args": [
+    "expected",
+    "actual"
+   ],
+   "summary": "External audio must have exactly the decoded duration of the source."
+  },
+  {
+   "code": "external-track-format",
+   "args": [
+    "path"
+   ],
+   "summary": "Choose an external audio file with one audio stream."
+  },
+  {
    "code": "file-missing",
    "args": [
     "path"
@@ -3122,6 +3185,26 @@
     "reason"
    ],
    "summary": "MP3 encoding or its gapless check failed."
+  },
+  {
+   "code": "music-nature-required",
+   "args": [],
+   "summary": "Select a music sample."
+  },
+  {
+   "code": "music-original-bpm-required",
+   "args": [],
+   "summary": "Set the source's original BPM."
+  },
+  {
+   "code": "music-target-bpm-required",
+   "args": [],
+   "summary": "Set the target BPM in the toolbar."
+  },
+  {
+   "code": "music-wav-handoff",
+   "args": [],
+   "summary": "Use WAV handoff for music samples."
   },
   {
    "code": "native-missing",
@@ -3649,6 +3732,53 @@
     "n"
    ],
    "summary": "Source has independent samples and cannot be deleted without releasing its media."
+  },
+  {
+   "code": "source-media-active-jobs",
+   "args": [
+    "n"
+   ],
+   "summary": "Wait for the source's active jobs before replacing the file."
+  },
+  {
+   "code": "source-media-missing-track",
+   "args": [
+    "track"
+   ],
+   "summary": "The replacement lacks a bound audio track at this ordinal."
+  },
+  {
+   "code": "source-media-plan-stale",
+   "args": [],
+   "summary": "The source or replacement file changed after preview."
+  },
+  {
+   "code": "source-media-start",
+   "args": [
+    "track"
+   ],
+   "summary": "The audio track's start is outside the alignment tolerance."
+  },
+  {
+   "code": "source-media-track-duration",
+   "args": [
+    "track",
+    "expected",
+    "actual"
+   ],
+   "summary": "The replacement audio has a different decoded duration."
+  },
+  {
+   "code": "source-media-unavailable",
+   "args": [
+    "id"
+   ],
+   "summary": "The source no longer has its original media."
+  },
+  {
+   "code": "source-media-video-timing",
+   "args": [],
+   "summary": "The replacement video lacks the original video timing."
   },
   {
    "code": "source-no-audio",
@@ -4736,6 +4866,7 @@
     },
     "origin": {
      "enum": [
+      "external_track",
       "flatten",
       "reimport",
       "separation",
@@ -4943,6 +5074,7 @@
     },
     "origin": {
      "enum": [
+      "external_track",
       "flatten",
       "reimport",
       "separation",
@@ -5097,6 +5229,7 @@
     },
     "nature": {
      "enum": [
+      "music",
       "pitched",
       "speech",
       "unclassified",
@@ -5396,6 +5529,7 @@
     },
     "nature": {
      "enum": [
+      "music",
       "pitched",
       "speech",
       "unclassified",
@@ -6032,6 +6166,9 @@
       }
      ]
     },
+    "targetBpm": {
+     "type": "number"
+    },
     "versions": {
      "anyOf": [
       {
@@ -6192,6 +6329,22 @@
    },
    "required": [
     "expr"
+   ]
+  },
+  "ExternalTrackAdded": {
+   "title": "ExternalTrackAdded",
+   "type": "object",
+   "properties": {
+    "assetId": {
+     "type": "string"
+    },
+    "existing": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "assetId",
+    "existing"
    ]
   },
   "F0Frames": {
@@ -7115,6 +7268,9 @@
       "stretched"
      ]
     },
+    "wholePlan": {
+     "type": "boolean"
+    },
     "words": {
      "type": "object",
      "additionalProperties": {
@@ -7127,6 +7283,29 @@
     "rank",
     "resultId",
     "version"
+   ]
+  },
+  "HitHandoffRefParams": {
+   "title": "HitHandoffRefParams",
+   "type": "object",
+   "properties": {
+    "index": {
+     "type": "integer"
+    },
+    "rank": {
+     "type": "integer"
+    },
+    "resultId": {
+     "type": "string"
+    },
+    "wholePlan": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "index",
+    "rank",
+    "resultId"
    ]
   },
   "HitInfo": {
@@ -8601,6 +8780,21 @@
     "support_dir"
    ]
   },
+  "MusicRenderParams": {
+   "title": "MusicRenderParams",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "targetBpm": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
   "NoParams": {
    "title": "NoParams",
    "type": "object",
@@ -9842,7 +10036,7 @@
       {
        "type": "array",
        "items": {
-        "$ref": "#/$defs/HitRefParams"
+        "$ref": "#/$defs/HitHandoffRefParams"
        }
       },
       {
@@ -9982,6 +10176,7 @@
     },
     "nature": {
      "enum": [
+      "music",
       "pitched",
       "speech",
       "unclassified",
@@ -12099,6 +12294,7 @@
     },
     "nature": {
      "enum": [
+      "music",
       "pitched",
       "speech",
       "unclassified",
@@ -12364,6 +12560,7 @@
     },
     "nature": {
      "enum": [
+      "music",
       "pitched",
       "speech",
       "unclassified",
@@ -12380,6 +12577,16 @@
      "anyOf": [
       {
        "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "source_bpm": {
+     "anyOf": [
+      {
+       "type": "number"
       },
       {
        "type": "null"
@@ -12462,6 +12669,7 @@
     "nature",
     "people",
     "rating",
+    "source_bpm",
     "source_end",
     "source_id",
     "source_name",
@@ -12486,6 +12694,7 @@
     },
     "nature": {
      "enum": [
+      "music",
       "pitched",
       "speech",
       "unclassified",
@@ -13635,6 +13844,16 @@
       "released"
      ]
     },
+    "original_bpm": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "path": {
      "type": "string"
     },
@@ -13718,6 +13937,7 @@
     "id",
     "import_root",
     "media_state",
+    "original_bpm",
     "path",
     "path_key",
     "rel_path",
@@ -13802,6 +14022,113 @@
    },
    "required": [
     "sourceIds"
+   ]
+  },
+  "SourceMediaParams": {
+   "title": "SourceMediaParams",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "path",
+    "token"
+   ]
+  },
+  "SourceMediaPlan": {
+   "title": "SourceMediaPlan",
+   "type": "object",
+   "properties": {
+    "oldPath": {
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "sourceId": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    },
+    "tracks": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SourceMediaTrack"
+     }
+    }
+   },
+   "required": [
+    "oldPath",
+    "path",
+    "sourceId",
+    "token",
+    "tracks"
+   ]
+  },
+  "SourceMediaTrack": {
+   "title": "SourceMediaTrack",
+   "type": "object",
+   "properties": {
+    "newCodec": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "newLabel": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "oldCodec": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "oldLabel": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ordinal": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "newCodec",
+    "newLabel",
+    "oldCodec",
+    "oldLabel",
+    "ordinal"
    ]
   },
   "SourceRelocated": {
@@ -14647,6 +14974,12 @@
        "type": "null"
       }
      ]
+    },
+    "planEnd": {
+     "type": "number"
+    },
+    "planStart": {
+     "type": "number"
     },
     "rests": {
      "type": "array",
@@ -15857,6 +16190,9 @@
        "type": "null"
       }
      ]
+    },
+    "targetBpm": {
+     "type": "number"
     },
     "words": {
      "type": "object",
@@ -17824,6 +18160,7 @@
     },
     "origin": {
      "enum": [
+      "external_track",
       "flatten",
       "reimport",
       "separation",
@@ -17997,6 +18334,7 @@
     },
     "origin": {
      "enum": [
+      "external_track",
       "flatten",
       "reimport",
       "separation",

@@ -28,6 +28,19 @@ class CoreError(Exception):
 _RULE_ARGS = ("reason", "max", "detail", "group", "sample")
 
 ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
+    "external-track-format": (("path",), "Choose an external audio file with one audio stream."),
+    "external-track-duration": (("expected", "actual"), "External audio must have exactly the decoded duration of the source."),
+    "source-media-unavailable": (("id",), "The source no longer has its original media."),
+    "source-media-missing-track": (("track",), "The replacement lacks a bound audio track at this ordinal."),
+    "source-media-start": (("track",), "The audio track's start is outside the alignment tolerance."),
+    "source-media-track-duration": (("track", "expected", "actual"), "The replacement audio has a different decoded duration."),
+    "source-media-video-timing": ((), "The replacement video lacks the original video timing."),
+    "source-media-plan-stale": ((), "The source or replacement file changed after preview."),
+    "source-media-active-jobs": (("n",), "Wait for the source's active jobs before replacing the file."),
+    "music-original-bpm-required": ((), "Set the source's original BPM."),
+    "music-target-bpm-required": ((), "Set the target BPM in the toolbar."),
+    "music-nature-required": ((), "Select a music sample."),
+    "music-wav-handoff": ((), "Use WAV handoff for music samples."),
     # ---- 协议与分发
     "unknown-method": (("method",), "No such command."),
     "bad-request": (("method", "reason"), "Parameters do not match the command's schema."),

@@ -25,3 +25,5 @@ WAV 导出（`exports.wav`、`exports.range`、`exports.stretched`、`hits.expor
 ## 导出坐标
 
 `exports.wav`、`exports.range`、`exports.stretched`、`hits.export` 返回 range、sampleRate、frames 与 mapping（导出文件秒 → 原片秒）。content 与 track 是命名用词，assetId 决定实际声音。视频复用时直接返回 path，不带新任务；新任务完成的路径也在 jobs.get 的 result 中。
+
+性质为 `music` 时，变速导出用原素材的 `original_bpm` 与目标 BPM 整段等比例保音高缩放。`exports.samples`、`exports.stretched` 可显式传 `targetBpm`，`music.render {"id", "targetBpm"}` 生成音乐变速试听。语音命中给 `hits.export` 传 `version: "stretched", wholePlan: true`，会导出计算该方案的完整采样或语段。`reaper.template` 的命中引用也可以传 `wholePlan`。

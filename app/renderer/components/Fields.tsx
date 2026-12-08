@@ -3,6 +3,7 @@ import { Check, ChevronDown, Minus, Plus } from "lucide-react";
 import {
   Button as RacButton,
   ComboBox,
+  ComboBoxStateContext,
   Group,
   Header,
   ListBoxSection,
@@ -17,7 +18,7 @@ import {
   TextArea as RacTextArea,
   TextField as RacTextField,
 } from "react-aria-components";
-import { type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Ref, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clock, parseClock } from "../format";
 import s from "./Fields.module.css";
 
@@ -328,6 +329,15 @@ export interface SuggestGroup {
   items: { id: string; label: string; detail?: string; lang?: string }[];
 }
 
+function SuggestReopen({ register }: { register: React.RefObject<(() => void) | null> }) {
+  const state = useContext(ComboBoxStateContext);
+  useLayoutEffect(() => {
+    register.current = () => state?.open(null, "manual");
+    return () => { register.current = null; };
+  }, [state, register]);
+  return null;
+}
+
 /**
  * 带分组建议的输入（范围行的「＋」，UI_PLAN §2.3）：聚焦即展开，按输入过滤（调用方过滤，``groups`` 是过滤后的）；
  * 选中一项 → ``onPick``，输入清空、继续可选下一项。空输入时按退格 → ``onBackspace``（移除最后一个条件块）。
@@ -336,7 +346,7 @@ export function Suggest(props: {
   groups: SuggestGroup[];
   query: string;
   onQuery: (q: string) => void;
-  onPick: (id: string) => void;
+  onPick: (id: string) => void | false;
   onBackspace?: () => void;
   label: string;
   placeholder?: string;
@@ -344,6 +354,7 @@ export function Suggest(props: {
   testId?: string;
   inputRef?: Ref<HTMLInputElement>;
 }) {
+  const reopen = useRef<(() => void) | null>(null);
   return (
     <ComboBox
       aria-label={props.label}
@@ -352,7 +363,10 @@ export function Suggest(props: {
       selectedKey={null}
       onSelectionChange={(k) => {
         if (k == null) return;
-        props.onPick(String(k));
+        if (props.onPick(String(k)) === false) {
+          requestAnimationFrame(() => reopen.current?.());
+          return;
+        }
         props.onQuery("");
       }}
       menuTrigger="focus"
@@ -360,6 +374,7 @@ export function Suggest(props: {
       defaultFilter={() => true}
       className={s.suggest}
     >
+      <SuggestReopen register={reopen} />
       <Input
         ref={props.inputRef}
         className={s.suggestInput}

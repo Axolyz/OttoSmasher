@@ -121,6 +121,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   const r2 = page.getByTestId("sample-row").filter({ hasText: "かかかかかか" });
   await r2.click();
   await expect(r2.getByTestId("hit-chip").first()).toContainText(/(严格|近似) · \d\.\d\d× · (近快|近慢)/);
+  await expect(r2.getByTestId("hit-row-drag-plan")).toContainText(/卡拍拖出 · (整条采样|语段 .* 秒) · (近快|近慢)/);
   // 命中导出视频片段：和采样同一个对话框，语音命中可选卡拍版（L36）；这个采样没有画面 → 就地报错并给「画面绑定…」
   await r2.getByTestId("hit").first().click({ button: "right" });
   await page.getByTestId("menu-video").click();

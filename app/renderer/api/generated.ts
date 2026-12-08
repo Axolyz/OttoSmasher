@@ -189,7 +189,7 @@ export interface AssetInfo {
   language: string | null;
   mapping: number[][];
   media_file_id: string | null;
-  origin: "flatten" | "reimport" | "separation" | "stream";
+  origin: "external_track" | "flatten" | "reimport" | "separation" | "stream";
   production: Record<string, unknown> | null;
   reimport_id: string | null;
   roles: ("sfx" | "vocal")[];
@@ -219,7 +219,7 @@ export interface AssetRecord {
   language: string | null;
   mapping: number[][];
   media_file_id: string | null;
-  origin: "flatten" | "reimport" | "separation" | "stream";
+  origin: "external_track" | "flatten" | "reimport" | "separation" | "stream";
   production: Record<string, unknown> | null;
   reimport_id: string | null;
   roles: ("sfx" | "vocal")[];
@@ -251,7 +251,7 @@ export interface AudioRef {
 export interface BatchEditFields {
   addTags?: string[];
   name?: string;
-  nature?: "pitched" | "speech" | "unclassified" | "unpitched";
+  nature?: "music" | "pitched" | "speech" | "unclassified" | "unpitched";
   rating?: number | null;
   removeTags?: string[];
   starred?: boolean;
@@ -332,7 +332,7 @@ export interface DerivedSample {
   end: number;
   id: string;
   name: string;
-  nature: "pitched" | "speech" | "unclassified" | "unpitched";
+  nature: "music" | "pitched" | "speech" | "unclassified" | "unpitched";
   start: number;
 }
 
@@ -481,6 +481,7 @@ export interface ExportSamplesParams {
   longVowel?: boolean | null;
   mora?: boolean | null;
   plan?: "double" | "near_fast" | "near_slow" | null;
+  targetBpm?: number;
   versions?: Record<string, "original" | "stretched"> | null;
   words?: Record<string, string>;
 }
@@ -520,6 +521,11 @@ export interface ExprCheck {
 
 export interface ExprParams {
   expr: string;
+}
+
+export interface ExternalTrackAdded {
+  assetId: string;
+  existing: boolean;
 }
 
 /** F0 帧（10 §10.1）：float32 小端序列；没测的帧为 NaN。第 i 帧中心 = t0 + i × step（资产局部秒）。 */
@@ -721,7 +727,15 @@ export interface HitExportParams {
   rank: number;
   resultId: string;
   version: "original" | "stretched";
+  wholePlan?: boolean;
   words?: Record<string, string>;
+}
+
+export interface HitHandoffRefParams {
+  index: number;
+  rank: number;
+  resultId: string;
+  wholePlan?: boolean;
 }
 
 /** 核对过仍有效的命中（资产局部秒）；plan/bpm = 证据所选的方案（不限节奏 = 近快、当前 BPM；音高命中没有卡拍）。 */
@@ -1036,6 +1050,11 @@ export interface ModelsStatus {
   support_dir: string;
 }
 
+export interface MusicRenderParams {
+  id: string;
+  targetBpm?: number;
+}
+
 export interface NoParams {}
 
 export interface NoPayload {}
@@ -1309,7 +1328,7 @@ export interface ReaperHandoff {
  *     不给 = 按设置 export.reaper_kind（⌘C 用）。
  */
 export interface ReaperParams {
-  hits?: HitRefParams[] | null;
+  hits?: HitHandoffRefParams[] | null;
   ids: string[];
   kind?: "fitted" | "original" | null;
   longVowel?: boolean | null;
@@ -1334,7 +1353,7 @@ export interface ReimportCommitParams {
   assetId: string;
   localTags?: string[];
   name?: string | null;
-  nature?: "pitched" | "speech" | "unclassified" | "unpitched";
+  nature?: "music" | "pitched" | "speech" | "unclassified" | "unpitched";
   path: string;
   start: number;
   useCurrentProject?: boolean;
@@ -1750,7 +1769,7 @@ export interface SamplePlanItem {
   judgeStart: number | null;
   key: string;
   name: string;
-  nature: "pitched" | "speech" | "unclassified" | "unpitched";
+  nature: "music" | "pitched" | "speech" | "unclassified" | "unpitched";
   origin: Record<string, unknown> | null;
   snapshot: Record<string, unknown> | null;
   sourceEnd?: number;
@@ -1808,9 +1827,10 @@ export interface SampleRow {
   language: string | null;
   media_state: string;
   name: string;
-  nature: "pitched" | "speech" | "unclassified" | "unpitched";
+  nature: "music" | "pitched" | "speech" | "unclassified" | "unpitched";
   people: string[];
   rating: number | null;
+  source_bpm: number | null;
   source_end: number | null;
   source_id: string;
   source_name: string;
@@ -1827,7 +1847,7 @@ export interface SampleRow {
 export interface SampleSuggestion {
   end: number;
   name: string;
-  nature: "pitched" | "speech" | "unclassified" | "unpitched";
+  nature: "music" | "pitched" | "speech" | "unclassified" | "unpitched";
   roles: ("sfx" | "vocal")[];
   start: number;
 }
@@ -2089,6 +2109,7 @@ export interface SourceDetail {
   id: string;
   import_root: string | null;
   media_state: "available" | "released";
+  original_bpm: number | null;
   path: string;
   path_key: string | null;
   rel_path: string | null;
@@ -2118,6 +2139,28 @@ export interface SourceIdParams {
 
 export interface SourceIdsParams {
   sourceIds: string[];
+}
+
+export interface SourceMediaParams {
+  id: string;
+  path: string;
+  token: string;
+}
+
+export interface SourceMediaPlan {
+  oldPath: string;
+  path: string;
+  sourceId: string;
+  token: string;
+  tracks: SourceMediaTrack[];
+}
+
+export interface SourceMediaTrack {
+  newCodec: string | null;
+  newLabel: string | null;
+  oldCodec: string | null;
+  oldLabel: string | null;
+  ordinal: number;
 }
 
 export interface SourceRelocated {
@@ -2265,6 +2308,8 @@ export interface SpeechEvidence {
   density: number | null;
   error: number;
   plan: "near_fast" | "near_slow" | null;
+  planEnd?: number;
+  planStart?: number;
   rests: number[];
   scope: number;
   shift: number;
@@ -2486,6 +2531,7 @@ export interface StretchedExportParams {
   longVowel?: boolean | null;
   mora?: boolean | null;
   plan?: "double" | "near_fast" | "near_slow" | null;
+  targetBpm?: number;
   words?: Record<string, string>;
 }
 
@@ -2958,7 +3004,7 @@ export interface TrackRow {
   id: string;
   isFullTrack: boolean;
   language: string | null;
-  origin: "flatten" | "reimport" | "separation" | "stream";
+  origin: "external_track" | "flatten" | "reimport" | "separation" | "stream";
   production: Record<string, unknown> | null;
   roles: ("sfx" | "vocal")[];
   stemName: string | null;
@@ -2997,7 +3043,7 @@ export interface UnusedAsset {
   createdAt: string;
   fileMissing: boolean;
   model: string | null;
-  origin: "flatten" | "reimport" | "separation" | "stream";
+  origin: "external_track" | "flatten" | "reimport" | "separation" | "stream";
   sourceId: string;
   sourceName: string;
   stem: string | null;
@@ -3192,7 +3238,7 @@ export interface Commands {
   "flatten.submitBatch": { params: FlattenBatchParams; result: JobSummary; effect: "job" };
   /** Add an sfx hint by hand (protected). */
   "hints.add": { params: HintAddParams; result: SegmentAdded; effect: "write" };
-  /** Export a hit as WAV (original, or stretched with its evidence scheme). */
+  /** Export a hit as WAV; wholePlan includes the full sentence or phrase of the stretched scheme. */
   "hits.export": { params: HitExportParams; result: ExportedWav; effect: "write" };
   /** Render a hit for audition: stretched with the scheme its evidence chose (whole scope rendered, hit range cut out), or original with clicks. */
   "hits.render": { params: HitRenderParams; result: RhythmRendered; effect: "write" };
@@ -3238,6 +3284,8 @@ export interface Commands {
   "models.status": { params: NoParams; result: ModelsStatus; effect: "read" };
   /** Submit a job that hashes the model files. */
   "models.verify": { params: NoParams; result: JobSummary; effect: "job" };
+  /** Render a music audition at the target BPM, preserving pitch. */
+  "music.render": { params: MusicRenderParams; result: RhythmRendered; effect: "write" };
   /** Mark or confirm an OP/ED range (undoable). */
   "oped.add": { params: OpedAddParams; result: OpedAdded; effect: "write" };
   /** Delete an OP/ED range (undoable). */
@@ -3374,6 +3422,10 @@ export interface Commands {
   "sources.relocateMany": { params: RelocateManyParams; result: SourceRelocated[]; effect: "write" };
   /** Batch relocate: find each source in a new folder by its path relative to the import root, else by unique file name. */
   "sources.relocatePlan": { params: RelocatePlanParams; result: RelocateItem[]; effect: "read" };
+  /** Apply a confirmed equivalent replacement, retaining existing audio identities, mappings and measurements. */
+  "sources.replaceMedia": { params: SourceMediaParams; result: SourceRelocated; effect: "write" };
+  /** Validate an equivalent replacement file and show the audio tracks matched by ordinal. */
+  "sources.replaceMediaPreview": { params: RelocateParams; result: SourceMediaPlan; effect: "read" };
   /** Scan all source folders for new, moved or missing files, and link newly found subtitles to registered sources (link only, no import; subtitles chosen or cleared by hand are kept). */
   "sources.rescan": { params: NoParams; result: JobRef | null; effect: "job" };
   /** Spectrogram of up to 30 s of the chosen audio (STFT of the samples, fixed -90..0 dB; log / linear / mel rows). */
@@ -3446,6 +3498,8 @@ export interface Commands {
   "textLayer.search": { params: TextLayerSearchParams; result: TextLayerSearchResult; effect: "read" };
   /** List thumbnails (pending while generated). */
   "thumbs.get": { params: ThumbsParams; result: ThumbResult[]; effect: "read" };
+  /** Attach one zero-aligned external audio file of exactly the source's decoded duration. */
+  "tracks.addExternal": { params: RelocateParams; result: ExternalTrackAdded; effect: "write" };
   /** Make one model's vocal stem the default vocal track of every given source that has it (one undoable edit); others are left alone and counted as skipped. */
   "tracks.defaultFromSeparation": { params: TrackDefaultFromSeparationParams; result: OriginalAsVocal; effect: "write" };
   /** For sources without a default vocal track: give the original mix the vocal role and make it the default vocal track (one undoable edit). */
@@ -3565,6 +3619,8 @@ export type ErrorCode =
   | "export-exists"
   | "export-key-invalid"
   | "export-modified"
+  | "external-track-duration"
+  | "external-track-format"
   | "file-missing"
   | "filename-too-long"
   | "flatten-asset-changed"
@@ -3604,6 +3660,10 @@ export type ErrorCode =
   | "model-sha-mismatch"
   | "models-nothing-to-download"
   | "mp3-encode-failed"
+  | "music-nature-required"
+  | "music-original-bpm-required"
+  | "music-target-bpm-required"
+  | "music-wav-handoff"
   | "native-missing"
   | "onnx-ep-missing"
   | "onnx-runtime-missing"
@@ -3672,6 +3732,13 @@ export type ErrorCode =
   | "source-changed"
   | "source-has-active-jobs"
   | "source-has-independent-samples"
+  | "source-media-active-jobs"
+  | "source-media-missing-track"
+  | "source-media-plan-stale"
+  | "source-media-start"
+  | "source-media-track-duration"
+  | "source-media-unavailable"
+  | "source-media-video-timing"
   | "source-no-audio"
   | "source-not-found"
   | "source-path-taken"

@@ -15,9 +15,11 @@ import pytest
 
 from conftest import make_sample
 from ottosmasher.core.clock import new_id, now_iso
+from ottosmasher.core import assets, playback
 from ottosmasher.core.edits import EditService
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.sources import SourceService, path_key
+from ottosmasher.core.search_index import STORAGE_SIG_SQL, asset_identities
 from ottosmasher.media import probe as probe_mod
 
 FFMPEG = shutil.which("ffmpeg")
@@ -213,6 +215,60 @@ def test_same_path_returns_existing_and_keeps_user_settings(svc, db, media):
 def test_path_key_normalizes_unicode():
     nfd = unicodedata.normalize("NFD", "/媒体/が.wav")
     assert path_key(nfd) == path_key("/媒体/が.wav")
+
+
+@needs_ffmpeg
+def test_external_track_exact_length_and_duplicate(svc, db, ws, media):
+    [row] = svc.add([str(wav(media / "source.wav", rate=48000))])
+    sid = row["sourceId"]
+    short = media / "short.wav"
+    ff("-f", "lavfi", "-i", "sine=sample_rate=44100:duration=1", "-af", "atrim=end_sample=44099", str(short))
+    with pytest.raises(CoreError, match="external-track-duration"):
+        svc.add_external_track(sid, str(short))
+    equal = str(wav(media / "vocal.wav", rate=44100))
+    added = svc.add_external_track(sid, equal)
+    assert svc.add_external_track(sid, equal) == {"assetId": added["assetId"], "existing": True}
+    aid = added["assetId"]
+    assert assets.get(db, aid)["mapping"] == [[0, 0], [1, 1]]
+    assert assets.rate_of(db, assets.get(db, aid)) == 44100
+    assert playback.resolve_source(db, sid, asset_id=aid, workspace_root=ws.root)["audioFile"] == equal
+    svc.delete_assets([aid])
+    assert Path(equal).is_file()
+
+
+@needs_ffmpeg
+def test_replace_media_matches_ordinals_and_retains_measurement_identity(svc, db, ws, media):
+    original = two_audio_mkv(media / "original.mkv")
+    [row] = svc.add([str(original)])
+    sid = row["sourceId"]
+    aids = [a["assetId"] for a in row["assets"]]
+    sample = make_sample(db, aids[1])
+    extra = svc.add_external_track(sid, str(wav(media / "voice.wav", seconds=2.5)))
+    ranges = {aid: [(0.1, 0.6)] for aid in aids}
+    before = asset_identities(db, ranges, "test-model")
+    sig = STORAGE_SIG_SQL.format(asset="?")
+    before_sig = db.execute(f"SELECT {sig}", (aids[1],)).fetchone()[0]
+    new = media / "small.mkv"
+    ff("-i", str(original), "-map", "0", "-c:v", "copy", "-c:a", "libopus", str(new))
+    plan = svc.replacement_preview(sid, str(new))
+    assert [(x["ordinal"], x["oldCodec"], x["newCodec"]) for x in plan["tracks"]] == [(0, "flac", "opus"), (1, "flac", "opus")]
+    with pytest.raises(CoreError, match="source-media-plan-stale"):
+        svc.replace_media(sid, str(new), "stale")
+    assert svc.get(sid)["path"] == str(original)
+    svc.replace_media(sid, str(new), plan["token"])
+    assert db.execute("SELECT asset_id FROM sample WHERE id=?", (sample,)).fetchone()[0] == aids[1]
+    assert asset_identities(db, ranges, "test-model") == before
+    assert db.execute(f"SELECT {sig}", (aids[1],)).fetchone()[0] == before_sig
+    for ordinal, aid in enumerate(aids):
+        ref, window, info = assets.locate(db, ws.root, assets.get(db, aid), 0.1, 0.6)
+        assert (ref.path, ref.ordinal, ref.codec) == (str(new), ordinal, "opus")
+        assert assets.measured_as(info, window)["snapshot"]["size"] == original.stat().st_size
+        assets.check_media(info)
+    assert playback.resolve_source(db, sid, asset_id=extra["assetId"], workspace_root=ws.root)["audioFile"].endswith("voice.wav")
+    assert playback.resolve_source(db, sid)["path"] == str(new)
+    restored = svc.replacement_preview(sid, str(original))
+    svc.replace_media(sid, str(original), restored["token"])
+    assert svc.get(sid)["path"] == str(original)
 
 
 @needs_ffmpeg

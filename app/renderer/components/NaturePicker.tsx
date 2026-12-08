@@ -4,8 +4,8 @@ import { t } from "../i18n";
 import { Segmented } from "./Controls";
 import s from "./NaturePicker.module.css";
 
-export const NATURES: Nature[] = ["speech", "pitched", "unpitched", "unclassified"];
-export const NATURE_KEYS: Record<string, Nature> = { "1": "speech", "2": "pitched", "3": "unpitched", "0": "unclassified" };
+export const NATURES: Nature[] = ["speech", "pitched", "unpitched", "music", "unclassified"];
+export const NATURE_KEYS: Record<string, Nature> = { "1": "speech", "2": "pitched", "3": "unpitched", "4": "music", "0": "unclassified" };
 
 export function NatureDot({ nature }: { nature: Nature }) {
   return <span className={s.dot} data-nature={nature} aria-hidden />;
