@@ -2561,6 +2561,8 @@
   "voicebank.registers": "录音与播放音区",
   "voicebank.removeBand": "移除音区 {n}",
   "voicebank.resetDraft": "重新载入草稿",
+  "voicebank.discardDraft": "放弃草稿修改",
+  "voicebank.localDraft": "本机草稿 · 保存后写入项目",
   "voicebank.resetOto": "按当前选区重算 OTO",
   "voicebank.restoreClip": "恢复片段",
   "voicebank.restoreProject": "恢复项目",
