@@ -176,16 +176,23 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
     c ? c.segments[k] + c.hints[k] + c.oped[k] : 0;
   const n = sum("new") + sum("replace") + sum("update");
   const opedErrors = pv?.oped.errors ?? [];
+  const replaceBlocked = opts.replaceAll && Boolean(pv?.problems.length);
 
   const run = async () => {
-    if (!pv || !props.source || busy || loadingPreview) return;
+    if (!pv || !props.source || busy || loadingPreview || replaceBlocked) return;
     setBusy(true);
     try {
       const r = await call("subtitles.import", { sourceId: props.source.id, token: pv.token, options: wire(opts), path: path ?? null });
       const removed = r.counts.segments.removed + r.counts.hints.removed + r.counts.oped.removed;
       const skipped = r.counts.segments.skip + r.counts.hints.skip + r.counts.oped.skip;
       toast({
-        text: t("subimport.done", { segments: r.created.segments, hints: r.created.hints, oped: r.created.oped, removed, skipped }),
+        text: opts.replaceAll
+          ? t("subimport.replaceDone", {
+            added: r.created.segments + r.created.hints + r.created.oped,
+            updated: r.counts.segments.update + r.counts.hints.update + r.counts.oped.update,
+            removed,
+          })
+          : t("subimport.done", { segments: r.created.segments, hints: r.created.hints, oped: r.created.oped, removed, skipped }),
         action: r.editId ? { label: t("common.undo"), run: () => void undo() } : undefined,
       });
       props.onDone();
@@ -239,8 +246,8 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
           <Button variant="flat" onPress={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" isDisabled={!pv || busy || loadingPreview || (n === 0 && sum("removed") === 0)} onPress={() => void run()} data-testid="subimport-run">
-            {t("subimport.run", { n })}
+          <Button variant="primary" isDisabled={!pv || busy || loadingPreview || replaceBlocked || (n === 0 && sum("removed") === 0)} onPress={() => void run()} data-testid="subimport-run">
+            {opts.replaceAll ? t("subimport.replaceRun") : t("subimport.run", { n })}
           </Button>
         </>
       }
@@ -281,10 +288,20 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
                 testId="subimport-overlap"
               />
             </div>
-            <Stats
+            {replaceBlocked ? (
+              <Callout tone="warn" testId="subimport-replace-blocked">
+                {t("error.subtitle-replace-unreadable", { n: pv.problems.length, lines: pv.problems.slice(0, 5).map((p) => p.line).join(", ") })}
+              </Callout>
+            ) : opts.replaceAll ? (
+              <Stats items={[
+                { n: sum("new") + sum("replace"), label: t("subimport.stat.new"), testId: "stat-new" },
+                { n: sum("update"), label: t("subimport.status.update"), testId: "stat-updated" },
+                { n: sum("removed"), label: t("subimport.stat.removed"), tone: "warn", testId: "stat-removed" },
+                { n: sum("skip"), label: t("subimport.stat.skip"), tone: "bad", testId: "stat-skip" },
+              ]} />
+            ) : <Stats
               items={[
                 { n: sum("new"), label: t("subimport.stat.new"), testId: "stat-new" },
-                ...(sum("update") ? [{ n: sum("update"), label: t("subimport.status.update") }] : []),
                 { n: sum("unchanged"), label: t("subimport.stat.unchanged"), tone: "muted", testId: "stat-unchanged" },
                 {
                   n: sum("replace"),
@@ -294,13 +311,13 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
                 },
                 { n: sum("skip"), label: t("subimport.stat.skip"), tone: "bad", testId: "stat-skip" },
               ]}
-            />
+            />}
             {sum("removedProtected") ? <Callout tone="warn">{t("subimport.removedProtected", { n: sum("removedProtected") })}</Callout> : null}
-            {sum("invalid") || pv.problems.length ? (
+            {sum("invalid") || (!replaceBlocked && pv.problems.length) ? (
               <div className={s.warn}>
                 {[
                   sum("invalid") ? t("subimport.invalidN", { n: sum("invalid") }) : "",
-                  pv.problems.length ? t("subimport.problems", { n: pv.problems.length, lines: pv.problems.slice(0, 5).map((p) => p.line).join(", ") }) : "",
+                  !replaceBlocked && pv.problems.length ? t("subimport.problems", { n: pv.problems.length, lines: pv.problems.slice(0, 5).map((p) => p.line).join(", ") }) : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}

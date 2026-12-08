@@ -3777,6 +3777,7 @@ export type ErrorCode =
   | "subtitle-missing"
   | "subtitle-not-associated"
   | "subtitle-preview-stale"
+  | "subtitle-replace-unreadable"
   | "subtitle-rule-invalid"
   | "subtitle-rule-timeout"
   | "subtitle-unreadable"

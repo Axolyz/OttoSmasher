@@ -156,6 +156,7 @@ class SubtitleImporter:
         if not sub_path:
             raise CoreError("subtitle-not-associated", id=source_id)
         parsed = subtitles.read(sub_path)
+        replace_blocked = o["replaceAll"] and bool(parsed.problems)
         values = settings_mod.values(self.conn)
         rules = subtitle_rules.SubtitleRules.build(values)
         duration = float(src["duration"] or 0.0)
@@ -189,6 +190,8 @@ class SubtitleImporter:
                     reason = "no-text"
                 if reason is not None:
                     row["status"], row["reason"] = "invalid", reason
+                elif replace_blocked:
+                    row["status"], row["reason"] = "excluded", "unreadable-file"
                 elif not o["segments" if is_line else "hints"]:
                     row["status"], row["reason"] = "excluded", "category-off"
                 elif cue.order in o["exclude"]:
@@ -204,14 +207,16 @@ class SubtitleImporter:
             kind = o["opedConfirm"].get(i, p.suggest)
             row = {"index": i, "start": p.start, "end": p.end, "suggest": p.suggest, "kind": kind, "refs": [p.start_ref, p.end_ref],
                    "text": kind, "status": "pending", "reason": None, "conflicts": [], "forced": False}
-            if not o["oped"]:
+            if replace_blocked:
+                row["status"], row["reason"] = "excluded", "unreadable-file"
+            elif not o["oped"]:
                 row["status"], row["reason"] = "excluded", "category-off"
             elif res.errors and i not in o["opedConfirm"]:
                 row["status"], row["reason"] = "excluded", "needs-confirm"
             pair_rows.append(row)
         doomed_oped = self._match(pair_rows, existing["oped"], o, o["opedForce"], key="index")
 
-        if o["replaceAll"]:
+        if o["replaceAll"] and not replace_blocked:
             for key, rows, doomed, origin in (
                 ("segments", seg_rows, doomed_segs, "subtitle"),
                 ("hints", hint_rows, doomed_hints, "subtitle"),
@@ -287,6 +292,9 @@ class SubtitleImporter:
             pv = self.preview(source_id, path, options)
             if pv["token"] != token:
                 raise CoreError("subtitle-preview-stale", id=source_id)
+            if pv["options"]["replaceAll"] and pv["problems"]:
+                raise CoreError("subtitle-replace-unreadable", n=len(pv["problems"]),
+                                lines=", ".join(str(problem["line"]) for problem in pv["problems"][:5]))
             ts = now_iso()
             prov_base = {"file": pv["fileName"], "fingerprint": pv["fingerprint"], "importedAt": ts}
             ops: list[dict[str, Any]] = []
