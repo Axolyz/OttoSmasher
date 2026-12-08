@@ -2541,6 +2541,8 @@
   "voicebank.phones": "Phones",
   "voicebank.playClip": "Play selection",
   "voicebank.playContext": "Play context",
+  "voicebank.playEnd": "Hear end cut",
+  "voicebank.playStart": "Hear start cut",
   "voicebank.preview": "Preview export",
   "voicebank.previewChanged": "The project or export target changed. Refresh the preview.",
   "voicebank.projectArchived": "This project is archived. Restore it to resume editing.",

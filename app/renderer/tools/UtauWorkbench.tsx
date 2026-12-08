@@ -227,7 +227,7 @@ function UtauTake(props: {
       </div>
       {take.issues.length ? <Callout tone="warn"><ul>{take.issues.map((issue) => <li key={issue}>{issueText(issue)}</li>)}</ul></Callout> : null}
       {changed ? <Callout tone="warn">{t("voicebank.changed")}</Callout> : null}
-      <ReviewWave region={{ ...take, name: take.text }} range={range} rangeDisabled={props.busy || changed} onRange={setRange} lanes={lanes} />
+      <ReviewWave region={{ ...take, name: take.text }} range={range} context={take.contextRange} rangeDisabled={props.busy || changed} onRange={setRange} lanes={lanes} />
       {!valid ? <Callout tone="warn">{t("voicebank.badOto")}</Callout> : null}
       <div className={s.fields}>
         {OTO_FIELDS.map((field) => <div key={field}><span>{t(`voicebank.oto.${field}`)}</span><NumberField label={t(`voicebank.oto.${field}`)} value={oto[field]} onChange={(value) => setOto({ ...oto, [field]: value })} /></div>)}

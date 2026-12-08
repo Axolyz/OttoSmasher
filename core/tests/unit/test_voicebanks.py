@@ -172,6 +172,7 @@ def test_utau_one_scan_keeps_five_per_capture_band_and_needs_review(core):
     assert low["candidates"][0]["speaker"] == "Speaker 1"
     assert low["candidates"][0]["assetId"] == alternate
     assert low["candidates"][0]["sourceRange"] == pytest.approx([1.1, 1.23])
+    assert low["candidates"][0]["contextRange"] == pytest.approx([0.5, 2.1])
     assert sum(c["sourceRange"] == pytest.approx([1.1, 1.23]) for c in low["candidates"]) == 1
     assert low["candidates"][0]["start"] == low["candidates"][0]["onset"]
     assert not low["approved"] and low["selected"] is None

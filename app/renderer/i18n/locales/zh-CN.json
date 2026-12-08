@@ -2541,6 +2541,8 @@
   "voicebank.phones": "音素",
   "voicebank.playClip": "试听选区",
   "voicebank.playContext": "试听上下文",
+  "voicebank.playEnd": "听出点",
+  "voicebank.playStart": "听入点",
   "voicebank.preview": "预览导出",
   "voicebank.previewChanged": "项目或导出目标已更新，请重新预览。",
   "voicebank.projectArchived": "项目已归档。恢复项目后即可继续编辑。",

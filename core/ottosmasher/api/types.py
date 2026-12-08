@@ -3396,7 +3396,7 @@ class VoicebankOto(TypedDict):
 
 
 class VoicebankCandidate(TypedDict):
-    """start/end/onset are asset seconds. sourceRange is the corresponding source-clock interval."""
+    """start/end/onset and contextRange are asset seconds. sourceRange is the original-source interval."""
 
     id: str
     sampleId: str
@@ -3412,6 +3412,7 @@ class VoicebankCandidate(TypedDict):
     coverage: float | None
     issues: list[str]
     sourceRange: list[float]
+    contextRange: NotRequired[list[float]]
     fingerprint: str
     analysisVersions: dict[str, str]
 

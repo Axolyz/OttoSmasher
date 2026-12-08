@@ -19086,7 +19086,7 @@
   },
   "VoicebankCandidate": {
    "title": "VoicebankCandidate",
-   "description": "start/end/onset are asset seconds. sourceRange is the corresponding source-clock interval.",
+   "description": "start/end/onset and contextRange are asset seconds. sourceRange is the original-source interval.",
    "type": "object",
    "properties": {
     "analysisVersions": {
@@ -19097,6 +19097,12 @@
     },
     "assetId": {
      "type": "string"
+    },
+    "contextRange": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
     },
     "coverage": {
      "anyOf": [
