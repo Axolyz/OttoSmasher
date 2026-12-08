@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { CoreFailure, call } from "../api/core";
 import type { DeletePreview, IndependItem, RelocateItem, SampleRow, SourceDetail, SourceMediaPlan, SourceRow, SourceStream } from "../api/types";
 import { Button } from "../components/Button";
-import { Select, TextField } from "../components/Fields";
+import { Select, TextField, Switch } from "../components/Fields";
 import { ConfirmDialog } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
 import { basename, seconds } from "../format";
@@ -11,6 +11,7 @@ import { errorText, t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import { displayName } from "./SourceList";
+import { trackName } from "./TracksDialog";
 import s from "./Sources.module.css";
 
 export function InputSettingsDialog(props: {
@@ -29,6 +30,8 @@ export function InputSettingsDialog(props: {
   const [subtitle, setSubtitle] = useState<string | null>(null);
   const [audio, setAudio] = useState(0);
   const [audioStreams, setAudioStreams] = useState<SourceStream[]>([]);
+  const [candidateEnabled, setCandidateEnabled] = useState(false);
+  const [candidateTrack, setCandidateTrack] = useState<string | null>(null);
   const [bpm, setBpm] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -37,9 +40,12 @@ export function InputSettingsDialog(props: {
     setError(null);
     if (!props.sourceId) return;
     let live = true;
-    void Promise.all([call("sources.get", { id: props.sourceId }), call("assets.listForSource", { sourceId: props.sourceId })]).then(([x, assets]) => {
+    void Promise.all([call("sources.get", { id: props.sourceId }), call("assets.listForSource", { sourceId: props.sourceId }), call("assets.tracks", { sourceId: props.sourceId })]).then(([x, assets, tracks]) => {
       if (!live) return;
       setD(x);
+      setCandidateEnabled(x.subtitle_candidates != null);
+      const track = tracks.tracks.find((tr) => tr.id === (x.subtitle_candidates?.assetId ?? tracks.defaults.vocal) && tr.roles.includes("vocal"));
+      setCandidateTrack(track ? trackName(track, x) : null);
       setWork(x.work);
       setEpisode(x.episode);
       setType(x.source_type);
@@ -60,6 +66,7 @@ export function InputSettingsDialog(props: {
     if (type.trim() !== d.source_type) fields.source_type = type;
     if (subtitle !== d.subtitle_path) fields.subtitle_path = subtitle;
     if (audio !== d.default_audio_stream) fields.default_audio_stream = audio;
+    if (candidateEnabled !== Boolean(d.subtitle_candidates)) fields.subtitle_candidates = candidateEnabled;
     const originalBpm = bpm.trim() ? Number(bpm.trim()) : null;
     if (originalBpm != null && (!Number.isFinite(originalBpm) || originalBpm < 20 || originalBpm > 400)) {
       setError(t("sources.originalBpmInvalid"));
@@ -113,6 +120,13 @@ export function InputSettingsDialog(props: {
           <TextField value={type} onChange={setType} label={t("sources.field.type")} placeholder={t("sources.field.typeHint")} />
           <span className={s.formLabel}>{t("sources.originalBpm")}</span>
           <TextField value={bpm} onChange={setBpm} label={t("sources.originalBpm")} placeholder={t("sources.originalBpmHint")} testId="source-original-bpm" />
+          <span className={s.formLabel}>{t("sources.subtitleCandidates")}</span>
+          <div>
+            <Switch isSelected={candidateEnabled} onChange={setCandidateEnabled} label={t("sources.subtitleCandidates")} />
+            {candidateEnabled ? <div className={s.muted}>{candidateTrack
+              ? t("sources.subtitleCandidateTrack", { track: candidateTrack })
+              : t("sources.subtitleCandidateNoTrack")}</div> : null}
+          </div>
           <span className={s.formLabel}>{t("sources.field.subtitle")}</span>
           <div className={s.inline}>
             <span className={s.path} title={subtitle ?? ""}>

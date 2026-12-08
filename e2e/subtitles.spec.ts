@@ -210,3 +210,62 @@ test("有标注没记：台本与编辑框提示，音效行与台词各出一�
   await page.screenshot({ path: ".cache/playwright-results/segment-withheld.png" });
   await app.close();
 });
+
+test("字幕候选随替换更新，标签让选中片段留在库里", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "otto-candidates-"));
+  const wav = join(dir, "Candidate Show.wav");
+  const srt = join(dir, "Candidate Show.srt");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=8", wav]);
+  writeFileSync(srt, "1\n00:00:01,000 --> 00:00:02,000\n（京子）こんにちは\n\n2\n00:00:03,000 --> 00:00:04,000\nさようなら\n");
+  const { app, page } = await launch();
+  try {
+    const sid = await page.evaluate(async (path) => {
+      const req = window.otto.core.request;
+      const added = await req<Array<{ sourceId: string }>>("sources.add", { paths: [path] });
+      if (!added.ok) throw new Error(added.e.code);
+      const id = added.r[0]!.sourceId;
+      const tracks = await req("tracks.originalAsVocal", { sourceIds: [id] });
+      if (!tracks.ok) throw new Error(tracks.e.code);
+      const imported = await req("subtitles.importDefault", { sourceId: id });
+      if (!imported.ok) throw new Error(imported.e.code);
+      return id;
+    }, wav);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+2");
+    await page.getByTestId("source-group").first().click();
+    await page.getByTestId("source-row").first().click();
+    await page.getByTestId("viewer-menu").click();
+    await page.getByRole("menuitem", { name: "作品与输入设置…" }).click();
+    const settings = page.getByTestId("source-settings");
+    await settings.getByRole("switch", { name: "把字幕创建的采样段加入采样库" }).press("Space");
+    await expect(settings.getByText(/采用人声轨/)).toBeVisible();
+    await settings.getByTestId("confirm-ok").click();
+    await page.keyboard.press("ControlOrMeta+1");
+    const clip = page.getByTestId("sample-row").filter({ hasText: "こんにちは" });
+    await expect(clip).toContainText("字幕候选");
+    await clip.click();
+    await page.getByTestId("add-tag").click();
+    const input = page.getByTestId("add-tag-input");
+    await input.fill("keep-me");
+    await input.press("Enter");
+    await expect(page.getByTestId("stage-tags")).toContainText("keep-me");
+    await expect(clip).not.toContainText("字幕候选");
+
+    writeFileSync(srt, "1\n00:00:02,100 --> 00:00:02,900\n新しい台詞\n");
+    await page.keyboard.press("ControlOrMeta+2");
+    await page.getByTestId("viewer-menu").click();
+    await page.getByTestId("menu-subimport").click();
+    const sheet = page.getByTestId("subtitle-import");
+    await sheet.getByRole("radio", { name: "替换已导入的字幕" }).click();
+    await sheet.getByTestId("subimport-run").click();
+    await expect(sheet).toBeHidden();
+    await page.keyboard.press("ControlOrMeta+1");
+    await expect(page.getByTestId("sample-row").filter({ hasText: "新しい台詞" })).toContainText("字幕候选");
+    await expect(page.getByTestId("sample-row").filter({ hasText: "さようなら" })).toHaveCount(0);
+    await expect(clip).toHaveCount(1);
+    const list = await page.evaluate((sourceId) => window.otto.core.request("samples.list", { sourceId }), sid);
+    expect(list).toMatchObject({ ok: true, r: { total: 2 } });
+  } finally {
+    await app.close();
+  }
+});

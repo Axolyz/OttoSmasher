@@ -60,7 +60,7 @@ def protected_sql(t: str = "t") -> str:
 
 USED_BY_SQL = (
     "(SELECT COUNT(*) FROM sample s JOIN sound_asset a ON a.id = s.asset_id"
-    " WHERE a.source_id = {t}.source_id AND s.tag_judge_start < {t}.\"end\" AND s.tag_judge_end > {t}.start)"
+    " WHERE a.source_id = {t}.source_id AND s.candidate_state<>2 AND s.tag_judge_start < {t}.\"end\" AND s.tag_judge_end > {t}.start)"
 )
 """读这一段的采样数（判定区间与段正长度交叠，P13：“这段被 N 个采样使用”）。"""
 
@@ -164,7 +164,7 @@ def derived(conn: sqlite3.Connection, source_id: str) -> list[dict[str, Any]]:
     """原片页“采样”车道：这个原素材上的全部采样（所有音轨），按原素材起止（建采样时算好的原素材秒）。"""
     rows = conn.execute(
         'SELECT s.id, s.name, s.nature, s.asset_id, s.src_start, s.src_end FROM sample s JOIN sound_asset a ON a.id=s.asset_id'
-        " WHERE a.source_id=? AND s.src_start IS NOT NULL ORDER BY s.src_start, s.src_end, s.rowid",
+        " WHERE a.source_id=? AND s.candidate_state<>2 AND s.src_start IS NOT NULL ORDER BY s.src_start, s.src_end, s.rowid",
         (source_id,),
     )
     return [{"id": r["id"], "name": r["name"], "nature": r["nature"], "assetId": r["asset_id"], "start": r["src_start"], "end": r["src_end"]} for r in rows]
@@ -185,7 +185,7 @@ def counts(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
     for (sid,) in conn.execute("SELECT DISTINCT source_id FROM sfx_hint WHERE deleted=0"):
         if sid in out:
             out[sid]["hasMarkers"] = True
-    for sid, n in conn.execute("SELECT a.source_id, COUNT(*) FROM sample s JOIN sound_asset a ON a.id=s.asset_id GROUP BY a.source_id"):
+    for sid, n in conn.execute("SELECT a.source_id, COUNT(*) FROM sample s JOIN sound_asset a ON a.id=s.asset_id WHERE s.candidate_state<>2 GROUP BY a.source_id"):
         if sid in out:
             out[sid]["samples"] = n
     return out
@@ -214,7 +214,7 @@ def prep(conn: sqlite3.Connection, source_id: str) -> dict[str, Any]:
         (source_id,),
     ).fetchone()
     line_samples = conn.execute(
-        "SELECT COUNT(*) FROM sample s JOIN sound_asset a ON a.id=s.asset_id WHERE a.source_id=? AND s.created_via='segment'", (source_id,)
+        "SELECT COUNT(*) FROM sample s JOIN sound_asset a ON a.id=s.asset_id WHERE a.source_id=? AND s.candidate_state<>2 AND s.created_via='segment'", (source_id,)
     ).fetchone()[0]
     return {
         "subtitle": {"ok": markers > 0, "markers": markers, "associated": src["subtitle_path"] is not None},
@@ -231,7 +231,7 @@ def promote_batch(
 ) -> dict[str, Any]:
     """本地标签提升为区段标签的编辑批次（R5.6）。返回 {batch, scope, role, assetId, start, end, roles}；不写库。
     作用域默认取资产的角色（一个角色 → 该角色；两个 → 必须选；没有 → 资产作用域，时间用资产局部秒）；时间默认 = 判定区间。"""
-    s = conn.execute('SELECT id, asset_id, start, "end", tag_judge_start, tag_judge_end, version FROM sample WHERE id=?', (sample_id,)).fetchone()
+    s = conn.execute('SELECT id, asset_id, start, "end", tag_judge_start, tag_judge_end, version FROM sample WHERE id=? AND candidate_state<>2', (sample_id,)).fetchone()
     if s is None:
         raise CoreError("sample-not-found", id=sample_id)
     local = [r[0] for r in conn.execute("SELECT tag FROM sample_tag WHERE sample_id=? ORDER BY tag", (sample_id,))]

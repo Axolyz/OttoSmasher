@@ -1,5 +1,7 @@
 # Samples: creating, speech analysis, tags, finding
 
+With a default vocal track set, apply a source edit with `fields: {"subtitle_candidates": true}` and the source version to include the current transcript in the sample library. Set it to false to remove the candidates from browsing. Sample rows expose `subtitle_candidate`. Adding local tags saves the candidate in place. To save one without adding a tag, apply a sample edit with `fields: {"candidate_state": 0}` and its version.
+
 ## Read the lines
 
 ```sh

@@ -75,7 +75,7 @@ type Item = SampleRow & { _res?: ResultRow; dead?: boolean };
 function stubRow(id: string, name: string, assetId: string): SampleRow {
   return {
     id, asset_id: assetId, start: 0, end: 0, duration: 0, name, nature: "unclassified", starred: false, rating: null, language: null, created_via: "manual",
-    created_at: "", version: 0, source_id: "", asset_origin: "", stream_ordinal: null, work: "", episode: "",
+    created_at: "", version: 0, subtitle_candidate: false, source_id: "", asset_origin: "", stream_ordinal: null, work: "", episode: "",
     source_name: "", source_bpm: null, source_path: "", source_start: null, source_end: null, back_asset_id: null, media_state: "available", independent: false, people: [], analysis: "none",
   } as SampleRow;
 }
@@ -86,7 +86,7 @@ function toItem(r: ResultRow): Item {
     const label = [r.asset.work, r.asset.episode].filter(Boolean).join(" ") || (r.asset.path.split(/[\\/]/).pop() ?? "");
     return { ...stubRow(`asset:${r.asset.id}`, label, r.asset.id), _res: r };
   }
-  return { ...stubRow(r.sampleId ?? `gone:${r.rank}`, t("search.row.deleted"), ""), _res: r, dead: true };
+  return { ...stubRow(r.sampleId ?? `gone:${r.rank}`, t(r.state === "stale" ? "search.row.stale" : "search.row.deleted"), ""), _res: r, dead: true };
 }
 
 /** 检索按钮的默认方式随用途（UI_PLAN §2.1）：语音/未分类 → 节奏检索；调谐 → 音高检索；非调谐 → 瞬态筛选 */
@@ -446,6 +446,18 @@ export function LibraryPage() {
   useEffect(() => {
     if (inResult) void loadResult(results.active, resOffset);
   }, [inResult, loadResult, results.active, resOffset]);
+  useCoreEvent("data.changed", (event) => {
+    const changes = event as Record<string, string[]>;
+    if (!changes.subtitle_candidates) return;
+    reloadBrowse();
+    loadFacets();
+    reloadActiveResult();
+    const retired = new Set(changes.subtitle_candidate_retired ?? []);
+    if (retired.size) {
+      setChecked((old) => new Set([...old].filter((id) => !retired.has(id))));
+      setFocus((id) => id && retired.has(id) ? null : id);
+    }
+  });
   const items: Item[] = inResult ? (resPage?.rows ?? []).map(toItem) : (data?.rows ?? []);
   const rows = items;
   const glyphKey = items.map((x) => x.id).join(",");
@@ -660,7 +672,7 @@ export function LibraryPage() {
     const ids: string[] = [];
     for (let off = 0; ; off += PAGE) {
       const p = await call("results.page", { id: results.active, offset: off, limit: PAGE });
-      ids.push(...p.rows.filter((r) => r.state !== "deleted" && r.state !== "changed" && r.sampleId).map((r) => r.sampleId!));
+      ids.push(...p.rows.filter((r) => r.state !== "deleted" && r.state !== "changed" && r.sample && r.sampleId).map((r) => r.sampleId!));
       if (off + PAGE >= p.total) break;
     }
     setChecked(new Set(ids));
@@ -707,7 +719,7 @@ export function LibraryPage() {
     if (!h) return;
     const q = h.query as Record<string, unknown>;
     const sc = (h.scope as { scope?: SampleFilter }).scope ?? {};
-    if (h.kind === "speech") await results.start(() => call("search.speech", { query: q as never, scope: sc }), "speech");
+    if (h.kind === "speech") await results.start(() => call("search.speech", { query: q as never, scope: sc, bpm: h.stats.bpm }), "speech");
     else await results.start(() => call("search.pitch", { blocks: q.blocks as never, params: q.params as never, mode: q.mode as "samples", scope: sc }), "pitch");
   };
   const resultTitle = (h: { kind: string; createdAt: string; stats: { samples: number } }) =>
@@ -1226,6 +1238,7 @@ export function LibraryPage() {
                   </span>
                 ) : null}
                 <RowExtra r={r} g={glyphs[r.id]} />
+                {r.subtitle_candidate ? <span className={s.badge}>{t("library.subtitleCandidate")}</span> : null}
                 {r.independent ? <span className={s.badge}>{t("indep.badge")}</span> : null}
                 {r.people.length ? (
                   <span className={s.who} lang="ja" data-user-data="">
@@ -1308,6 +1321,11 @@ export function LibraryPage() {
             <h2 className={s.stageTitle} lang={focusRow.language ?? "ja"} data-testid="stage-title" data-user-data="">
               {focusRow.name}
             </h2>
+            {focusRow.subtitle_candidate ? (
+              <Button variant="flat" size="sm" onPress={() => void edit([focusRow.id], { candidate_state: 0 }, "sample-keep-candidate")}>
+                {t("library.keepSubtitleCandidate")}
+              </Button>
+            ) : null}
             <Button
               variant="flat"
               size="sm"

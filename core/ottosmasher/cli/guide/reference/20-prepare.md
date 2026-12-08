@@ -46,8 +46,7 @@ To see how the app reads things:
 
 Importing: pass the preview's `token` to `subtitles.import` / `subtitles.importMany {"items": [{"sourceId", "token"}]}`; OP/ED markers in the subtitles are imported too.
 **Re-importing** replaces only old objects that overlap a new cue in time; old segments that no new cue overlaps stay (by design); delete them with edits. A new cue that touches a **protected** old object (a segment that was edited or has manual phonemes, an edited or hand-added sound hint, a hand-marked OP/ED) is skipped (`status: skip`, `reason: protected` in the preview); with `replace: false` in `options` all old objects are kept, and `force` overrides per cue (`otto describe subtitles.preview`).
-A segment whose time and text did not change is `unchanged` and **its speakers and original text are not updated**; to start over from a new subtitle file, first delete the imported markers with `subtitles.clear {"sourceIds"}`
-(`subtitles.clearPlan` shows what would go; typed segments stay, protected ones stay unless `protected: true`; one undoable edit), then import.
+In incremental mode, a cue with unchanged time and text also keeps its previous speakers and original text. To adopt a revised subtitle file instead, pass `options: {"replaceAll": true}` in both preview and import and inspect `removed`. This mode preserves protected cues and updates eligible speakers and original text in place when the text and times are unchanged.
 
 Set an OP/ED kind explicitly through `options`: `{"opedConfirm": [{"index": 0, "kind": "OP"}]}`. The index is the zero-based pair index from preview `oped` / `pairs`, not a cue number; kind is OP or ED. Preview again and import using the same options, including for standalone OP/ED clips or to correct an inferred kind.
 

@@ -1839,6 +1839,7 @@ export interface SampleRow {
   starred: boolean;
   start: number;
   stream_ordinal: number | null;
+  subtitle_candidate: boolean;
   tags?: EffectiveTag[];
   version: number;
   work: string;
@@ -1940,6 +1941,7 @@ export interface SearchPitchParams {
 }
 
 export interface SearchSpeechParams {
+  bpm?: number | null;
   query: SpeechQueryInput;
   scope?: SampleFilter | null;
 }
@@ -2116,6 +2118,7 @@ export interface SourceDetail {
   root_id: string | null;
   source_type: string;
   streams: SourceStream[];
+  subtitle_candidates: SubtitleCandidateConfig | null;
   subtitle_path: string | null;
   updated_at: string;
   version: number;
@@ -2581,6 +2584,11 @@ export interface SubtitleBatchRow {
   token?: string;
 }
 
+export interface SubtitleCandidateConfig {
+  assetId: string;
+  pads: number[];
+}
+
 export interface SubtitleCategoryCounts {
   excluded: number;
   invalid: number;
@@ -2591,6 +2599,7 @@ export interface SubtitleCategoryCounts {
   replace: number;
   skip: number;
   unchanged: number;
+  update: number;
 }
 
 /** 删除这些原素材上从字幕导入的标记（段、音效提示、字幕规则标的 OP/ED）；``protected`` 为真时连改过的 / 有人工音素的也删（缺省留下）。 */
@@ -2673,6 +2682,7 @@ export interface SubtitleImportOptions {
   opedConfirm?: OpedConfirmation[];
   opedForce?: number[];
   replace?: boolean;
+  replaceAll?: boolean;
   segments?: boolean;
   speakers?: boolean;
 }
@@ -2715,7 +2725,7 @@ export interface SubtitlePairRow {
   refs: string[];
   same?: string;
   start: number;
-  status: "excluded" | "invalid" | "new" | "replace" | "skip" | "unchanged";
+  status: "excluded" | "invalid" | "new" | "replace" | "skip" | "unchanged" | "update";
   suggest: "ED" | "OP";
   text: string;
 }
@@ -2807,7 +2817,7 @@ export interface SubtitleRow {
   same?: string;
   speakers: string[];
   start: number;
-  status: "excluded" | "invalid" | "new" | "replace" | "skip" | "unchanged";
+  status: "excluded" | "invalid" | "new" | "replace" | "skip" | "unchanged" | "update";
   text: string;
   withheld?: boolean;
 }
@@ -3758,6 +3768,10 @@ export type ErrorCode =
   | "studio-models-unknown"
   | "studio-no-runtime"
   | "studio-not-found"
+  | "subtitle-candidate-expired"
+  | "subtitle-candidate-managed"
+  | "subtitle-candidate-save-first"
+  | "subtitle-candidates-changed"
   | "subtitle-encoding"
   | "subtitle-format"
   | "subtitle-missing"

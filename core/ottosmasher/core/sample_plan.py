@@ -137,14 +137,15 @@ class SamplePlanner:
                                     origin=None, judge=(m.to_source(0.0), m.to_source(float(r["duration"]))), snapshot=None, key=sid))
         return {"items": items, "track": None, "missingDefault": None, "pads": None}
 
-    def _ranges(self, kind: str, src: dict[str, Any]) -> dict[str, Any]:
+    def _ranges(self, kind: str, src: dict[str, Any], *, pads: tuple[float, float] | None = None) -> dict[str, Any]:
         """从段 / 音效提示建（单条或批量）：同一套规则。"""
         source_id = src["sourceId"]
         if self.conn.execute("SELECT 1 FROM source WHERE id=?", (source_id,)).fetchone() is None:
             raise CoreError("source-not-found", id=source_id)
         role = ROLE_OF[kind]
-        values = settings_mod.values(self.conn)
-        pads = (float(values["subtitle.pad_before"]), float(values["subtitle.pad_after"]))
+        if pads is None:
+            values = settings_mod.values(self.conn)
+            pads = (float(values["subtitle.pad_before"]), float(values["subtitle.pad_after"]))
         track_choice = src.get("track") or "default"
         track_id: str | None
         if track_choice == "current":

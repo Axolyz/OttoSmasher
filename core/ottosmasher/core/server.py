@@ -451,7 +451,7 @@ class Core:
           lambda p: self.acoustic.prepare(p.get("scope")))
         r("search.speech", "write", T.SearchSpeechParams, T.SearchStarted,
           "Start a speech/rhythm search on a scope; finishes with event search.finished and a fixed result (all hits kept).",
-          lambda p: self.search.run_speech(p["query"], p.get("scope")))
+          lambda p: self.search.run_speech(p["query"], p.get("scope"), bpm_override=p))
         r("search.pitch", "write", T.SearchPitchParams, T.SearchStarted,
           "Start a complete pitch search (saved samples or analysed source tracks); finishes with event search.finished and a fixed result.",
           lambda p: self.search.run_pitch(p["blocks"], p.get("params"), p["mode"], p.get("scope")))
@@ -589,6 +589,7 @@ class Core:
         self.acoustic = AcousticService(self.conn, self.ws, self.jobs, self.search, self.speech, self.support_dir, emit=self.emit)
         self.roots = RootService(self.conn, self.ws, self.jobs, self.sources, on_change=self._on_change, emit=self.emit)
         self.interrupted_on_start = self.jobs.recover()
+        self._collect_subtitle_candidates()
         self.roots.rescan()  # 启动时扫一次原片文件夹（阶段 3.13；不实时监视）
         self.auto.kick_all()  # 启动时把检索的准备补齐一次（后台，所有者 2026-10-08）
         self._readings_soon(1.0)
@@ -628,7 +629,14 @@ class Core:
 
     # ---------- 事件与回调
 
+    def _collect_subtitle_candidates(self) -> None:
+        from .subtitle_candidates import collect
+
+        collect(self.conn)
+
     def emit(self, name: str, data: Any) -> None:
+        if name == "job.updated" and data.get("status") in ("succeeded", "failed", "cancelled", "interrupted"):
+            self.post(self._collect_subtitle_candidates)
         if self.writer is not None:
             # 资料变化记下引起它的请求（只在主循环里处理请求时才有；任务、后台补齐、别的线程发的没有）
             req = self._req if name == "data.changed" and threading.current_thread() is threading.main_thread() else None
@@ -646,6 +654,8 @@ class Core:
         return result
 
     def _on_change(self, cs: ChangeSet) -> None:
+        if "subtitle_candidates" in cs.entities and getattr(self, "search", None):
+            self.search.candidate_revision += 1
         self.emit("data.changed", cs.to_wire())
         if getattr(self, "auto", None) is not None:
             self.auto.on_change(cs.entities)

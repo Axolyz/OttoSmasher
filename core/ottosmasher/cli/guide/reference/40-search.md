@@ -26,6 +26,7 @@ A query is a list of **blocks** (one block ≈ one syllable nucleus) with option
 `strategy`: `free` (default: order only), `strict` / `rank` (rhythm: every block needs `note: [startBeat, endBeat]`, ascending,
 not overlapping; onsets more than 2 × `tolerance` apart; default `tolerance` 0.1 beat). `edge`, `scope`, `speedRange`,
 `maxGap`, `length` refine it — `otto describe search.speech` lists them all.
+To rerun a fixed speech search, pass the saved query, scope and `bpm` (including null for original speed). Retired subtitle candidate hits expire.
 Bad queries fail with `speech-query-invalid` naming the field and block.
 
 ## Pitch search

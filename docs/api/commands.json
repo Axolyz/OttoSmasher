@@ -3931,6 +3931,26 @@
    "summary": "PyMSS Studio is not installed."
   },
   {
+   "code": "subtitle-candidate-expired",
+   "args": [],
+   "summary": "The subtitle candidate expired. Select the current segment and try again."
+  },
+  {
+   "code": "subtitle-candidate-managed",
+   "args": [],
+   "summary": "Edit the line or turn off subtitle candidates on the source."
+  },
+  {
+   "code": "subtitle-candidate-save-first",
+   "args": [],
+   "summary": "Save this subtitle candidate as a sample first."
+  },
+  {
+   "code": "subtitle-candidates-changed",
+   "args": [],
+   "summary": "Subtitle candidates changed. Search again."
+  },
+  {
    "code": "subtitle-encoding",
    "args": [
     "path"
@@ -12638,6 +12658,9 @@
       }
      ]
     },
+    "subtitle_candidate": {
+     "type": "boolean"
+    },
     "tags": {
      "type": "array",
      "items": {
@@ -12678,6 +12701,7 @@
     "starred",
     "start",
     "stream_ordinal",
+    "subtitle_candidate",
     "version",
     "work"
    ]
@@ -13130,6 +13154,16 @@
    "title": "SearchSpeechParams",
    "type": "object",
    "properties": {
+    "bpm": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "query": {
      "$ref": "#/$defs/SpeechQueryInput"
     },
@@ -13896,6 +13930,16 @@
       "$ref": "#/$defs/SourceStream"
      }
     },
+    "subtitle_candidates": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/SubtitleCandidateConfig"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "subtitle_path": {
      "anyOf": [
       {
@@ -13944,6 +13988,7 @@
     "root_id",
     "source_type",
     "streams",
+    "subtitle_candidates",
     "subtitle_path",
     "updated_at",
     "version",
@@ -16383,6 +16428,25 @@
     "sourceId"
    ]
   },
+  "SubtitleCandidateConfig": {
+   "title": "SubtitleCandidateConfig",
+   "type": "object",
+   "properties": {
+    "assetId": {
+     "type": "string"
+    },
+    "pads": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    }
+   },
+   "required": [
+    "assetId",
+    "pads"
+   ]
+  },
   "SubtitleCategoryCounts": {
    "title": "SubtitleCategoryCounts",
    "type": "object",
@@ -16413,6 +16477,9 @@
     },
     "unchanged": {
      "type": "integer"
+    },
+    "update": {
+     "type": "integer"
     }
    },
    "required": [
@@ -16424,7 +16491,8 @@
     "removedProtected",
     "replace",
     "skip",
-    "unchanged"
+    "unchanged",
+    "update"
    ]
   },
   "SubtitleClearParams": {
@@ -16722,6 +16790,9 @@
     "replace": {
      "type": "boolean"
     },
+    "replaceAll": {
+     "type": "boolean"
+    },
     "segments": {
      "type": "boolean"
     },
@@ -16912,7 +16983,8 @@
       "new",
       "replace",
       "skip",
-      "unchanged"
+      "unchanged",
+      "update"
      ]
     },
     "suggest": {
@@ -17324,7 +17396,8 @@
       "new",
       "replace",
       "skip",
-      "unchanged"
+      "unchanged",
+      "update"
      ]
     },
     "text": {

@@ -71,7 +71,7 @@ class VideoExportService:
         words = words or {}
         if version not in VERSIONS or picture not in PICTURES:
             raise CoreError("video-export-invalid", reason="not-an-option")
-        row = self.conn.execute('SELECT id, asset_id, start, "end", name FROM sample WHERE id = ?', (sample_id,)).fetchone()
+        row = self.conn.execute('SELECT id, asset_id, start, "end", name FROM sample WHERE id = ? AND candidate_state<>2', (sample_id,)).fetchone()
         if row is None:
             raise CoreError("sample-not-found", id=sample_id)
         b = visuals.resolve(self.conn, sample_id=sample_id, root=self.ws.root)

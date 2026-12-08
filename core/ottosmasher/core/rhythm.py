@@ -117,7 +117,7 @@ class RhythmService:
     _COLS = 'id, asset_id, start, "end", name, nature, version, rhythm'
 
     def _row(self, sample_id: str) -> sqlite3.Row:
-        r = self.conn.execute(f"SELECT {self._COLS} FROM sample WHERE id=?", (sample_id,)).fetchone()
+        r = self.conn.execute(f"SELECT {self._COLS} FROM sample WHERE id=? AND candidate_state<>2", (sample_id,)).fetchone()
         if r is None:
             raise CoreError("sample-not-found", id=sample_id)
         return r

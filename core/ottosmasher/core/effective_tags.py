@@ -36,7 +36,7 @@ _PRIORITY = {"local": 0, "source": 1, "segment": 2, "auto": 3}
 def compute(conn: sqlite3.Connection, sample_id: str) -> list[tuple[str, str, str | None]]:
     """一个采样的有效标签：[(tag, provenance, provenance_ref)]，按标签排序。"""
     s = conn.execute(
-        'SELECT s.id, s.start, s."end", s.tag_judge_start, s.tag_judge_end, s.asset_id FROM sample s WHERE s.id=?', (sample_id,)
+        'SELECT s.id, s.start, s."end", s.tag_judge_start, s.tag_judge_end, s.asset_id FROM sample s WHERE s.id=? AND s.candidate_state<>2', (sample_id,)
     ).fetchone()
     if s is None:
         return []

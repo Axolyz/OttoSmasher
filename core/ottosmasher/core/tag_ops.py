@@ -48,7 +48,7 @@ class TagOps:
         out: list[sqlite3.Row] = []
         for part in _chunks(list(dict.fromkeys(ids))):
             out += self.conn.execute(
-                f"SELECT id, name, nature, starred, rating, version FROM sample WHERE id IN ({','.join('?' * len(part))})", part
+                f"SELECT id, name, nature, starred, rating, version FROM sample WHERE candidate_state<>2 AND id IN ({','.join('?' * len(part))})", part
             ).fetchall()
         if len(out) != len(set(ids)):
             found = {r["id"] for r in out}

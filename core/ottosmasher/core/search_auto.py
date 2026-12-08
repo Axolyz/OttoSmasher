@@ -109,11 +109,11 @@ class AutoPrepare:
         if not values["analysis.auto_prepare"]:
             return
         try:
-            all_ids = [r[0] for r in self.conn.execute("SELECT id FROM sample")] if (full or full_speech) else []
+            all_ids = [r[0] for r in self.conn.execute("SELECT id FROM sample WHERE candidate_state<>2")] if (full or full_speech) else []
             ids = all_ids if full else [r[0] for r in self._existing(samples)]
             by_src: list[str] = []
             for sid in src_speech:
-                by_src += [r[0] for r in self.conn.execute("SELECT s.id FROM sample s JOIN sound_asset a ON a.id = s.asset_id WHERE a.source_id = ?", (sid,))]
+                by_src += [r[0] for r in self.conn.execute("SELECT s.id FROM sample s JOIN sound_asset a ON a.id = s.asset_id WHERE a.source_id = ? AND s.candidate_state<>2", (sid,))]
             self._speech(all_ids if (full or full_speech) else list(dict.fromkeys(ids + by_src)))
             self._sample_f0(ids)
             src = [r[0] for r in self.conn.execute("SELECT id FROM source WHERE media_state = 'available'")] if full else list(sources)
@@ -157,7 +157,7 @@ class AutoPrepare:
         lst = list(ids)
         for i in range(0, len(lst), 900):
             part = lst[i : i + 900]
-            out += self.conn.execute(f"SELECT id FROM sample WHERE id IN ({','.join('?' * len(part))})", part).fetchall()
+            out += self.conn.execute(f"SELECT id FROM sample WHERE candidate_state<>2 AND id IN ({','.join('?' * len(part))})", part).fetchall()
         return out
 
     def _speech(self, ids: list[str]) -> None:

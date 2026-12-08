@@ -73,7 +73,7 @@ def check_tags(tags: Any) -> dict[str, Any]:
 def where(conn: sqlite3.Connection, f: dict[str, Any] | None, reader: text_search.Reader | None = None) -> tuple[str, list[Any]]:
     """WHERE 子句（别名 s = sample、a = sound_asset、src = source）与参数。"""
     f = f or {}
-    clauses, args = ["1=1"], []
+    clauses, args = ["s.candidate_state<>2"], []
     natures = f.get("natures")
     if natures:
         if any(n not in NATURES for n in natures):

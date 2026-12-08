@@ -27,13 +27,13 @@ from ottosmasher.store.db import transaction
 
 from . import settings as settings_mod
 from .clock import now_iso
-from .edits import SEGMENT_MAX, ChangeSet, EditService, dumps
+from .edits import SEGMENT_MAX, ChangeSet, EditService, dumps, loads
 from .errors import CoreError
 from .text_layer import MANUAL_SQL, USED_BY_SQL
 
 DURATION_EPS = 1e-6
 SAME_EPS = 5e-4  # “区间到毫秒相同”
-DEFAULTS: dict[str, Any] = {"segments": True, "hints": True, "speakers": True, "oped": True, "replace": True}
+DEFAULTS: dict[str, Any] = {"segments": True, "hints": True, "speakers": True, "oped": True, "replace": True, "replaceAll": False}
 
 
 def _options(options: dict[str, Any] | None) -> dict[str, Any]:
@@ -64,9 +64,9 @@ class SubtitleImporter:
 
     def _existing(self, source_id: str) -> dict[str, list[dict[str, Any]]]:
         segs = [
-            dict(r) | {"protected": bool(r["edited"] or r["manual"]), "analyzed": bool(r["analyzed"])}
+            dict(r) | {"protected": bool(r["edited"] or r["manual"] or r["origin"] == "typed"), "analyzed": bool(r["analyzed"])}
             for r in self.conn.execute(
-                f'SELECT t.id, t.version, t.start, t."end", t.text, t.edited, {MANUAL_SQL.format(t="t")} AS manual, {USED_BY_SQL.format(t="t")} AS used_by,'
+                f'SELECT t.id, t.version, t.start, t."end", t.text, t.edited, t.origin, t.provenance, t.speakers, t.speaker_edited, t.speakers_withheld, {MANUAL_SQL.format(t="t")} AS manual, {USED_BY_SQL.format(t="t")} AS used_by,'
                 " EXISTS (SELECT 1 FROM measure_run r WHERE r.owner_type = 'asset_text' AND r.kind = 'alignment' AND r.status = 'ok'"
                 "   AND r.owner_id >= 'seg:' || t.id || '@' AND r.owner_id < 'seg:' || t.id || 'A') AS analyzed"
                 " FROM text_segment t WHERE t.source_id=? AND t.deleted=0 ORDER BY t.start, t.\"end\", t.id",
@@ -114,15 +114,38 @@ class SubtitleImporter:
             if not ov:
                 r["status"] = "new"
                 continue
-            forced = r[key] in force
+            forced = not o["replaceAll"] and r[key] in force
             if any(e["protected"] for e in ov) and not forced:
                 r["status"], r["reason"] = "skip", "protected"
-            elif not o["replace"] and not forced:
+            elif not (o["replace"] or o["replaceAll"] or forced):
                 r["status"], r["reason"] = "skip", "keep"
             else:
                 r["status"], r["forced"] = "replace", forced
                 doomed |= {e["id"] for e in ov}
         return doomed
+
+    @staticmethod
+    def _remove_missing(rows: list, existing: list, doomed: set[str], origin: str) -> None:
+        matched = {r.get("same") for r in rows}
+        untouched = [r for r in rows if r["status"] in ("skip", "excluded", "invalid")]
+        doomed.update(
+            e["id"] for e in existing
+            if e["origin"] == origin and not e["protected"] and e["id"] not in matched
+            and not any(overlaps(e["start"], e["end"], r["start"], r["end"]) for r in untouched)
+        )
+
+    @staticmethod
+    def _segment_update(row: dict, old: dict, speakers: bool, provenance: dict) -> dict:
+        fields = {}
+        if old["protected"] or old["origin"] != "subtitle":
+            return fields
+        previous = loads(old["provenance"]) or {}
+        if previous.get("raw") != row["raw"]:
+            fields["provenance"] = provenance | {"line": row["no"], "ref": row["ref"], "raw": row["raw"]}
+        if speakers and not old["speaker_edited"]:
+            if loads(old["speakers"]) != row["speakers"] or bool(old["speakers_withheld"]) != row["withheld"]:
+                fields.update(speakers=row["speakers"], speakers_withheld=row["withheld"], speaker_edited=False)
+        return fields
 
     # ---------- 预览
 
@@ -188,8 +211,21 @@ class SubtitleImporter:
             pair_rows.append(row)
         doomed_oped = self._match(pair_rows, existing["oped"], o, o["opedForce"], key="index")
 
+        if o["replaceAll"]:
+            for key, rows, doomed, origin in (
+                ("segments", seg_rows, doomed_segs, "subtitle"),
+                ("hints", hint_rows, doomed_hints, "subtitle"),
+                ("oped", pair_rows, doomed_oped, "subtitle_rule"),
+            ):
+                if o[key] and (key != "oped" or not res.errors):
+                    self._remove_missing(rows, existing[key], doomed, origin)
+            by_id = {e["id"]: e for e in existing["segments"]}
+            for row in seg_rows:
+                if row["status"] == "unchanged" and self._segment_update(row, by_id[row["same"]], o["speakers"], {}):
+                    row["status"] = "update"
+
         def summary(rows: list[dict[str, Any]], doomed: set[str], ex: list[dict[str, Any]]) -> dict[str, Any]:
-            c = {k: 0 for k in ("new", "unchanged", "replace", "skip", "excluded", "invalid")}
+            c = {k: 0 for k in ("new", "unchanged", "replace", "skip", "excluded", "invalid", "update")}
             for r in rows:
                 c[r["status"]] += 1
             gone = [e for e in ex if e["id"] in doomed]
@@ -199,9 +235,12 @@ class SubtitleImporter:
             return c
 
         token = self._token(src, parsed.fingerprint, rules, values, existing)
+        if o["replaceAll"]:
+            normalized = {k: sorted(v) if isinstance(v, set) else v for k, v in o.items()}
+            token = hashlib.sha256(dumps([token, normalized]).encode()).hexdigest()[:32]
         speakers: dict[str, int] = {}
         for r in seg_rows:
-            if r["status"] in ("new", "replace"):
+            if r["status"] in ("new", "replace", "update"):
                 for n in r["speakers"]:
                     speakers[n] = speakers.get(n, 0) + 1
         return {
@@ -260,7 +299,12 @@ class SubtitleImporter:
             for e in pv["removed"]["oped"]:
                 ops.append({"entity": "oped", "id": e["id"], "version": ver["oped"][e["id"]], "fields": {"deleted": True}})
             created = {"segments": 0, "hints": 0, "oped": 0}
+            by_id = {e["id"]: e for e in existing["segments"]}
             for r in pv["segments"]:
+                if r["status"] == "update":
+                    old = by_id[r["same"]]
+                    fields = self._segment_update(r, old, o["speakers"], prov_base)
+                    ops.append({"entity": "segment", "id": old["id"], "version": old["version"], "fields": fields})
                 if r["status"] in ("new", "replace"):
                     ops.append({"entity": "segment", "op": "create", "fields": {
                         "source_id": source_id, "start": r["start"], "end": r["end"], "text": r["text"],
