@@ -2511,6 +2511,7 @@
   "voicebank.exportCorpusHint": "This package includes clips approved for the selected target. Preview the contents and check each item’s export status.",
   "voicebank.exportDiagnostics": "Export diagnostics",
   "voicebank.exportDone": "Package exported.",
+  "voicebank.exportEncoded": "Audio processed",
   "voicebank.exportFailed": "Export failed. See the task drawer for details.",
   "voicebank.exportItem": "Project item",
   "voicebank.exportReady": "Included",

@@ -64,7 +64,7 @@ def params(tmp_path):
 def _run(params, tmp_path, target):
     job_dir = tmp_path / "job"
     job_dir.mkdir()
-    ctx = SimpleNamespace(job_dir=job_dir, progress=lambda *_: None)
+    ctx = SimpleNamespace(job_dir=job_dir, progress=lambda *_: None, emit=lambda _: None)
     result = run_job({**params, "target": target}, ctx)
     output = tmp_path / "output"
     assert not output.exists()
@@ -245,7 +245,7 @@ def test_cancelled_worker_never_publishes_staged_package(params, db, ws):
         harness.cleanup()
 
 
-def test_reviewed_export_service_checks_token_and_adopts_only_current_draft(params, db, ws, monkeypatch):
+def test_retry_keeps_frozen_review_when_project_changes(params, db, ws, monkeypatch):
     from test_scheduler import Harness
 
     source = params["items"][0]["audio"]["ref"]["path"]
@@ -269,15 +269,40 @@ def test_reviewed_export_service_checks_token_and_adopts_only_current_draft(para
             service.submit({**args, "token": "wrong"})
         assert exc.value.args_["reason"] == "stale-preview"
         job = service.submit({**args, "token": preview["token"]})
+        harness.s.cancel(job["id"])
+        harness.wait_status(job["id"], "cancelled")
+        assert [row["status"] for row in service.results(job["id"])] == ["queued"] * 3
         project["version"] = 2
-        harness.wait_status(job["id"], "failed")
-        assert harness.s.summary(job["id"])["error"]["args"]["reason"] == "stale-project"
-        assert not (ws.library / "Exports" / "Voicebanks").exists()
-        args["version"] = 2
-        job = service.submit({**args, "token": service.preview(args)["token"]})
+        clips[0]["text"] = "revised"
+        job = harness.s.retry(job["id"])
         harness.wait_status(job["id"], "succeeded")
         output = Path(harness.s.summary(job["id"])["result"]["path"])
         assert len(list(output.rglob("*.wav"))) == 3
         assert output.parent == ws.library / "Exports" / "Voicebanks"
+        manifest = json.loads((output / "manifest.json").read_text())
+        assert manifest["projectVersion"] == 1 and manifest["items"][0]["text"] == "か"
+        assert [row["status"] for row in service.results(job["id"])] == ["ok"] * 3
+    finally:
+        harness.cleanup()
+
+
+def test_failed_export_records_each_clip_without_publishing_partial_pack(params, db, ws):
+    from test_scheduler import Harness
+
+    harness = Harness(db, ws)
+    service = VoicebankExportService(db, ws, harness.s, projects=None)
+    damaged = params["items"][1]
+    damaged["audio"] = {**damaged["audio"], "snapshot": {"size": -1, "mtime_ns": 0}}
+    job = harness.s.submit(JOB_KIND, {**params, "target": "gpt-sovits"})
+    harness.s.add_items(job["id"], [(item["id"], "queued") for item in params["items"]])
+    try:
+        harness.wait_status(job["id"], "failed")
+        rows = service.results(job["id"])
+        assert [(row["id"], row["status"]) for row in rows] == [
+            ("item-1", "ok"), ("item-2", "failed"), ("item-3", "ok"),
+        ]
+        assert rows[1]["error"]["code"] == "source-changed"
+        assert not (ws.library / "Exports" / "Voicebanks").exists()
+        assert not (ws.jobs / job["id"] / "voicebank").exists()
     finally:
         harness.cleanup()

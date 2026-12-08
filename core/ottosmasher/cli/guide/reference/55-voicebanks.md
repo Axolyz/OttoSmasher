@@ -11,7 +11,7 @@ The Tools page and `otto call voicebanks.*` work on the same saved projects. Use
 | Review | Use `voicebanks.previewUpdate` for the proposed edit. Send the same draft to `voicebanks.update` with its version and `previewToken`. Include the specific slot or clip IDs and decisions. Re-read after a conflict. Review a spot-check or flagged entry on its own evidence. |
 | Re-align a clip | Run `voicebanks.realign --wait` and read `voicebanks.realignResults`. Listen and compare before adopting the proposal in the project. |
 | Undo | Use `voicebanks.undo` for the latest project change. Project edits also appear in `edits.history` and can be undone by the recorded agent session. Check the project afterwards before continuing. |
-| Export | Use `voicebanks.exportPreview` to review coverage, pending entries and errors. Run `voicebanks.export --wait` with the previewed version and target. |
+| Export | Use `voicebanks.exportPreview` to review coverage, pending entries and errors. Run `voicebanks.export --wait` with the previewed version and target. Read each entry's result with `voicebanks.exportResults`. A job retry reuses its original selection and revalidates the source audio. |
 
 `otto call voicebanks.create '{"name":"Japanese CV probe","kind":"utau"}'` creates an empty project. Keep evolving selections in the project and open the same project in the desktop workbench to review in context.
 
