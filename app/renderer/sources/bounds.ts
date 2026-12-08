@@ -16,7 +16,7 @@ export interface Boundary {
 export const MIN_LEN = 0.01;
 const SAME = 1e-6;
 
-export function boundaries(bands: readonly EditBand[]): Boundary[] {
+export function boundaries(bands: readonly EditBand[], independent = false): Boundary[] {
   const pts = bands.flatMap((x) => [
     { t: x.a, key: x.key, side: "a" as const },
     { t: x.b, key: x.key, side: "b" as const },
@@ -25,21 +25,22 @@ export function boundaries(bands: readonly EditBand[]): Boundary[] {
   const out: Boundary[] = [];
   for (const p of pts) {
     const last = out[out.length - 1];
-    if (last && Math.abs(last.t - p.t) < SAME) last.items.push({ key: p.key, side: p.side });
+    if (!independent && last && Math.abs(last.t - p.t) < SAME) last.items.push({ key: p.key, side: p.side });
     else out.push({ t: p.t, items: [{ key: p.key, side: p.side }] });
   }
   return out;
 }
 
 /** 边界 i 可以移动的范围 [lo, hi] */
-export function limits(all: readonly Boundary[], i: number, bands: readonly EditBand[], duration: number): [number, number] {
+export function limits(all: readonly Boundary[], i: number, bands: readonly EditBand[], duration: number, independent = false): [number, number] {
   const byKey = new Map(bands.map((x) => [x.key, x]));
-  let lo = i > 0 ? all[i - 1]!.t : 0;
-  let hi = i < all.length - 1 ? all[i + 1]!.t : duration;
+  let lo = !independent && i > 0 ? all[i - 1]!.t : 0;
+  let hi = !independent && i < all.length - 1 ? all[i + 1]!.t : duration;
   for (const it of all[i]!.items) {
     const band = byKey.get(it.key)!;
-    if (it.side === "a") hi = Math.min(hi, band.b - MIN_LEN);
-    else lo = Math.max(lo, band.a + MIN_LEN);
+    const minLength = independent ? Math.min(MIN_LEN, band.b - band.a) : MIN_LEN;
+    if (it.side === "a") hi = Math.min(hi, band.b - minLength);
+    else lo = Math.max(lo, band.a + minLength);
   }
   return [Math.max(0, lo), Math.min(duration, hi)];
 }
@@ -55,11 +56,13 @@ export function moveBoundary(bands: readonly EditBand[], b: Boundary, t: number,
 }
 
 /** 找光标附近（px 以内）的边界下标；没有 → -1 */
-export function boundaryNear(all: readonly Boundary[], x: number, toX: (t: number) => number, px: number): number {
+export function boundaryNear(all: readonly Boundary[], x: number, toX: (t: number) => number, px: number, side?: "a" | "b", focus?: string | null): number {
   let best = -1;
   let dist = px;
   all.forEach((b, i) => {
+    if (side && b.items[0]!.side !== side) return;
     const d = Math.abs(toX(b.t) - x);
+    if (side && best >= 0 && d === dist && all[best]!.items[0]!.key === focus) return;
     if (d <= dist) {
       best = i;
       dist = d;

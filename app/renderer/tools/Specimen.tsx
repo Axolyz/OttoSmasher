@@ -19,10 +19,10 @@ import { useApp } from "../state/store";
 import s from "./Tools.module.css";
 
 const COLORS = ["--bg", "--s1", "--s2", "--s3", "--line", "--text", "--sub", "--muted", "--accent", "--wave", "--gold", "--ok", "--warn", "--bad"];
-const NATURES = ["speech", "pitched", "unpitched", "unclassified"] as const;
+const NATURES = ["speech", "pitched", "unpitched", "music", "unclassified"] as const;
 const SIZES = ["--fs-xs", "--fs-sm", "--fs-md", "--fs-lg", "--fs-xl", "--fs-2xl"];
 
-type Demo = CollectionRow & { name: string; nature: "speech" | "pitched" | "unpitched" | "unclassified"; dur: number };
+type Demo = CollectionRow & { name: string; nature: (typeof NATURES)[number]; dur: number };
 const DEMO: Demo[] = [
   { id: "g1", kind: "group", name: "specimen.groupA", nature: "speech", dur: 0 },
   { id: "s1", name: "specimen.item1", nature: "speech", dur: 1.24 },

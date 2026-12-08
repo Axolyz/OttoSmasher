@@ -1,7 +1,7 @@
 // 原片的两个确认框（UI_PLAN §5）：「作品与输入设置」（规格 05 §5.2，走可撤销编辑通道）与删除原片（写清删什么、不删什么）。
 import { useEffect, useState } from "react";
 import { CoreFailure, call } from "../api/core";
-import type { DeletePreview, IndependItem, RelocateItem, SampleRow, SourceDetail, SourceRow } from "../api/types";
+import type { DeletePreview, IndependItem, RelocateItem, SampleRow, SourceDetail, SourceMediaPlan, SourceRow, SourceStream } from "../api/types";
 import { Button } from "../components/Button";
 import { Select, TextField } from "../components/Fields";
 import { ConfirmDialog } from "../components/Overlay";
@@ -28,20 +28,28 @@ export function InputSettingsDialog(props: {
   const [type, setType] = useState("");
   const [subtitle, setSubtitle] = useState<string | null>(null);
   const [audio, setAudio] = useState(0);
+  const [audioStreams, setAudioStreams] = useState<SourceStream[]>([]);
+  const [bpm, setBpm] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setD(null);
     setError(null);
     if (!props.sourceId) return;
-    void call("sources.get", { id: props.sourceId }).then((x) => {
+    let live = true;
+    void Promise.all([call("sources.get", { id: props.sourceId }), call("assets.listForSource", { sourceId: props.sourceId })]).then(([x, assets]) => {
+      if (!live) return;
       setD(x);
       setWork(x.work);
       setEpisode(x.episode);
       setType(x.source_type);
       setSubtitle(x.subtitle_path);
       setAudio(x.default_audio_stream);
-    });
+      setBpm(x.original_bpm == null ? "" : String(x.original_bpm));
+      const bound = new Set(assets.filter((a) => a.origin === "stream").map((a) => a.stream_ordinal));
+      setAudioStreams(x.streams.filter((stream) => stream.kind === "audio" && (stream.ordinal === x.default_audio_stream || bound.has(stream.ordinal))));
+    }, (e) => live && setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)));
+    return () => { live = false; };
   }, [props.sourceId]);
 
   const save = async () => {
@@ -52,6 +60,12 @@ export function InputSettingsDialog(props: {
     if (type.trim() !== d.source_type) fields.source_type = type;
     if (subtitle !== d.subtitle_path) fields.subtitle_path = subtitle;
     if (audio !== d.default_audio_stream) fields.default_audio_stream = audio;
+    const originalBpm = bpm.trim() ? Number(bpm.trim()) : null;
+    if (originalBpm != null && (!Number.isFinite(originalBpm) || originalBpm < 20 || originalBpm > 400)) {
+      setError(t("sources.originalBpmInvalid"));
+      return;
+    }
+    if (originalBpm !== d.original_bpm) fields.original_bpm = originalBpm;
     if (!Object.keys(fields).length) return props.onClose();
     try {
       await call("edits.apply", {
@@ -65,7 +79,6 @@ export function InputSettingsDialog(props: {
     }
   };
 
-  const audioStreams = (d?.streams ?? []).filter((x) => x.kind === "audio");
   return (
     <ConfirmDialog
       isOpen={!!props.sourceId}
@@ -98,6 +111,8 @@ export function InputSettingsDialog(props: {
           <TextField value={episode} onChange={setEpisode} label={t("sources.field.episode")} testId="field-episode" />
           <span className={s.formLabel}>{t("sources.field.type")}</span>
           <TextField value={type} onChange={setType} label={t("sources.field.type")} placeholder={t("sources.field.typeHint")} />
+          <span className={s.formLabel}>{t("sources.originalBpm")}</span>
+          <TextField value={bpm} onChange={setBpm} label={t("sources.originalBpm")} placeholder={t("sources.originalBpmHint")} testId="source-original-bpm" />
           <span className={s.formLabel}>{t("sources.field.subtitle")}</span>
           <div className={s.inline}>
             <span className={s.path} title={subtitle ?? ""}>
@@ -130,6 +145,59 @@ export function InputSettingsDialog(props: {
       ) : null}
       <div>{t("sources.settingsNote")}</div>
       {error ? <div className={s.warn}>{error}</div> : null}
+    </ConfirmDialog>
+  );
+}
+
+export type ReplacementRequest = { id: string; path: string };
+
+export async function pickReplacement(id: string, setRequest: (request: ReplacementRequest) => void) {
+  const [path] = await window.otto.files.pick("media-one");
+  if (path) setRequest({ id, path });
+}
+
+export function ReplaceMediaDialog({ request, onClose }: { request: ReplacementRequest | null; onClose: () => void }) {
+  const toast = useApp((st) => st.toast);
+  const [plan, setPlan] = useState<SourceMediaPlan | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fail = (e: unknown) => setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+  useEffect(() => {
+    setPlan(null);
+    setError(null);
+    if (!request) return;
+    let live = true;
+    void call("sources.replaceMediaPreview", request).then((p) => live && setPlan(p), (e) => live && fail(e));
+    return () => { live = false; };
+  }, [request]);
+  const confirm = async () => {
+    if (!plan) return;
+    setBusy(true);
+    try {
+      await call("sources.replaceMedia", { id: plan.sourceId, path: plan.path, token: plan.token });
+      toast({ text: t("sources.mediaReplaced") });
+      onClose();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const track = (ordinal: number, label: string | null, codec: string | null) =>
+    [t("sources.trackN", { n: ordinal + 1 }), label, codec].filter(Boolean).join(" · ");
+  const ready = !!plan && plan.path === request?.path && plan.sourceId === request.id;
+  return (
+    <ConfirmDialog isOpen={!!request} title={t("sources.replaceMedia")} confirmLabel={t("sources.replaceMediaApply")}
+      confirmDisabled={!ready || busy} onConfirm={() => void confirm()} onClose={busy ? () => {} : onClose} testId="replace-media">
+      <p>{t("sources.replaceMediaNote")}</p>
+      {plan && ready ? (
+        <PagedTable label={t("sources.replaceMedia")} rows={plan.tracks.map((row) => ({ ...row, id: String(row.ordinal) }))}
+          columns={[
+            { id: "old", label: basename(plan.oldPath), isRowHeader: true, render: (row) => track(row.ordinal, row.oldLabel, row.oldCodec) },
+            { id: "new", label: basename(plan.path), render: (row) => track(row.ordinal, row.newLabel, row.newCodec) },
+          ]} />
+      ) : error ? null : <p>{t("sources.replaceMediaChecking")}</p>}
+      {error ? <div className={s.warn} role="alert">{error}</div> : null}
     </ConfirmDialog>
   );
 }

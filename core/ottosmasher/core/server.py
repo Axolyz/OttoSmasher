@@ -165,6 +165,10 @@ class Core:
         r("sources.prep", "read", T.IdParams, T.Prep, "Preparation checklist state of one source.", self._sources_prep)
         r("sources.relocate", "write", T.RelocateParams, T.SourceRelocated, "Point a source at a moved file (reports changed streams, does not refuse).",
           lambda p: self.sources.relocate(p["id"], p["path"]))
+        r("sources.replaceMediaPreview", "read", T.RelocateParams, T.SourceMediaPlan, "Validate an equivalent replacement file and show the audio tracks matched by ordinal.",
+          lambda p: self.sources.replacement_preview(p["id"], p["path"]))
+        r("sources.replaceMedia", "write", T.SourceMediaParams, T.SourceRelocated, "Apply a confirmed equivalent replacement, retaining existing audio identities, mappings and measurements.",
+          lambda p: self.sources.replace_media(p["id"], p["path"], p["token"]))
         r("sources.deletePreview", "read", T.IdParams, T.DeletePreview, "What deleting a source would remove.", lambda p: self.sources.delete_preview(p["id"]))
         r("sources.delete", "write", T.IdParams, T.DeletePreview,
           "Delete a source with its assets, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'.",
@@ -225,6 +229,8 @@ class Core:
         r("tracks.setRole", "write", T.TrackRoleParams, T.EditApplied,
           "Turn a role on or off for a track; turning off the role of the current default track also clears that default (one undoable edit).",
           self._tracks_set_role)
+        r("tracks.addExternal", "write", T.RelocateParams, T.ExternalTrackAdded, "Attach one zero-aligned external audio file of exactly the source's decoded duration.",
+          lambda p: self.sources.add_external_track(p["id"], p["path"]))
         r("assets.tracks", "read", T.SourceIdParams, T.Tracks, "Tracks that can be default tracks, with roles and current defaults.",
           lambda p: assets_mod.tracks(self.conn, p["sourceId"]))
         r("playback.resolveSource", "read", T.ResolveSourceParams, T.SourceHandle, "Playback handle for the source player (file, audio track, external stem).",
@@ -306,10 +312,10 @@ class Core:
         r("exports.samples", "write", T.ExportSamplesParams, list[str],
           "Export samples as WAV files (original, or stretched per sample); returns file paths.",
           lambda p: self.handoff.export_samples(list(p["ids"]), dict(p.get("words", {})), dict(p.get("versions") or {}),
-                                                p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel"))))
+                                                p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")), target_bpm=p.get("targetBpm")))
         r("exports.stretched", "write", T.StretchedExportParams, T.ExportedWav,
           "Export a whole sample as a stretched WAV at the global BPM (scheme computed on demand; manifest with the composed mapping).",
-          lambda p: self.handoff.export_stretched(p["id"], dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel"))))
+          lambda p: self.handoff.export_stretched(p["id"], dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")), target_bpm=p.get("targetBpm")))
         r("reaper.handoff", "write", T.ReaperParams, T.ReaperHandoff,
           "Copy the original WAVs to the REAPER folder and build the REAPERMedia clipboard text: kind=original puts 1x stretch markers on the onsets, kind=fitted beat-fits with stretch markers.",
           lambda p: self.handoff.reaper_handoff(list(p["ids"]), dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")),
@@ -461,8 +467,8 @@ class Core:
         r("hits.render", "write", T.HitRenderParams, T.RhythmRendered,
           "Render a hit for audition: stretched with the scheme its evidence chose (whole scope rendered, hit range cut out), or original with clicks.",
           lambda p: self.hits.render(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], p["sound"]))
-        r("hits.export", "write", T.HitExportParams, T.ExportedWav, "Export a hit as WAV (original, or stretched with its evidence scheme).",
-          lambda p: self.hits.export(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], dict(p.get("words", {}))))
+        r("hits.export", "write", T.HitExportParams, T.ExportedWav, "Export a hit as WAV; wholePlan includes the full sentence or phrase of the stretched scheme.",
+          lambda p: self.hits.export(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], dict(p.get("words", {})), whole_plan=bool(p.get("wholePlan"))))
         r("exports.video", "write", T.VideoExportParams, T.VideoExportStarted,
           "Export a whole sample as a video clip (original, or stretched with synced or original-speed picture); queued as a job, reuses identical exports.",
           lambda p: self.video_export.sample(p["id"], version=p["version"], picture=p.get("picture") or "synced", audio=p.get("audio", True),
@@ -509,6 +515,8 @@ class Core:
         r("rhythm.render", "write", T.RhythmRenderParams, T.RhythmRendered,
           "Render an audition (original or stretched; voice, voice+click or click only) into the rebuildable cache.",
           lambda p: self.rhythm.render(p["id"], p["version"], p["sound"], p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel"))))
+        r("music.render", "write", T.MusicRenderParams, T.RhythmRendered, "Render a music audition at the target BPM, preserving pitch.",
+          lambda p: self.handoff.render_music(p["id"], p.get("targetBpm", self.rhythm.bpm())))
         r("playback.resolveRender", "read", T.RenderKeyParams, T.AssetHandle, "Playback handle of a rendered audition (by key, never by path).",
           lambda p: self.rhythm.resolve_render(p["key"]))
         r("separation.results", "read", T.JobIdParams, list[T.AssetRecord], "Assets registered by a separation job.", lambda p: self.separation.results(p["jobId"]))

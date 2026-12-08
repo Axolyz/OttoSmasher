@@ -9,7 +9,7 @@
 
 from typing import Any, Literal, NotRequired, TypedDict
 
-Nature = Literal["speech", "pitched", "unpitched", "unclassified"]
+Nature = Literal["speech", "pitched", "unpitched", "unclassified", "music"]
 Role = Literal["vocal", "sfx"]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]
 
@@ -559,6 +559,7 @@ class SourceDetail(TypedDict):
     work: str
     episode: str
     source_type: str
+    original_bpm: float | None
     subtitle_path: str | None
     default_audio_stream: int
     media_state: Literal["available", "released"]
@@ -606,6 +607,31 @@ class SourceRelocated(TypedDict):
     sourceId: str
     path: str
     streamsChanged: bool
+
+
+class SourceMediaTrack(TypedDict):
+    ordinal: int
+    oldCodec: str | None
+    newCodec: str | None
+    oldLabel: str | None
+    newLabel: str | None
+
+
+class SourceMediaPlan(TypedDict):
+    sourceId: str
+    oldPath: str
+    path: str
+    tracks: list[SourceMediaTrack]
+    token: str
+
+
+class SourceMediaParams(RelocateParams):
+    token: str
+
+
+class ExternalTrackAdded(TypedDict):
+    assetId: str
+    existing: bool
 
 
 class DeletePreview(TypedDict):
@@ -789,7 +815,7 @@ class ImportResult(TypedDict):
 # ---------------------------------------------------------------- 声音资产、默认轨、播放（04 §4.2、05 §5.4）
 
 
-AssetOrigin = Literal["stream", "separation", "flatten", "reimport"]
+AssetOrigin = Literal["stream", "separation", "flatten", "reimport", "external_track"]
 
 
 class AssetRecord(TypedDict):
@@ -1083,6 +1109,7 @@ class SampleRow(TypedDict):
     work: str
     episode: str
     source_name: str
+    source_bpm: float | None
     source_path: str
     # 原素材起止（原素材秒，建采样时算好、不变）
     source_start: float | None
@@ -1185,7 +1212,7 @@ class ExprCheck(TypedDict):
 
 class BatchEditFields(TypedDict):
     name: NotRequired[str]
-    nature: NotRequired[Literal["speech", "pitched", "unpitched", "unclassified"]]
+    nature: NotRequired[Nature]
     starred: NotRequired[bool]
     # 评分 1–5；None = 不评分
     rating: NotRequired[int | None]
@@ -1410,6 +1437,7 @@ class ExportSamplesParams(TypedDict):
     plan: NotRequired["RhythmPlan | None"]
     mora: NotRequired[bool | None]
     longVowel: NotRequired[bool | None]
+    targetBpm: NotRequired[float]  # music only; frozen at the start of a drag
 
 
 class ExportWavParams(TypedDict):
@@ -2545,6 +2573,10 @@ class RenderKeyParams(TypedDict):
     key: str
 
 
+class MusicRenderParams(IdParams):
+    targetBpm: NotRequired[float]
+
+
 class StretchedExportParams(TypedDict):
     """卡拍 WAV（只能完整采样，12 §12.1）。mora / longVowel：舞台上的临时纯 mora（不保存）。"""
 
@@ -2553,6 +2585,7 @@ class StretchedExportParams(TypedDict):
     plan: NotRequired[RhythmPlan | None]
     mora: NotRequired[bool | None]
     longVowel: NotRequired[bool | None]
+    targetBpm: NotRequired[float]
 
 
 class ReaperParams(TypedDict):
@@ -2566,7 +2599,7 @@ class ReaperParams(TypedDict):
     longVowel: NotRequired[bool | None]
     kind: NotRequired[Literal["original", "fitted"] | None]
     # 检索命中（09 §9.7）：用各自证据所选的方案；给了就只交接这些命中（ids 留空）
-    hits: NotRequired[list["HitRefParams"] | None]
+    hits: NotRequired[list["HitHandoffRefParams"] | None]
 
 
 class ReaperHandoff(TypedDict):
@@ -2773,6 +2806,8 @@ class SpeechEvidence(TypedDict):
     deform: float
     rests: list[int]
     changed: int
+    planStart: NotRequired[float]  # asset-local seconds; absent in older saved results
+    planEnd: NotRequired[float]
 
 
 class ResultHit(TypedDict):
@@ -2906,7 +2941,11 @@ class HitRenderParams(HitRefParams):
     sound: RhythmSound
 
 
-class HitExportParams(HitRefParams):
+class HitHandoffRefParams(HitRefParams):
+    wholePlan: NotRequired[bool]  # include the entire sentence or phrase used to compute this scheme
+
+
+class HitExportParams(HitHandoffRefParams):
     version: Literal["original", "stretched"]
     words: NotRequired[dict[str, str]]
 
@@ -2974,7 +3013,7 @@ class ReimportPreview(TypedDict):
 class ReimportCommitParams(ReimportParams):
     name: NotRequired[str | None]
     localTags: NotRequired[list[str]]
-    nature: NotRequired[Literal["speech", "pitched", "unpitched", "unclassified"]]
+    nature: NotRequired[Nature]
     useCurrentProject: NotRequired[bool]
 
 

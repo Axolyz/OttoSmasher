@@ -2,6 +2,8 @@
 
 ## Registering
 
+`tracks.addExternal {"id", "path"}` attaches a local file with one audio stream and exactly the source’s decoded duration. To replace a source with an equivalent encode, use `sources.replaceMediaPreview {"id", "path"}`, verify the tracks match by order, then pass its `token` with the same `id` and `path` to `sources.replaceMedia`. Existing asset IDs, timing and measurements are retained. Set `original_bpm` with a versioned source edit for fixed-tempo music.
+
 The app recognises things by file layout: under a registered root folder, each first-level subfolder is a **work**; sources are referenced in place, never copied.
 
 ```sh

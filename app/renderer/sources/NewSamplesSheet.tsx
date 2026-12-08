@@ -17,7 +17,7 @@ import s from "./Sources.module.css";
 import { type Tracks, trackName } from "./TracksDialog";
 
 type Row = SamplePlanItem & { id: string };
-const NATURES: Array<Nature | "auto"> = ["auto", "speech", "pitched", "unpitched", "unclassified"];
+const NATURES: Array<Nature | "auto"> = ["auto", "speech", "pitched", "unpitched", "music", "unclassified"];
 
 export function NewSamplesSheet() {
   const req = useApp((st) => st.newSamplesRequest);

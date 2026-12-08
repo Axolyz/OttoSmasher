@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sqlite3
 from contextlib import nullcontext
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from ottosmasher.domain import naming
+from ottosmasher.domain.mapping import Mapping
 from ottosmasher.media import peaks as peaks_mod
 from ottosmasher.media import probe as probe_mod
 from ottosmasher.media.decode import StreamRef
@@ -35,6 +37,18 @@ SUBTITLE_EXTS = (".srt", ".ass")
 """同名字幕的查找顺序：两种都有时取 .srt（所有者 2026-10-07）。"""
 
 LANG_ALIASES = {"ja": {"ja", "jpn"}, "zh": {"zh", "chi", "zho"}, "en": {"en", "eng"}}
+MEDIA_START_TOLERANCE = 0.020  # seconds; container timestamps may include encoder delay
+
+
+def stream_rows(source_id: str, streams: Iterable[probe_mod.Stream]) -> list[tuple[Any, ...]]:
+    return [(source_id, s.kind, s.ordinal, s.container_index, s.codec, s.sample_rate, s.channels, s.bit_depth,
+             s.language, s.title, s.start_time, s.duration, int(s.is_attached_pic)) for s in streams]
+
+
+INSERT_STREAM = (
+    "INSERT INTO source_stream(source_id, kind, ordinal, container_index, codec, sample_rate, channels, bit_depth,"
+    " language, title, start_time, duration, is_attached_pic) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+)
 
 
 def path_key(path: str | os.PathLike[str]) -> str:
@@ -248,28 +262,7 @@ class SourceService:
                     ts,
                 ),
             )
-            self.conn.executemany(
-                "INSERT INTO source_stream(source_id, kind, ordinal, container_index, codec, sample_rate, channels, bit_depth,"
-                " language, title, start_time, duration, is_attached_pic) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                [
-                    (
-                        sid,
-                        s.kind,
-                        s.ordinal,
-                        s.container_index,
-                        s.codec,
-                        s.sample_rate,
-                        s.channels,
-                        s.bit_depth,
-                        s.language,
-                        s.title,
-                        s.start_time,
-                        s.duration,
-                        int(s.is_attached_pic),
-                    )
-                    for s in pr.streams
-                ],
-            )
+            self.conn.executemany(INSERT_STREAM, stream_rows(sid, pr.streams))
             created = assets_mod.create_stream_assets(self.conn, sid, path, snap, pr)
         cs.add("source", sid)
         return {
@@ -387,6 +380,127 @@ class SourceService:
     def relocate_many(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """按计划逐个重新定位（只改位置；流签名不同如实返回）。"""
         return [self.relocate(it["sourceId"], it["path"]) for it in items if it.get("path")]
+
+    # ------------------------------------------------------------ 等价媒体
+
+    def _prepare_media(self, path: str) -> tuple[probe_mod.Probe, dict[str, Any]]:
+        probe = (self.probe or (lambda p: probe_mod.probe(p, scan_audio_packets=False)))(path)
+        snapshot = probe_mod.snapshot(path, probe)
+        probe = exact_durations(path, probe, self.workspace_root / "Data" / "Cache")
+        probe_mod.check_unchanged(path, snapshot)
+        snapshot["streams"] = probe_mod.stream_signature(probe)
+        return probe, snapshot
+
+    def add_external_track(self, source_id: str, path: str) -> dict[str, Any]:
+        src = self.get(source_id)
+        if src["media_state"] != "available":
+            raise CoreError("source-media-unavailable", id=source_id)
+        path = os.path.abspath(path)
+        probe, snap = self._prepare_media(path)
+        if len(probe.audio) != 1 or probe.video:
+            raise CoreError("external-track-format", path=path)
+        stream = probe.audio[0]
+        expected, actual = src["duration"], stream.duration
+        new_rate = stream.sample_rate
+        # Both durations are decoded sample counts divided by the sample rate, without display rounding.
+        if not new_rate or not actual or actual != expected:
+            raise CoreError("external-track-duration", expected=expected, actual=actual)
+        if abs(stream.start_time or 0) > MEDIA_START_TOLERANCE:
+            raise CoreError("source-media-start", track=1)
+        for aid, existing, stored in self.conn.execute(
+            "SELECT a.id, m.path, m.file_snapshot FROM sound_asset a JOIN media_file m ON m.id=a.media_file_id"
+            " WHERE a.source_id=? AND a.origin='external_track'", (source_id,)
+        ):
+            if path_key(existing) == path_key(path):
+                probe_mod.check_unchanged(path, loads(stored))
+                return {"assetId": aid, "existing": True}
+        aid, mid, ts = new_id(), new_id(), now_iso()
+        with transaction(self.conn):
+            self.conn.execute(
+                "INSERT INTO media_file(id,path,location,file_snapshot,format,sample_rate,frames,created_at)"
+                " VALUES (?,?,'external',?,?,?,?,?)", (mid, path, dumps(snap), probe.format_name, new_rate, round(actual * new_rate), ts)
+            )
+            self.conn.execute(
+                "INSERT INTO sound_asset(id,source_id,origin,media_file_id,duration,mapping,stem_name,language,created_at)"
+                " VALUES (?,?,'external_track',?,?,?,?,?,?)", (aid, source_id, mid, expected, dumps(Mapping.identity(expected).to_list()), Path(path).name, stream.language, ts)
+            )
+            self.conn.execute(
+                "INSERT INTO asset_storage(asset_id,range_start,range_end,media_file_id,kind) VALUES (?,0,?,?,'primary')", (aid, expected, mid)
+            )
+        if self.on_change:
+            cs = ChangeSet()
+            cs.add("asset", aid)
+            self.on_change(cs)
+        return {"assetId": aid, "existing": False}
+
+    def _replacement(self, source_id: str, path: str) -> tuple[dict[str, Any], probe_mod.Probe, dict[str, Any], dict[str, Any]]:
+        src = self.get(source_id)
+        if src["media_state"] != "available":
+            raise CoreError("source-media-unavailable", id=source_id)
+        path = os.path.abspath(path)
+        other = self.conn.execute("SELECT id FROM source WHERE path_key=? AND id<>?", (path_key(path), source_id)).fetchone()
+        if other is not None:
+            raise CoreError("source-path-taken", path=path, other=other[0])
+        probe, snap = self._prepare_media(path)
+        bound = {r[0] for r in self.conn.execute("SELECT stream_ordinal FROM sound_asset WHERE source_id=? AND origin='stream'", (source_id,))}
+        old_tracks = [s for s in src["streams"] if s["kind"] == "audio" and s["ordinal"] in bound | {src["default_audio_stream"]}]
+        audio = {s.ordinal: s for s in probe.audio}
+        tracks = []
+        for old in old_tracks:
+            ordinal = old["ordinal"]
+            new = audio.get(ordinal)
+            if new is None:
+                raise CoreError("source-media-missing-track", track=ordinal + 1)
+            if abs((old["start_time"] or 0) - (new.start_time or 0)) > MEDIA_START_TOLERANCE:
+                raise CoreError("source-media-start", track=ordinal + 1)
+            if not old["duration"] or not new.duration or not new.sample_rate or abs(old["duration"] - new.duration) > 1 / new.sample_rate + 1e-9:
+                raise CoreError("source-media-track-duration", track=ordinal + 1, expected=old["duration"], actual=new.duration)
+            tracks.append({"ordinal": ordinal, "oldCodec": old["codec"], "newCodec": new.codec,
+                           "oldLabel": old["title"] or old["language"], "newLabel": new.title or new.language})
+        old_video = next((s for s in src["streams"] if s["kind"] == "video" and not s["is_attached_pic"]), None)
+        video = probe.video[0] if probe.video else None
+        if old_video and (video is None
+                          or abs((old_video["start_time"] or 0) - (video.start_time or 0)) > MEDIA_START_TOLERANCE
+                          or abs((old_video["duration"] or src["duration"]) - (video.duration or probe.format_duration or 0)) > MEDIA_START_TOLERANCE):
+            raise CoreError("source-media-video-timing")
+        token = hashlib.sha256(dumps([source_id, src["version"], path, snap]).encode()).hexdigest()
+        plan = {"sourceId": source_id, "oldPath": src["path"], "path": path, "tracks": tracks, "token": token}
+        return src, probe, snap, plan
+
+    def replacement_preview(self, source_id: str, path: str) -> dict[str, Any]:
+        return self._replacement(source_id, path)[3]
+
+    def replace_media(self, source_id: str, path: str, token: str) -> dict[str, Any]:
+        src, probe, snap, plan = self._replacement(source_id, path)
+        if token != plan["token"]:
+            raise CoreError("source-media-plan-stale")
+        owned = self._owned(source_id)
+        active = self._active_jobs(source_id, owned)
+        if active:
+            raise CoreError("source-media-active-jobs", n=len(active))
+        path = plan["path"]
+        where = rootpaths.locate(self.conn, path)
+        snapshot = dumps(snap)
+        with transaction(self.conn):
+            self.conn.execute(
+                "UPDATE source SET path=?, path_key=?, file_snapshot=?, root_id=?, rel_path=?, updated_at=?, version=version+1 WHERE id=?",
+                (path, path_key(path), snapshot, where[0] if where else None, where[1] if where else None, now_iso(), source_id),
+            )
+            # The whole container may have extra tracks. Keep the old stream ordinals as asset bindings.
+            self.conn.execute("DELETE FROM source_stream WHERE source_id=?", (source_id,))
+            self.conn.executemany(INSERT_STREAM, stream_rows(source_id, probe.streams))
+            for mid in assets_mod.source_media_files(self.conn, source_id):
+                self.conn.execute(
+                    "UPDATE media_file SET measurement_snapshot=COALESCE(measurement_snapshot, file_snapshot), path=?, file_snapshot=?, format=? WHERE id=?",
+                    (path, snapshot, probe.format_name, mid),
+                )
+        if self.on_change:
+            cs = ChangeSet()
+            cs.add("source", source_id)
+            for aid in owned["asset"]:
+                cs.add("asset", aid)
+            self.on_change(cs)
+        return {"sourceId": source_id, "path": path, "streamsChanged": (src["file_snapshot"] or {}).get("streams") != snap["streams"]}
 
     # ------------------------------------------------------------ 删除
 

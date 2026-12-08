@@ -63,6 +63,14 @@ def _stretch_linear(x: np.ndarray, n: int) -> np.ndarray:
     return np.stack([np.interp(pos, np.arange(len(x)), x[:, c]) for c in range(x.shape[1])], axis=1).astype(np.float32)
 
 
+def uniform(pcm: np.ndarray, frames: int, sample_rate: int) -> np.ndarray:
+    """Stretch the entire window at one ratio, preserving pitch."""
+    if frames == len(pcm):
+        return pcm
+    with tempfile.TemporaryDirectory(prefix="otto-music-") as directory:
+        return _stretch_rb(pcm, frames, sample_rate, tools.find("rubberband"), Path(directory), "music")
+
+
 def render(pcm: np.ndarray, m: TimeMap) -> np.ndarray:
     """``pcm``：源窗口的音频 [帧, 声道]（帧 0 = 映射的源帧 0）。返回 [m.out_frames, 声道] float32。"""
     if pcm.ndim != 2:

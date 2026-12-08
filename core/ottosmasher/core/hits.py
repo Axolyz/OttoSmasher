@@ -158,7 +158,7 @@ class HitService:
 
     # ------------------------------------------------------------ 导出
 
-    def export(self, result_id: str, rank: int, index: int, version: str, words: dict[str, str]) -> dict[str, Any]:
+    def export(self, result_id: str, rank: int, index: int, version: str, words: dict[str, str], *, whole_plan: bool = False) -> dict[str, Any]:
         r = self.resolve(result_id, rank, index)
         asset = assets_mod.get(self.conn, r["assetId"])
         content = (r["name"] or "") + words.get("fragment", "")
@@ -167,6 +167,10 @@ class HitService:
         if version != "stretched":
             raise CoreError("rhythm-param-invalid", field="version", min=None, max=None)
         an, plan, s, name = self._scheme(r)
+        if whole_plan:
+            r.update(start=plan.window[0], end=plan.window[1])
+            if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
+                content = r["name"] or ""
         stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM"
         processing = "_".join(x for x in (processing_label(asset, words), stretch) if x)
         cache: dict[str, Any] = {}
@@ -217,6 +221,10 @@ class HitService:
             label = "_".join(x for x in (track_label(asset, words), processing_label(asset, words)) if x)
             row = {"name": (r["name"] or "") + words.get("fragment", "")}
             an, plan, s, name = self._scheme(r)
+            if ref.get("wholePlan"):
+                r.update(start=plan.window[0], end=plan.window[1])
+                if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
+                    row["name"] = r["name"] or ""
             pcm, sr, media = self.rhythm._audio(r["assetId"], r["start"], r["end"])
             path = self.handoff._reaper_file(row, pcm, sr, media, label)
             a, b = self._slice(an, plan, s, r["start"], r["end"])

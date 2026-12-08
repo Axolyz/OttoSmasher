@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -53,6 +54,26 @@ def test_speech_search_end_to_end(core, tmp_path):
     with pytest.raises(CoreError) as e:
         core.search.run_speech({"blocks": []}, {})
     assert e.value.code == "speech-query-invalid"
+
+
+@pytest.mark.skipif(shutil.which("rubberband") is None, reason="rubberband not installed")
+@pytest.mark.parametrize("scope", ["sentence", "segment"])
+def test_hit_drag_exports_the_computed_plan_window(core, tmp_path, scope):
+    inline(core)
+    sid = sample(core)
+    align(core, sid)
+    run_index_job(core, [sid], tmp_path)
+    core.rhythm.set_bpm(180)
+    result, page = run(core, core.search.run_speech, {"blocks": [{"note": [0, .5]}, {"note": [1, 1.5]}], "strategy": "rank", "scope": scope}, {})
+    row = page["rows"][0]
+    assert len(row["hits"]) > 1
+    for i, hit in enumerate(row["hits"][:2]):
+        ev = hit["evidence"]
+        wanted = [ev["planStart"], ev["planEnd"]] if scope == "segment" else [2.0, 5.6]
+        exported = core.hits.export(result["resultId"], row["rank"], i, "stretched", {}, whole_plan=True)
+        assert exported["range"] == wanted
+        items, meta = core.hits.reaper_items([{"resultId": result["resultId"], "rank": row["rank"], "index": i, "wholePlan": True}], {}, "fitted")
+        assert meta[0]["range"] == wanted and items[0].length == pytest.approx(exported["frames"] / exported["sampleRate"])
 
 
 def test_search_does_not_decode_or_infer(core, tmp_path, monkeypatch):

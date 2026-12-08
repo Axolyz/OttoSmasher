@@ -2,6 +2,8 @@
 
 ## 登记
 
+`tracks.addExternal {"id", "path"}` 给原素材加一条与其实际解码时长严格相同的外部单音轨文件。用等价压制文件替换时，先调 `sources.replaceMediaPreview {"id", "path"}`，查看按顺序对应的容器音轨，再把返回的 `token` 连同原来的 `id` 和 `path` 交给 `sources.replaceMedia`。已有资产 ID、时间和测量仍生效。固定速度的歌曲可在原素材的版本化编辑里设置 `original_bpm`。
+
 应用按文件布局认东西：登记的总文件夹下，第一层子文件夹是**作品**；原素材只记位置，不复制。
 
 ```sh

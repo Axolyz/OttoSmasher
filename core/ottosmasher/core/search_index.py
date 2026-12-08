@@ -35,7 +35,7 @@ KEY_VERSION = "speech-index-4"  # 4：音素属于原素材时间线（所有者
 
 # 资产存储的签名（范围、种类、文件快照；按固定顺序拼接）：文件被替换、存储变了 → 签名变（只用数据库，不探测文件）
 STORAGE_SIG_SQL = (
-    "(SELECT group_concat(v, '|') FROM (SELECT st.range_start || ':' || st.range_end || ':' || st.kind || ':' || COALESCE(mf.file_snapshot, '') AS v"
+    "(SELECT group_concat(v, '|') FROM (SELECT st.range_start || ':' || st.range_end || ':' || st.kind || ':' || COALESCE(mf.measurement_snapshot, mf.file_snapshot, '') AS v"
     " FROM asset_storage st JOIN media_file mf ON mf.id = st.media_file_id WHERE st.asset_id = {asset} ORDER BY st.kind, st.range_start, st.range_end, mf.id))"
 )
 _CHUNK = 900  # SQLite 参数个数上限以内
@@ -259,7 +259,7 @@ def asset_identities(conn: sqlite3.Connection, ranges: dict[str, list[tuple[floa
         ).fetchall()
         storage: dict[str, list[sqlite3.Row]] = {}
         for r in conn.execute(
-            "SELECT st.asset_id, st.range_start, st.range_end, st.kind, m.id AS mid, m.file_snapshot FROM asset_storage st"
+            "SELECT st.asset_id, st.range_start, st.range_end, st.kind, m.id AS mid, COALESCE(m.measurement_snapshot, m.file_snapshot) AS file_snapshot FROM asset_storage st"
             f" JOIN media_file m ON m.id = st.media_file_id WHERE st.asset_id IN ({','.join('?' * len(part))}) ORDER BY st.kind = 'primary' DESC",
             part,
         ):

@@ -225,7 +225,7 @@ def track_label(asset: dict[str, Any], words: dict[str, str]) -> str:
     roles = set(asset.get("roles") or [])
     if roles:
         return "+".join(words.get(r, r) for r in ("vocal", "sfx") if r in roles)
-    if asset["origin"] == "separation" and asset.get("stem_name"):
+    if asset["origin"] in ("separation", "external_track") and asset.get("stem_name"):
         return str(asset["stem_name"])
     return words.get("original", "original")
 

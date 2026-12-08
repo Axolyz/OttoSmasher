@@ -185,7 +185,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ## 4. 数据模型
 
-> 业务事实以规格 04 与 DECISIONS 为准；表结构以 `core/ottosmasher/store/migrations/` 为准（0001–0018），下面是要点。ID 一律为不透明的随机 128 位十六进制串（`uuid4().hex`），
+> 业务事实以规格 04 与 DECISIONS 为准；表结构以 `core/ottosmasher/store/migrations/` 为准（0001–0019），下面是要点。ID 一律为不透明的随机 128 位十六进制串（`uuid4().hex`），
 > 文件位置是独立字段；**不做媒体内容指纹**，文件是否被替换用“文件快照”判断（§4.1）。所有用户可编辑对象都有 `version`（乐观并发）和 `created_at`/`updated_at`；写入记来源（`actor_kind`、`actor_session`）。
 > 显示文字不入库：性质、角色、来源种类等存稳定的内部值（如 `speech`、`vocal`），界面按语言显示。
 
@@ -193,18 +193,20 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `source` | id, path, path_key, import_root, root_id, rel_path（原素材文件夹里的相对路径）, file_snapshot, duration, work, episode, source_type, subtitle_path, default_audio_stream, media_state(`available`/`released`), visual_binding_id, version | 原片（可以是视频、长音频或很短的纯音频）。`media_state=released` 是删除原片后保留独立化采样的“媒体已释放的原片”（§4.9）。列表按作品分组、默认折叠（§4.10） |
+| `source` | id, path, path_key, import_root, root_id, rel_path（原素材文件夹里的相对路径）, file_snapshot, duration, work, episode, source_type, original_bpm（可空）, subtitle_path, default_audio_stream, media_state(`available`/`released`), visual_binding_id, version | 原片（可以是视频、长音频或很短的纯音频）。`media_state=released` 是删除原片后保留独立化采样的“媒体已释放的原片”（§4.9）。列表按作品分组、默认折叠（§4.10） |
 | `source_stream` | source_id, kind(audio/video), ordinal（第几条音频/视频流）, container_index, codec, sample_rate, channels, bit_depth, language, title, start_time, duration, is_attached_pic | 封面图不算视频（规格 05 §5.1）；音轨按“第几条音频流”选择（R22.2） |
 
 **文件快照**（取代内容指纹，所有者 2026-10-06）：大小 + 修改时间 + 流签名（各音频/视频流的编解码、采样率、声道、时长）。不读文件内容、不算哈希。
 播放/导出/处理/测量前核对快照，不一致即报“音源已改变”（不替换、不回退；用户可“重新定位”到正确文件）。库内生成文件同样用快照。
 仍然保留的哈希只有两类（都不是媒体内容指纹）：字幕文件内容指纹（记在段的来源记录里；字幕版本已取消，所有者 2026-10-09）；模型文件 SHA-256（规格 14 的定型校验与 Studio 模型指纹）。
 
+等价换源（DECISIONS §2）：Core 用文件预览的版本与快照核对确认请求，在一个事务里更新原素材路径与流元数据、原容器音轨的物理文件快照。容器内已有的序号、资产 ID、时间窗口不动。外挂整轨用独立的外部 `media_file` 和恒等映射。
+
 ### 4.2 声音资产、角色、默认轨
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `sound_asset` | id, source_id, origin(`stream`/`separation`/`flatten`/`reimport`), media_file_id, stream_ordinal, duration, mapping（控制点数组）, input_asset_id, input_start, input_end, stem_name（原样大小写）, production（操作、参数、模型身份/指纹、算法版本）, language, reimport_id, from_separation | 不可变。声音的测量（F0、单音指标）按“资产 + 音频流”共享（同一资产内覆盖所需区间即可复用；不同资产不共享）；**音素不按资产，属于原素材时间线**（§4.5）。`input_asset_id` 等构成**加工链**（`core/lineage.py`：详情区「加工链」、「返回原素材」换到的整轨 = 沿链往上第一条整轨）。建资产时由触发器从输入资产抄下两件事（迁移 0015）：`reimport_id` = 从哪个回导成品来的（回导成品 = 自己），`from_separation` = 是不是从分离声部来的 |
+| `sound_asset` | id, source_id, origin(`stream`/`external_track`/`separation`/`flatten`/`reimport`), media_file_id, stream_ordinal, duration, mapping（控制点数组）, input_asset_id, input_start, input_end, stem_name（原样大小写）, production（操作、参数、模型身份/指纹、算法版本）, language, reimport_id, from_separation | 不可变。声音的测量（F0、单音指标）按“资产 + 音频流”共享（同一资产内覆盖所需区间即可复用；不同资产不共享）；**音素不按资产，属于原素材时间线**（§4.5）。`input_asset_id` 等构成**加工链**（`core/lineage.py`：详情区「加工链」、「返回原素材」换到的整轨 = 沿链往上第一条整轨）。建资产时由触发器从输入资产抄下两件事（迁移 0015）：`reimport_id` = 从哪个回导成品来的（回导成品 = 自己），`from_separation` = 是不是从分离声部来的 |
 | `asset_storage` | asset_id, range_start, range_end, media_file_id, kind(`primary`/`materialized_slice`) | 资产的**物理存储**。正常只有一条 primary；独立化时增加覆盖采样区间的无损切片（§4.9）。这是规格 04 §4.2.4 允许的“显式存储迁移”：只改位置/编码，不改时间关系 |
 | `media_file` | id, path（工作区相对或绝对）, location(`external`/`library`), file_snapshot, format, sample_rate, frames, encode_manifest | 原片文件、库内音轨、回导文件、物化切片 |
 | `asset_role` | asset_id, role(`vocal`/`sfx`), state(`on`/`removed_by_user`) | 角色集合；“用户显式移除”单独记，系统不再加回（R2.5） |
@@ -233,11 +235,13 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `sample` | id, asset_id, start, end（资产局部秒，创建后不变）, src_start, src_end（原素材秒，建采样时由触发器按映射算好、不变；迁移 0015）, name, nature(`speech`/`pitched`/`unpitched`/`unclassified`), starred, rating, note, language, created_via(`manual`/`segment`/`hint`/`hit`/`processed`/`import`/`reimport`), origin（来源：段 / 提示 / 命中 / 任务等）, text_snapshot（建立时的文本，用于命名与显示，之后不追改）, tag_judge_start/end（**判定区间**，原片秒）, independent(bool), visual_binding_id, version | **采样之间没有父子关系**（所有者 2026-10-12，0015 删掉 parent_sample_id / parent_label）：同一原素材上原素材时间正长度交叠的采样是“相关采样”（`samples.related`，跨所有音轨）；声音怎么做出来的看资产的加工链。排序“按原素材”、原素材页“采样”车道、「返回原素材」都用 src_start / src_end。采样不拥有分析，只读取。判定区间可见、可编辑，必须在采样范围内（编辑通道的 `judge` 字段用资产局部秒），同时决定标签继承与读哪些段；从段或提示建的 = 段或提示的区间，其余 = 选区（插入时没给就由触发器按映射补成选区）。所有建采样入口是一个动作（`core/sample_plan.py`：`samples.plan` / `samples.createPlanned`，来源 = 选区 / 段 / 提示 / 分离声部 / 整段原片，单条与批量产物相同）。显式保存一律新建；删除是硬删除（带确认），固定结果里的成员保留位置并标“已删除” |
+| `sample` | id, asset_id, start, end（资产局部秒，创建后不变）, src_start, src_end（原素材秒，建采样时由触发器按映射算好、不变；迁移 0015）, name, nature(`speech`/`pitched`/`unpitched`/`music`/`unclassified`), starred, rating, note, language, created_via(`manual`/`segment`/`hint`/`hit`/`processed`/`import`/`reimport`), origin（来源：段 / 提示 / 命中 / 任务等）, text_snapshot（建立时的文本，用于命名与显示，之后不追改）, tag_judge_start/end（**判定区间**，原片秒）, independent(bool), visual_binding_id, version | **采样之间没有父子关系**（所有者 2026-10-12，0015 删掉 parent_sample_id / parent_label）：同一原素材上原素材时间正长度交叠的采样是“相关采样”（`samples.related`，跨所有音轨）；声音怎么做出来的看资产的加工链。排序“按原素材”、原素材页“采样”车道、「返回原素材」都用 src_start / src_end。采样不拥有分析，只读取。判定区间可见、可编辑，必须在采样范围内（编辑通道的 `judge` 字段用资产局部秒），同时决定标签继承与读哪些段；从段或提示建的 = 段或提示的区间，其余 = 选区（插入时没给就由触发器按映射补成选区）。所有建采样入口是一个动作（`core/sample_plan.py`：`samples.plan` / `samples.createPlanned`，来源 = 选区 / 段 / 提示 / 分离声部 / 整段原片，单条与批量产物相同）。显式保存一律新建；删除是硬删除（带确认），固定结果里的成员保留位置并标“已删除” |
 | `sample_tag` | sample_id, tag | 本地标签（≤512 个/采样） |
 | `sample_effective_tag` | sample_id, tag, facet, provenance(`local`/`source`/`segment`/`auto`), provenance_ref | **派生索引**，不是冻结：由 Core 在同一个写事务里按规则增量维护（段的说话人与边界、区段标签、判定区间、角色、原片属性、本地标签、绑定变化都会触发）；语义仍是“实时求值”，测试要求它恒等于完整重算（R8.8） |
 
 ### 4.5 测量（不是缓存）
+
+等价换源后的 `media_file.measurement_snapshot` 保留首次换源前的逻辑测量身份。F0 与单音指标继续按该身份读取，物理快照仍用于实际文件校验、波形、缩略图和导出。采样音素归属原素材时钟。这里的等价关系由用户显式确认。
 
 | 表 / 文件 | 关键字段 | 说明 |
 |---|---|---|

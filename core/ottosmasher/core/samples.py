@@ -188,7 +188,7 @@ class SampleService:
         's.id, s.asset_id, s.start, s."end", s.name, s.nature, s.starred, s.rating, s.language, s.created_via,'
         " s.src_start AS source_start, s.src_end AS source_end, s.created_at, s.version, s.independent,"
         " a.source_id, a.mapping, a.origin AS asset_origin, a.stream_ordinal,"
-        " src.work, src.episode, src.path AS source_path, src.media_state,"
+        " src.work, src.episode, src.path AS source_path, src.original_bpm AS source_bpm, src.media_state,"
         # 语音分析状态（所有者 2026-10-08：分析属于文本单元，采样按规则读取）：manual / ok / partial（◐）/ failed / none
         f" {units.state_sql('s', 'a')} AS analysis"
     )

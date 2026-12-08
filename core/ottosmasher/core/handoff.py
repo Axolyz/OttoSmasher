@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +21,7 @@ from typing import Any
 
 import numpy as np
 
+from ..algo.stretch import MAX_OUTPUT_SECONDS, check_bpm
 from ..domain import filename as fname
 from ..domain import reaper
 from ..domain.mapping import Mapping
@@ -49,12 +51,17 @@ class HandoffService:
         self.hits: Any = None  # HitService（检索命中的交接，09 §9.7）
 
     def _sample(self, sample_id: str) -> sqlite3.Row:
-        r = self.conn.execute('SELECT id, asset_id, start, "end", name FROM sample WHERE id=?', (sample_id,)).fetchone()
+        r = self.conn.execute(
+            'SELECT s.id, s.asset_id, s.start, s."end", s.name, s.nature, src.original_bpm'
+            ' FROM sample s JOIN sound_asset a ON a.id=s.asset_id JOIN source src ON src.id=a.source_id WHERE s.id=?', (sample_id,)
+        ).fetchone()
         if r is None:
             raise CoreError("sample-not-found", id=sample_id)
         return r
 
     def _scheme(self, sample_id: str, plan: str, mora: bool, long_vowel: bool) -> tuple[Any, Any, list[int]]:
+        if self._sample(sample_id)["nature"] == "music":
+            raise CoreError("music-wav-handoff")
         an = self.rhythm.analysis(sample_id)
         self.rhythm._require_speech(an)
         cells = self.rhythm.cells_for(an, mora, long_vowel)
@@ -62,8 +69,74 @@ class HandoffService:
 
     # ------------------------------------------------------------ 卡拍 WAV
 
-    def export_stretched(self, sample_id: str, words: dict[str, str], plan: str = "near_fast", mora: bool = False, long_vowel: bool = False) -> dict[str, Any]:
+    def _music_tempos(self, row: sqlite3.Row, target: float | None) -> tuple[float, float]:
+        if row["nature"] != "music":
+            raise CoreError("music-nature-required")
+        if row["original_bpm"] is None:
+            raise CoreError("music-original-bpm-required")
+        bpm = check_bpm(target)
+        if bpm is None:
+            raise CoreError("music-target-bpm-required")
+        return float(row["original_bpm"]), bpm
+
+    def _music_render(self, row: sqlite3.Row, source: float, target: float) -> tuple[str, Path]:
+        asset = assets_mod.get(self.conn, row["asset_id"])
+        ref, _window, media = assets_mod.locate(self.conn, self.ws.root, asset, row["start"], row["end"])
+        assets_mod.check_media(media)
+        identity = ["music", asset["id"], media["snapshot"], ref.ordinal, row["start"], row["end"], source, target,
+                    render_mod.RENDER_VERSION, render_mod.rubberband_version()]
+        key = hashlib.sha256(dumps(identity).encode()).hexdigest()[:40]
+        out = self.rhythm.render_dir / f"{key}.wav"
+        if not out.is_file():
+            duration = (row["end"] - row["start"]) * source / target
+            if duration > MAX_OUTPUT_SECONDS:
+                raise CoreError("rhythm-output-too-long", seconds=duration, max=MAX_OUTPUT_SECONDS)
+            pcm, sr, media = self.rhythm._audio(asset["id"], row["start"], row["end"])
+            frames = max(1, round(len(pcm) * source / target))
+            stretched = render_mod.uniform(pcm, frames, sr)
+            assets_mod.check_media(media)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            tmp = out.with_name(f".{key}.{new_id()}.tmp")
+            try:
+                wavfile.save_wav24(tmp, stretched, sr)
+                os.replace(tmp, out)
+            finally:
+                tmp.unlink(missing_ok=True)
+        return key, out
+
+    def render_music(self, sample_id: str, target_bpm: float | None) -> dict[str, Any]:
         row = self._sample(sample_id)
+        source, target = self._music_tempos(row, target_bpm)
+        key, path = self._music_render(row, source, target)
+        sr, _channels, _bits, frames = wavfile.info(path)
+        return {"key": key, "duration": frames / sr, "version": "stretched", "sound": "voice", "plan": None,
+                "bpm": target, "density": None, "speed": target / source, "originalSpeed": source == target}
+
+    def _export_music(self, row: sqlite3.Row, words: dict[str, str], target_bpm: float | None) -> dict[str, Any]:
+        source, target = self._music_tempos(row, target_bpm)
+        asset = assets_mod.get(self.conn, row["asset_id"])
+        start, end = row["start"], row["end"]
+        _key, rendered = self._music_render(row, source, target)
+        sr, _channels, _bits, frames = wavfile.info(rendered)
+        duration = frames / sr
+        asset_mapping = Mapping.of(asset["mapping"])
+        inner = Mapping.of([(0.0, start), (duration, end)])
+        # Retain any original asset mapping breakpoints inside the selected window.
+        mapping = asset_mapping.compose(inner).to_list()
+        processing = f"{words.get('tempo', 'tempo')}-{bpm_text(target)}BPM"
+        return self.exports.export_generated(
+            asset["id"], start, end, version=["music", _key], make=lambda _ref, _a, _b: wavfile.load_wav24(rendered),
+            content=row["name"], track=track_label(asset, words), processing=processing,
+            manifest=lambda path, key: {"kind": "music-tempo-wav", "file": path, "key": key, "sample": row["id"],
+                                        "asset": asset["id"], "range": [start, end], "originalBpm": source, "targetBpm": target,
+                                        "mapping": mapping, "createdAt": now_iso()},
+        )
+
+    def export_stretched(self, sample_id: str, words: dict[str, str], plan: str = "near_fast", mora: bool = False, long_vowel: bool = False,
+                         *, target_bpm: float | None = None) -> dict[str, Any]:
+        row = self._sample(sample_id)
+        if row["nature"] == "music":
+            return self._export_music(row, words, target_bpm if target_bpm is not None else self.rhythm.bpm())
         an, s, cells = self._scheme(sample_id, plan, mora, long_vowel)
         asset = assets_mod.get(self.conn, row["asset_id"])
         stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM"
@@ -94,12 +167,12 @@ class HandoffService:
         )
 
     def export_samples(self, ids: list[str], words: dict[str, str], versions: dict[str, str] | None = None,
-                       plan: str = "near_fast", mora: bool = False, long_vowel: bool = False) -> list[str]:
+                       plan: str = "near_fast", mora: bool = False, long_vowel: bool = False, *, target_bpm: float | None = None) -> list[str]:
         """拖出与交接：每个采样按给定版本（原声 / 卡拍），没给 = 原声。卡拍按给定方案。"""
         out = []
         for sid in dict.fromkeys(ids):
             if (versions or {}).get(sid) == "stretched":
-                out.append(self.export_stretched(sid, words, plan, mora, long_vowel)["path"])
+                out.append(self.export_stretched(sid, words, plan, mora, long_vowel, target_bpm=target_bpm)["path"])
                 continue
             out += export_samples(self.exports, [sid], words)
         return out

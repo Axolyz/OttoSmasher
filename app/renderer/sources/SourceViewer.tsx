@@ -2,7 +2,7 @@
 // 页面头（收起列表、当前原片、⋯）在顶栏里，由 SourcesPage 放。
 // 快捷键（UI_PLAN §7，焦点在查看器时）：Space 播放/暂停 · Shift+Space 播放选区（引擎截停）· L 循环选区 ·
 // I/O 播放位置设为选区开始/结束 · F 适合窗口 · Z 放大选区 · ←/→ 逐帧 · Shift+←/→ 1 ms · ⌥←/→ ±5 秒 · Esc 清除选区。
-import { AudioLines, Pencil, TriangleAlert, Info, Pause, Play, Repeat, SquarePlay, Volume2, VolumeX } from "lucide-react";
+import { AudioLines, Pencil, Plus, TriangleAlert, Info, Pause, Play, Repeat, SquarePlay, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerState } from "../../shared/protocol";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
@@ -66,7 +66,22 @@ export function SourceViewer(props: {
   const [assets, setAssets] = useState<AssetInfo[]>([]);
   // 当前音源：资产 ID（容器音轨或分离声部）；null = 该原片的分析音轨
   const [assetSel, setAssetSel] = useState<string | null>(null);
+  const [addingTrack, setAddingTrack] = useState(false);
   const [coverage, setCoverage] = useState<[number, number] | null>(null);
+  const addTrack = async () => {
+    setAddingTrack(true);
+    try {
+      const [path] = await window.otto.files.pick("media-one");
+      if (!path) return;
+      const result = await call("tracks.addExternal", { id: row.id, path });
+      setAssetSel(result.assetId);
+      toast({ text: t(result.existing ? "sources.trackAlreadyAdded" : "sources.trackAdded", { name: basename(path) }) });
+    } catch (e) {
+      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+    } finally {
+      setAddingTrack(false);
+    }
+  };
   const [hasVideo, setHasVideo] = useState(row.has_video);
   const [sel, setSel] = useState<Sel | null>(null);
   const [state, setState] = useState<PlayerState | null>(null);
@@ -296,14 +311,15 @@ export function SourceViewer(props: {
     }
   };
   const focusBand = editing ? (editBands.find((b) => b.id === editFocus) ?? null) : null;
-  // 表单里改开始/结束：与拖动同一套规则（共用边界一起动、不越过邻居）
+  // 表单里改开始/结束：与该图层的拖动规则一致。
   const commitEdge = (side: "a" | "b") => (v: number) => {
     if (!editBands || !focusBand?.id) return false;
     const eb = editBands.filter((x) => x.id).map((x) => ({ key: x.id!, a: x.a, b: x.b }));
-    const all = boundaries(eb);
+    const independent = overlayId === "sub";
+    const all = boundaries(eb, independent);
     const i = all.findIndex((x) => x.items.some((it) => it.key === focusBand.id && it.side === side));
     if (i < 0) return false;
-    const lim = limits(all, i, eb, duration);
+    const lim = limits(all, i, eb, duration, independent);
     if (v < lim[0] - 1e-9 || v > lim[1] + 1e-9) return false;
     const moved = new Map(moveBoundary(eb, all[i]!, v, lim).map((x) => [x.key, x]));
     setEditBands(editBands.map((x) => (x.id && moved.has(x.id) ? { ...x, a: moved.get(x.id)!.a, b: moved.get(x.id)!.b } : x)));
@@ -722,9 +738,14 @@ export function SourceViewer(props: {
           />
         }
         headExtra={
+          <>
+          <Button size="sm" variant="flat" icon={<Plus />} isDisabled={editing || addingTrack} onPress={() => void addTrack()} data-testid="source-add-track">
+            {t(addingTrack ? "sources.checkingTrack" : "sources.addTrack")}
+          </Button>
           <Button size="sm" variant="flat" icon={<Pencil />} isDisabled={!baseOverlay || editing || overlayId === "ph"} onPress={startEdit} data-testid="edit-bounds">
             {baseOverlay ? t("edit.button", { layer: t(`layers.${overlayId}`) }) : t("edit.buttonNone")}
           </Button>
+          </>
         }
         fitLabel={t("sources.fit")}
         fitTip={t("sources.fitTip")}
@@ -779,7 +800,7 @@ export function SourceViewer(props: {
                   <TimeField value={focusBand.b} onCommit={commitEdge("b")} label={t("sources.selEnd")} testId="edit-end" />
                 </>
               ) : (
-                <WaveEditHint>{t("edit.hint")}</WaveEditHint>
+                <WaveEditHint>{t(overlayId === "sub" ? "edit.segmentHint" : "edit.hint")}</WaveEditHint>
               )}
             </WaveEditBar>
           ) : (
@@ -805,6 +826,7 @@ export function SourceViewer(props: {
             lanes={lanes}
             onLaneDoubleClick={(id) => id !== "derived" && setOverlayId(id as LayerId)}
             editing={editing}
+            independentEdges={overlayId === "sub"}
             editFocus={editFocus}
             onEditBands={setEditBands}
             onEditFocus={setEditFocus}

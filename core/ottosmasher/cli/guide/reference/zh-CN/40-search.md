@@ -45,3 +45,5 @@ otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 每行有 `sampleId`（原素材模式是 `assetId`）、`state`（ok / deleted / changed / stale）和带区间的 `hits[]`。
 命中可以渲染或导出：`hits.export`、`hits.video`、`hits.render`（用它的证据所选的卡拍方案），也可以用
 `samples.create`（`via: "hit"`）存成采样。不再需要的结果：`results.close`。
+
+语音命中的卡拍交接可以传 `wholePlan: true`，取该方案计算时使用的完整采样或完整语段。

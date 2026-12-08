@@ -120,6 +120,9 @@ def migrate(conn: sqlite3.Connection, backups_dir: Path, migrations: list[Migrat
         log.info("migration backup written: %s", backup)
 
     for mig in pending:
+        rebuild = mig.sql.startswith("-- rebuild tables with foreign keys\n")
+        if rebuild:
+            conn.execute("PRAGMA foreign_keys=OFF")
         try:
             with transaction(conn):
                 conn.execute(
@@ -128,6 +131,8 @@ def migrate(conn: sqlite3.Connection, backups_dir: Path, migrations: list[Migrat
                 )
                 for stmt in _split_sql(mig.sql):
                     conn.execute(stmt)
+                if rebuild and conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                    raise sqlite3.IntegrityError("foreign keys failed after rebuilding tables")
                 conn.execute(
                     "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
                     (mig.version, mig.name, now_iso()),
@@ -137,6 +142,9 @@ def migrate(conn: sqlite3.Connection, backups_dir: Path, migrations: list[Migrat
             raise CoreError(
                 "schema-migration-failed", migration=mig.name, reason=str(exc), backup=str(backup or "")
             ) from exc
+        finally:
+            if rebuild:
+                conn.execute("PRAGMA foreign_keys=ON")
         log.info("migration applied: %s", mig.name)
     return MigrationReport(start, pending[-1].version, backup)
 

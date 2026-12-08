@@ -20,6 +20,7 @@ from typing import Any
 
 import msgspec
 
+from ..algo.stretch import BPM_RANGE
 from ..store.db import transaction
 from . import actor as actor_mod
 from . import settings as settings_mod
@@ -137,6 +138,15 @@ def v_number(v: Any) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise _Invalid("not-number")
     return float(v)
+
+
+def v_original_bpm(v: Any) -> float | None:
+    if v is None:
+        return None
+    n = v_number(v)
+    if not BPM_RANGE[0] <= n <= BPM_RANGE[1]:
+        raise _Invalid("out-of-range", min=BPM_RANGE[0], max=BPM_RANGE[1])
+    return n
 
 
 def v_tags(max_count: int) -> Validator:
@@ -262,7 +272,7 @@ _register(
             "note": FieldSpec(v_text(max_len=100_000, strip=False)),
             "rating": FieldSpec(v_opt_int(1, 5)),
             "starred": FieldSpec(v_bool),
-            "nature": FieldSpec(v_enum("speech", "pitched", "unpitched", "unclassified")),
+            "nature": FieldSpec(v_enum("speech", "pitched", "unpitched", "unclassified", "music")),
             "local_tags": FieldSpec(validate_local_tags, custom="local_tags"),
             # 判定区间（所有者 2026-10-09）：资产局部秒，存成原片秒；决定标签继承和读哪些文本段；必须在采样范围内
             "judge": FieldSpec(v_judge, custom="judge"),
@@ -281,6 +291,7 @@ _register(
             "work": FieldSpec(v_text(max_len=200)),
             "episode": FieldSpec(v_text(max_len=200)),
             "source_type": FieldSpec(v_text(max_len=100)),
+            "original_bpm": FieldSpec(v_original_bpm),
             # 「作品与输入设置」（规格 05 §5.2）：分析音轨 = 第几条音频流；字幕文件只关联不导入，可清除
             "default_audio_stream": FieldSpec(v_opt_int(0, 999)),
             "subtitle_path": FieldSpec(v_opt_path),

@@ -80,7 +80,7 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   const rows = page.getByTestId("sample-row");
   await expect(rows).toHaveCount(2);
   for (const i of [0, 1]) await rows.nth(i).locator("label").first().click();
-  const rb = (await rows.nth(1).boundingBox())!;
+  const rb = (await page.getByText("か\u3099 #一", { exact: true }).boundingBox())!;
   await page.keyboard.down("Alt");
   await page.mouse.move(rb.x + rb.width * 0.5, rb.y + rb.height / 2);
   await page.mouse.down();
@@ -97,5 +97,18 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
     expect(urls.map((url) => fileURLToPath(url))).toEqual(second);
     expect(urls.find((url) => basename(fileURLToPath(url)).startsWith("が #一"))).toContain("%E3%81%8C%20%23");
   }
+  await rows.first().click();
+  const grip = page.getByTestId("stage-drag");
+  await expect(page.getByTestId("stage").locator('[data-peaks="ready"]')).toBeVisible();
+  await grip.hover();
+  const handle = await grip.boundingBox();
+  expect(handle).not.toBeNull();
+  const hit = await page.evaluate(({ x, y, width, height }) => document.elementFromPoint(x + width / 2, y + height / 2)?.closest<HTMLElement>("[data-testid]")?.dataset.testid, handle!);
+  expect(hit).toBe("stage-drag");
+  await page.mouse.down();
+  await page.mouse.move(handle!.x + handle!.width / 2 - 30, handle!.y + handle!.height / 2, { steps: 4 });
+  await expect.poll(async () => (await drags()).length).toBe(3);
+  await page.mouse.up();
+  expect((await drags())[2]).toHaveLength(1);
   await app.close();
 });

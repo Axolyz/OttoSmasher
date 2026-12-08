@@ -5,10 +5,19 @@ import { useState } from "react";
 import type { ResultHit } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Controls";
+import { seconds } from "../../format";
 import { t } from "../../i18n";
 import s from "./Search.module.css";
 
 const CHIPS = 3;
+
+export function hitDragLabel(hit: ResultHit, start: number): string {
+  const ev = hit.evidence;
+  const scope = !ev || ev.scope < 0 ? t("search.hit.dragWhole")
+    : ev.planStart == null || ev.planEnd == null ? t("search.hit.dragPhrase")
+    : t("search.hit.dragPhraseRange", { a: seconds(ev.planStart - start), b: seconds(ev.planEnd - start) });
+  return t("search.hit.dragPlan", { scope, plan: t(`rhythm.plan.${ev?.plan ?? "near_fast"}`) });
+}
 
 export function evidenceText(h: ResultHit, kind: "speech" | "pitch"): string {
   if (kind === "pitch") {
@@ -62,7 +71,8 @@ export function HitLine(props: {
             data-on={props.focusIndex === i || undefined}
             disabled={props.disabled}
             style={{ left: `${((h.start - props.start) / d) * 100}%`, width: `${Math.max(0.6, ((h.end - h.start) / d) * 100)}%` }}
-            title={`${t("search.hit.range", { a: (h.start - props.start).toFixed(2), b: (h.end - props.start).toFixed(2) })} · ${evidenceDetail(h, props.kind)}`}
+            title={`${t("search.hit.range", { a: (h.start - props.start).toFixed(2), b: (h.end - props.start).toFixed(2) })} · ${evidenceDetail(h, props.kind)}${props.kind === "speech" ? ` · ${hitDragLabel(h, props.start)}` : ""}`}
+            data-hit-drag={props.kind === "speech" ? i : undefined}
             onClick={(e) => {
               e.stopPropagation();
               props.onLocate(i);
@@ -113,6 +123,8 @@ export function HitChips(props: {
             props.onMenu(i, e);
           }}
           data-testid="hit-chip"
+          data-hit-drag={props.kind === "speech" ? i : undefined}
+          title={props.kind === "speech" ? hitDragLabel(h, props.start) : undefined}
         >
           <span
             onContextMenu={(e) => {
