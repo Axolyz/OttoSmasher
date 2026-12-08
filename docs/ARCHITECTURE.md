@@ -544,7 +544,7 @@ class LanguageProfile:
 - 任务进程启动时加载需要的 ONNX 会话（统一会话工厂：CPU 默认；开启加速时 [CoreML/DirectML, CPU]，请求的 EP 没进入会话就报错；
   首次推理后用 profiling 统计各 EP 节点数，写 `model_probe`）。
 - 有逐条工作但一条都没做成的任务记为失败（`job-all-items-failed`），不显示成“完成”；部分失败记成完成 + 提醒（P6）。
-- 声库导出先冻结项目版本、入选素材和目标配置。worker 在任务暂存目录生成完整包和选材清单，Core 验证通过后将整包发布到 `Library/Exports/Voicebanks`。失败可按任务逐条查看，重试使用原冻结范围。
+- 声库导出先冻结项目版本、入选素材和目标配置。worker 在任务暂存目录生成完整包和选材清单，Core 复验原素材绑定后将整包发布到 `Library/Exports/Voicebanks`。任务抽屉和 `voicebanks.exportResults` 可查看逐条处理结果。重试沿用任务冻结的项目版本及选区，并重新验证原素材。
 - 日志：每任务一个日志文件 + 外部工具的命令/版本/设备/输入输出路径；保留上限（按数量与天数滚动）。
 
 ### 11.1 PyMSS Studio 适配（规格 14 §14.6）

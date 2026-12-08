@@ -366,12 +366,26 @@ def run_job(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     roles = {} if target == "utau" else _named_roles(items)
     registers = {reg["id"]: reg for reg in params.get("registers", [])}
     rendered = []
+    first_error = None
     for index, item in enumerate(items, start=1):
         ctx.progress("encoding", index - 1, len(items))
         role = "" if target == "utau" else roles[item["speaker"].strip()]
         relative = _destination(target, item, f"clip_{index:06d}", role, registers)
-        n = _write_audio(package / relative, item, Path(params["cache"]))
+        try:
+            n = _write_audio(package / relative, item, Path(params["cache"]))
+        except CoreError as exc:
+            ctx.emit({"type": "item", "idx": index - 1, "status": "failed", "error": exc.to_wire()})
+            if first_error is None:
+                first_error = _invalid(exc.args_.get("reason", exc.code), item)
+            continue
+        except OSError as exc:
+            error = CoreError("job-exception", type=type(exc).__name__, message=str(exc))
+            ctx.emit({"type": "item", "idx": index - 1, "status": "failed", "error": error.to_wire()})
+            raise _invalid("publish-failed", item) from exc
+        ctx.emit({"type": "item", "idx": index - 1, "status": "ok"})
         rendered.append({**item, "file": relative.as_posix(), "role": role, "frames": n})
+    if first_error is not None:
+        raise first_error
     metadata = {}
     if target == "utau":
         _write_utau(package, params, rendered)
@@ -382,7 +396,10 @@ def run_job(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
         metadata = {"phonemeCoverage": _write_diffsinger(package, rendered)}
     for item in rendered:
         audio = item["audio"]
-        probe.check_unchanged(audio["ref"]["path"], audio["snapshot"])
+        try:
+            probe.check_unchanged(audio["ref"]["path"], audio["snapshot"])
+        except CoreError as exc:
+            raise _invalid(exc.code, item) from exc
     _write_json(package / "manifest.json", {
         "schema": 1, "name": params["name"], "target": target, "sampleRate": RATE,
         "projectId": params["projectId"], "projectVersion": params["version"], "scope": params["scope"],

@@ -431,6 +431,8 @@ class Core:
           lambda p: self.voicebank_exports.preview(p))
         r("voicebanks.export", "job", T.VoicebankExportParams, T.JobSummary, "Write a target voicebank package using a current export preview token.",
           lambda p: self.voicebank_exports.submit(p))
+        r("voicebanks.exportResults", "read", T.JobIdParams, list[T.VoicebankExportResultRow], "Read each frozen export item's encoding status and error.",
+          lambda p: self.voicebank_exports.results(p["jobId"]))
         # 原始能力（layer = primitive）：只算、不改资料库；声音可以是库里的音轨或任意文件
         r("speech.align", "job", T.SpeechAlignParams, T.JobSummary,
           "Align Japanese text to audio (asset range or any file) without storing anything: phoneme / mora / word times; `lines` instead of `text` also gives each line's span. The window must tightly bracket the speech.",

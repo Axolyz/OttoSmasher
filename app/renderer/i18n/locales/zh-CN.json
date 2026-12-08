@@ -2511,6 +2511,7 @@
   "voicebank.exportCorpusHint": "当前目标只收录已经为它确认的片段。预览会列出各项的导出状态。",
   "voicebank.exportDiagnostics": "导出问题",
   "voicebank.exportDone": "导出已完成。",
+  "voicebank.exportEncoded": "音频已处理",
   "voicebank.exportFailed": "导出失败。任务抽屉中有详细信息。",
   "voicebank.exportItem": "项目条目",
   "voicebank.exportReady": "收录条目",

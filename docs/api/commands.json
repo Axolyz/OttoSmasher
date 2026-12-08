@@ -2451,6 +2451,21 @@
    }
   },
   {
+   "name": "voicebanks.exportResults",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Read each frozen export item's encoding status and error.",
+   "params": {
+    "$ref": "#/$defs/JobIdParams"
+   },
+   "result": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/VoicebankExportResultRow"
+    }
+   }
+  },
+  {
    "name": "voicebanks.get",
    "effect": "read",
    "layer": "library",
@@ -19612,6 +19627,41 @@
     "id",
     "target",
     "version"
+   ]
+  },
+  "VoicebankExportResultRow": {
+   "title": "VoicebankExportResultRow",
+   "type": "object",
+   "properties": {
+    "error": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ErrorWire"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "failed",
+      "ok",
+      "queued"
+     ]
+    }
+   },
+   "required": [
+    "error",
+    "id",
+    "label",
+    "status"
    ]
   },
   "VoicebankOriginal": {

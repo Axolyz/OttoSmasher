@@ -1,9 +1,10 @@
 // 任务抽屉（UI_PLAN §1）：进度、取消、提到最前、重试、错误与日志位置。
 import { useEffect, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { CoreFailure, call, type Result, useCoreEvent } from "../api/core";
 import type { JobSummary } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, ProgressBar } from "../components/Controls";
+import { PagedTable } from "../components/PagedTable";
 import { SeparationResults } from "./SeparationResults";
 import { SpeechResults } from "./SpeechResults";
 import { FlattenResults, useOpenProduct } from "./FlattenResults";
@@ -67,6 +68,7 @@ function JobRow({ job }: { job: JobSummary }) {
   const [open, setOpen] = useState(false);
   // 单个拉平：「打开结果」= 选中成品采样并回到采样库（03 §3.1.3）
   const singleFlatten = job.kind === "flatten" && !(job.result as { batch?: boolean } | null)?.batch && job.items?.total === 1;
+  const voicebankExport = job.kind === "voicebank.export";
   const openFlatten = async () => {
     const rows = await call("flatten.results", { jobId: job.id });
     const pid = rows.find((r) => r.productId)?.productId;
@@ -84,6 +86,8 @@ function JobRow({ job }: { job: JobSummary }) {
   const active = job.status === "queued" || job.status === "running";
   // 一条都没做成也是失败，但逐条原因仍要能看（L51）
   const hasResults = job.status === "succeeded" || job.error?.code === "job-all-items-failed";
+  const showResults = voicebankExport ? !active
+    : hasResults && (job.kind === "separate" || job.kind === "speech.analyze" || (job.kind === "flatten" && !singleFlatten));
   return (
     <div className={s.job} data-testid="job" data-status={job.status} data-job-id={job.id}>
       <div className={s.head}>
@@ -110,7 +114,7 @@ function JobRow({ job }: { job: JobSummary }) {
           />
         </div>
       ) : null}
-      {(job.kind === "speech.analyze" || (job.kind === "flatten" && !singleFlatten)) && job.items && !active ? (
+      {(job.kind === "speech.analyze" || (job.kind === "flatten" && !singleFlatten) || voicebankExport) && job.items && !active ? (
         <div className={s.meta} data-testid="speech-summary">
           {t(job.kind === "speech.analyze" ? "speech.jobSummary" : "tasks.itemSummary", { ok: job.items.ok ?? 0, failed: job.items.failed ?? 0 })}
         </div>
@@ -146,7 +150,7 @@ function JobRow({ job }: { job: JobSummary }) {
             {t("tasks.openResults")}
           </Button>
         ) : null}
-        {(job.kind === "separate" || job.kind === "speech.analyze" || (job.kind === "flatten" && !singleFlatten)) && hasResults ? (
+        {showResults ? (
           <Button size="sm" variant={open ? "secondary" : "flat"} onPress={() => setOpen((v) => !v)} data-testid="job-results">
             {t("tasks.openResults")}
           </Button>
@@ -160,8 +164,31 @@ function JobRow({ job }: { job: JobSummary }) {
       {open && job.kind === "separate" ? <SeparationResults jobId={job.id} /> : null}
       {open && job.kind === "speech.analyze" ? <SpeechResults jobId={job.id} /> : null}
       {open && job.kind === "flatten" ? <FlattenResults jobId={job.id} /> : null}
+      {open && voicebankExport ? <VoicebankExportResults jobId={job.id} /> : null}
     </div>
   );
+}
+
+function VoicebankExportResults({ jobId }: { jobId: string }) {
+  const [rows, setRows] = useState<Result<"voicebanks.exportResults"> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void call("voicebanks.exportResults", { jobId }).then((result) => {
+      if (active) setRows(result);
+    }, (failure) => {
+      if (active) setError(failure instanceof CoreFailure ? errorText(failure.wire) : String(failure));
+    });
+    return () => { active = false; };
+  }, [jobId]);
+  if (error) return <Callout tone="bad">{error}</Callout>;
+  if (!rows) return null;
+  return <PagedTable label={t("voicebank.exportDiagnostics")} rows={rows} pageSize={20} testId="voicebank-export-results"
+    empty={t("voicebank.noClips")} columns={[
+      { id: "label", label: t("voicebank.exportItem"), isRowHeader: true, render: (row) => <span data-user-data>{row.label}</span> },
+      { id: "status", label: t("voicebank.status"), render: (row) => row.status === "ok" ? t("voicebank.exportEncoded") : t(`speech.results.status.${row.status}`) },
+      { id: "error", label: t("speech.results.col.reason"), render: (row) => row.error ? errorText(row.error) : "" },
+    ]} />;
 }
 
 export function TaskDrawer({ jobs }: { jobs: JobSummary[] }) {

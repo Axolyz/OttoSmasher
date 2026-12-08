@@ -3271,6 +3271,13 @@ export interface VoicebankExportPreviewParams {
   version: number;
 }
 
+export interface VoicebankExportResultRow {
+  error: ErrorWire | null;
+  id: string;
+  label: string;
+  status: "failed" | "ok" | "queued";
+}
+
 /** Draft or original clip in asset seconds, with sourceRange in original-source seconds. */
 export interface VoicebankOriginal {
   end: number;
@@ -3857,6 +3864,8 @@ export interface Commands {
   "voicebanks.export": { params: VoicebankExportParams; result: JobSummary; effect: "job" };
   /** Preview the contents, blockers, and skipped items of a target package. */
   "voicebanks.exportPreview": { params: VoicebankExportPreviewParams; result: VoicebankExportPreview; effect: "read" };
+  /** Read each frozen export item's encoding status and error. */
+  "voicebanks.exportResults": { params: JobIdParams; result: VoicebankExportResultRow[]; effect: "read" };
   /** Read a voicebank project with selections, drafts, and per-target approvals. */
   "voicebanks.get": { params: IdParams; result: VoicebankProject; effect: "read" };
   /** List voicebank projects, including archived projects. */

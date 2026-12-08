@@ -96,19 +96,34 @@ class VoicebankExportService:
             "source": sorted({item["sourceId"] for item in payload["items"]}),
             "sample": sorted({item["sampleId"] for item in payload["items"] if item["sampleId"]}),
         }
-        return self.jobs.submit(JOB_KIND, payload, affects)
+        job = self.jobs.submit(JOB_KIND, payload, affects)
+        self.jobs.add_items(job["id"], [(item["id"], "queued") for item in payload["items"]])
+        return self.jobs.summary(job["id"])
+
+    def results(self, job_id: str) -> list[dict[str, Any]]:
+        job = self.conn.execute("SELECT params, status FROM job WHERE id=? AND kind=?", (job_id, JOB_KIND)).fetchone()
+        if job is None:
+            raise CoreError("job-not-found", id=job_id)
+        reported = {row["idx"]: row for row in self.conn.execute(
+            "SELECT idx, status, error FROM job_item WHERE job_id=?", (job_id,),
+        )}
+        return [{
+            "id": item["id"], "label": item.get("alias") or item.get("text") or item["speaker"],
+            "status": reported[i]["status"] if i in reported else ("ok" if job["status"] == "succeeded" else "queued"),
+            "error": loads(reported[i]["error"]) if i in reported and reported[i]["error"] else None,
+        } for i, item in enumerate(loads(job["params"])["items"])]
 
     def _adopt(self, job: dict[str, Any], result: dict[str, Any]) -> None:
         params = loads(job["params"])
-        project = self.projects.get(params["projectId"])
-        if project["version"] != params["version"]:
-            raise CoreError("voicebank-export-invalid", reason="stale-project", id=params["projectId"])
         for item in params["items"]:
-            self.projects.verify_item(item)
-            audio = item["audio"]
-            probe.check_unchanged(audio["ref"]["path"], audio["snapshot"])
-            if freeze_audio(self.conn, self.ws, item) != audio:
-                raise CoreError("voicebank-export-invalid", reason="stale-item", id=item["id"])
+            try:
+                self.projects.verify_item(item)
+                audio = item["audio"]
+                probe.check_unchanged(audio["ref"]["path"], audio["snapshot"])
+                if freeze_audio(self.conn, self.ws, item) != audio:
+                    raise CoreError("voicebank-stale", id=item["id"])
+            except CoreError as exc:
+                raise CoreError("voicebank-export-invalid", reason=exc.code, id=item["id"]) from exc
         name = f'{path_component(params["name"])}-{params["target"]}-{job["id"]}'
         destination = self.ws.library / "Exports" / "Voicebanks" / name
         publish(self.ws.jobs / job["id"], destination, result)

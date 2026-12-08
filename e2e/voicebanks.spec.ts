@@ -108,6 +108,12 @@ test("声库工作台可复查 UTAU 候选，并为三个训练目标分别保�
     await page.getByTestId("voicebank-partial").click();
     await page.getByTestId("voicebank-preview").click();
     await expect(page.getByTestId("voicebank-export-submit")).toBeEnabled();
+    await page.getByTestId("voicebank-export-submit").click();
+    const exportJob = page.getByTestId("job").filter({ hasText: "导出声库" });
+    await expect(exportJob).toHaveAttribute("data-status", "succeeded");
+    await exportJob.getByTestId("job-results").click();
+    await expect(exportJob.getByTestId("voicebank-export-results")).toContainText("音频已处理");
+    await page.keyboard.press("Escape");
 
     await page.getByTestId("voicebank-home").click();
     await create(page, "corpus", "Japanese corpus");

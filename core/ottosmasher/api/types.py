@@ -3644,3 +3644,10 @@ class VoicebankExportPreview(VoicebankVersionParams):
     blockers: list[VoicebankExportIssue]
     skipped: list[VoicebankExportIssue]
     items: list[VoicebankExportItem]
+
+
+class VoicebankExportResultRow(TypedDict):
+    id: str
+    label: str
+    status: Literal["queued", "ok", "failed"]
+    error: ErrorWire | None
