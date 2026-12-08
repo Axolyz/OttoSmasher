@@ -419,12 +419,20 @@ class VoicebankService:
                 raise _invalid("short-vowel")
             if end - x["onset"] < 0.08 and "short-vowel" not in item["issues"]:
                 item["issues"] = [*item["issues"], "short-vowel"]
-        binding = self._bind(asset_id, x["start"], end)
+        asset, start, bounded_end, _ref, window, media = self._sound(asset_id, x["start"], end)
+        binding = self._sound_fields(asset, start, bounded_end, window, media)
         segs = self.speech.read_segments(source_id, *binding["sourceRange"])
         text = " ".join((s["text"] or "").strip() for s in segs).strip()
+        context = [sample["start"], sample["end"]]
+        if segs:
+            mapping = Mapping.of(asset["mapping"])
+            context = [
+                mapping.to_local(max(mapping.source_start, min(s["start"] for s in segs))),
+                mapping.to_local(min(mapping.source_end, max(s["end"] for s in segs))),
+            ]
         item.update(binding, id=_digest([x["sampleId"], x["start"], x["onset"], end])[:24],
-                    assetId=asset_id, sourceId=source_id, text=text)
-        item["analysisVersions"] = self._segment_versions(item)
+                    assetId=asset_id, sourceId=source_id, text=text, contextRange=context)
+        item["analysisVersions"] = self._segment_versions(item, asset)
         return item
 
     def _update_slot(self, state: Dict, edit: Dict) -> None:

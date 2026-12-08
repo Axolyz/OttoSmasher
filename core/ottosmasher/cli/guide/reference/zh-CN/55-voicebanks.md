@@ -7,7 +7,7 @@
 | 新建或继续 | 用 `voicebanks.list`、`voicebanks.create`、`voicebanks.get`。项目种类为 `utau` 和 `corpus`。记下项目和条目的 ID。用 `voicebanks.archive` 归档或重新打开。 |
 | 搜 UTAU 候选 | 用 `voicebanks.update` 设定采样范围、发音、别名与音区。用 `voicebanks.presets` 读取日语 CV，运行 `voicebanks.search --wait` 填入候选。重新搜索会保留已定稿条目。 |
 | 收集训练语料 | 用 `voicebanks.collect` 冻结本轮的采样。用 `voicebanks.reviewPage` 分页读取，`view` 可选 `issues`、`spot-check` 和 `all`，翻页时传上一次返回的项目版本。目标值为 `gpt-sovits`、`so-vits-svc` 和 `diffsinger`。 |
-| 试听 | 用 `playback.resolveAsset`，或按条目的资产局部坐标用 `exports.range` 导出 WAV。听上下文时使用同一音轨的原句范围。基频测量和音素对齐分别核对。 |
+| 试听 | 用 `playback.resolveAsset`，或按条目的资产局部坐标用 `exports.range` 导出 WAV。听上下文时使用候选的 `contextRange`，或训练条目 `original` 里的 `start` 和 `end`。基频测量和音素对齐分别核对。 |
 | 审核 | 用 `voicebanks.previewUpdate` 预览修改。把同一份修改、版本和 `previewToken` 交给 `voicebanks.update`，其中包含要处理的格或条目 ID 以及审核决定。发生版本冲突时重新读取再提交。用抽查与疑点条目各自的证据确认。 |
 | 重跑单条对齐 | 运行 `voicebanks.realign --wait`，用 `voicebanks.realignResults` 读建议。试听比较后再写入项目。 |
 | 撤销 | `voicebanks.undo` 撤销对应项目最近的修改。项目修改也出现在 `edits.history`，可按记录的 agent 会话撤回。核对项目里的结果再继续操作。 |

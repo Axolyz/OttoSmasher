@@ -266,7 +266,7 @@ function ClipReview({ project, busy, update, clip, target, onSaved, onReload }: 
     {clip.issues.length ? <Callout tone="warn"><ul>{clip.issues.map((issue) => <li key={issue}>{issueText(issue)}</li>)}</ul></Callout> : null}
     {clip.spotCheck ? <p className={s.hint}>{t("voicebank.spotHint")}</p> : null}
     {approval ? <p className={s.hint}>{reviewerLabel(approval.actor, approval.session)}</p> : null}
-    <ReviewWave region={{ ...clip, name: clip.text }} range={range}
+    <ReviewWave region={{ ...clip, name: clip.text }} range={range} context={[clip.original.start, clip.original.end]}
       rangeDisabled={!editing} onRange={setClipRange}
       phones={phones}
       reference={proposal?.phones ?? (compare ? clip.original.phones : undefined)}

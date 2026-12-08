@@ -49,6 +49,7 @@ function phoneLayer(phones: ReviewPhone[], label: string, focus?: string): Layer
 export function ReviewWave(props: {
   region: ReviewRegion;
   range: Sel;
+  context?: number[];
   onRange: (range: Sel) => void;
   rangeDisabled?: boolean;
   phones?: ReviewPhone[];
@@ -100,6 +101,9 @@ export function ReviewWave(props: {
     if (end > start) void startAudition({ target: { kind: "voicebank", id: key }, name: region.name }, () => ({ assetId: region.assetId, start, end }));
   };
   const bounds: [number, number] = [Math.max(0, region.start - 0.45), Math.min(media?.asset.duration ?? region.end, region.end + 0.45)];
+  const contextStart = props.context?.[0] ?? bounds[0];
+  const contextEnd = props.context?.[1] ?? bounds[1];
+  const playBoundary = (time: number) => play(Math.max(bounds[0], time - 0.18), Math.min(bounds[1], time + 0.18));
   const openSource = () => {
     const [a, b] = region.sourceRange;
     if (a === undefined || b === undefined) return;
@@ -127,7 +131,7 @@ export function ReviewWave(props: {
         <Button size="sm" icon={playing ? <Pause /> : <Play />} onPress={() => playing ? stopAudition() : play(range.a, range.b)} data-testid="voicebank-play">
           {t(playing ? "voicebank.stop" : "voicebank.playClip")}
         </Button>
-        <Button size="sm" icon={<Play />} isDisabled={!media} onPress={() => play(...bounds)}>{t("voicebank.playContext")}</Button>
+        <Button size="sm" icon={<Play />} isDisabled={!media} onPress={() => play(contextStart, contextEnd)}>{t("voicebank.playContext")}</Button>
         <Button size="sm" variant="flat" icon={<ExternalLink />} onPress={openSource}>{t("voicebank.source")}</Button>
         </>}
         selection={<>
@@ -142,7 +146,10 @@ export function ReviewWave(props: {
           return true;
         }} />
         </>}
-        process={null}
+        process={<>
+          <Button size="sm" variant="flat" isDisabled={!media} onPress={() => playBoundary(range.a)}>{t("voicebank.playStart")}</Button>
+          <Button size="sm" variant="flat" isDisabled={!media} onPress={() => playBoundary(range.b)}>{t("voicebank.playEnd")}</Button>
+        </>}
           timeline={media ? (
             <Timeline
               ref={timeline}

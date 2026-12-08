@@ -3149,10 +3149,11 @@ export interface VoicebankArchiveParams {
   version: number;
 }
 
-/** start/end/onset are asset seconds. sourceRange is the corresponding source-clock interval. */
+/** start/end/onset and contextRange are asset seconds. sourceRange is the original-source interval. */
 export interface VoicebankCandidate {
   analysisVersions: Record<string, string>;
   assetId: string;
+  contextRange?: number[];
   coverage: number | null;
   end: number;
   fingerprint: string;
