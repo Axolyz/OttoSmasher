@@ -57,9 +57,10 @@ def test_discovery_errors(tmp_path):
 def test_models_are_filtered_and_classified(env):
     h, svc, *_ = env
     models = {m["name"]: m for m in list_models(h, svc)}
-    assert set(models) == {"fake_vocals", "fake_3track"}  # 未下载完整、不支持的不列
+    assert set(models) == {"fake_vocals", "fake_3track", "fake_rhythm"}  # 未下载完整、不支持的不列
     assert (models["fake_vocals"]["stems"], models["fake_vocals"]["vocal"], models["fake_vocals"]["threeTrack"]) == (["Vocals", "Instrumental"], True, False)
     assert (models["fake_3track"]["vocal"], models["fake_3track"]["threeTrack"]) == (False, True)
+    assert (models["fake_rhythm"]["vocal"], models["fake_rhythm"]["threeTrack"]) == (False, False)
 
 
 def test_full_separation_registers_stems_and_runs_again(db, ws, env):

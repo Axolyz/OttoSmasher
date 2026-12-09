@@ -921,7 +921,6 @@
   "sep.preferred": "默认人声模型",
   "sep.preferredMissing": "原选择 {model} 未在 Studio 中安装，请选择模型。",
   "sep.threeTrack": "三轨",
-  "sep.noModelsFull": "Studio 里没有已下载完整的人声模型或三轨模型（整片分离只用这两类；选区分离可用任意模型）",
   "sep.noModels": "Studio 里没有已下载完整的模型",
   "sep.stems": "保留声部",
   "sep.stemsAll": "（都不勾 = 全部）",
