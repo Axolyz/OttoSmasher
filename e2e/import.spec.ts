@@ -104,12 +104,14 @@ test("导入文件夹：预览（同名画面、读不了的）→ 导入 → �
   await page.getByTestId("new-samples").getByTestId("newsamples-run").click();
   await expect.poll(total).toBe(7);
 
-  // 批量「作品与类型…」：勾选两个原素材 → 统一改作品（重新归组）→ 撤销
+  // 批量「作品与输入」：勾选两个原素材 → 统一改作品（重新归组）→ 撤销
   await page.getByTestId("sources-search").fill("游戏 A"); // 搜索时组都展开
   for (const name of ["coin", "clip"]) await page.getByTestId("source-row").filter({ hasText: name }).locator("label").first().click();
   await page.getByTestId("page-sources").getByTestId("batch-actions").click();
-  await page.getByRole("menuitem", { name: /设作品与类型/ }).click();
+  await page.getByRole("menuitem", { name: /批量设置作品与输入/ }).click();
   const wt = page.getByTestId("work-type-dialog");
+  await expect(wt.getByTestId("work-type-ok")).toBeDisabled();
+  await wt.getByTestId("work-type-work-on").click();
   await wt.getByTestId("work-type-work").fill("游戏 C");
   await wt.getByTestId("work-type-ok").click();
   await page.getByTestId("sources-search").fill("");

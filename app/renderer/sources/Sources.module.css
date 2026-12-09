@@ -48,6 +48,8 @@
 /* 弹窗字段 */
 .form { display: grid; grid-template-columns: 96px 1fr; gap: 10px 12px; align-items: center; }
 .formLabel { color: var(--sub); font-size: var(--fs-sm); }
+.batchSettings { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 10px 12px; align-items: center; }
+.batchSettingsHint { grid-column: 2; color: var(--sub); font-size: var(--fs-sm); }
 .inline { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-sm); }
 .impact { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }

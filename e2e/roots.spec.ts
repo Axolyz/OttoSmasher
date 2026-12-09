@@ -15,7 +15,8 @@ test("原素材文件夹：扫描、作品设置改名、Finder 改名后重新�
   mkdirSync(kf, { recursive: true });
   mkdirSync(join(root, "Game", "se"), { recursive: true });
   const ff = (...a: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", ...a]);
-  ff("-f", "lavfi", "-i", "testsrc=size=160x90:rate=24:duration=2", "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-c:a", "flac", "-shortest",
+  ff("-f", "lavfi", "-i", "testsrc=size=160x90:rate=24:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
+    "-f", "lavfi", "-i", "sine=f=550:duration=2", "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-c:a", "flac", "-shortest",
     join(kf, "[G] Kemono Friends [01].mkv"));  // prettier-ignore
   writeFileSync(join(kf, "[G] Kemono Friends [01].ja.srt"), "1\n00:00:00,500 --> 00:00:01,000\nすごーい\n");
   ff("-f", "lavfi", "-i", "sine=f=880:duration=0.3", join(root, "Game", "se", "hit.wav"));
@@ -39,7 +40,7 @@ test("原素材文件夹：扫描、作品设置改名、Finder 改名后重新�
   // 原素材页：两个作品组；字幕（.ja.srt）已自动关联；扫描提示里「为新原素材建立全长采样…」
   await expect(page.getByTestId("source-group").filter({ hasText: "Kemono Friends" })).toBeVisible();
   await expect(page.getByTestId("source-group").filter({ hasText: "Game" })).toBeVisible();
-  const list = await req<Array<{ id: string; path: string; work: string; episode: string; subtitle_path: string | null; root_id: string | null }>>("sources.list");
+  const list = await req<Array<{ id: string; path: string; work: string; episode: string; subtitle_path: string | null; root_id: string | null; default_audio_stream: number }>>("sources.list");
   const ep = list.find((x) => x.path.endsWith(".mkv"))!;
   expect([ep.work, ep.episode, !!ep.root_id]).toEqual(["Kemono Friends", "01", true]);
   expect(ep.subtitle_path).toMatch(/\[01\]\.ja\.srt$/);
@@ -60,6 +61,21 @@ test("原素材文件夹：扫描、作品设置改名、Finder 改名后重新�
   expect(existsSync(join(root, "Game"))).toBe(false);
   const hit = (await req<Array<{ path: string; work: string; source_type: string }>>("sources.list")).find((x) => x.path.endsWith("hit.wav"))!;
   expect([hit.work, hit.source_type, existsSync(hit.path)]).toEqual(["ゲーム", "游戏", true]);
+
+  await page.getByTestId("source-group").filter({ hasText: "Kemono Friends" }).click({ button: "right" });
+  await page.getByTestId("menu-work-type").click();
+  const batchSettings = page.getByTestId("work-type-dialog");
+  await expect(batchSettings.getByRole("checkbox", { name: "作品", exact: true })).toBeDisabled();
+  await batchSettings.getByRole("checkbox", { name: "原曲 BPM" }).press("Space");
+  await batchSettings.getByRole("textbox", { name: "原曲 BPM" }).fill("135");
+  const otherStream = ep.default_audio_stream === 0 ? 1 : 0;
+  await batchSettings.getByRole("checkbox", { name: "分析音轨" }).press("Space");
+  await batchSettings.getByTestId("batch-analysis-track").getByRole("button").click({ timeout: 5000 });
+  await page.getByRole("option", { name: new RegExp(`第 ${otherStream + 1} 条音轨`) }).click();
+  await batchSettings.getByTestId("work-type-ok").click();
+  await expect(batchSettings).toHaveCount(0);
+  const settings = await req<{ work: string; original_bpm: number; default_audio_stream: number }>("sources.get", { id: ep.id });
+  expect([settings.work, settings.original_bpm, settings.default_audio_stream]).toEqual(["Kemono Friends", 135, otherStream]);
 
   // 「作品与输入设置」：原素材文件夹里的原素材，作品只读、跟随文件夹
   await page.getByTestId("source-group").filter({ hasText: "Kemono Friends" }).click().catch(() => {});

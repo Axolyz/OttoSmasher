@@ -186,12 +186,11 @@ export function SourcesPage() {
       toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
     }
   };
-  // 组头（作品）菜单：原片文件夹的作品 → 作品设置、在 Finder 中显示；所有组 → 整组导入字幕标记、建立全长采样；不在原片文件夹的 → 整组设作品与类型
+  // 组头（作品）菜单：所有组都可以批量改输入设置；文件夹管理的作品还可单独改文件夹设置。
   const groupMenu = (work: string): MenuSpec | null => {
     const members = (rows ?? []).filter((r) => r.work === work);
     if (!members.length) return null;
     const folder = works.find((w) => w.name === work && members.some((m) => m.root_id === w.rootId));
-    const loose = members.filter((m) => !m.root_id);
     return {
       head: t("menu.on", { name: work || t("sources.noWork") }),
       items: [
@@ -206,7 +205,7 @@ export function SourcesPage() {
         { id: "whole", label: t("roots.groupWhole", { n: members.length }), run: () => requestNewSamples({ kind: "whole", sourceIds: members.map((m) => m.id) }) },
         { id: "speakers", label: t("seg.regenerateMenu"), run: () => void regenerateSpeakersMany(members.map((m) => m.id)) },
         "-",
-        ...(loose.length ? [{ id: "work-type", label: t("workType.menuN", { n: loose.length }), run: () => setWorkTypeFor(loose) }] : []),
+        { id: "work-type", label: t("workType.menuN", { n: members.length }), run: () => setWorkTypeFor(members) },
         { id: "check", label: t("roots.groupCheck"), run: () => setChecked(new Set(members.map((m) => m.id))) },
         ...(folder ? (["-", { id: "reveal", label: t("roots.reveal"), run: () => void window.otto.files.reveal(folder.path) }] as const) : []),
       ],
@@ -525,7 +524,7 @@ export function SourcesPage() {
       <SubtitleClearDialog sourceIds={clearIds} onClose={() => setClearIds(null)} />
       <SeparatedVocalDialog sourceIds={separatedFor} onClose={() => setSeparatedFor(null)} onDone={() => void reload()} />
       <ImportDialog paths={importPaths} defaultWhole={false} defaultNature="unclassified" onClose={() => setImportPaths(null)} onImported={(r) => void onImported(r)} />
-      <WorkTypeDialog rows={workTypeFor} onClose={() => setWorkTypeFor(null)} onDone={() => void reload()} />
+      {workTypeFor ? <WorkTypeDialog rows={workTypeFor} onClose={() => setWorkTypeFor(null)} onDone={() => void reload()} /> : null}
       <InputSettingsDialog
         sourceId={settingsFor}
         onClose={() => setSettingsFor(null)}

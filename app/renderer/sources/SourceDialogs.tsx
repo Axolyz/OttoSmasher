@@ -12,6 +12,7 @@ import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import { displayName } from "./SourceList";
 import { trackName } from "./TracksDialog";
+import { analysisStreamOption, analysisStreams, parseOriginalBpm } from "./inputSettings";
 import s from "./Sources.module.css";
 
 export function InputSettingsDialog(props: {
@@ -52,8 +53,7 @@ export function InputSettingsDialog(props: {
       setSubtitle(x.subtitle_path);
       setAudio(x.default_audio_stream);
       setBpm(x.original_bpm == null ? "" : String(x.original_bpm));
-      const bound = new Set(assets.filter((a) => a.origin === "stream").map((a) => a.stream_ordinal));
-      setAudioStreams(x.streams.filter((stream) => stream.kind === "audio" && (stream.ordinal === x.default_audio_stream || bound.has(stream.ordinal))));
+      setAudioStreams(analysisStreams(x, assets));
     }, (e) => live && setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)));
     return () => { live = false; };
   }, [props.sourceId]);
@@ -67,8 +67,8 @@ export function InputSettingsDialog(props: {
     if (subtitle !== d.subtitle_path) fields.subtitle_path = subtitle;
     if (audio !== d.default_audio_stream) fields.default_audio_stream = audio;
     if (candidateEnabled !== Boolean(d.subtitle_candidates)) fields.subtitle_candidates = candidateEnabled;
-    const originalBpm = bpm.trim() ? Number(bpm.trim()) : null;
-    if (originalBpm != null && (!Number.isFinite(originalBpm) || originalBpm < 20 || originalBpm > 400)) {
+    const originalBpm = parseOriginalBpm(bpm);
+    if (originalBpm === undefined) {
       setError(t("sources.originalBpmInvalid"));
       return;
     }
@@ -150,10 +150,7 @@ export function InputSettingsDialog(props: {
             value={String(audio)}
             onChange={(v) => setAudio(Number(v))}
             label={t("sources.field.audio")}
-            options={audioStreams.map((x) => ({
-              id: String(x.ordinal),
-              label: [t("sources.trackN", { n: x.ordinal + 1 }), x.language ?? t("sources.langUnknown"), x.title ?? x.codec ?? ""].filter(Boolean).join(" · "),
-            }))}
+            options={audioStreams.map(analysisStreamOption)}
           />
         </div>
       ) : null}
