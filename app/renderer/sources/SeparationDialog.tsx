@@ -1,7 +1,7 @@
 // 分离（PyMSS Studio）确认框（规格 05 §5.5、14 §14.6；UI_PLAN §5、§8 分离行；原型 sepModal）：
-// 范围（整片连续音轨 / 当前选区）→ 模型（整片：人声模型与三轨模型；选区：任意已下载模型）→ 保留声部（空 = 全部）→「排队分离」。
+// 范围（整片连续音轨 / 当前选区）→ 已下载的可用模型 → 保留声部（空 = 全部）→「排队分离」。
 // 输入与设备在提交时冻结；结果是新的声音资产，不自动保存为采样、不自动设为默认轨；点一次跑一次，不复用已有结果（DECISIONS §9）。
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
 import type { SettingEntry, StudioModel, StudioStatus } from "../api/types";
 import { Button } from "../components/Button";
@@ -45,17 +45,14 @@ export function SeparationDialog() {
   });
 
   const preferred = String(settings["studio.vocal_model"]?.value ?? "");
-  const models = useMemo(() => {
-    const all = status?.models ?? [];
-    return scope === "full" ? all.filter((m) => m.vocal || m.threeTrack) : all;
-  }, [status, scope]);
-  const missingPreferred = preferred && status?.models && !status.models.some((m) => m.name === preferred || m.aliases.includes(preferred));
+  const models = status?.models;
+  const missingPreferred = preferred && models && !models.some((m) => m.name === preferred || m.aliases.includes(preferred));
   useEffect(() => {
     // 默认取设置里的默认人声模型；不在可用列表里就不选（不自动替换）
-    const hit = models.find((m) => m.name === preferred || m.aliases.includes(preferred));
-    setModel((cur) => (cur && models.some((m) => m.name === cur) ? cur : hit ? hit.name : null));
+    const hit = models?.find((m) => m.name === preferred || m.aliases.includes(preferred));
+    setModel((cur) => (cur && models?.some((m) => m.name === cur) ? cur : hit ? hit.name : null));
   }, [models, preferred]);
-  const chosen = models.find((m) => m.name === model) ?? null;
+  const chosen = models?.find((m) => m.name === model) ?? null;
 
   // 一个原素材出错（文件不在、没有音频）不挡其他的；分离任务在模型通道里一个个跑
   const submitBatch = async (jobs: Array<{ assetId: string; ranges?: number[][] }>, m: StudioModel) => {
@@ -160,7 +157,7 @@ export function SeparationDialog() {
       )}
       {status?.ok && status.models == null ? <div className={s.muted}>{t("sep.listing")}</div> : null}
       {missingPreferred ? <Callout tone="warn">{t("sep.preferredMissing", { model: preferred })}</Callout> : null}
-      {status?.models ? (
+      {models ? (
         models.length ? (
           <RadioList
             label={t("sep.model")}
@@ -177,7 +174,7 @@ export function SeparationDialog() {
             }))}
           />
         ) : (
-          <Callout tone="warn">{t(scope === "full" ? "sep.noModelsFull" : "sep.noModels")}</Callout>
+          <Callout tone="warn">{t("sep.noModels")}</Callout>
         )
       ) : null}
       {chosen ? (

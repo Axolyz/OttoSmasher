@@ -33,6 +33,7 @@ test("分离：确认框选模型、排队、任务结果里的声部", async ()
   const models = dlg.getByTestId("sep-models");
   await expect(models).toContainText("fake_vocals · Vocals | Instrumental", { timeout: 20000 });
   await expect(models).toContainText("fake_3track");
+  await expect(models).toContainText("fake_rhythm · Bass | Drums");
   await expect(models).not.toContainText("half_downloaded");
   await models.getByText("fake_vocals").click();
   await expect(dlg).toContainText("Vocals → 人声");
@@ -66,5 +67,22 @@ test("分离：确认框选模型、排队、任务结果里的声部", async ()
   await dlg.getByTestId("sep-submit").click();
   // 不做自动复用（DECISIONS §9）：再点一次就再排一个任务
   await expect.poll(async () => page.evaluate(async () => ((await window.otto.core.request("jobs.list")) as { r: Array<{ kind: string; status: string }> }).r.filter((j) => j.kind === "separate" && j.status === "succeeded").length), { timeout: 60000 }).toBe(2);
+
+  // 和选区分离一样，整片可以用没有人声输出的模型，只保留所选声部。
+  await page.getByTestId("separate").click();
+  await models.getByText("fake_rhythm").click();
+  await dlg.getByRole("checkbox", { name: "Drums" }).press("Space");
+  await dlg.getByTestId("sep-submit").click();
+  await expect.poll(async () => page.evaluate(async () => {
+    const req = window.otto.core.request;
+    const jobs = (await req("jobs.list")) as { r: Array<{ id: string; kind: string; status: string }> };
+    const done = jobs.r.filter((j) => j.kind === "separate" && j.status === "succeeded");
+    if (done.length !== 3) return [];
+    const results = await Promise.all(done.map(async (job) =>
+      ((await req("separation.results", { jobId: job.id })) as { r: Array<{ stem_name: string; input_start: number; input_end: number }> }).r,
+    ));
+    return results.find((stems) => stems.some((stem) => stem.stem_name === "Drums"))
+      ?.map((stem) => [stem.stem_name, stem.input_start, stem.input_end]) ?? [];
+  }), { timeout: 30000 }).toEqual([["Drums", 0, 3]]);
   await app.close();
 });

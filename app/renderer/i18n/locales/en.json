@@ -921,7 +921,6 @@
   "sep.preferred": "Default vocal model",
   "sep.preferredMissing": "The chosen {model} isn't installed in Studio. Choose a model.",
   "sep.threeTrack": "3-track",
-  "sep.noModelsFull": "Studio has no fully downloaded vocal or 3-track models (full separation uses only these two kinds; selection separation can use any model)",
   "sep.noModels": "Studio has no fully downloaded models",
   "sep.stems": "Stems to keep",
   "sep.stemsAll": "(none checked = all)",

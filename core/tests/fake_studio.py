@@ -1,8 +1,8 @@
 """测试用的伪 PyMSS Studio（只用标准库）：按 14 §14.6 的布局与事件格式模仿 0.0.18 的 worker.py。
 
 - 安装目录 ``<tmp>/Fake Studio.app/Contents/Resources/python/worker.py``，``Info.plist`` 版本 9.9.9；
-- 数据目录 ``<tmp>/data``：``runtime-envs/active-runtime.json``（pythonPath = 当前解释器）、``models/`` 下两个模型：
-  ``fake_vocals``（声部 Vocals|Instrumental，别名 fake_vocals.ckpt）、``fake_3track``（speech|music|effects）；还有一个没下载完的模型；
+- 数据目录 ``<tmp>/data``：``runtime-envs/active-runtime.json``（pythonPath = 当前解释器）、``models/`` 下三个模型：
+  ``fake_vocals``（Vocals|Instrumental，别名 fake_vocals.ckpt）、``fake_3track``（speech|music|effects）和 ``fake_rhythm``（Bass|Drums）；
 - ``infer``：读 16/24 位 PCM WAV，按声部写浮点 WAV（Vocals = 原样，其余 = 半幅反相），输出布局 ``<output>/<输入名>/<输入名>_<stem>.wav``；
 - 故障模式（数据目录里的 ``mode.txt``）：``short``（输出少 10 帧）、``missing``（少一个声部）、``error``（发 error 事件但退出码 0）、
   ``exit1``（退出码 1）、``slow``（推理中睡 60 秒，测取消）、``touch``（推理中改动模型文件 → 指纹前后不一致）、``outside``（输出路径在输出目录外）。
@@ -34,6 +34,8 @@ def models():
          "modelPath": str(MODELS / "fake_vocals.ckpt"), "configPath": str(MODELS / "fake_vocals.yaml"), "auxiliaryPaths": []},
         {"name": "fake_3track", "aliases": [], "configInstruments": "speech|music|effects", "downloaded": True,
          "modelPath": str(MODELS / "fake_3track.ckpt"), "configPath": None},
+        {"name": "fake_rhythm", "aliases": [], "configInstruments": "Bass|Drums", "downloaded": True,
+         "modelPath": str(MODELS / "fake_rhythm.ckpt"), "configPath": None},
         {"name": "half_downloaded", "aliases": [], "targetStem": "vocals", "downloaded": False},
         {"name": "unsupported", "aliases": [], "targetStem": "vocals", "downloaded": True, "supported": False},
     ]
@@ -121,7 +123,7 @@ def make_fake_studio(root: Path, mode: str = "ok") -> tuple[str, str]:
     (data / "runtime-envs" / "active-runtime.json").write_text(json.dumps({"backend": "fake", "pythonPath": sys.executable}), encoding="utf-8")
     models = data / "models"
     models.mkdir(exist_ok=True)
-    for f in ("fake_vocals.ckpt", "fake_vocals.yaml", "fake_3track.ckpt"):
+    for f in ("fake_vocals.ckpt", "fake_vocals.yaml", "fake_3track.ckpt", "fake_rhythm.ckpt"):
         (models / f).write_bytes(f.encode() * 100)
     (data / "mode.txt").write_text(mode)
     return str(app), str(data)
