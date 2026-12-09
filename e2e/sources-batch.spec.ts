@@ -41,6 +41,32 @@ test("批量：整片分离、设默认人声轨、从台词段建采样、重�
     await page.getByTestId("batch-actions").click();
     await page.getByTestId(`menu-${item}`).click();
   };
+  const settings = page.getByTestId("work-type-dialog");
+  const setCandidates = async (value: string) => {
+    await settings.getByTestId("batch-subtitle-candidates").getByRole("button").click({ timeout: 5000 });
+    await page.getByRole("option", { name: value, exact: true }).click();
+  };
+  const sourceSettings = () => page.evaluate(async () => {
+    const req = window.otto.core.request;
+    const list = (await req("sources.list")) as { r: Array<{ id: string }> };
+    return Promise.all(list.r.map(async ({ id }) => {
+      const { r } = (await req("sources.get", { id })) as { r: { work: string; original_bpm: number | null; subtitle_candidates: { assetId: string } | null } };
+      return [r.work, r.original_bpm, r.subtitle_candidates?.assetId ?? null];
+    }));
+  });
+  const beforeSettings = await sourceSettings();
+
+  // 开启字幕候选和设置 BPM 一起提交；缺默认人声轨时整批回滚。
+  await group.click({ button: "right" });
+  await page.getByTestId("menu-work-type").click();
+  await setCandidates("开");
+  await settings.getByRole("checkbox", { name: "原曲 BPM" }).press("Space");
+  await settings.getByRole("textbox", { name: "原曲 BPM" }).fill("120");
+  await settings.getByTestId("work-type-ok").click();
+  await expect(settings).toContainText("请先指定默认");
+  expect(await sourceSettings()).toEqual(beforeSettings);
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
 
   // 还没分离：设默认人声轨的框说清楚要先分离
   await batch("separated-vocal");
@@ -78,6 +104,26 @@ test("批量：整片分离、设默认人声轨、从台词段建采样、重�
   await expect(pick).toContainText("2 / 2 个原素材有");
   await pick.getByTestId("separated-vocal-run").click();
   await expect(page.getByText(/已为 2 个原素材设好默认人声轨/)).toBeVisible();
+
+  await batch("work-type");
+  await setCandidates("开");
+  await settings.getByRole("checkbox", { name: "原曲 BPM" }).press("Space");
+  await settings.getByRole("textbox", { name: "原曲 BPM" }).fill("19");
+  await settings.getByTestId("work-type-ok").click();
+  await expect(settings).toContainText("请填写 20 至 400");
+  await settings.getByRole("textbox", { name: "原曲 BPM" }).fill("120");
+  await settings.getByRole("checkbox", { name: "分析音轨" }).press("Space");
+  await expect(settings.getByTestId("work-type-ok")).toBeDisabled();
+  await settings.getByTestId("batch-analysis-track").getByRole("button").click({ timeout: 5000 });
+  await page.getByRole("option", { name: /第 1 条音轨/ }).click();
+  await settings.getByTestId("work-type-ok").click();
+  await expect(settings).toHaveCount(0);
+  const changed = await sourceSettings();
+  expect(changed.map(([work, bpm]) => [work, bpm])).toEqual(beforeSettings.map(([work]) => [work, 120]));
+  expect(new Set(changed.map(([, , track]) => track)).size).toBe(2);
+  expect(changed.every(([, , track]) => typeof track === "string")).toBe(true);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(sourceSettings).toEqual(beforeSettings);
 
   // 从台词段建采样：合并显示两集，各建在自己的默认人声轨上
   await batch("newsamples-segments");
