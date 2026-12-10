@@ -19,6 +19,7 @@ from .clock import now_iso
 from .edits import dumps, loads, new_id
 from .errors import CoreError
 from .search_index import speech_keys
+from .voice_library_filters import needs_rescan, passes, priority_filter, validate_filter
 from .voice_library_phones import VOWELS, all_pronunciations, grid, split
 from .voice_library_recommendation import COMMON, evidence, ranges, recommend
 from .voice_library_search import DEFAULTS, KIND, RESULT_DB, Frames
@@ -120,6 +121,17 @@ def _saved_bands(role, color, mode):
     return next((b["cuts"] for b in role.get("presearchBands", ()) if b["color"] == color and b["mode"] == mode), None)
 
 
+def _filters(p):
+    defaults = validate_filter(p.get("filter", {}))
+    overrides = p.get("cellFilters", {})
+    if len(overrides) > 2500:
+        raise invalid("search-options")
+    for key, settings in overrides.items():
+        split(key)
+        validate_filter(settings)
+    return defaults, overrides
+
+
 class VoiceLibrary:
     def __init__(self, conn, ws, jobs, samples, speech, rhythm, edits):
         self.conn, self.ws, self.jobs = conn, ws, jobs
@@ -219,15 +231,17 @@ class VoiceLibrary:
     def _job_rows(self, role_id, color):
         return self.conn.execute(
             """SELECT id,status,json_extract(params,'$.mode') AS mode,json_extract(params,'$.keys') AS keys,
-                       json_extract(params,'$.options') AS options,json_extract(params,'$.scope') AS scope
+                       json_extract(params,'$.options') AS options,json_extract(params,'$.scope') AS scope,
+                       json_extract(result,'$.candidatePool') AS candidate_pool
                 FROM job WHERE kind=? AND json_extract(affects,'$.voiceLibrary[0]')=?
                   AND COALESCE(json_extract(params,'$.color'),'main')=? ORDER BY rowid DESC""",
             (KIND, role_id, color),
         )
 
-    def overview(self, role_id: str, color=MAIN):
+    def overview(self, role_id: str, color=MAIN, p=None):
         role = self._role(role_id)
         self._color(role, color)
+        defaults, overrides = _filters(p or {})
         rows = self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role_id,))
         states = [_layout(_recordings(loads(row["state"])), color) for row in rows]
         entries = {s["key"]: {
@@ -235,10 +249,11 @@ class VoiceLibrary:
             "assembled": sum(t["kind"] == "assembled" for t in s["takes"]), "suggestions": 0,
         } for s in states}
         # Latest successful presearch per view, and latest local result per cell.
-        local, bulk = {}, {}
+        local, bulk, options = {}, {}, {}
         for job in self._job_rows(role_id, color):
             if job["status"] != "succeeded":
                 continue
+            options[job["id"]] = loads(job["options"])
             if job["mode"] == "local":
                 for key in loads(job["keys"]):
                     local.setdefault(key, job["id"])
@@ -250,10 +265,12 @@ class VoiceLibrary:
             if not path.is_file():
                 continue
             with closing(connect(path, readonly=True)) as db:
-                db.create_function("visible", 2, lambda key, identity: identity not in hidden.get(key, ()), deterministic=True)
-                for key, n in db.execute("SELECT entry,COUNT(*) FROM candidate WHERE visible(entry,id) GROUP BY entry"):
-                    if jid != local.get(key, bulk.get("transitions" if ">" in key else "pronunciations")):
-                        continue
+                def visible(key, identity, data):
+                    source = local.get(key, bulk.get("transitions" if ">" in key else "pronunciations"))
+                    return (jid == source and identity not in hidden.get(key, ())
+                            and passes(loads(data), key, defaults | overrides.get(key, {}), options[jid]))
+                db.create_function("visible", 3, visible, deterministic=True)
+                for key, n in db.execute("SELECT entry,COUNT(*) FROM candidate WHERE visible(entry,id,data) GROUP BY entry"):
                     row = entries.setdefault(key, {"key": key, "listed": False, "raw": 0, "assembled": 0, "suggestions": 0})
                     row["suggestions"] = n
         return {"role": role, "grid": grid(s["key"] for s in states if s["listed"] and ">" not in s["key"]), "entries": list(entries.values())}
@@ -282,6 +299,12 @@ class VoiceLibrary:
     def search(self, p):
         role = self._role(p["roleId"], writable=True)
         color = self._color(role, p.get("color", MAIN))
+        if job_id := p.get("fromJobId"):
+            row = self.conn.execute("SELECT params,status FROM job WHERE id=? AND kind=?", (job_id, KIND)).fetchone()
+            prior = loads(_required(row, job_id)["params"])
+            if prior["roleId"] != role["id"] or prior.get("color", MAIN) != color or row["status"] != "succeeded":
+                raise invalid("search-result")
+            p = {k: prior[k] for k in ("mode", "keys", "scope", "options")} | p
         mode = p.get("mode", "local" if p.get("keys") else "pronunciations")
         if not p.get("keys") and mode == "local":
             raise invalid("entry")
@@ -321,22 +344,28 @@ class VoiceLibrary:
         mode = p.get("mode", "pronunciations")
         transition = mode == "transitions"
         cuts = _cuts(p["cuts"]) if "cuts" in p else None if p.get("recalculate") else _saved_bands(role, color, mode)
-        priorities = list(dict.fromkeys((row["key"], row["midi"]) for row in p.get("priorities", ())))
+        defaults, overrides = _filters(p)
+        priorities = {(row["key"], row["midi"]): row for row in p.get("priorities", ())}
         if len(priorities) > 120:
             raise invalid("search-options")
         for key, note in priorities:
             split(key)
             if (">" in key) != transition or not 0 <= note <= 127:
                 raise invalid("search-options")
+            priority = priorities[key, note]
+            validate_filter(priority_filter(key, priority))
+            if "previousMidi" in priority and (not transition or not 0 <= priority["previousMidi"] <= 127):
+                raise invalid("search-options")
 
         states = {s["key"]: s for row in self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role["id"],))
                   for s in (_layout(_recordings(loads(row["state"])), color),) if (">" in s["key"]) == transition}
         keys = {key for key, s in states.items() if s["listed"] and (transition or split(key)[0][-1] in (*VOWELS, "N"))}
         keys.update(key for key, _ in priorities)
-        local, bulk = {}, None
+        local, bulk, job_options = {}, None, {}
         for job in self._job_rows(role["id"], color):
             if job["status"] != "succeeded":
                 continue
+            job_options[job["id"]] = loads(job["options"])
             if job["mode"] == mode and bulk is None:
                 bulk = job
             elif job["mode"] == "local":
@@ -353,6 +382,14 @@ class VoiceLibrary:
                 jobs[job_id].add(key)
         if bulk:
             jobs[bulk["id"]].update((key for key in loads(bulk["keys"]) if ">" in key) if transition else keys)
+        song_filters = defaultdict(dict)
+        for (key, note), priority in priorities.items():
+            song_filters[key][note] = priority_filter(key, priority)
+        rescan = None
+        if bulk and any(needs_rescan(key, defaults | overrides.get(key, {}) | delta,
+                                     job_options[bulk["id"]], bulk["candidate_pool"])
+                        for key in jobs[bulk["id"]] for delta in ({}, *song_filters[key].values())):
+            rescan = bulk["id"]
 
         pending = []
         for job_id, targets in jobs.items():
@@ -377,22 +414,36 @@ class VoiceLibrary:
         # Older search jobs and saved takes identify the alignment run only.
         segments = {raw["runId"]: raw["segmentId"] for _, _, raw in pending if raw.get("segmentId")}
         segments.update({t["raw"]["runId"]: t["raw"]["segmentId"] for _, t in retained if t["raw"].get("segmentId")})
-        rows = defaultdict(list)
-        seen = set()
+        rows = defaultdict(dict)
+        song_rows = defaultdict(dict)
+
+        def record(key, raw, job_id):
+            settings = defaults | overrides.get(key, {})
+            options = job_options.get(job_id, {})
+            destinations = [(rows[key], settings)]
+            destinations.extend((song_rows[key, note], settings | delta) for note, delta in song_filters.get(key, {}).items())
+            identity = ("candidate" if job_id else "take", raw["id"])
+            for target, criteria in destinations:
+                if identity in target and target[identity].eligible:
+                    continue
+                if item := evidence(raw, job_id, segments, criteria, options, key):
+                    target[identity] = item
+
         for key, job_id, raw in pending:
-            identity = key, raw["id"]
-            if (identity in seen or raw["id"] in hidden.get(key, ())
+            if (raw["id"] in hidden.get(key, ())
                     or versions.get(raw["sampleId"]) != (raw["sampleVersion"], raw["assetVersion"])
                     or sample_keys.get(raw["sampleId"], (None,))[0] != raw["indexKey"]):
                 continue
-            seen.add(identity)
-            rows[key].append(evidence(raw, job_id, segments))
+            record(key, raw, job_id)
         for key, take in retained:
-            if (item := evidence(take["raw"], None, segments)) and not self._stale(take):
-                rows[key].append(item)
+            if not self._stale(take):
+                record(key, take["raw"], None)
         keys.update(key for key in rows if transition or key in COMMON)
-        cuts, bands, gaps = recommend(rows, sorted(keys), cuts, priorities)
-        return {"jobId": bulk["id"] if bulk else None, "cuts": cuts, "bands": bands, "gaps": gaps}
+        cuts, bands, gaps = recommend({key: list(items.values()) for key, items in rows.items()}, sorted(keys), cuts, [
+            (priority, list(song_rows[key, note].values()), song_filters[key][note]) for (key, note), priority in priorities.items()
+        ])
+        return {"jobId": bulk["id"] if bulk else None, "cuts": cuts, "bands": bands, "gaps": gaps,
+                **({"rescanJobId": rescan} if rescan else {})}
 
     def results(self, p):
         key, role_id = p["key"], p["roleId"]
@@ -406,32 +457,55 @@ class VoiceLibrary:
             raise invalid("page")
         excluded = {x["id"] for x in state["excluded"]}
         retained = {t["raw"]["id"] for t in state["takes"] if t["raw"]}
-        mode = loads(job["params"])["mode"]
+        params = loads(job["params"])
+        settings = validate_filter(p.get("filter", {}))
+        previous = validate_filter(p["previousFilter"]) if "previousFilter" in p else None
+        result = loads(job["result"])
+        mode = params["mode"]
         cuts = _saved_bands(role, color, mode)
         bounds = dict(ranges(cuts)) if cuts is not None else {}
         starts = list(bounds)
         focus = p.get("focus")
         order, focus_params = ("id=? DESC,rank", (focus,)) if focus else ("rank", ())
+        hidden = excluded | retained
+        options = params["options"]
+        selected = None
         with closing(connect(path, readonly=True)) as db:
-            db.create_function("visible", 1, lambda id_: id_ not in excluded and id_ not in retained, deterministic=True)
+            db.create_function("unreviewed", 1, lambda id_: id_ not in hidden, deterministic=True)
+            db.create_function("fits", 1, lambda data: passes(loads(data), key, settings, options), deterministic=True)
             if cuts is not None:
                 def group_for(midi):
                     return "unknown" if midi is None else str(starts[bisect_right(starts, max(0, math.floor(midi + 0.5))) - 1])
                 db.create_function("pitch_group", 1, group_for, deterministic=True)
             grouping = "pitch_group(json_extract(data,'$.midi'))" if cuts is not None else "group_id"
             groups = []
-            for group, count in db.execute(f"SELECT {grouping} AS bucket,COUNT(*) FROM candidate WHERE entry=? AND visible(id) "
+            for group, count in db.execute(f"SELECT {grouping} AS bucket,COUNT(*) FROM candidate WHERE entry=? AND unreviewed(id) AND fits(data) "
                                            "GROUP BY bucket ORDER BY bucket='unknown',CAST(bucket AS INTEGER)", (key,)):
-                selected = p.get("group") in (None, group)
-                rows = db.execute(f"SELECT data FROM candidate WHERE entry=? AND {grouping}=? AND visible(id) "
+                rows = db.execute(f"SELECT data FROM candidate WHERE entry=? AND {grouping}=? AND unreviewed(id) AND fits(data) "
                                   f"ORDER BY {order} LIMIT ? OFFSET ?",
-                                  (key, group, *focus_params, limit, offset)) if selected else ()
+                                  (key, group, *focus_params, limit, offset)) if p.get("group") in (None, group) else ()
                 item = {"id": group, "count": count, "items": [loads(r[0]) for r in rows]}
                 if bounds and group != "unknown":
                     item.update(low=int(group), high=bounds[int(group)])
                 groups.append(item)
             filtered = db.execute("SELECT count FROM filtered WHERE entry=?", (key,)).fetchone()
-        return {"groups": groups, "filtered": filtered[0] if filtered else 0, "coverage": loads(job["result"])["coverage"]}
+            hidden_count = db.execute("SELECT COUNT(*) FROM candidate WHERE entry=? AND unreviewed(id) AND NOT fits(data)", (key,)).fetchone()[0]
+            if p.get("selected") and p["selected"] not in hidden:
+                row = db.execute("SELECT data FROM candidate WHERE entry=? AND id=?", (key, p["selected"])).fetchone()
+                selected = loads(row[0]) if row else None
+        response = {"groups": groups, "filtered": (filtered[0] if filtered else 0) + hidden_count, "coverage": result["coverage"]}
+        if "selected" in p:
+            response.update(selected=selected, outsideFilter=selected is not None and not passes(selected, key, settings, options))
+        if "filter" in p:
+            response["retainedMatching"] = sum(
+                take["raw"] is not None and passes(take["raw"], key, settings, options) for take in state["takes"]
+            )
+        if previous is not None:
+            response["newlyVisible"] = [raw["id"] for group in groups for raw in group["items"]
+                                        if not passes(raw, key, previous, options)]
+        if needs_rescan(key, settings, options, result.get("candidatePool")):
+            response["needsRescan"] = True
+        return response
 
     def _candidate(self, role_id, key, ref, color):
         _, path = self._result(role_id, ref["jobId"], key, color)

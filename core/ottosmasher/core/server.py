@@ -408,7 +408,7 @@ class Core:
         r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to role settings, colors, or presearch bands.",
           lambda p: self.voice_library.update_role(p))
         r("voiceLibrary.overview", "read", T.VoiceLibraryOverviewParams, T.VoiceLibraryOverview, "Read the Japanese grid and role coverage.",
-          lambda p: self.voice_library.overview(p["id"], p.get("color", "main")))
+          lambda p: self.voice_library.overview(p["id"], p.get("color", "main"), p))
         r("voiceLibrary.entry", "read", T.VoiceLibraryCell, T.VoiceLibraryEntry, "Read a cell, independent recordings and current search references.",
           lambda p: self.voice_library.entry(p["roleId"], p["key"], p.get("color", "main")))
         r("voiceLibrary.components", "read", T.IdParams, list[T.VoiceLibraryComponent], "List raw recordings available for same-role assembly.",

@@ -153,7 +153,7 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
                 conn.execute("ROLLBACK")
         result.commit()
         ctx.progress("search", len(items), len(items))
-        return {"coverage": coverage}
+        return {"coverage": coverage, "candidatePool": True}
     finally:
         result.close()
         conn.close()
@@ -237,10 +237,14 @@ def _scan(conn, speech, batch, queries, character, scope, options, coverage, res
                     detail = transition_evidence(parts, first, voiced_target, pauses, frames)
                     issues.extend(detail.issues)
                     previous_pitch, _ = frames.pitch(first, parts[0]["end"])
+                    kind = ("vv" if len(parts) == 2 else "vcv") if voiced_target else "vc"
                     transition = {
-                        "kind": ("vv" if len(parts) == 2 else "vcv") if voiced_target else "vc",
+                        "kind": kind,
                         "previousMidi": previous_pitch, "targetMidi": None, "deltaSemitones": None,
                         "consonantStart": detail.consonant_start, "consonantMs": detail.consonant_ms,
+                        "previousTailMs": detail.previous_tail_ms, "leadingQuietMs": detail.leading_quiet_ms,
+                        "alignedConsonantMs": (onset - parts[1]["start"] if voiced_target else end - onset) * 1000
+                        if kind != "vv" else None,
                     }
                     if not voiced_target:
                         # Use the consonant length only, excluding the retained vowel.
@@ -260,10 +264,9 @@ def _scan(conn, speech, batch, queries, character, scope, options, coverage, res
                     previous_pitch = transition["previousMidi"]
                     transition.update(targetMidi=midi,
                                       deltaSemitones=midi - previous_pitch if midi is not None and previous_pitch is not None else None)
-                minimum = options["minMs"] if voiced_target else options.get("minConsonantMs", 15)
                 lo, hi = options.get("minMidi"), options.get("maxMidi")
                 pitch_ok = (lo is None or midi is not None and midi >= lo) and (hi is None or midi is not None and midi <= hi)
-                if duration + 1e-6 < minimum or not pitch_ok or (options.get("previous") and options["previous"] != prev) or (options.get("next") and options["next"] != nxt):
+                if not pitch_ok or (options.get("previous") and options["previous"] != prev) or (options.get("next") and options["next"] != nxt):
                     result.execute("INSERT INTO filtered VALUES (?,1) ON CONFLICT(entry) DO UPDATE SET count=count+1", (key,))
                     continue
                 identity = occurrence(asset, parts)

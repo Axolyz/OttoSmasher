@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 
 import msgspec
@@ -13,7 +15,7 @@ from analysis_helpers import add_analysis, add_segment
 from ottosmasher.core.clock import now_iso
 from ottosmasher.core.search_index import speech_keys
 from ottosmasher.core.server import Core
-from ottosmasher.core.voice_library_search import run
+from ottosmasher.core.voice_library_search import RESULT_DB, run
 from ottosmasher.media import wavfile
 
 
@@ -161,6 +163,55 @@ def test_presearch_suggests_neighbor_audition_and_skips_invalidated_source(core)
     assert gap["candidate"] is None and gap["available"] == 0
 
 
+def test_short_candidates_reappear_without_search_and_keep_review_decisions(core):
+    short = seed(core, 1.0, [("a", 0.1, 0.155)], pitch=57)
+    long = seed(core, 2.0, [("a", 0.1, 0.29)], pitch=57)
+    rid = role(core, [short, long])
+    jid = search(core, rid, mode="pronunciations", keys=["a"])
+    assert [r["sampleId"] for r in results(core, rid, jid, "a")["groups"][0]["items"]] == [long]
+    low = {"minMs": 50}
+    loose = results(core, rid, jid, "a", filter=low, previousFilter={})
+    first, second = loose["groups"][0]["items"]
+    assert first["sampleId"] == long and second["sampleId"] == short
+    assert loose["newlyVisible"] == [second["id"]] and not loose.get("needsRescan")
+    strict = results(core, rid, jid, "a", filter={"minMs": 100}, selected=second["id"])
+    assert strict["outsideFilter"] and strict["selected"] == second
+    overview = call(core, "overview", id=rid, cellFilters={"a": low})
+    assert overview["entries"][0]["suggestions"] == 2
+    base = call(core, "recommend", roleId=rid, filter={"minMs": 100}, priorities=[{"key": "a", "midi": 57, "minMs": 50}])
+    assert base["gaps"][0]["priority"] and base["gaps"][0]["strong"] == 2
+    assert base["gaps"][0]["filter"] == low and base["gaps"][1]["strong"] == 1
+    assert call(core, "recommend", roleId=rid, filter={"minMs": 100}, cellFilters={"a": low})["bands"][0]["reserved"] == 1
+    edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": second["id"]}, marks={"fixed": second["onset"] + 0.012})
+    assert results(core, rid, jid, "a", filter={"minMs": 100})["retainedMatching"] == 0
+    assert results(core, rid, jid, "a", filter=low)["retainedMatching"] == 1
+    unrelated = edit(core, rid, "a", "exclude", candidate={"jobId": jid, "candidateId": first["id"]})
+    assert unrelated["takes"][0]["raw"]["fixed"] == pytest.approx(second["onset"] + 0.012)
+    assert not results(core, rid, jid, "a", filter=low)["groups"]
+    after = call(core, "recommend", roleId=rid, filter={"minMs": 100})
+    assert after["gaps"][0]["kept"] == 1 and after["gaps"][0]["reviewed"] == 0
+
+
+def test_legacy_job_can_rescan_its_own_scope_and_keep_reviews(core):
+    short = seed(core, 1.0, [("a", 0.1, 0.155)], pitch=57)
+    longer = seed(core, 2.0, [("a", 0.1, 0.38)], pitch=57)
+    outside = seed(core, 3.0, [("a", 0.1, 0.38)], pitch=57)
+    rid = role(core, [outside])
+    jid = search(core, rid, mode="pronunciations", keys=["a"], scope={"sampleIds": [short, longer]})
+    with closing(sqlite3.connect(core.jobs.jobs_dir / jid / RESULT_DB)) as db:
+        db.execute("DELETE FROM candidate WHERE json_extract(data,'$.sampleId')=?", (short,))
+        db.commit()
+    core.conn.execute("UPDATE job SET result=json_remove(result,'$.candidatePool') WHERE id=?", (jid,))
+    baseline = results(core, rid, jid, "a")["groups"][0]["items"][0]
+    edit(core, rid, "a", "exclude", candidate={"jobId": jid, "candidateId": baseline["id"]})
+    low = {"minMs": 50}
+    assert results(core, rid, jid, "a", filter=low)["needsRescan"]
+    assert call(core, "recommend", roleId=rid, filter=low)["rescanJobId"] == jid
+    redo = search(core, rid, fromJobId=jid)
+    assert loads_job(core, redo)["keys"] == ["a"]
+    assert [r["sampleId"] for r in results(core, rid, redo, "a", filter=low)["groups"][0]["items"]] == [short]
+
+
 def test_continuous_vv_vc_vcv_require_exact_phones_and_one_character(core):
     good = seed(core, 1.0, [("i", 0.03, 0.19), ("k", 0.19, 0.22), ("a", 0.22, 0.40), ("i", 0.405, 0.57)])
     gap = seed(core, 2.0, [("i", 0.03, 0.19), ("k", 0.221, 0.25), ("a", 0.25, 0.60)])
@@ -183,6 +234,13 @@ def test_continuous_vv_vc_vcv_require_exact_phones_and_one_character(core):
     assert original["start"] == pytest.approx(1.11)
     assert original["effectiveMs"] == pytest.approx(30)
     assert original["transition"]["kind"] == "vc"
+    assert original["transition"]["alignedConsonantMs"] == pytest.approx(30)
+    assert original["transition"]["consonantMs"] is None
+    assert not results(core, rid, jid, "i>k", filter={"minConsonantMs": 5})["groups"]
+    assert results(core, rid, jid, "i>k", filter={"minConsonantMs": 0})["groups"]
+    assert not results(core, rid, jid, "i>k.a", filter={"minMs": 401})["groups"]
+    assert results(core, rid, jid, "i>k.a", filter={"minMs": 150})["groups"]
+    assert not results(core, rid, jid, "i>k.a", filter={"minTailMs": 30})["groups"]
     assert not results(core, rid, jid, keys[-1])["groups"]
     assert edit(core, rid, keys[-1], "list")["listed"]
 
@@ -304,6 +362,7 @@ def test_color_search_and_anchors_keep_shared_takes_and_legacy_main(core):
 
 def test_transition_evidence_preserves_stop_closure_and_measures_consonant_tail():
     from ottosmasher.algo.rhythm import Pause
+    from ottosmasher.core.voice_library_filters import passes
     from ottosmasher.core.voice_library_transitions import evidence
 
     times = np.arange(0.0025, 0.34, 0.005)
@@ -316,6 +375,26 @@ def test_transition_evidence_preserves_stop_closure_and_measures_consonant_tail(
     assert set(info.issues) == {"possible-pause", "uncertain-consonant-start"}
     assert info.consonant_start == pytest.approx(0.185)
     assert info.consonant_ms == pytest.approx(35)
+    assert info.leading_quiet_ms == pytest.approx(95)
+    assert info.previous_tail_ms == pytest.approx(80)
+    raw = {"effectiveMs": 130, "transition": {"consonantMs": info.consonant_ms, "previousTailMs": info.previous_tail_ms},
+           "spread": 10, "issues": []}
+    assert not passes(raw, "o>k", {"minConsonantMs": 40}, {})
+    assert passes(raw, "o>k", {"minConsonantMs": 30, "minTailMs": 75}, {})
+    assert not passes(raw, "o>k", {"minConsonantMs": 30, "minTailMs": 85}, {})
+
+
+def test_song_transition_prefers_observed_interval_when_coverage_is_similar():
+    from ottosmasher.core.voice_library_recommendation import Evidence, recommend
+
+    items = [
+        Evidence(("line1",), 67, 1, "job", "first", True, -2),
+        Evidence(("line2",), 67, 1, "job", "second", True, 2),
+    ]
+    for previous, expected in [(65, "second"), (69, "first")]:
+        priority = {"key": "i>k.a", "midi": 67, "previousMidi": previous}
+        _, _, gaps = recommend({"i>k.a": items}, ["i>k.a"], [], [(priority, items, {})])
+        assert gaps[0]["candidate"]["candidateId"] == expected
 
 
 def test_matrix_lists_rare_and_custom_combinations_without_duplicate_cells(core):

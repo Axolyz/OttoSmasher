@@ -3148,6 +3148,7 @@ export interface VoiceLibraryBand {
   end: number;
   high: number;
   low: number;
+  matching: number;
   missing: number;
   reserved: number;
   reviewed: number;
@@ -3252,11 +3253,21 @@ export interface VoiceLibraryExclusion {
   sourceStart: number;
 }
 
+export interface VoiceLibraryFilter {
+  includeIssues?: boolean;
+  maxSpread?: number;
+  minConsonantMs?: number;
+  minMs?: number;
+  minTailMs?: number;
+}
+
 export interface VoiceLibraryGap {
   available: number;
   band: number;
   candidate: VoiceLibraryCandidate | null;
+  filter?: VoiceLibraryFilter;
   high: number;
+  kept: number;
   key: string;
   low: number;
   outside: boolean;
@@ -3329,7 +3340,9 @@ export interface VoiceLibraryOverview {
 }
 
 export interface VoiceLibraryOverviewParams {
+  cellFilters?: Record<string, VoiceLibraryFilter>;
   color?: string;
+  filter?: VoiceLibraryFilter;
   id: string;
 }
 
@@ -3361,6 +3374,8 @@ export interface VoiceLibraryPresearchBands {
 export interface VoiceLibraryPriority {
   key: string;
   midi: number;
+  minMs?: number;
+  previousMidi?: number;
 }
 
 export interface VoiceLibraryRaw {
@@ -3392,8 +3407,10 @@ export interface VoiceLibraryRaw {
 }
 
 export interface VoiceLibraryRecommend {
+  cellFilters?: Record<string, VoiceLibraryFilter>;
   color?: string;
   cuts?: number[];
+  filter?: VoiceLibraryFilter;
   mode?: "pronunciations" | "transitions";
   priorities?: VoiceLibraryPriority[];
   recalculate?: boolean;
@@ -3405,6 +3422,7 @@ export interface VoiceLibraryRecommendation {
   cuts: number[];
   gaps: VoiceLibraryGap[];
   jobId: string | null;
+  rescanJobId?: string;
 }
 
 export interface VoiceLibraryRegion {
@@ -3420,19 +3438,27 @@ export interface VoiceLibraryRender {
 
 export interface VoiceLibraryResultParams {
   color?: string;
+  filter?: VoiceLibraryFilter;
   focus?: string;
   group?: string;
   jobId: string;
   key: string;
   limit?: number;
   offset?: number;
+  previousFilter?: VoiceLibraryFilter;
   roleId: string;
+  selected?: string;
 }
 
 export interface VoiceLibraryResults {
   coverage: VoiceLibraryCoverage;
   filtered: number;
   groups: VoiceLibraryGroup[];
+  needsRescan?: boolean;
+  newlyVisible?: string[];
+  outsideFilter?: boolean;
+  retainedMatching?: number;
+  selected?: VoiceLibraryRaw | null;
 }
 
 export interface VoiceLibraryRole {
@@ -3453,6 +3479,7 @@ export interface VoiceLibraryScope {
 
 export interface VoiceLibrarySearch {
   color?: string;
+  fromJobId?: string;
   keys?: string[];
   mode?: "local" | "pronunciations" | "transitions";
   options?: VoiceLibraryOptions;
@@ -3475,11 +3502,14 @@ export interface VoiceLibraryTake {
 }
 
 export interface VoiceLibraryTransition {
+  alignedConsonantMs?: number | null;
   consonantMs: number | null;
   consonantStart: number | null;
   deltaSemitones: number | null;
   kind: "vc" | "vcv" | "vv";
+  leadingQuietMs?: number | null;
   previousMidi: number | null;
+  previousTailMs?: number | null;
   targetMidi: number | null;
 }
 

@@ -57,6 +57,18 @@ try:
            "sustain": [2.3], "char": ["character:Speaker 1"]}}
     core.conn.execute("INSERT INTO speech_index(sample_id,input_key,status,data,built_at) VALUES (?,?,'ok',?,?)",
                       (item, key, msgspec.msgpack.encode(row), now_iso()))
+    if len(sys.argv) > 2:
+        start, onset, end = 3.55, 3.62, 3.95
+        segment = add_segment(core, start, end, "Short vowel", speakers=["Speaker 1"])
+        add_analysis(core, start, end, [{"label": "a", "start": onset, "end": onset + 0.055}], segment_id=segment)
+        item = core.samples.create(core.aid, start, end, name="55 ms fixture", nature="speech")["id"]
+        key, fresh = speech_keys(core.conn, [item])[item]
+        assert fresh
+        row = {"id": item, "window": [start, end], "b": {"onset": [onset], "lead": [onset], "end": [onset + 0.055],
+               "vowel": ["a"], "cons": [[]], "midi": [57.0], "spread": [12.0], "coverage": [0.9],
+               "sustain": [onset + 0.055], "char": ["character:Speaker 1"]}}
+        core.conn.execute("INSERT INTO speech_index(sample_id,input_key,status,data,built_at) VALUES (?,?,'ok',?,?)",
+                          (item, key, msgspec.msgpack.encode(row), now_iso()))
 finally:
     core.close()
 `;
@@ -90,7 +102,7 @@ async function stage(page: Page, label: string) {
 }
 
 test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练语料仍能续审", async () => {
-  const workspace = reviewWorkspace();
+  const workspace = reviewWorkspace(true);
   const launched = await launch({ workspace });
   const { app, page } = launched;
 
@@ -188,6 +200,22 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     await expect(firstGap).toContainText("共有 0 条");
     await expect(apply).toHaveText("已采用");
     await planToggle.click();
+    const filters = page.getByTestId("voice-library-candidate-filters");
+    await filters.getByRole("button", { name: "候选筛选", exact: true }).click();
+    const minimum = filters.getByTestId("voice-library-filter-minMs");
+    const short = page.getByTestId("voice-library-take").filter({ hasText: "55 ms fixture" });
+    await expect(short).toHaveCount(0);
+    await minimum.fill("50");
+    await expect(short).toContainText("刚进入筛选");
+    await short.click();
+    await expect(wave).toContainText("55 ms fixture");
+    await minimum.fill("80");
+    await expect(short).toHaveCount(0);
+    await expect(wave).toContainText("55 ms fixture");
+    await expect(page.getByText("当前录音已被筛选隐藏，可以继续试听和改切点。")).toBeVisible();
+    await minimum.fill("50");
+    await expect(short).toBeVisible();
+    expect((await otto("voiceLibrary.entry", { roleId: role.id, key: "a" })).local?.id).toBe(searched.id);
     await page.getByTestId("voice-cell-k.a").click();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1450, 840));
     await expect.poll(async () => (await wave.boundingBox())!.x).toBeGreaterThan(before!.x);
@@ -242,9 +270,9 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
   }
 });
 
-function reviewWorkspace() {
+function reviewWorkspace(shortVowel = false) {
   const workspace = join(mkdtempSync(join(tmpdir(), "otto-voicebank-review-")), "声库审核");
-  execFileSync("tools/uv", ["run", "python", "-c", seed, workspace], { timeout: 30_000 });
+  execFileSync("tools/uv", ["run", "python", "-c", seed, workspace, ...(shortVowel ? ["short-vowel"] : [])], { timeout: 30_000 });
   return workspace;
 }
 
