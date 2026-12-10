@@ -15,6 +15,8 @@
 
 `otto call voiceLibrary.search '{"roleId":"ROLE_ID","keys":["k.a","i>k.a"],"options":{"minMs":100}}' --wait` 在同一次任务里搜索两格。分别按格子和任务 ID 读取结果。 用 `voiceLibrary.updateRole` 的 `colorEdit` 新建或重命名音色。搜索、读格、采用和锚点命令用 `color` 选择音色，省略时使用默认音色。用 `share` 和 `targetColor` 共享录音。过渡证据在 `transition` 与 `issues`，有辅音起点建议时用试听模式 `seam`。
 
+预搜完成后，用 `voiceLibrary.recommend` 读音区和缺项。传 `roleId`，可选 `color`、`mode` 和 `priorities`（音素键和 MIDI 音高）。审核数量按不同台词计。缺项带 `candidate` 时可直接试听，或将候选 ID 作为 `focus` 传给 `voiceLibrary.results`。缺候选时可用返回的音域准备单格检索。继续传同一份 `cuts` 可对比同一组分界的进度，传 `recalculate: true` 可重算分界。采用时用 `voiceLibrary.updateRole` 传当前角色版本，以及含 `color`、`mode` 和 `cuts` 的 `presearchBands`。每个分界值是较高浏览组的首个 MIDI 音高。播放音区依照各格主选。
+
 ## 训练语料
 
 用 `voicebanks.list`、`voicebanks.create` 的 `corpus` 类型和 `voicebanks.get` 打开「工具」页的训练语料项目。用 `voicebanks.collect` 冻结采样。用 `voicebanks.reviewPage` 按 `issues`、`spot-check` 或 `all` 分页阅读，继续翻页时带上项目版本。目标为 `gpt-sovits`、`so-vits-svc` 和 `diffsinger`。
