@@ -6,6 +6,8 @@ import hashlib
 import math
 import os
 import sqlite3
+from bisect import bisect_right
+from collections import defaultdict
 from contextlib import closing
 from typing import Any
 
@@ -18,6 +20,7 @@ from .edits import dumps, loads, new_id
 from .errors import CoreError
 from .search_index import speech_keys
 from .voice_library_phones import VOWELS, all_pronunciations, grid, split
+from .voice_library_recommendation import COMMON, evidence, ranges, recommend
 from .voice_library_search import DEFAULTS, KIND, RESULT_DB, Frames
 
 
@@ -107,6 +110,16 @@ def pitch_regions(state: dict) -> list[dict]:
     return [*regions, {"takeId": anchors[-1][1], "low": start, "high": 127}]
 
 
+def _cuts(cuts):
+    if len(cuts) > 12 or cuts != sorted(set(cuts)) or any(not 1 <= cut <= 127 for cut in cuts):
+        raise invalid("search-options")
+    return cuts
+
+
+def _saved_bands(role, color, mode):
+    return next((b["cuts"] for b in role.get("presearchBands", ()) if b["color"] == color and b["mode"] == mode), None)
+
+
 class VoiceLibrary:
     def __init__(self, conn, ws, jobs, samples, speech, rhythm, edits):
         self.conn, self.ws, self.jobs = conn, ws, jobs
@@ -158,6 +171,15 @@ class VoiceLibrary:
         _version(role, p["version"], p["id"])
         state = {k: role[k] for k in ("name", "character", "scope", "archived")}
         state["colors"] = [c for c in role["colors"] if c["id"] != MAIN]
+        if "presearchBands" in role:
+            state["presearchBands"] = role["presearchBands"]
+        if bands := p.get("presearchBands"):
+            if role["archived"]:
+                raise invalid("archived")
+            self._color(role, bands["color"])
+            _cuts(bands["cuts"])
+            state["presearchBands"] = [b for b in state.get("presearchBands", ())
+                                       if (b["color"], b["mode"]) != (bands["color"], bands["mode"])] + [bands]
         if "character" in p:
             state["character"] = _character(p["character"])
         if c := p.get("colorEdit"):
@@ -293,9 +315,89 @@ class VoiceLibrary:
             raise invalid("search-result")
         return job, self.jobs.jobs_dir / job_id / RESULT_DB
 
+    def recommend(self, p):
+        role = self._role(p["roleId"])
+        color = self._color(role, p.get("color", MAIN))
+        mode = p.get("mode", "pronunciations")
+        transition = mode == "transitions"
+        cuts = _cuts(p["cuts"]) if "cuts" in p else None if p.get("recalculate") else _saved_bands(role, color, mode)
+        priorities = list(dict.fromkeys((row["key"], row["midi"]) for row in p.get("priorities", ())))
+        if len(priorities) > 120:
+            raise invalid("search-options")
+        for key, note in priorities:
+            split(key)
+            if (">" in key) != transition or not 0 <= note <= 127:
+                raise invalid("search-options")
+
+        states = {s["key"]: s for row in self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role["id"],))
+                  for s in (_layout(_recordings(loads(row["state"])), color),) if (">" in s["key"]) == transition}
+        keys = {key for key, s in states.items() if s["listed"] and (transition or split(key)[0][-1] in (*VOWELS, "N"))}
+        keys.update(key for key, _ in priorities)
+        local, bulk = {}, None
+        for job in self._job_rows(role["id"], color):
+            if job["status"] != "succeeded":
+                continue
+            if job["mode"] == mode and bulk is None:
+                bulk = job
+            elif job["mode"] == "local":
+                for key in loads(job["keys"]):
+                    if (">" in key) == transition:
+                        local.setdefault(key, job["id"])
+
+        if bulk and not transition:
+            keys.update(COMMON.intersection(loads(bulk["keys"])))
+        jobs = defaultdict(set)
+        coverage_keys = keys | (COMMON if not transition else set())
+        for key, job_id in local.items():
+            if transition or key in coverage_keys:
+                jobs[job_id].add(key)
+        if bulk:
+            jobs[bulk["id"]].update((key for key in loads(bulk["keys"]) if ">" in key) if transition else keys)
+
+        pending = []
+        for job_id, targets in jobs.items():
+            path = self.jobs.jobs_dir / job_id / RESULT_DB
+            if not path.is_file() or not targets:
+                continue
+            with closing(connect(path, readonly=True)) as db:
+                for key, data in db.execute("SELECT entry,data FROM candidate WHERE entry IN (SELECT value FROM json_each(?))",
+                                            (dumps(sorted(targets)),)):
+                    raw = loads(data)
+                    if raw["midi"] is not None:
+                        pending.append((key, job_id, raw))
+        sample_ids = {raw["sampleId"] for _, _, raw in pending}
+        versions = {r[0]: (r[1], r[2]) for r in self.conn.execute(
+            """SELECT s.id,s.version,a.version FROM sample s JOIN sound_asset a ON a.id=s.asset_id
+               WHERE s.candidate_state<>2 AND s.id IN (SELECT value FROM json_each(?))""", (dumps(sorted(sample_ids)),),
+        )} if sample_ids else {}
+        sample_keys = speech_keys(self.conn, list(versions), full_range=True) if versions else {}
+        hidden = {key: {x["id"] for x in s["excluded"]} | {t["raw"]["id"] for t in s["takes"] if t["raw"]}
+                  for key, s in states.items()}
+        retained = [(key, take) for key, state in states.items() for take in state["takes"] if take["raw"]]
+        # Older search jobs and saved takes identify the alignment run only.
+        segments = {raw["runId"]: raw["segmentId"] for _, _, raw in pending if raw.get("segmentId")}
+        segments.update({t["raw"]["runId"]: t["raw"]["segmentId"] for _, t in retained if t["raw"].get("segmentId")})
+        rows = defaultdict(list)
+        seen = set()
+        for key, job_id, raw in pending:
+            identity = key, raw["id"]
+            if (identity in seen or raw["id"] in hidden.get(key, ())
+                    or versions.get(raw["sampleId"]) != (raw["sampleVersion"], raw["assetVersion"])
+                    or sample_keys.get(raw["sampleId"], (None,))[0] != raw["indexKey"]):
+                continue
+            seen.add(identity)
+            rows[key].append(evidence(raw, job_id, segments))
+        for key, take in retained:
+            if (item := evidence(take["raw"], None, segments)) and not self._stale(take):
+                rows[key].append(item)
+        keys.update(key for key in rows if transition or key in COMMON)
+        cuts, bands, gaps = recommend(rows, sorted(keys), cuts, priorities)
+        return {"jobId": bulk["id"] if bulk else None, "cuts": cuts, "bands": bands, "gaps": gaps}
+
     def results(self, p):
         key, role_id = p["key"], p["roleId"]
-        color = self._color(self._role(role_id), p.get("color", MAIN))
+        role = self._role(role_id)
+        color = self._color(role, p.get("color", MAIN))
         _, _, shared = self._entry(role_id, key)
         state = _layout(shared, color)
         job, path = self._result(role_id, p["jobId"], key, color)
@@ -304,15 +406,30 @@ class VoiceLibrary:
             raise invalid("page")
         excluded = {x["id"] for x in state["excluded"]}
         retained = {t["raw"]["id"] for t in state["takes"] if t["raw"]}
+        mode = loads(job["params"])["mode"]
+        cuts = _saved_bands(role, color, mode)
+        bounds = dict(ranges(cuts)) if cuts is not None else {}
+        starts = list(bounds)
+        focus = p.get("focus")
+        order, focus_params = ("id=? DESC,rank", (focus,)) if focus else ("rank", ())
         with closing(connect(path, readonly=True)) as db:
             db.create_function("visible", 1, lambda id_: id_ not in excluded and id_ not in retained, deterministic=True)
+            if cuts is not None:
+                def group_for(midi):
+                    return "unknown" if midi is None else str(starts[bisect_right(starts, max(0, math.floor(midi + 0.5))) - 1])
+                db.create_function("pitch_group", 1, group_for, deterministic=True)
+            grouping = "pitch_group(json_extract(data,'$.midi'))" if cuts is not None else "group_id"
             groups = []
-            for group, count in db.execute("SELECT group_id,COUNT(*) FROM candidate WHERE entry=? AND visible(id) GROUP BY group_id "
-                                            "ORDER BY group_id='unknown',CAST(group_id AS INTEGER)", (key,)):
+            for group, count in db.execute(f"SELECT {grouping} AS bucket,COUNT(*) FROM candidate WHERE entry=? AND visible(id) "
+                                           "GROUP BY bucket ORDER BY bucket='unknown',CAST(bucket AS INTEGER)", (key,)):
                 selected = p.get("group") in (None, group)
-                rows = db.execute("SELECT data FROM candidate WHERE entry=? AND group_id=? AND visible(id) ORDER BY rank LIMIT ? OFFSET ?",
-                                  (key, group, limit, offset)) if selected else ()
-                groups.append({"id": group, "count": count, "items": [loads(r[0]) for r in rows]})
+                rows = db.execute(f"SELECT data FROM candidate WHERE entry=? AND {grouping}=? AND visible(id) "
+                                  f"ORDER BY {order} LIMIT ? OFFSET ?",
+                                  (key, group, *focus_params, limit, offset)) if selected else ()
+                item = {"id": group, "count": count, "items": [loads(r[0]) for r in rows]}
+                if bounds and group != "unknown":
+                    item.update(low=int(group), high=bounds[int(group)])
+                groups.append(item)
             filtered = db.execute("SELECT count FROM filtered WHERE entry=?", (key,)).fetchone()
         return {"groups": groups, "filtered": filtered[0] if filtered else 0, "coverage": loads(job["result"])["coverage"]}
 

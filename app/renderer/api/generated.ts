@@ -3144,6 +3144,18 @@ export interface VoiceLibraryAudition {
   takeId?: string;
 }
 
+export interface VoiceLibraryBand {
+  end: number;
+  high: number;
+  low: number;
+  missing: number;
+  reserved: number;
+  reviewed: number;
+  start: number;
+  target: number;
+  total: number;
+}
+
 export interface VoiceLibraryCandidate {
   candidateId: string;
   jobId: string;
@@ -3240,6 +3252,20 @@ export interface VoiceLibraryExclusion {
   sourceStart: number;
 }
 
+export interface VoiceLibraryGap {
+  available: number;
+  band: number;
+  candidate: VoiceLibraryCandidate | null;
+  high: number;
+  key: string;
+  low: number;
+  outside: boolean;
+  priority: boolean;
+  reviewed: number;
+  strong: number;
+  target: number;
+}
+
 export interface VoiceLibraryGrid {
   extendedRows: VoiceLibraryGridRow[];
   extras: string[];
@@ -3254,8 +3280,10 @@ export interface VoiceLibraryGridRow {
 
 export interface VoiceLibraryGroup {
   count: number;
+  high?: number;
   id: string;
   items: VoiceLibraryRaw[];
+  low?: number;
 }
 
 export interface VoiceLibraryJob {
@@ -3324,6 +3352,17 @@ export interface VoiceLibraryPartRef {
   takeId: string;
 }
 
+export interface VoiceLibraryPresearchBands {
+  color: string;
+  cuts: number[];
+  mode: "pronunciations" | "transitions";
+}
+
+export interface VoiceLibraryPriority {
+  key: string;
+  midi: number;
+}
+
 export interface VoiceLibraryRaw {
   assetId: string;
   assetVersion: number;
@@ -3342,6 +3381,7 @@ export interface VoiceLibraryRaw {
   runId: string | null;
   sampleId: string | null;
   sampleVersion: number | null;
+  segmentId?: string;
   sourceEnd: number;
   sourceId: string;
   sourceStart: number;
@@ -3349,6 +3389,22 @@ export interface VoiceLibraryRaw {
   spread: number | null;
   start: number;
   transition?: VoiceLibraryTransition | null;
+}
+
+export interface VoiceLibraryRecommend {
+  color?: string;
+  cuts?: number[];
+  mode?: "pronunciations" | "transitions";
+  priorities?: VoiceLibraryPriority[];
+  recalculate?: boolean;
+  roleId: string;
+}
+
+export interface VoiceLibraryRecommendation {
+  bands: VoiceLibraryBand[];
+  cuts: number[];
+  gaps: VoiceLibraryGap[];
+  jobId: string | null;
 }
 
 export interface VoiceLibraryRegion {
@@ -3364,6 +3420,7 @@ export interface VoiceLibraryRender {
 
 export interface VoiceLibraryResultParams {
   color?: string;
+  focus?: string;
   group?: string;
   jobId: string;
   key: string;
@@ -3384,6 +3441,7 @@ export interface VoiceLibraryRole {
   colors: VoiceLibraryColor[];
   id: string;
   name: string;
+  presearchBands?: VoiceLibraryPresearchBands[];
   scope?: VoiceLibraryScope;
   version: number;
 }
@@ -3430,6 +3488,7 @@ export interface VoiceLibraryUpdateRole {
   character?: string | null;
   colorEdit?: VoiceLibraryColorEdit;
   id: string;
+  presearchBands?: VoiceLibraryPresearchBands;
   scope?: VoiceLibraryScope;
   version: number;
 }
@@ -4192,6 +4251,8 @@ export interface Commands {
   "voiceLibrary.manual": { params: VoiceLibraryManual; result: VoiceLibraryRaw; effect: "read" };
   /** Read the Japanese grid and role coverage. */
   "voiceLibrary.overview": { params: VoiceLibraryOverviewParams; result: VoiceLibraryOverview; effect: "read" };
+  /** Recommend presearch pitch bands and review gaps from completed searches and retained recordings. */
+  "voiceLibrary.recommend": { params: VoiceLibraryRecommend; result: VoiceLibraryRecommendation; effect: "read" };
   /** Page one cell's suggestions by measured pitch group. */
   "voiceLibrary.results": { params: VoiceLibraryResultParams; result: VoiceLibraryResults; effect: "read" };
   /** List role libraries and their default sample scopes. */
@@ -4200,7 +4261,7 @@ export interface Commands {
   "voiceLibrary.search": { params: VoiceLibrarySearch; result: JobSummary; effect: "job" };
   /** Undo the last saved edit to this cell. */
   "voiceLibrary.undo": { params: VoiceLibraryVersion; result: VoiceLibraryEntry; effect: "write" };
-  /** Versioned update to a role scope or archive status. */
+  /** Versioned update to role settings, colors, or presearch bands. */
   "voiceLibrary.updateRole": { params: VoiceLibraryUpdateRole; result: VoiceLibraryRole; effect: "write" };
   /** Archive or reopen a voicebank project. */
   "voicebanks.archive": { params: VoicebankArchiveParams; result: VoicebankProject; effect: "write" };

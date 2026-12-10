@@ -109,6 +109,58 @@ def test_same_engine_groups_and_pages_with_independent_local_results(core):
     assert results(core, rid, fresh, "a")["groups"][0]["count"] == 5
 
 
+def test_presearch_recommendation_updates_after_review_without_moving_applied_bands(core):
+    phones = [("a", 0.05, 0.21), ("i", 0.21, 0.36), ("a", 0.36, 0.53)]
+    ids = [seed(core, i + 1.0, phones, pitch=pitch) for i, pitch in enumerate([57, 58, 63, 64, 65])]
+    rid = role(core, ids)
+    jid = search(core, rid, mode="pronunciations", keys=["a", "i"])
+    base = call(core, "recommend", roleId=rid)
+    assert base["jobId"] == jid
+    assert len(base["cuts"]) == 1
+    assert [b["reserved"] for b in base["bands"]] == [2, 2]
+    role_row = call(core, "roles")[0]
+    spec = {"mode": "pronunciations", "color": "main", "cuts": [62]}
+    updated = call(core, "updateRole", id=rid, version=role_row["version"], presearchBands=spec)
+    assert updated["presearchBands"] == [spec]
+
+    low, high = results(core, rid, jid, "a")["groups"]
+    assert (low["count"], high["count"], high["low"]) == (4, 6, 62)
+    chosen = high["items"][0]
+    focused = high["items"][-1]
+    assert results(core, rid, jid, "a", focus=focused["id"], limit=1)["groups"][1]["items"] == [focused]
+    kept = edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": chosen["id"]})
+    assert kept["regions"] == []
+    for item in results(core, rid, jid, "a", limit=100)["groups"][1]["items"]:
+        if item["runId"] != chosen["runId"]:
+            edit(core, rid, "a", "exclude", candidate={"jobId": jid, "candidateId": item["id"]})
+    latest = call(core, "recommend", roleId=rid, priorities=[{"key": "a", "midi": 66}])
+    assert latest["cuts"] == [62]
+    assert latest["gaps"][0]["priority"] and latest["gaps"][0]["target"] == 66
+    gap = next(item for item in latest["gaps"] if item["key"] == "a" and not item["priority"])
+    assert (gap["reviewed"], gap["strong"], gap["available"]) == (1, 1, 1)
+    # The other occurrence in the retained utterance is not a new reserve.
+    assert gap["candidate"]["jobId"] == jid
+    local = search(core, rid, keys=["a"], options={"minMidi": 55, "maxMidi": 59})
+    assert results(core, rid, local, "a")["groups"][0]["id"] == "48"
+    current = call(core, "recommend", roleId=rid, recalculate=True)
+    assert current["cuts"] != latest["cuts"]
+    assert call(core, "roles")[0]["presearchBands"] == [spec]
+
+
+def test_presearch_suggests_neighbor_audition_and_skips_invalidated_source(core):
+    good = seed(core, 1., [("a", 0.05, 0.4)], pitch=61)
+    high = seed(core, 2., [("i", 0.05, 0.4)], pitch=65)
+    rid = role(core, [good, high])
+    jid = search(core, rid, mode="pronunciations", keys=["a", "i"])
+    recommendation = call(core, "recommend", roleId=rid, cuts=[63])
+    gap = next(row for row in recommendation["gaps"] if row["key"] == "a" and row["band"] == 63)
+    assert gap["outside"] and gap["available"] == 0 and gap["candidate"]["jobId"] == jid
+    core.conn.execute("UPDATE sample SET version=version+1 WHERE id=?", (good,))
+    updated = call(core, "recommend", roleId=rid, cuts=[63])
+    gap = next(row for row in updated["gaps"] if row["key"] == "a" and row["band"] == 63)
+    assert gap["candidate"] is None and gap["available"] == 0
+
+
 def test_continuous_vv_vc_vcv_require_exact_phones_and_one_character(core):
     good = seed(core, 1.0, [("i", 0.03, 0.19), ("k", 0.19, 0.22), ("a", 0.22, 0.40), ("i", 0.405, 0.57)])
     gap = seed(core, 2.0, [("i", 0.03, 0.19), ("k", 0.221, 0.25), ("a", 0.25, 0.60)])

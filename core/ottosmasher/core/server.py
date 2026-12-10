@@ -405,7 +405,7 @@ class Core:
           lambda p: self.voice_library.roles())
         r("voiceLibrary.create", "write", T.VoiceLibraryCreate, T.VoiceLibraryRole, "Create an empty role library.",
           lambda p: self.voice_library.create(p))
-        r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to a role scope or archive status.",
+        r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to role settings, colors, or presearch bands.",
           lambda p: self.voice_library.update_role(p))
         r("voiceLibrary.overview", "read", T.VoiceLibraryOverviewParams, T.VoiceLibraryOverview, "Read the Japanese grid and role coverage.",
           lambda p: self.voice_library.overview(p["id"], p.get("color", "main")))
@@ -417,6 +417,9 @@ class Core:
           lambda p: self.voice_library.search(p))
         r("voiceLibrary.results", "read", T.VoiceLibraryResultParams, T.VoiceLibraryResults, "Page one cell's suggestions by measured pitch group.",
           lambda p: self.voice_library.results(p))
+        r("voiceLibrary.recommend", "read", T.VoiceLibraryRecommend, T.VoiceLibraryRecommendation,
+          "Recommend presearch pitch bands and review gaps from completed searches and retained recordings.",
+          lambda p: self.voice_library.recommend(p))
         r("voiceLibrary.edit", "write", T.VoiceLibraryEdit, T.VoiceLibraryEntry, "Apply an explicit, versioned recording or cell edit.",
           lambda p: self.voice_library.edit(p))
         r("voiceLibrary.undo", "write", T.VoiceLibraryVersion, T.VoiceLibraryEntry, "Undo the last saved edit to this cell.",

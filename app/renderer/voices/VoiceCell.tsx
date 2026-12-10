@@ -11,6 +11,7 @@ import { OptionalNumber, Select, TextField } from "../components/Fields";
 import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { AssemblyEditor, ManualRecording } from "./VoiceEditors";
+import type { ReviewJump } from "./PresearchRecommendations";
 import { ScopeFields } from "./ScopeFields";
 import { playVoice, RecordingWave } from "./VoiceRecordingWave";
 import { label, notes, report } from "./voiceLibrary";
@@ -21,7 +22,9 @@ type Choice = { id: string; take: VoiceLibraryTake } | { id: string; raw: VoiceL
 type Edit = Omit<VoiceLibraryEdit, "roleId" | "key" | "version">;
 type JobView = "local" | "presearch";
 
-export function VoiceCell({ role, cell, color, refresh }: { role: VoiceLibraryRole; cell: string; color: string; refresh: () => void }) {
+export function VoiceCell({ role, cell, color, refresh, jump }: {
+  role: VoiceLibraryRole; cell: string; color: string; refresh: () => void; jump: ReviewJump | null;
+}) {
   const [entry, setEntry] = useState<VoiceLibraryEntry | null>(null);
   const [selection, setSelection] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -32,7 +35,9 @@ export function VoiceCell({ role, cell, color, refresh }: { role: VoiceLibraryRo
   const [editor, setEditor] = useState<"manual" | "assembly" | null>(null);
   const [busy, setBusy] = useState(false);
   const next = useGeneration();
-  const savedSelection = useRef(false);
+  const savedSelection = useRef(Boolean(jump?.candidate));
+  const [focus, setFocus] = useState(jump?.candidate);
+  const [searchPreset, setSearchPreset] = useState(0);
   const ref = { roleId: role.id, key: cell, color };
   const draftPage = color === "main" ? `voiceLibrary.${role.id}.${cell}` : `voiceLibrary.${role.id}.${color}.${cell}`;
   const reload = () => {
@@ -55,6 +60,14 @@ export function VoiceCell({ role, cell, color, refresh }: { role: VoiceLibraryRo
     setEditor(null);
     void call("ui.set", { page: draftPage, key: "selection", value: id }).catch(report);
   };
+  useEffect(() => {
+    setFocus(jump?.candidate);
+    if (jump?.candidate) {
+      setFilter("all");
+      select(jump.candidate.candidateId);
+    }
+    if (jump?.range) setSearchPreset((preset) => preset + 1);
+  }, [jump]); // eslint-disable-line react-hooks/exhaustive-deps
   useCoreEvent("voiceLibrary.changed", (data) => {
     const e = data as { id: string; key?: string };
     if (e.id === role.id && (!e.key || e.key === cell)) reload();
@@ -63,25 +76,30 @@ export function VoiceCell({ role, cell, color, refresh }: { role: VoiceLibraryRo
     const job = data as JobSummary;
     if (job.kind === "voiceLibrary.search" && job.affects.voiceLibrary?.includes(role.id) && job.finished_at) reload();
   });
-  const shown = jobView ?? (entry?.local ? "local" : "presearch");
+  const shown = focus ? entry?.local?.id === focus.jobId ? "local" : "presearch"
+    : jobView ?? (entry?.local ? "local" : "presearch");
   const job = entry?.[shown];
-  const jobId = job?.status === "succeeded" ? job.id : null;
+  const jobId = focus?.jobId ?? (job?.status === "succeeded" ? job.id : null);
+  const bandMode = cell.includes(">") ? "transitions" : "pronunciations";
+  const appliedCuts = shown === "presearch" ? role.presearchBands?.find((b) => b.color === color && b.mode === bandMode)?.cuts.join() : undefined;
+  const focusId = focus?.candidateId;
   useEffect(() => {
     let current = true;
     setResult(null);
     setPages({});
     setPage(null);
-    if (jobId) void call("voiceLibrary.results", { ...ref, jobId }).then((v) => { if (current) setResult(v); }, report);
+    if (jobId) void call("voiceLibrary.results", { ...ref, jobId, ...(focusId ? { focus: focusId } : {}) })
+      .then((v) => { if (current) setResult(v); }, report);
     return () => { current = false; };
-  }, [jobId, entry?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [jobId, entry?.version, appliedCuts, focusId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let current = true;
-    if (page && jobId) void call("voiceLibrary.results", { ...ref, jobId, group: page.group, offset: page.index * 5 }).then((v) => {
+    if (page && jobId) void call("voiceLibrary.results", { ...ref, jobId, group: page.group, offset: page.index * 5, ...(focusId ? { focus: focusId } : {}) }).then((v) => {
       const group = v.groups.find((g) => g.id === page.group);
       if (current && group) setPages((old) => ({ ...old, [page.group]: { index: page.index, items: group.items } }));
     }, report);
     return () => { current = false; };
-  }, [page, jobId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page, jobId, focusId, appliedCuts]); // eslint-disable-line react-hooks/exhaustive-deps
   const edit = async (change: Edit) => {
     if (!entry || busy || role.archived) return false;
     setBusy(true);
@@ -145,7 +163,8 @@ export function VoiceCell({ role, cell, color, refresh }: { role: VoiceLibraryRo
     </div>
     {cell === "cl" && <Callout>{t("voices.clTiming")}</Callout>}
     {role.archived && <Callout>{t("voices.archived")}</Callout>}
-    <CellSearch key={cell} role={role} cell={cell} color={color} local={entry.local} onSearch={() => { setJobView("local"); reload(); }} />
+    <CellSearch key={searchPreset} role={role} cell={cell} color={color} local={entry.local} range={jump?.range}
+      onSearch={() => { setFocus(undefined); setJobView("local"); reload(); }} />
     <div className={s.review}>
       <div className={s.candidates} data-testid="voice-library-candidates" onKeyDown={keyboard} aria-label={t("voices.candidates")}>
         <Segmented<Filter> value={filter} onChange={setFilter} label={t("voices.candidates")} wrap options={[
@@ -165,7 +184,7 @@ export function VoiceCell({ role, cell, color, refresh }: { role: VoiceLibraryRo
         </section>
         {filter !== "assembled" && <section>
           <h3>{t("voices.suggestions")}</h3>
-          <Segmented<JobView> value={shown} onChange={setJobView} label={t("voices.resultsView")} options={[
+          <Segmented<JobView> value={shown} onChange={(value) => { setFocus(undefined); setJobView(value); }} label={t("voices.resultsView")} options={[
             { id: "local", label: t("voices.local"), isDisabled: !entry.local }, { id: "presearch", label: t("voices.presearch"), isDisabled: !entry.presearch },
           ]} />
           {job && (job.status === "queued" || job.status === "running") && <div className={s.actions}>
@@ -183,7 +202,11 @@ export function VoiceCell({ role, cell, color, refresh }: { role: VoiceLibraryRo
           {groups.map((group) => {
             const index = pages[group.id]?.index ?? 0;
             const size = job?.options.octaveSize ?? 12;
-            const groupLabel = group.id === "unknown" ? t("voices.unknownPitch") : `${notes(Number(group.id))}–${notes(Math.min(127, Number(group.id) + size - 1))}`;
+            const groupLabel = group.id === "unknown" ? t("voices.unknownPitch")
+              : group.low === 0 && group.high === 127 ? t("voices.plan.allBands")
+              : group.low === 0 && group.high != null ? `≤ ${notes(group.high)}`
+              : group.high === 127 && group.low != null ? `≥ ${notes(group.low)}`
+              : `${notes(group.low ?? Number(group.id))}–${notes(group.high ?? Math.min(127, Number(group.id) + size - 1))}`;
             return <div className={s.group} key={group.id}>
               <div className={s.groupTitle}><b>{groupLabel}</b><span className="num">{group.count}</span></div>
               {(pages[group.id]?.items ?? group.items).map((row) => button(row.id, row.name,
@@ -238,11 +261,13 @@ export function VoiceCell({ role, cell, color, refresh }: { role: VoiceLibraryRo
   </section>;
 }
 
-function CellSearch({ role, cell, color, local, onSearch }: { role: VoiceLibraryRole; cell: string; color: string; local: VoiceLibraryJob | null; onSearch: () => void }) {
+function CellSearch({ role, cell, color, local, range, onSearch }: {
+  role: VoiceLibraryRole; cell: string; color: string; local: VoiceLibraryJob | null; range: ReviewJump["range"]; onSearch: () => void;
+}) {
   const [options, setOptions] = useState<VoiceLibraryOptions | null>(null);
   const [scope, setScope] = useState<VoiceLibraryScope | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const current = options ?? local?.options ?? {};
+  const current = options ?? { ...local?.options, ...range };
   const scopeValue = scope ?? local?.scope ?? role.scope ?? {};
   const number = (key: "minMs" | "minConsonantMs" | "minMidi" | "maxMidi" | "targetMidi" | "octaveSize", def: number | null, max: number) =>
     <label key={key}>{t(`voices.settings.${key}`)}<OptionalNumber value={current[key] ?? def} min={0} max={max}
@@ -258,7 +283,7 @@ function CellSearch({ role, cell, color, local, onSearch }: { role: VoiceLibrary
   };
   return <div className={s.search}>
     <Button size="sm" icon={<Search />} variant="primary" isDisabled={role.archived || submitting} onPress={submit} data-testid="voice-library-search">{t("voices.searchCell")}</Button>
-    <Disclosure title={t("voices.searchSettings")}>
+    <Disclosure title={t("voices.searchSettings")} defaultOpen={!!range}>
       <div className={s.fields}>
         {number("minMs", 80, 5000)}{number("minConsonantMs", 15, 5000)}
         {number("minMidi", null, 127)}{number("maxMidi", null, 127)}{number("targetMidi", null, 127)}{number("octaveSize", 12, 24)}

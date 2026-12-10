@@ -3685,11 +3685,18 @@ class VoiceLibraryColorEdit(TypedDict):
     name: str
 
 
+class VoiceLibraryPresearchBands(TypedDict):
+    color: str
+    mode: Literal["pronunciations", "transitions"]
+    cuts: list[int]
+
+
 class VoiceLibraryRole(VoiceLibraryCreate):
     id: str
     version: int
     archived: bool
     colors: list[VoiceLibraryColor]
+    presearchBands: NotRequired[list[VoiceLibraryPresearchBands]]
 
 
 class VoiceLibraryUpdateRole(TypedDict):
@@ -3699,6 +3706,7 @@ class VoiceLibraryUpdateRole(TypedDict):
     archived: NotRequired[bool]
     character: NotRequired[str | None]
     colorEdit: NotRequired[VoiceLibraryColorEdit]
+    presearchBands: NotRequired[VoiceLibraryPresearchBands]
 
 
 class VoiceLibraryOverviewParams(IdParams):
@@ -3765,6 +3773,7 @@ class VoiceLibraryRaw(TypedDict):
     assetId: str
     assetVersion: int
     sourceId: str
+    segmentId: NotRequired[str]
     runId: str | None
     indexKey: str | None
     midi: float | None
@@ -3878,12 +3887,15 @@ class VoiceLibraryResultParams(VoiceLibraryCell):
     group: NotRequired[str]
     offset: NotRequired[int]
     limit: NotRequired[int]
+    focus: NotRequired[str]
 
 
 class VoiceLibraryGroup(TypedDict):
     id: str
     count: int
     items: list[VoiceLibraryRaw]
+    low: NotRequired[int]
+    high: NotRequired[int]
 
 
 class VoiceLibraryCoverage(TypedDict):
@@ -3902,6 +3914,53 @@ class VoiceLibraryResults(TypedDict):
 class VoiceLibraryCandidate(TypedDict):
     jobId: str
     candidateId: str
+
+
+class VoiceLibraryPriority(TypedDict):
+    key: str
+    midi: int
+
+
+class VoiceLibraryRecommend(TypedDict):
+    roleId: str
+    color: NotRequired[str]
+    mode: NotRequired[Literal["pronunciations", "transitions"]]
+    recalculate: NotRequired[bool]
+    cuts: NotRequired[list[int]]
+    priorities: NotRequired[list[VoiceLibraryPriority]]
+
+
+class VoiceLibraryBand(TypedDict):
+    low: int
+    high: int
+    start: int
+    end: int
+    target: int
+    total: int
+    reviewed: int
+    reserved: int
+    missing: int
+
+
+class VoiceLibraryGap(TypedDict):
+    key: str
+    band: int
+    target: int
+    low: int
+    high: int
+    reviewed: int
+    strong: int
+    available: int
+    priority: bool
+    outside: bool
+    candidate: VoiceLibraryCandidate | None
+
+
+class VoiceLibraryRecommendation(TypedDict):
+    jobId: str | None
+    cuts: list[int]
+    bands: list[VoiceLibraryBand]
+    gaps: list[VoiceLibraryGap]
 
 
 class VoiceLibraryManual(TypedDict):

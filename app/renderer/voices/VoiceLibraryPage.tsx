@@ -10,6 +10,7 @@ import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { PeopleField, ScopeFields } from "./ScopeFields";
 import { VoiceCell } from "./VoiceCell";
+import { PresearchRecommendations, type ReviewJump } from "./PresearchRecommendations";
 import { label, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
@@ -88,6 +89,8 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const [draftScope, setDraftScope] = useState<VoiceLibraryScope | null>(null);
   const [add, setAdd] = useState("");
   const [job, setJob] = useState<JobSummary | null>(null);
+  const [showPlan, setShowPlan] = useState(false);
+  const [review, setReview] = useState<ReviewJump | null>(null);
   const next = useGeneration();
   const transitionVowel = transition.split(">")[0] ?? "i";
   const key = view === "pronunciations" ? pronunciation : transition;
@@ -138,10 +141,17 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
       refresh();
     }, report);
   };
-  const presearch = () => void call("voiceLibrary.search", { roleId: id, color, mode: view }).then(setJob, report);
+  const presearch = () => {
+    setShowPlan(true);
+    void call("voiceLibrary.search", { roleId: id, color, mode: view }).then(setJob, report);
+  };
+  const selectCell = (key: string) => {
+    setReview(null);
+    (view === "pronunciations" ? setPronunciation : setTransition)(key);
+  };
   const gridKeys = new Set([...overview.grid.vowels, ...[...overview.grid.rows, ...overview.grid.extendedRows].flatMap((row) => [row.head, ...row.cells])]);
   const cell = (key_: string) => <CellButton key={key_} item={found.get(key_)} cell={key_} selected={view === "pronunciations" ? key_ === pronunciation : key_ === transition}
-    onPress={() => (view === "pronunciations" ? setPronunciation : setTransition)(key_)} />;
+    onPress={() => selectCell(key_)} />;
   const rows = (items: VoiceLibraryGridRow[]) => items.map((row) => <tr key={row.head}><th scope="row">{cell(row.head)}</th>
     {row.cells.map((key, i) => <td key={i}>{key ? cell(key) : null}</td>)}</tr>);
   const saveColor = () => {
@@ -158,14 +168,14 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   return <div className={s.workbench}>
     <header className={s.toolbar}>
       <div className={s.actions}><Button variant="flat" icon={<ArrowLeft />} onPress={close}>{t("voices.back")}</Button><h2 data-user-data>{role.name}</h2></div>
-      <Segmented<View> value={view} onChange={setView} label={t("voices.views")} options={[
+      <Segmented<View> value={view} onChange={(value) => { setReview(null); setView(value); }} label={t("voices.views")} options={[
         { id: "pronunciations", label: t("voices.pronunciations") }, { id: "transitions", label: t("voices.transitions") },
       ]} testId="voice-library-views" />
     </header>
     <div className={s.layout}>
       <aside className={s.navigator}>
         {role.colors.length > 1 && <Select label={t("voices.color")} value={color} onChange={(next) => {
-          setColor(next); setJob(null); setRenameColor(false); setColorName("");
+          setColor(next); setReview(null); setJob(null); setRenameColor(false); setColorName("");
         }} options={role.colors.map((c) => ({ id: c.id, label: c.id === "main" ? t("voices.mainColor") : c.name }))} testId="voice-library-color" />}
         <Disclosure title={t("voices.manageColors")}>
           <div className={s.actions}>
@@ -193,13 +203,13 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
         </> : <>
           <h3>{t("voices.frontVowel")}</h3>
           <Segmented value={transitionVowel} label={t("voices.frontVowel")} options={vowels.map((v) => ({ id: v, label: v }))}
-            onChange={(v) => setTransition(`${v}>${transition.split(">")[1] ?? "k"}`)} />
+            onChange={(v) => selectCell(`${v}>${transition.split(">")[1] ?? "k"}`)} />
           <div className={s.summary}>{(["raw", "assembled", "pending", "missing"] as const).map((state, i) => {
             const counts = watched.filter((v) => (v.raw ? 0 : v.assembled ? 1 : v.suggestions ? 2 : 3) === i).length;
             return <span key={state}>{t(`voices.${state}`)} <b className="num">{counts}</b></span>;
           })}</div>
           <Select label={t("voices.transitionTarget")} value={transition.split(">")[1] ?? "k"}
-            onChange={(key) => setTransition(`${transitionVowel}>${key}`)}
+            onChange={(key) => selectCell(`${transitionVowel}>${key}`)}
             options={[...new Set([...gridKeys, ...extras, transition.split(">")[1]])].flatMap((key) => key ? [{ id: key, label: label(key) }] : [])} />
           <div className={s.extensions}>{[...new Set([transition, ...transitions.map((v) => v.key)])].map(cell)}</div>
         </>}
@@ -224,7 +234,18 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
           }}>{t("voices.saveScope")}</Button>
         </Disclosure>
       </aside>
-      <VoiceCell key={`${color}:${key}`} role={role} cell={key} color={color} refresh={refresh} />
+      <div className={s.detail}>
+        <div className={s.actions}>
+          <Button variant="flat" size="sm" aria-expanded={showPlan} onPress={() => setShowPlan((open) => !open)}
+            data-testid="voice-library-plan-toggle">{t("voices.plan.title")}</Button>
+        </div>
+        <PresearchRecommendations key={`${color}:${view}`} role={role} color={color} mode={view} open={showPlan} jump={(value) => {
+          selectCell(value.key);
+          setReview(value);
+          setShowPlan(false);
+        }} />
+        <VoiceCell key={`${color}:${key}`} role={role} cell={key} color={color} refresh={refresh} jump={review?.key === key ? review : null} />
+      </div>
     </div>
   </div>;
 }

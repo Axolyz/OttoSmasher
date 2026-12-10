@@ -270,7 +270,7 @@ def _scan(conn, speech, batch, queries, character, scope, options, coverage, res
                 candidate = {
                     "id": identity, "speaker": who.removeprefix("character:") if who else None, "transition": transition, "issues": issues, "sampleId": sid, "sampleVersion": s["version"], "name": s["name"],
                     "assetId": asset, "assetVersion": s["asset_version"], "sourceId": s["source_id"],
-                    "runId": segment["runId"], "indexKey": known[0], "midi": midi, "spread": spread,
+                    "segmentId": segment["segmentId"], "runId": segment["runId"], "indexKey": known[0], "midi": midi, "spread": spread,
                     "effectiveMs": duration, "evidence": "indexed" if ix is not None else "alignment",
                     "start": first, "end": end, "onset": onset, "fixed": fixed,
                     "contextStart": s["start"], "contextEnd": s["end"],
