@@ -165,6 +165,9 @@ export const Timeline = forwardRef<
     onSelection: (s: Sel | null) => void;
     /** 选区的颜色：默认主色；gold = 拉平台的“内部拉平”内区（规格 11 §11.2） */
     selectionTone?: "accent" | "gold";
+    /** 可独立拖动的时间点。把手按行排开，重合时仍能分别操作。 */
+    markers?: ReadonlyArray<{ id: string; time: number; label: string }>;
+    onMoveMarker?: (id: string, time: number) => void;
     /** 检索命中框（UI_PLAN §2.4：定位命中后画在波形上；绿 = 严格、琥珀 = 近似） */
     hitBox?: { a: number; b: number; approx?: boolean } | null;
     onSeek: (t: number) => void;
@@ -683,6 +686,26 @@ export const Timeline = forwardRef<
           ctx.fillRect(Math.round(xa) - 1, waveTop, 2, waveH);
           ctx.fillRect(Math.round(xb) - 1, waveTop, 2, waveH);
         }
+        p.markers?.forEach((marker, i) => {
+          const px = Math.round(x(marker.time));
+          const y = waveTop + 11 + i * 17;
+          ctx.strokeStyle = cssVar(i % 2 ? "--gold" : "--accent");
+          ctx.beginPath();
+          ctx.moveTo(px + 0.5, waveTop);
+          ctx.lineTo(px + 0.5, waveTop + waveH);
+          ctx.stroke();
+          const alignLeft = px > size.w / 2;
+          ctx.font = "11px sans-serif";
+          const w = ctx.measureText(marker.label).width + 10;
+          const x0 = alignLeft ? px - w : px;
+          ctx.fillStyle = cssVar("--bg");
+          ctx.fillRect(x0, y - 7, w, 14);
+          ctx.strokeRect(x0, y - 7, w, 14);
+          ctx.fillStyle = cssVar("--text");
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(marker.label, x0 + 5, y);
+        });
         if (p.hitBox) {
           const xa = x(p.hitBox.a);
           const xb = x(p.hitBox.b);
@@ -732,6 +755,7 @@ export const Timeline = forwardRef<
     return Math.max(lo, Math.min(lo + extent, duration, v0 + ((clientX - r.left) / r.width) * (v1 - v0)));
   };
   const drag = useRef<null | { kind: "new" | "a" | "b" | "overview"; x0: number; t0: number; moved: boolean; shift: boolean }>(null);
+  const point = useRef<string | null>(null);
   const edge = useRef<null | { all: Boundary[]; i: number; lim: [number, number]; bands: EditBand[] }>(null);
   const editable = (): EditBand[] => (propsRef.current.overlay?.bands ?? []).filter((x) => x.id).map((x) => ({ key: x.id!, a: x.a, b: x.b }));
   const toX = (tt: number) => {
@@ -753,6 +777,17 @@ export const Timeline = forwardRef<
     return k;
   };
 
+  const markerAt = (e: React.PointerEvent) => {
+    const rect = wrap.current!.getBoundingClientRect();
+    const localX = e.clientX - rect.left;
+    const row = Math.round((e.clientY - rect.top - waveTop - 11) / 17);
+    const marker = propsRef.current.markers?.[row];
+    const [a, b] = viewRef.current;
+    const px = marker ? ((marker.time - a) / (b - a)) * rect.width : -1000;
+    return marker && (px > rect.width / 2 ? localX >= px - 65 && localX <= px + 4 : localX >= px - 4 && localX <= px + 65)
+      ? marker.id : null;
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     if (e.altKey) {
@@ -770,6 +805,8 @@ export const Timeline = forwardRef<
     const r = wrap.current!.getBoundingClientRect();
     const y = e.clientY - r.top;
     (e.target as Element).setPointerCapture(e.pointerId);
+    point.current = markerAt(e);
+    if (point.current) return;
     if (propsRef.current.editing && y >= waveTop && y < waveTop + waveH) {
       // 编辑模式：按在边界上 = 拖边界；按在区间里 = 让表单显示它
       const bands = editable();
@@ -817,6 +854,10 @@ export const Timeline = forwardRef<
     drag.current = { kind: "new", x0: e.clientX, t0: tt, moved: false, shift: e.shiftKey };
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    if (point.current) {
+      propsRef.current.onMoveMarker?.(point.current, timeAt(e.clientX));
+      return;
+    }
     const ed = edge.current;
     if (ed) {
       const moved = moveBoundary(ed.bands, ed.all[ed.i]!, timeAt(e.clientX), ed.lim);
@@ -848,7 +889,7 @@ export const Timeline = forwardRef<
         const r = el.getBoundingClientRect();
         const [v0, v1] = viewRef.current;
         const px = (q: number) => r.left + ((q - v0) / (v1 - v0)) * r.width;
-        const near = Math.abs(e.clientX - px(sel.a)) <= HANDLE_PX || Math.abs(e.clientX - px(sel.b)) <= HANDLE_PX;
+        const near = Boolean(markerAt(e)) || Math.abs(e.clientX - px(sel.a)) <= HANDLE_PX || Math.abs(e.clientX - px(sel.b)) <= HANDLE_PX;
         el.style.cursor = near ? "ew-resize" : "text";
       }
       return;
@@ -876,6 +917,7 @@ export const Timeline = forwardRef<
     }
   };
   const onPointerUp = () => {
+    point.current = null;
     edge.current = null;
     const d = drag.current;
     drag.current = null;
@@ -941,6 +983,7 @@ export const Timeline = forwardRef<
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={() => { point.current = null; edge.current = null; drag.current = null; }}
       onPointerLeave={() => (hover.current = null)}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}

@@ -3,15 +3,18 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { launch } from "./helpers";
 
-test("三页常驻、设置走编辑通道且可撤销、任务可取消与重试", async () => {
+test("四页常驻、设置走编辑通道且可撤销、任务可取消与重试", async () => {
   const { app, page } = await launch();
-  // 三页常驻：切页只隐藏
+  // 四页常驻：切页只隐藏
   await page.getByTestId("nav-sources").click();
   await expect(page.getByTestId("page-sources")).toBeVisible();
   await expect(page.getByTestId("page-library")).toBeHidden();
   expect(await page.getByTestId("page-library").count()).toBe(1);
   await page.keyboard.press("ControlOrMeta+3");
   await expect(page.getByTestId("page-tools")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+4");
+  await expect(page.getByTestId("page-voices")).toBeVisible();
+  await expect(page.getByTestId("page-tools")).toBeHidden();
 
   // 设置：改轻量并发 2 → 3，再撤销
   await page.keyboard.press("ControlOrMeta+,");
@@ -34,6 +37,7 @@ test("三页常驻、设置走编辑通道且可撤销、任务可取消与重�
   })).toBe(true);
 
   // 任务：起一个带子进程的长任务，取消；再重试，再取消
+  await page.getByTestId("nav-tools").click();
   await page.getByTestId("specimen-toggle").click();
   await expect(page.getByTestId("specimen")).toBeVisible();
   await page.getByRole("button", { name: /60/ }).click();

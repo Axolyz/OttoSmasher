@@ -10,6 +10,7 @@ import { SourcesPage } from "../sources/SourcesPage";
 import { fileSize } from "../format";
 import { onAuditionState } from "../state/audition";
 import { type Page, useApp, visiblePages } from "../state/store";
+import { VoiceLibraryPage } from "../voices/VoiceLibraryPage";
 import { ToolsPage } from "../tools/ToolsPage";
 import { SpeechDialog } from "./SpeechDialog";
 import { FlattenSheet } from "./FlattenSheet";
@@ -154,7 +155,7 @@ export function App() {
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         st.setPaletteOpen(!useApp.getState().paletteOpen);
-      } else if (mod && ["1", "2", "3"].includes(e.key)) {
+      } else if (mod && ["1", "2", "3", "4"].includes(e.key)) {
         e.preventDefault();
         const target = visiblePages()[Number(e.key) - 1];
         if (target) {
@@ -196,6 +197,9 @@ export function App() {
           <div className={`${s.page} ${st.page === "tools" ? "" : s.hidden}`}>
             <ToolsPage active={st.page === "tools"} />
           </div>
+          <div className={`${s.page} ${st.page === "voices" ? "" : s.hidden}`}>
+            <VoiceLibraryPage active={st.page === "voices"} />
+          </div>
         </div>
         <Dock />
       </div>
@@ -213,7 +217,7 @@ export function App() {
           <tbody>
             {[
               ["⌘K", t("top.command")],
-              ["⌘1 / ⌘2 / ⌘3", t("shortcuts.pages")],
+              ["⌘1 / ⌘2 / ⌘3 / ⌘4", t("shortcuts.pages")],
               ["⌘,", t("shortcuts.settings")],
               ["⌘J", t("shortcuts.tasks")],
               ["⌘Z", t("shortcuts.undo")],

@@ -427,6 +427,9 @@ _register(EntitySpec("voicebank_project", "voicebank_project", {
     "state": FieldSpec(v_json, json=True),
 }, internal=True))
 
+_register(EntitySpec("voice_library_role", "voice_library_role", {"state": FieldSpec(v_json, json=True)}, internal=True))
+_register(EntitySpec("voice_library_entry", "voice_library_entry", {"state": FieldSpec(v_json, json=True)}, internal=True))
+
 _BOOL_COLUMNS = {"starred", "deleted", "user_edited", "independent", "bind_pictures", "edited", "speaker_edited", "speakers_withheld"}
 # 段长度上限（秒）：采样读段的查询用它作下界（3 万条时保持 0.1 秒级）
 SEGMENT_MAX = 120.0

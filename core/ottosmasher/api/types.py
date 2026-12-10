@@ -3662,3 +3662,260 @@ class VoicebankExportResultRow(TypedDict):
     label: str
     status: Literal["queued", "ok", "failed"]
     error: ErrorWire | None
+
+
+class VoiceLibraryScope(TypedDict):
+    filters: NotRequired[SampleFilter]
+    sampleIds: NotRequired[list[str]]
+
+
+class VoiceLibraryCreate(TypedDict):
+    name: str
+    character: str
+    scope: NotRequired[VoiceLibraryScope]
+
+
+class VoiceLibraryRole(VoiceLibraryCreate):
+    id: str
+    version: int
+    archived: bool
+
+
+class VoiceLibraryUpdateRole(TypedDict):
+    id: str
+    version: int
+    scope: NotRequired[VoiceLibraryScope]
+    archived: NotRequired[bool]
+
+
+class VoiceLibraryCell(TypedDict):
+    roleId: str
+    key: str
+
+
+class VoiceLibraryVersion(VoiceLibraryCell):
+    version: int
+
+
+class VoiceLibraryGridRow(TypedDict):
+    head: str
+    cells: list[str | None]
+
+
+class VoiceLibraryGrid(TypedDict):
+    vowels: list[str]
+    rows: list[VoiceLibraryGridRow]
+    extras: list[str]
+
+
+class VoiceLibraryCount(TypedDict):
+    key: str
+    listed: bool
+    raw: int
+    assembled: int
+    suggestions: int
+
+
+class VoiceLibraryOverview(TypedDict):
+    role: VoiceLibraryRole
+    grid: VoiceLibraryGrid
+    entries: list[VoiceLibraryCount]
+
+
+class VoiceLibraryMarks(TypedDict):
+    start: NotRequired[float]
+    end: NotRequired[float]
+    onset: NotRequired[float]
+    fixed: NotRequired[float]
+
+
+class VoiceLibraryRaw(TypedDict):
+    id: str
+    sampleId: str | None
+    sampleVersion: int | None
+    name: str
+    assetId: str
+    assetVersion: int
+    sourceId: str
+    runId: str | None
+    indexKey: str | None
+    midi: float | None
+    spread: float | None
+    effectiveMs: float
+    evidence: Literal["indexed", "alignment", "manual"]
+    start: float
+    end: float
+    onset: float
+    fixed: float
+    contextStart: float
+    contextEnd: float
+    sourceStart: float
+    sourceEnd: float
+
+
+class VoiceLibraryPartRef(TypedDict):
+    key: str
+    takeId: str
+    revision: int
+    gainDb: NotRequired[float]
+    joinMs: NotRequired[float]
+    marks: NotRequired[VoiceLibraryMarks]
+
+
+class VoiceLibraryPart(VoiceLibraryPartRef):
+    raw: VoiceLibraryRaw
+
+
+class VoiceLibraryTake(TypedDict):
+    id: str
+    revision: int
+    kind: Literal["raw", "assembled"]
+    raw: VoiceLibraryRaw | None
+    parts: list[VoiceLibraryPart]
+    anchor: int | None
+    universal: bool
+    actor: str
+    session: str | None
+    stale: bool
+
+
+class VoiceLibraryComponent(TypedDict):
+    key: str
+    take: VoiceLibraryTake
+
+
+class VoiceLibraryRegion(TypedDict):
+    takeId: str
+    low: int
+    high: int
+
+
+class VoiceLibraryOptions(TypedDict):
+    minMidi: NotRequired[float]
+    maxMidi: NotRequired[float]
+    targetMidi: NotRequired[float]
+    minMs: NotRequired[float]
+    minConsonantMs: NotRequired[float]
+    ranking: NotRequired[Literal["duration", "stable"]]
+    previous: NotRequired[str]
+    next: NotRequired[str]
+    octaveSize: NotRequired[int]
+
+
+class VoiceLibrarySearch(TypedDict):
+    roleId: str
+    mode: NotRequired[Literal["local", "pronunciations", "transitions"]]
+    keys: NotRequired[list[str]]
+    scope: NotRequired[VoiceLibraryScope]
+    options: NotRequired[VoiceLibraryOptions]
+
+
+class VoiceLibraryJob(TypedDict):
+    id: str
+    status: str
+    options: VoiceLibraryOptions
+    scope: VoiceLibraryScope
+
+
+class VoiceLibraryExclusion(TypedDict):
+    id: str
+    name: str
+    assetId: str
+    sourceStart: float
+    sourceEnd: float
+    actor: str
+    session: str | None
+
+
+class VoiceLibraryEntry(TypedDict):
+    id: str
+    version: int
+    key: str
+    listed: bool
+    takes: list[VoiceLibraryTake]
+    excluded: list[VoiceLibraryExclusion]
+    regions: list[VoiceLibraryRegion]
+    boundaries: dict[str, int]
+    local: VoiceLibraryJob | None
+    presearch: VoiceLibraryJob | None
+
+
+class VoiceLibraryResultParams(VoiceLibraryCell):
+    jobId: str
+    group: NotRequired[str]
+    offset: NotRequired[int]
+    limit: NotRequired[int]
+
+
+class VoiceLibraryGroup(TypedDict):
+    id: str
+    count: int
+    items: list[VoiceLibraryRaw]
+
+
+class VoiceLibraryCoverage(TypedDict):
+    included: int
+    unavailable: int
+    fallback: int
+    changed: int
+
+
+class VoiceLibraryResults(TypedDict):
+    groups: list[VoiceLibraryGroup]
+    filtered: int
+    coverage: VoiceLibraryCoverage
+
+
+class VoiceLibraryCandidate(TypedDict):
+    jobId: str
+    candidateId: str
+
+
+class VoiceLibraryManual(TypedDict):
+    sampleId: NotRequired[str]
+    assetId: NotRequired[str]
+    sourceVersion: int
+    start: float
+    end: float
+    onset: NotRequired[float]
+    fixed: NotRequired[float]
+
+
+class VoiceLibraryEdit(VoiceLibraryVersion):
+    op: Literal["list", "adopt", "add", "assemble", "exclude", "restore", "remove", "revise", "anchor", "boundary"]
+    listed: NotRequired[bool]
+    takeId: NotRequired[str]
+    candidate: NotRequired[VoiceLibraryCandidate]
+    manual: NotRequired[VoiceLibraryManual]
+    parts: NotRequired[list[VoiceLibraryPartRef]]
+    marks: NotRequired[VoiceLibraryMarks]
+    midi: NotRequired[int | None]
+    universal: NotRequired[bool]
+    leftId: NotRequired[str]
+    rightId: NotRequired[str]
+    excludedId: NotRequired[str]
+
+
+class VoiceLibraryAudition(VoiceLibraryCell):
+    takeId: NotRequired[str]
+    candidate: NotRequired[VoiceLibraryCandidate]
+    manual: NotRequired[VoiceLibraryManual]
+    parts: NotRequired[list[VoiceLibraryPartRef]]
+    marks: NotRequired[VoiceLibraryMarks]
+    mode: NotRequired[Literal["cut", "context", "loop"]]
+
+
+class VoiceLibraryRender(TypedDict):
+    key: str
+    duration: float
+
+
+class VoiceLibraryAudio(TypedDict):
+    audio: AssetRangeParams | None
+    render: VoiceLibraryRender | None
+
+
+class VoiceLibraryChanged(TypedDict):
+    id: str
+    key: NotRequired[str]
+    version: NotRequired[int]

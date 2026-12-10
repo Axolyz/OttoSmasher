@@ -14,8 +14,8 @@ from ottosmasher.cli import skills
 from ottosmasher.cli.main import GUIDE, main
 from ottosmasher.core.settings import SPECS
 
-CMD_RE = re.compile(r"`([a-z]+\.[a-zA-Z0-9]+)")
-CALL_RE = re.compile(r"otto call ([a-z]+\.[a-zA-Z]+) '(\{.*?\})'")
+CMD_RE = re.compile(r"`([a-z][a-zA-Z]*\.[a-zA-Z0-9]+)")
+CALL_RE = re.compile(r"otto call ([a-z][a-zA-Z]*\.[a-zA-Z]+) '(\{.*?\})'")
 LANGS = ("en", "zh-CN")
 SKILLS = GUIDE / "skills"
 

@@ -72,6 +72,7 @@ EVENTS: dict[str, tuple[Any, str]] = {
     "core.ready": (T.Hello, "Core opened the workspace and accepts requests."),
     "core.fatal": (T.ErrorWire, "Core could not open the workspace and is exiting."),
     "data.changed": (dict[str, list[str]], "User data changed: entity -> ids. Re-read what you show; nothing refreshes by itself."),
+    "voiceLibrary.changed": (T.VoiceLibraryChanged, "A role or one of its voice library cells changed."),
     "voicebanks.changed": (T.VoicebankVersionParams, "A voicebank project changed; read its latest version."),
     "job.updated": (T.JobSummary, "A job was queued, progressed or finished (status succeeded / failed / cancelled / interrupted)."),
     "jobs.pruned": (NoPayload, "Old jobs were deleted; refresh the task list."),

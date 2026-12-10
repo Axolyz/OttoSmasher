@@ -28,6 +28,10 @@ class CoreError(Exception):
 _RULE_ARGS = ("reason", "max", "detail", "group", "sample")
 
 ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
+    "voice-library-invalid": (("reason",), "The voice library operation or value is invalid."),
+    "voice-library-not-found": (("id",), "The requested voice library item does not exist."),
+    "voice-library-changed": (("id", "expected", "actual"), "The voice library item was edited elsewhere."),
+    "voice-library-stale": (("id",), "The source audio or analysis associated with this recording changed."),
     "voicebank-invalid": (("reason",), "The voicebank project operation or value is invalid."),
     "voicebank-not-found": (("id",), "No such voicebank project."),
     "voicebank-changed": (("expected", "actual"), "The voicebank project has changed since you opened it."),

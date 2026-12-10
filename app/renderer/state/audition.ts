@@ -12,7 +12,7 @@ type AuditionTarget =
   | { kind: "sample"; sampleId: string }
   | { kind: "hit"; ref: HitRefParams }
   | { kind: "stem"; assetId: string }
-  | { kind: "voicebank"; id: string }
+  | { kind: "voicebank" | "voiceLibrary"; id: string }
   | { kind: "flatten" };
 
 interface AuditionRequest {
@@ -24,7 +24,7 @@ interface AuditionRequest {
 
 type AuditionAudio =
   | { assetId: string; start: number; end: number; loop?: boolean } // 资产局部秒
-  | (Pick<RhythmRendered, "key" | "duration" | "plan" | "bpm" | "originalSpeed"> & { assetStart?: number });
+  | (Pick<RhythmRendered, "key" | "duration" | "plan" | "bpm" | "originalSpeed"> & { assetStart?: number; loop?: boolean });
 
 export type AuditionDetails = Pick<RhythmRendered, "duration" | "plan" | "bpm" | "originalSpeed"> & {
   assetStart: number | null; // 只有能从试听本地秒换算到资产局部秒时才有值
@@ -120,7 +120,7 @@ export async function startAudition(
       const sampleId = target.kind === "sample" ? target.sampleId : undefined;
       await window.otto.player.audition(audio.assetId, audio.start, audio.end, audio.loop, sampleId, onBegin);
     } else {
-      await window.otto.player.auditionRender(audio.key, false, onBegin);
+      await window.otto.player.auditionRender(audio.key, audio.loop, onBegin);
     }
   } catch (e) {
     if (isCurrent()) {

@@ -1,0 +1,521 @@
+"""Role voice libraries, versioned cell edits and task-owned suggestions (ARCHITECTURE §4.11)."""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import os
+import sqlite3
+from contextlib import closing
+from typing import Any
+
+from ..domain.mapping import Mapping
+from ..media import wavfile
+from ..store.db import connect
+from . import actor, assets as asset_store
+from .clock import now_iso
+from .edits import dumps, loads, new_id
+from .errors import CoreError
+from .search_index import speech_keys
+from .voice_library_phones import VOWELS, all_pronunciations, grid, split
+from .voice_library_search import DEFAULTS, KIND, RESULT_DB, Frames
+
+
+def invalid(reason: str) -> CoreError:
+    return CoreError("voice-library-invalid", reason=reason)
+
+
+def _digest(*parts) -> str:
+    return hashlib.sha256(dumps(parts).encode()).hexdigest()[:32]
+
+
+def _version(row: Any, expected: int, identity: str) -> None:
+    actual = row["version"] if row else 0
+    if expected != actual:
+        raise CoreError("voice-library-changed", id=identity, expected=expected, actual=actual)
+
+
+def _required(row, identity):
+    if row is None:
+        raise CoreError("voice-library-not-found", id=identity)
+    return row
+
+
+def _empty(key: str) -> dict:
+    return {"key": key, "listed": False, "takes": [], "excluded": [], "boundaries": {}}
+
+
+def pitch_regions(state: dict) -> list[dict]:
+    anchors = sorted((t["anchor"], t["id"]) for t in state["takes"] if t["anchor"] is not None)
+    if not anchors:
+        return [{"takeId": t["id"], "low": 0, "high": 127} for t in state["takes"] if t["universal"]]
+    start, regions = 0, []
+    for (low, left), (high, right) in zip(anchors, anchors[1:]):
+        edge = state["boundaries"].get(f"{left}:{right}", math.ceil((low + high) / 2))
+        regions.append({"takeId": left, "low": start, "high": edge - 1})
+        start = edge
+    return [*regions, {"takeId": anchors[-1][1], "low": start, "high": 127}]
+
+
+class VoiceLibrary:
+    def __init__(self, conn, ws, jobs, samples, speech, rhythm, edits):
+        self.conn, self.ws, self.jobs = conn, ws, jobs
+        self.samples, self.speech, self.rhythm, self.edits = samples, speech, rhythm, edits
+
+    def _role(self, role_id: str, writable: bool = False):
+        row = _required(self.conn.execute("SELECT * FROM voice_library_role WHERE id=?", (role_id,)).fetchone(), role_id)
+        role = {"id": role_id, "version": row["version"], **loads(row["state"])}
+        if writable and role["archived"]:
+            raise invalid("archived")
+        return role
+
+    def _entry(self, role_id: str, key: str):
+        split(key)
+        identity = _digest(role_id, key)
+        row = self.conn.execute("SELECT * FROM voice_library_entry WHERE id=?", (identity,)).fetchone()
+        return identity, row, loads(row["state"]) if row else _empty(key)
+
+    def roles(self):
+        return [{"id": r["id"], "version": r["version"], **loads(r["state"])}
+                for r in self.conn.execute("SELECT * FROM voice_library_role ORDER BY updated_at DESC,id")]
+
+    def create(self, p):
+        name, character = p["name"].strip(), p["character"].strip()
+        if not 0 < len(name) <= 120 or not character.startswith("character:") or len(character) <= len("character:"):
+            raise invalid("role")
+        scope = p.get("scope", {})
+        self._scope(scope)
+        role_id, now = new_id(), now_iso()
+        state = {"name": name, "character": character, "scope": scope, "archived": False}
+        self.conn.execute("INSERT INTO voice_library_role(id,state,created_at,updated_at) VALUES (?,?,?,?)",
+                          (role_id, dumps(state), now, now))
+        return self._role(role_id)
+
+    def update_role(self, p):
+        role = self._role(p["id"])
+        _version(role, p["version"], p["id"])
+        state = {k: role[k] for k in ("name", "character", "scope", "archived")}
+        if "scope" in p:
+            self._scope(p["scope"])
+            state["scope"] = p["scope"]
+        if "archived" in p:
+            state["archived"] = p["archived"]
+        self._save("voice_library_role", role["id"], role["version"], state, role["name"])
+        return self._role(role["id"])
+
+    def _scope(self, scope):
+        exact = scope.get("sampleIds")
+        filters = scope.get("filters", {})
+        if exact is not None:
+            exact = list(dict.fromkeys(exact))
+            if not filters:
+                available = self.samples.rows_by_id(exact)
+                return [sid for sid in exact if sid in available]
+        ids = self.samples.ids(**filters)
+        if exact is None:
+            return ids
+        matches = set(ids)
+        return [sid for sid in exact if sid in matches]
+
+    def _job_rows(self, role_id):
+        return self.conn.execute(
+            """SELECT id,status,json_extract(params,'$.mode') AS mode,json_extract(params,'$.keys') AS keys,
+                       json_extract(params,'$.options') AS options,json_extract(params,'$.scope') AS scope
+                FROM job WHERE kind=? AND json_extract(affects,'$.voiceLibrary[0]')=? ORDER BY rowid DESC""",
+            (KIND, role_id),
+        )
+
+    def overview(self, role_id: str):
+        role = self._role(role_id)
+        states = [loads(r["state"]) for r in self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role_id,))]
+        entries = {s["key"]: {
+            "key": s["key"], "listed": s["listed"], "raw": sum(t["kind"] == "raw" for t in s["takes"]),
+            "assembled": sum(t["kind"] == "assembled" for t in s["takes"]), "suggestions": 0,
+        } for s in states}
+        # Latest successful presearch per view, and latest local result per cell.
+        local, bulk = {}, {}
+        for job in self._job_rows(role_id):
+            if job["status"] != "succeeded":
+                continue
+            if job["mode"] == "local":
+                for key in loads(job["keys"]):
+                    local.setdefault(key, job["id"])
+            else:
+                bulk.setdefault(job["mode"], job["id"])
+        hidden = {s["key"]: {x["id"] for x in s["excluded"]} | {t["raw"]["id"] for t in s["takes"] if t["raw"]} for s in states}
+        for jid in set([*local.values(), *bulk.values()]):
+            path = self.jobs.jobs_dir / jid / RESULT_DB
+            if not path.is_file():
+                continue
+            with closing(connect(path, readonly=True)) as db:
+                db.create_function("visible", 2, lambda key, identity: identity not in hidden.get(key, ()), deterministic=True)
+                for key, n in db.execute("SELECT entry,COUNT(*) FROM candidate WHERE visible(entry,id) GROUP BY entry"):
+                    if jid != local.get(key, bulk.get("transitions" if ">" in key else "pronunciations")):
+                        continue
+                    row = entries.setdefault(key, {"key": key, "listed": False, "raw": 0, "assembled": 0, "suggestions": 0})
+                    row["suggestions"] = n
+        return {"role": role, "grid": grid(), "entries": list(entries.values())}
+
+    def entry(self, role_id, key):
+        self._role(role_id)
+        identity, row, state = self._entry(role_id, key)
+        local, presearch = None, None
+        for job in self._job_rows(role_id):
+            if job["status"] in ("cancelled", "failed", "interrupted"):
+                continue
+            if key not in loads(job["keys"]):
+                continue
+            item = {"id": job["id"], "status": job["status"], "options": loads(job["options"]), "scope": loads(job["scope"])}
+            if job["mode"] == "local" and local is None:
+                local = item
+            elif job["mode"] != "local" and presearch is None:
+                presearch = item
+            if local and presearch:
+                break
+        return {"id": identity, "version": row["version"] if row else 0, "key": key, "listed": state["listed"],
+                "takes": [dict(t, stale=self._stale(t)) for t in state["takes"]], "excluded": state["excluded"],
+                "regions": pitch_regions(state), "boundaries": state["boundaries"], "local": local, "presearch": presearch}
+
+    def search(self, p):
+        role = self._role(p["roleId"], writable=True)
+        mode = p.get("mode", "local" if p.get("keys") else "pronunciations")
+        if not p.get("keys") and mode == "local":
+            raise invalid("entry")
+        basic = all_pronunciations()
+        custom = [loads(row[0])["key"] for row in self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role["id"],))]
+        targets = list(dict.fromkeys([*basic, *(k for k in custom if ">" not in k)]))
+        automatic = targets if mode != "transitions" else [f"{v}>{key}" for v in VOWELS for key in targets]
+        keys = list(dict.fromkeys(p.get("keys") or automatic))
+        if len(keys) > 2500:
+            raise invalid("entry")
+        for key in keys:
+            split(key)
+        options = DEFAULTS | p.get("options", {})
+        lo, hi = options.get("minMidi", 0), options.get("maxMidi", 127)
+        if not 0 <= lo <= hi <= 127 or not 1 <= options["octaveSize"] <= 24 or not 0 <= options["minMs"] <= 5000 or not 0 <= options.get("minConsonantMs", 15) <= 5000:
+            raise invalid("search-options")
+        if "targetMidi" in options and not 0 <= options["targetMidi"] <= 127:
+            raise invalid("search-options")
+        scope = p.get("scope", role["scope"])
+        ids = self._scope(scope)
+        frozen = {sid: key[0] for sid, key in speech_keys(self.conn, ids, full_range=True).items()}
+        return self.jobs.submit(KIND, {
+            "roleId": role["id"], "character": role["character"], "scope": scope, "samples": frozen, "mode": mode, "keys": keys,
+            "options": options, "db": str(self.ws.db_path), "supportDir": str(self.speech.support_dir),
+        }, affects={"voiceLibrary": [role["id"]]})
+
+    def _result(self, role_id, job_id, key):
+        job = self.conn.execute("SELECT status,params,result FROM job WHERE id=? AND kind=?", (job_id, KIND)).fetchone()
+        p = loads(_required(job, job_id)["params"])
+        if p["roleId"] != role_id or key not in p["keys"] or job["status"] != "succeeded":
+            raise invalid("search-result")
+        return job, self.jobs.jobs_dir / job_id / RESULT_DB
+
+    def results(self, p):
+        key, role_id = p["key"], p["roleId"]
+        _, _, state = self._entry(role_id, key)
+        job, path = self._result(role_id, p["jobId"], key)
+        offset, limit = p.get("offset", 0), p.get("limit", 5)
+        if offset < 0 or not 1 <= limit <= 100:
+            raise invalid("page")
+        excluded = {x["id"] for x in state["excluded"]}
+        retained = {t["raw"]["id"] for t in state["takes"] if t["raw"]}
+        with closing(connect(path, readonly=True)) as db:
+            db.create_function("visible", 1, lambda id_: id_ not in excluded and id_ not in retained, deterministic=True)
+            groups = []
+            for group, count in db.execute("SELECT group_id,COUNT(*) FROM candidate WHERE entry=? AND visible(id) GROUP BY group_id "
+                                            "ORDER BY group_id='unknown',CAST(group_id AS INTEGER)", (key,)):
+                selected = p.get("group") in (None, group)
+                rows = db.execute("SELECT data FROM candidate WHERE entry=? AND group_id=? AND visible(id) ORDER BY rank LIMIT ? OFFSET ?",
+                                  (key, group, limit, offset)) if selected else ()
+                groups.append({"id": group, "count": count, "items": [loads(r[0]) for r in rows]})
+            filtered = db.execute("SELECT count FROM filtered WHERE entry=?", (key,)).fetchone()
+        return {"groups": groups, "filtered": filtered[0] if filtered else 0, "coverage": loads(job["result"])["coverage"]}
+
+    def _candidate(self, role_id, key, ref):
+        _, path = self._result(role_id, ref["jobId"], key)
+        with closing(connect(path, readonly=True)) as db:
+            row = db.execute("SELECT data FROM candidate WHERE entry=? AND id=?", (key, ref["candidateId"])).fetchone()
+        raw = loads(_required(row, ref["candidateId"])[0])
+        self._validate_raw(raw, analysis=True)
+        return raw
+
+    def manual(self, p):
+        raw = self._manual(p)
+        self._validate_raw(raw, analysis=True)
+        return raw
+
+    def _manual(self, p):
+        sample_id = p.get("sampleId")
+        if bool(sample_id) == bool(p.get("assetId")):
+            raise invalid("source")
+        sample = _required(self.samples.rows_by_id([sample_id]).get(sample_id), sample_id) if sample_id else None
+        asset_id = sample["asset_id"] if sample else p.get("assetId")
+        asset = _required(self.conn.execute("SELECT * FROM sound_asset WHERE id=?", (asset_id,)).fetchone(), asset_id)
+        start, end = p["start"], p["end"]
+        lo, hi = (sample["start"], sample["end"]) if sample else (0, asset["duration"])
+        if not lo <= start < end <= hi:
+            raise invalid("range")
+        if p.get("sourceVersion") != (sample["version"] if sample else asset["version"]):
+            raise CoreError("voice-library-stale", id=sample_id or asset_id)
+        mapping = Mapping.of(loads(asset["mapping"]))
+        return {"id": _digest(asset_id, start, end), "assetId": asset_id, "assetVersion": asset["version"],
+                "sampleId": sample_id, "sampleVersion": sample["version"] if sample else None,
+                "start": start, "end": end, "onset": p.get("onset", start), "fixed": p.get("fixed", start),
+                "contextStart": lo if sample else max(0, start - 0.5), "contextEnd": hi if sample else min(hi, end + 0.5),
+                "sourceId": asset["source_id"], "sourceStart": mapping.to_source(start), "sourceEnd": mapping.to_source(end),
+                "runId": None, "indexKey": None, "name": (sample or {}).get("name", asset["stem_name"] or asset_id),
+                "midi": None, "spread": None, "effectiveMs": (end-start)*1000, "evidence": "manual"}
+
+    def _validate_raw(self, raw, analysis=False, *, media=False):
+        asset = self.conn.execute("SELECT version,duration FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()
+        if not asset or asset["version"] != raw["assetVersion"]:
+            raise CoreError("voice-library-stale", id=raw["id"])
+        if not 0 <= raw["start"] <= raw["onset"] <= raw["fixed"] < raw["end"] <= asset["duration"]:
+            raise invalid("markers")
+        if media:
+            track = asset_store.get(self.conn, raw["assetId"])
+            _, _, file = asset_store.locate(self.conn, self.ws.root, track, raw["start"], raw["end"])
+            asset_store.check_media(file)
+        if analysis and raw["sampleId"]:
+            sample = self.samples.rows_by_id([raw["sampleId"]]).get(raw["sampleId"])
+            if not sample or sample["version"] != raw["sampleVersion"]:
+                raise CoreError("voice-library-stale", id=raw["id"])
+            if raw["indexKey"]:
+                k = speech_keys(self.conn, [raw["sampleId"]], full_range=True).get(raw["sampleId"])
+                if k is None or k[0] != raw["indexKey"]:
+                    raise CoreError("voice-library-stale", id=raw["id"])
+
+    def _stale(self, take):
+        try:
+            if take["raw"]:
+                self._validate_raw(take["raw"], analysis=True)
+            else:
+                for part in take["parts"]:
+                    self._validate_raw(part["raw"], analysis=True)
+            return False
+        except CoreError:
+            return True
+
+    def _marks(self, raw, marks, *, analysis=True, media=False):
+        updated = raw | marks
+        self._validate_raw(updated, analysis=analysis, media=media)
+        mapping = Mapping.of(loads(self.conn.execute("SELECT mapping FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()[0]))
+        updated.update(sourceStart=mapping.to_source(updated["start"]), sourceEnd=mapping.to_source(updated["end"]))
+        return updated
+
+    def _recut(self, key, raw, marks):
+        updated = self._marks(raw, marks, media=True)
+        phones, front = split(key)
+        is_voiced = phones[-1] in (*VOWELS, "N")
+        start = updated["onset"] if is_voiced else updated["start"]
+        end = updated["onset"] if front and not is_voiced else updated["end"]
+        changed = any(raw[mark] != updated[mark] for mark in ("start", "end", "onset"))
+        if (changed or raw["evidence"] == "manual") and (is_voiced or front):
+            midi, spread = Frames(self.speech, raw["assetId"], updated["start"], updated["end"]).pitch(start, end)
+            updated.update(midi=midi, spread=spread)
+        if changed:
+            updated["effectiveMs"] = (updated["end"] - start) * 1000
+        return updated
+
+    def components(self, role_id):
+        self._role(role_id)
+        return [{"key": s["key"], "take": dict(t, stale=self._stale(t))}
+                for row in self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role_id,))
+                for s in [loads(row[0])] for t in s["takes"] if t["raw"]]
+
+    def _parts(self, role_id, refs):
+        if not 2 <= len(refs) <= 8:
+            raise invalid("parts")
+        parts = []
+        for ref in refs:
+            _, _, state = self._entry(role_id, ref["key"])
+            take = _required(next((t for t in state["takes"] if t["id"] == ref["takeId"]), None), ref["takeId"])
+            _version({"version": take["revision"]}, ref["revision"], take["id"])
+            if not take["raw"] or abs(ref.get("gainDb", 0)) > 24 or not 0 <= ref.get("joinMs", 0) <= 100:
+                raise invalid("parts")
+            raw = self._marks(take["raw"], ref.get("marks", {}), media=True)
+            parts.append({**ref, "raw": raw})
+        return parts
+
+    def _save(self, entity, identity, version, state, name):
+        self.edits.apply({"label": {"code": "voice-library-edit", "args": {"name": name}}, "ops": [
+            {"entity": entity, "id": identity, "version": version, "fields": {"state": state}},
+        ]}, internal=True)
+
+    def edit(self, p):
+        role_id, key = p["roleId"], p["key"]
+        self._role(role_id, writable=True)
+        identity, row, state = self._entry(role_id, key)
+        _version(row, p["version"], identity)
+        op = p["op"]
+        take = next((t for t in state["takes"] if t["id"] == p.get("takeId")), None)
+        if op in ("adopt", "add", "assemble"):
+            self._add(state, p)
+        elif op == "list":
+            state["listed"] = p.get("listed", True)
+        elif op in ("exclude", "restore"):
+            candidate = p.get("candidate")
+            if op == "exclude":
+                if candidate is None:
+                    raise invalid("recording")
+                raw = self._candidate(role_id, key, candidate)
+                if not any(x["id"] == raw["id"] for x in state["excluded"]):
+                    kind, session = actor.current(self.conn)
+                    state["excluded"].append({k: raw[k] for k in ("id", "name", "assetId", "sourceStart", "sourceEnd")} |
+                                             {"actor": kind, "session": session})
+            else:
+                state["excluded"] = [x for x in state["excluded"] if x["id"] != p.get("excludedId")]
+        elif op == "boundary":
+            self._boundary(state, p)
+        else:
+            _required(take, p.get("takeId", ""))
+            if op == "remove":
+                state["takes"].remove(take)
+            elif op == "revise":
+                if take["raw"]:
+                    take["raw"] = self._recut(key, take["raw"], p.get("marks", {}))
+                else:
+                    take["parts"] = self._parts(role_id, p.get("parts", []))
+                take["revision"] = row["version"] + 1
+                take["actor"], take["session"] = actor.current(self.conn)
+            elif op == "anchor":
+                self._anchor(state, take, p)
+        neighbors = {(a["takeId"], b["takeId"]): (a["high"] + 1) for a, b in zip(pitch_regions(state), pitch_regions(state)[1:])}
+        state["boundaries"] = {f"{l}:{r}": edge for (l, r), edge in neighbors.items() if f"{l}:{r}" in state["boundaries"]}
+        if row is None:
+            now = now_iso()
+            self.conn.execute("INSERT INTO voice_library_entry(id,role_id,state,created_at,updated_at) VALUES (?,?,?,?,?)",
+                              (identity, role_id, dumps(_empty(key)), now, now))
+        self._save("voice_library_entry", identity, row["version"] if row else 1, state, key)
+        return self.entry(role_id, key)
+
+    def _add(self, state, p):
+        op, role_id, key = p["op"], p["roleId"], p["key"]
+        if op == "adopt" and not p.get("candidate") or op == "add" and not p.get("manual"):
+            raise invalid("recording")
+        raw = self._candidate(role_id, key, p["candidate"]) if op == "adopt" else self._manual(p["manual"]) if op == "add" else None
+        parts = self._parts(role_id, p.get("parts", [])) if op == "assemble" else []
+        if raw:
+            raw = self._recut(key, raw, p.get("marks", {}))
+            if any(x["id"] == raw["id"] for x in state["excluded"]):
+                raise invalid("excluded")
+            if any(t["raw"] and t["raw"]["id"] == raw["id"] for t in state["takes"]):
+                raise invalid("duplicate")
+        kind, session = actor.current(self.conn)
+        state["takes"].append({"id": new_id(), "revision": 1, "kind": "raw" if raw else "assembled", "raw": raw,
+                               "parts": parts, "anchor": None, "universal": False, "actor": kind, "session": session})
+        state["listed"] = True
+
+    def _anchor(self, state, take, p):
+        midi, universal = p.get("midi"), p.get("universal", False)
+        phones, front = split(state["key"])
+        if universal and (front or len(phones) != 1 or phones[0] in (*VOWELS, "N")):
+            raise invalid("anchor")
+        if midi is not None and (not 0 <= midi <= 127 or universal):
+            raise invalid("anchor")
+        if any(t["id"] != take["id"] and t["anchor"] == midi for t in state["takes"] if midi is not None):
+            raise invalid("duplicate-anchor")
+        if midi is not None or universal:
+            if self._stale(take):
+                raise CoreError("voice-library-stale", id=take["id"])
+            for t in state["takes"]:
+                if universal:
+                    t["anchor"] = None
+                t["universal"] = False
+        if midi != take["anchor"]:
+            state["boundaries"] = {k: v for k, v in state["boundaries"].items() if take["id"] not in k.split(":")}
+        take.update(anchor=midi, universal=universal)
+
+    def _boundary(self, state, p):
+        takes = {t["id"]: t["anchor"] for t in state["takes"] if t["anchor"] is not None}
+        left, right, edge = p.get("leftId"), p.get("rightId"), p.get("midi")
+        if left not in takes or right not in takes or not takes[left] < takes[right]:
+            raise invalid("boundary")
+        if any(takes[left] < v < takes[right] for v in takes.values()) or edge is not None and not takes[left] < edge <= takes[right]:
+            raise invalid("boundary")
+        key = f"{left}:{right}"
+        if edge is None:
+            state["boundaries"].pop(key, None)
+        else:
+            state["boundaries"][key] = edge
+
+    def undo(self, p):
+        role_id, key = p["roleId"], p["key"]
+        self._role(role_id, writable=True)
+        identity, row, _ = self._entry(role_id, key)
+        _version(row, p["version"], identity)
+        edit = self.edits.latest_for_entity("voice_library_entry", identity)
+        if edit:
+            self.edits.undo_one(edit[0])
+        return self.entry(role_id, key)
+
+    def audition(self, p):
+        role_id, key = p["roleId"], p["key"]
+        self._role(role_id)
+        if sum(bool(p.get(field)) for field in ("candidate", "manual", "parts", "takeId")) != 1:
+            raise invalid("recording")
+        raw, parts = None, []
+        if p.get("candidate"):
+            raw = self._candidate(role_id, key, p["candidate"])
+        elif p.get("manual"):
+            raw = self._manual(p["manual"])
+        elif p.get("parts"):
+            parts = self._parts(role_id, p["parts"])
+        elif p.get("takeId"):
+            _, _, state = self._entry(role_id, key)
+            take = _required(next((t for t in state["takes"] if t["id"] == p["takeId"]), None), p["takeId"])
+            raw, parts = take["raw"], take["parts"]
+        else:
+            raise invalid("recording")
+        mode = p.get("mode", "cut")
+        if raw:
+            raw = self._marks(raw, p.get("marks", {}), analysis=False)
+            start, end = raw["start"], raw["end"]
+            if mode == "context":
+                start, end = raw["contextStart"], raw["contextEnd"]
+            if mode == "loop":
+                start, end = max(start, raw["onset"] - 0.09), min(end, raw["onset"] + 0.16)
+            return {"audio": {"assetId": raw["assetId"], "start": start, "end": end}, "render": None}
+        return {"audio": None, "render": self._render(parts, mode == "loop")}
+
+    def _render(self, parts, loop):
+        import numpy as np
+        from scipy.signal import resample_poly
+
+        rate = 44100
+        plan = hashlib.sha1(dumps(["voice-library", 1, parts, loop]).encode()).hexdigest()
+        path = self.rhythm.render_dir / f"{plan}.wav"
+        decoded = []
+        for p in parts:
+            raw = p["raw"]
+            self._validate_raw(raw, media=True)
+            pcm, sr, media = self.rhythm._audio(raw["assetId"], raw["start"], raw["end"]) if not path.is_file() else (None, rate, None)
+            if media:
+                asset_store.check_media(media)
+            if pcm is not None:
+                mono = np.asarray(pcm, dtype=np.float32)
+                if mono.ndim > 1:
+                    mono = mono.mean(axis=1)
+                divisor = math.gcd(sr, rate)
+                decoded.append(resample_poly(mono, rate // divisor, sr // divisor) * 10 ** (p.get("gainDb", 0) / 20))
+        if decoded:
+            out, first_join = decoded[0], len(decoded[0])
+            for pcm, p in zip(decoded[1:], parts[1:]):
+                n = min(round(rate * p.get("joinMs", 0) / 1000), len(out), len(pcm))
+                if n:
+                    blend = np.arange(n, dtype=np.float32) / n
+                    out = np.concatenate((out[:-n], out[-n:] * (1 - blend) + pcm[:n] * blend, pcm[n:]))
+                else:
+                    out = np.concatenate((out, pcm))
+            if loop:
+                out = out[max(0, first_join - rate // 8):first_join + rate // 6]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(f".{new_id()}.tmp")
+            try:
+                wavfile.save_wav24(tmp, np.clip(out, -1, 1)[:, None], rate)
+                os.replace(tmp, path)
+            finally:
+                tmp.unlink(missing_ok=True)
+        sr, _, _, frames = wavfile.info(path)
+        return {"key": plan, "duration": frames / sr}

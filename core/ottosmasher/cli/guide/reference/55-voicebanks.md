@@ -1,20 +1,26 @@
-# Japanese voicebanks and training corpora
+# Japanese voice libraries and training corpora
 
-The Tools page and `otto call voicebanks.*` work on the same saved projects. Use `otto commands --grep voicebanks` to find available actions and `otto describe voicebanks.<action>` for the parameters. Decide the scope, export target and who should review before making choices that depend on listening.
+## Role voice libraries
+
+The Voice Libraries tab and `otto call voiceLibrary.*` use the same saved data. Use `otto commands --grep voiceLibrary` to find actions and `otto describe voiceLibrary.<action>` to check arguments. Select the character tag and material scope with the user before searching.
 
 | Step | How to work |
 |---|---|
-| Create or resume | Use `voicebanks.list`, `voicebanks.create` and `voicebanks.get`. The kinds are `utau` and `corpus`. Keep the project and entry IDs. Use `voicebanks.archive` to archive or reopen a project. |
-| Fill an UTAU bank | Set the sample scope, pronunciation, aliases and registers with `voicebanks.update`. Use `voicebanks.presets` for Japanese CV and `voicebanks.search --wait` to populate candidates. A search leaves earlier approvals intact. |
-| Collect training phrases | Freeze the samples with `voicebanks.collect`. Page through `voicebanks.reviewPage` with `view` set to `issues`, `spot-check`, or `all`. Pass its project version on subsequent pages. Target values are `gpt-sovits`, `so-vits-svc` and `diffsinger`. |
-| Listen | Use `playback.resolveAsset` or export a WAV with `exports.range` at the entry's asset-local bounds. For context, use the candidate's `contextRange` or the `start` and `end` in a training clip's `original` record. Read the F0 measurement separately from the phoneme alignment. |
-| Review | Use `voicebanks.previewUpdate` for the proposed edit. Send the same draft to `voicebanks.update` with its version and `previewToken`. Include the specific slot or clip IDs and decisions. Re-read after a conflict. Review a spot-check or flagged entry on its own evidence. |
-| Re-align a clip | Run `voicebanks.realign --wait` and read `voicebanks.realignResults`. Listen and compare before adopting the proposal in the project. |
-| Undo | Use `voicebanks.undo` for the latest project change. Project edits also appear in `edits.history` and can be undone by the recorded agent session. Check the project afterwards before continuing. |
-| Export | Use `voicebanks.exportPreview` to review coverage, pending entries and errors. Run `voicebanks.export --wait` with the previewed version and target. Read each entry's result with `voicebanks.exportResults`. A job retry reuses its original selection and revalidates the source audio. |
+| Open a role | Use `voiceLibrary.roles`, `voiceLibrary.create`, and `voiceLibrary.overview`. Update the default scope or archive status with `voiceLibrary.updateRole` at the role version. The scope uses the main sample library filters and can include explicit sample IDs. |
+| Search | Call `voiceLibrary.search` with `--wait`. Pass just the role for a pronunciation presearch, use `mode: "transitions"` for a transition presearch, or pass `keys` for a local search. Use “k.a” for a CV and `i>k.a` for a VCV. Local search can override the default scope. The task freezes the sample scope and analysis identity. |
+| Read matches | Use `voiceLibrary.entry` for a cell's recordings and current job references. Page a specific job with `voiceLibrary.results`, using its group ID, offset and limit. Defaults are 12-semitone groups, at least 80 ms of usable target vowel and duration-first ranking. Use `minMidi`, `maxMidi`, `minMs`, `minConsonantMs`, `previous`, `next`, `octaveSize`, and `ranking: "stable"` as needed. Optional `targetMidi` affects ties in the primary criterion. |
+| Listen and retain | Use `voiceLibrary.audition` with a take, a job candidate, a manual range or component references. For a raw clip, resolve the returned asset range with `playback.resolveAsset`. For an assembly, use the render key with `playback.resolveRender`. Adopt the candidate by its job and candidate IDs, or pass a manual range and its current sample or asset version. All clip and marker times use asset-local seconds. |
+| Edit | Call `voiceLibrary.edit` with the current cell version, an explicit operation, and its operands. The result includes all takes, their revisions, assigned ranges and exclusion records. Use `voiceLibrary.components` to discover same-role raw components. Assemble with the component's cell, take ID and revision, after listening to the join. Use `anchor` to assign MIDI or a universal primary, and `boundary` to set an upper region's first semitone. |
+| Undo | Use `voiceLibrary.undo` at the current cell version. Edits also appear in shared history and support session undo. Re-read the cell after a conflict or undo. |
 
-`otto call voicebanks.create '{"name":"Japanese CV probe","kind":"utau"}'` creates an empty project. Keep evolving selections in the project and open the same project in the desktop workbench to review in context.
+`otto call voiceLibrary.search '{"roleId":"ROLE_ID","keys":["k.a","i>k.a"],"options":{"minMs":100}}' --wait` submits one job for two cells. Read each result with that job's ID.
 
-UTAU defaults to `{"minVowelMs":80,"priority":"duration","preferTargetPitch":false}` for `searchOptions`. Save these preferences with `voicebanks.update`. The minimum counts the vowel remaining after trimming and can be set as low as 45 ms. Use `"priority":"stability"` to prioritize steadier F0. Turn on `preferTargetPitch` to prefer the closer recording pitch when the primary criterion is tied.
+## Training corpora
 
-At export, check coverage, rejected or pending entries, and format errors. Pass the exact previewed version and record the returned package path and item results. Read the package manifest when passing material to another tool. The exported WAV has its own clock; use the manifest for original media and source times.
+Use `voicebanks.list`, `voicebanks.create` with kind `corpus`, and `voicebanks.get` for projects on the Tools page. Freeze samples with `voicebanks.collect`. Page through `voicebanks.reviewPage` with `view` set to `issues`, `spot-check` or `all`, and pass its project version on subsequent pages. Targets are `gpt-sovits`, `so-vits-svc` and `diffsinger`.
+
+Listen at the asset-local bounds of the clip or its original context. Read F0 separately from phoneme alignment. Use `voicebanks.previewUpdate` to review proposed changes, then send the draft with its version and preview token to `voicebanks.update`. Use `voicebanks.realign --wait` and `voicebanks.realignResults` for an alignment suggestion. Compare and listen before applying it. Use `voicebanks.undo` or shared history to undo an edit.
+
+Before export, use `voicebanks.exportPreview` to review included items and blockers. Run `voicebanks.export --wait` with the previewed version and target. Check each item with `voicebanks.exportResults`. Retries use the frozen selection and validate the source again. Use the package manifest to recover original-media and source coordinates.
+
+Historical UTAU projects remain in `voicebanks.list`. Their existing CLI commands continue to read and export those projects.

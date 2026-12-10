@@ -485,6 +485,12 @@ def _voicebank_search(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     return run(params, ctx)
 
 
+def _voice_library_search(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+    from ..core.voice_library_search import run
+
+    return run(params, ctx)
+
+
 HANDLERS: dict[str, Callable[[dict[str, Any], Ctx], dict[str, Any]]] = {
     "speech.align": _primitive("speech_align"),
     "text.analyze": _primitive("text_analyze"),
@@ -492,6 +498,7 @@ HANDLERS: dict[str, Callable[[dict[str, Any], Ctx], dict[str, Any]]] = {
     "export.video": _export_video,
     "voicebank.export": _voicebank_export,
     "voicebank.search": _voicebank_search,
+    "voiceLibrary.search": _voice_library_search,
     "samples.independ": _samples_independ,
     "acoustic.measure": _acoustic_measure,
     "search.index": _search_index,

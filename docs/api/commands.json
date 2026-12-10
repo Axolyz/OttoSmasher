@@ -2391,6 +2391,156 @@
    }
   },
   {
+   "name": "voiceLibrary.audition",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Resolve cut or context audio, or cache an assembled audition.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryAudition"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryAudio"
+   }
+  },
+  {
+   "name": "voiceLibrary.components",
+   "effect": "read",
+   "layer": "library",
+   "summary": "List raw recordings available for same-role assembly.",
+   "params": {
+    "$ref": "#/$defs/IdParams"
+   },
+   "result": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/VoiceLibraryComponent"
+    }
+   }
+  },
+  {
+   "name": "voiceLibrary.create",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Create an empty role library.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryCreate"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryRole"
+   }
+  },
+  {
+   "name": "voiceLibrary.edit",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Apply an explicit, versioned recording or cell edit.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryEdit"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryEntry"
+   }
+  },
+  {
+   "name": "voiceLibrary.entry",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Read a cell, independent recordings and current search references.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryCell"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryEntry"
+   }
+  },
+  {
+   "name": "voiceLibrary.manual",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Resolve a manually selected range and verify its source version.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryManual"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryRaw"
+   }
+  },
+  {
+   "name": "voiceLibrary.overview",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Read the Japanese grid and role coverage.",
+   "params": {
+    "$ref": "#/$defs/IdParams"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryOverview"
+   }
+  },
+  {
+   "name": "voiceLibrary.results",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Page one cell's suggestions by measured pitch group.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryResultParams"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryResults"
+   }
+  },
+  {
+   "name": "voiceLibrary.roles",
+   "effect": "read",
+   "layer": "library",
+   "summary": "List role libraries and their default sample scopes.",
+   "params": {
+    "$ref": "#/$defs/NoParams"
+   },
+   "result": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/VoiceLibraryRole"
+    }
+   }
+  },
+  {
+   "name": "voiceLibrary.search",
+   "effect": "job",
+   "layer": "library",
+   "summary": "Search one or more cells using a frozen sample scope and analysis identity.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibrarySearch"
+   },
+   "result": {
+    "$ref": "#/$defs/JobSummary"
+   }
+  },
+  {
+   "name": "voiceLibrary.undo",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Undo the last saved edit to this cell.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryVersion"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryEntry"
+   }
+  },
+  {
+   "name": "voiceLibrary.updateRole",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Versioned update to a role scope or archive status.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryUpdateRole"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryRole"
+   }
+  },
+  {
    "name": "voicebanks.archive",
    "effect": "write",
    "layer": "library",
@@ -2785,6 +2935,13 @@
    "summary": "List thumbnails became available.",
    "payload": {
     "$ref": "#/$defs/ThumbsReady"
+   }
+  },
+  {
+   "name": "voiceLibrary.changed",
+   "summary": "A role or one of its voice library cells changed.",
+   "payload": {
+    "$ref": "#/$defs/VoiceLibraryChanged"
    }
   },
   {
@@ -4309,6 +4466,36 @@
     "id"
    ],
    "summary": "This sample has no picture (bind one first)."
+  },
+  {
+   "code": "voice-library-changed",
+   "args": [
+    "id",
+    "expected",
+    "actual"
+   ],
+   "summary": "The voice library item was edited elsewhere."
+  },
+  {
+   "code": "voice-library-invalid",
+   "args": [
+    "reason"
+   ],
+   "summary": "The voice library operation or value is invalid."
+  },
+  {
+   "code": "voice-library-not-found",
+   "args": [
+    "id"
+   ],
+   "summary": "The requested voice library item does not exist."
+  },
+  {
+   "code": "voice-library-stale",
+   "args": [
+    "id"
+   ],
+   "summary": "The source audio or analysis associated with this recording changed."
   },
   {
    "code": "voicebank-changed",
@@ -19005,6 +19192,1105 @@
    },
    "required": [
     "bindingId"
+   ]
+  },
+  "VoiceLibraryAudio": {
+   "title": "VoiceLibraryAudio",
+   "type": "object",
+   "properties": {
+    "audio": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AssetRangeParams"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "render": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VoiceLibraryRender"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "audio",
+    "render"
+   ]
+  },
+  "VoiceLibraryAudition": {
+   "title": "VoiceLibraryAudition",
+   "type": "object",
+   "properties": {
+    "candidate": {
+     "$ref": "#/$defs/VoiceLibraryCandidate"
+    },
+    "key": {
+     "type": "string"
+    },
+    "manual": {
+     "$ref": "#/$defs/VoiceLibraryManual"
+    },
+    "marks": {
+     "$ref": "#/$defs/VoiceLibraryMarks"
+    },
+    "mode": {
+     "enum": [
+      "context",
+      "cut",
+      "loop"
+     ]
+    },
+    "parts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryPartRef"
+     }
+    },
+    "roleId": {
+     "type": "string"
+    },
+    "takeId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "roleId"
+   ]
+  },
+  "VoiceLibraryCandidate": {
+   "title": "VoiceLibraryCandidate",
+   "type": "object",
+   "properties": {
+    "candidateId": {
+     "type": "string"
+    },
+    "jobId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "candidateId",
+    "jobId"
+   ]
+  },
+  "VoiceLibraryCell": {
+   "title": "VoiceLibraryCell",
+   "type": "object",
+   "properties": {
+    "key": {
+     "type": "string"
+    },
+    "roleId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "roleId"
+   ]
+  },
+  "VoiceLibraryChanged": {
+   "title": "VoiceLibraryChanged",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "VoiceLibraryComponent": {
+   "title": "VoiceLibraryComponent",
+   "type": "object",
+   "properties": {
+    "key": {
+     "type": "string"
+    },
+    "take": {
+     "$ref": "#/$defs/VoiceLibraryTake"
+    }
+   },
+   "required": [
+    "key",
+    "take"
+   ]
+  },
+  "VoiceLibraryCount": {
+   "title": "VoiceLibraryCount",
+   "type": "object",
+   "properties": {
+    "assembled": {
+     "type": "integer"
+    },
+    "key": {
+     "type": "string"
+    },
+    "listed": {
+     "type": "boolean"
+    },
+    "raw": {
+     "type": "integer"
+    },
+    "suggestions": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "assembled",
+    "key",
+    "listed",
+    "raw",
+    "suggestions"
+   ]
+  },
+  "VoiceLibraryCoverage": {
+   "title": "VoiceLibraryCoverage",
+   "type": "object",
+   "properties": {
+    "changed": {
+     "type": "integer"
+    },
+    "fallback": {
+     "type": "integer"
+    },
+    "included": {
+     "type": "integer"
+    },
+    "unavailable": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "changed",
+    "fallback",
+    "included",
+    "unavailable"
+   ]
+  },
+  "VoiceLibraryCreate": {
+   "title": "VoiceLibraryCreate",
+   "type": "object",
+   "properties": {
+    "character": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "scope": {
+     "$ref": "#/$defs/VoiceLibraryScope"
+    }
+   },
+   "required": [
+    "character",
+    "name"
+   ]
+  },
+  "VoiceLibraryEdit": {
+   "title": "VoiceLibraryEdit",
+   "type": "object",
+   "properties": {
+    "candidate": {
+     "$ref": "#/$defs/VoiceLibraryCandidate"
+    },
+    "excludedId": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "leftId": {
+     "type": "string"
+    },
+    "listed": {
+     "type": "boolean"
+    },
+    "manual": {
+     "$ref": "#/$defs/VoiceLibraryManual"
+    },
+    "marks": {
+     "$ref": "#/$defs/VoiceLibraryMarks"
+    },
+    "midi": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "op": {
+     "enum": [
+      "add",
+      "adopt",
+      "anchor",
+      "assemble",
+      "boundary",
+      "exclude",
+      "list",
+      "remove",
+      "restore",
+      "revise"
+     ]
+    },
+    "parts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryPartRef"
+     }
+    },
+    "rightId": {
+     "type": "string"
+    },
+    "roleId": {
+     "type": "string"
+    },
+    "takeId": {
+     "type": "string"
+    },
+    "universal": {
+     "type": "boolean"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "op",
+    "roleId",
+    "version"
+   ]
+  },
+  "VoiceLibraryEntry": {
+   "title": "VoiceLibraryEntry",
+   "type": "object",
+   "properties": {
+    "boundaries": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
+    "excluded": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryExclusion"
+     }
+    },
+    "id": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "listed": {
+     "type": "boolean"
+    },
+    "local": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VoiceLibraryJob"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "presearch": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VoiceLibraryJob"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "regions": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryRegion"
+     }
+    },
+    "takes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryTake"
+     }
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "boundaries",
+    "excluded",
+    "id",
+    "key",
+    "listed",
+    "local",
+    "presearch",
+    "regions",
+    "takes",
+    "version"
+   ]
+  },
+  "VoiceLibraryExclusion": {
+   "title": "VoiceLibraryExclusion",
+   "type": "object",
+   "properties": {
+    "actor": {
+     "type": "string"
+    },
+    "assetId": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "session": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sourceEnd": {
+     "type": "number"
+    },
+    "sourceStart": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "actor",
+    "assetId",
+    "id",
+    "name",
+    "session",
+    "sourceEnd",
+    "sourceStart"
+   ]
+  },
+  "VoiceLibraryGrid": {
+   "title": "VoiceLibraryGrid",
+   "type": "object",
+   "properties": {
+    "extras": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryGridRow"
+     }
+    },
+    "vowels": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "extras",
+    "rows",
+    "vowels"
+   ]
+  },
+  "VoiceLibraryGridRow": {
+   "title": "VoiceLibraryGridRow",
+   "type": "object",
+   "properties": {
+    "cells": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "head": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cells",
+    "head"
+   ]
+  },
+  "VoiceLibraryGroup": {
+   "title": "VoiceLibraryGroup",
+   "type": "object",
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "items": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryRaw"
+     }
+    }
+   },
+   "required": [
+    "count",
+    "id",
+    "items"
+   ]
+  },
+  "VoiceLibraryJob": {
+   "title": "VoiceLibraryJob",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "options": {
+     "$ref": "#/$defs/VoiceLibraryOptions"
+    },
+    "scope": {
+     "$ref": "#/$defs/VoiceLibraryScope"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "options",
+    "scope",
+    "status"
+   ]
+  },
+  "VoiceLibraryManual": {
+   "title": "VoiceLibraryManual",
+   "type": "object",
+   "properties": {
+    "assetId": {
+     "type": "string"
+    },
+    "end": {
+     "type": "number"
+    },
+    "fixed": {
+     "type": "number"
+    },
+    "onset": {
+     "type": "number"
+    },
+    "sampleId": {
+     "type": "string"
+    },
+    "sourceVersion": {
+     "type": "integer"
+    },
+    "start": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "end",
+    "sourceVersion",
+    "start"
+   ]
+  },
+  "VoiceLibraryMarks": {
+   "title": "VoiceLibraryMarks",
+   "type": "object",
+   "properties": {
+    "end": {
+     "type": "number"
+    },
+    "fixed": {
+     "type": "number"
+    },
+    "onset": {
+     "type": "number"
+    },
+    "start": {
+     "type": "number"
+    }
+   },
+   "required": []
+  },
+  "VoiceLibraryOptions": {
+   "title": "VoiceLibraryOptions",
+   "type": "object",
+   "properties": {
+    "maxMidi": {
+     "type": "number"
+    },
+    "minConsonantMs": {
+     "type": "number"
+    },
+    "minMidi": {
+     "type": "number"
+    },
+    "minMs": {
+     "type": "number"
+    },
+    "next": {
+     "type": "string"
+    },
+    "octaveSize": {
+     "type": "integer"
+    },
+    "previous": {
+     "type": "string"
+    },
+    "ranking": {
+     "enum": [
+      "duration",
+      "stable"
+     ]
+    },
+    "targetMidi": {
+     "type": "number"
+    }
+   },
+   "required": []
+  },
+  "VoiceLibraryOverview": {
+   "title": "VoiceLibraryOverview",
+   "type": "object",
+   "properties": {
+    "entries": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryCount"
+     }
+    },
+    "grid": {
+     "$ref": "#/$defs/VoiceLibraryGrid"
+    },
+    "role": {
+     "$ref": "#/$defs/VoiceLibraryRole"
+    }
+   },
+   "required": [
+    "entries",
+    "grid",
+    "role"
+   ]
+  },
+  "VoiceLibraryPart": {
+   "title": "VoiceLibraryPart",
+   "type": "object",
+   "properties": {
+    "gainDb": {
+     "type": "number"
+    },
+    "joinMs": {
+     "type": "number"
+    },
+    "key": {
+     "type": "string"
+    },
+    "marks": {
+     "$ref": "#/$defs/VoiceLibraryMarks"
+    },
+    "raw": {
+     "$ref": "#/$defs/VoiceLibraryRaw"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "takeId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "raw",
+    "revision",
+    "takeId"
+   ]
+  },
+  "VoiceLibraryPartRef": {
+   "title": "VoiceLibraryPartRef",
+   "type": "object",
+   "properties": {
+    "gainDb": {
+     "type": "number"
+    },
+    "joinMs": {
+     "type": "number"
+    },
+    "key": {
+     "type": "string"
+    },
+    "marks": {
+     "$ref": "#/$defs/VoiceLibraryMarks"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "takeId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "revision",
+    "takeId"
+   ]
+  },
+  "VoiceLibraryRaw": {
+   "title": "VoiceLibraryRaw",
+   "type": "object",
+   "properties": {
+    "assetId": {
+     "type": "string"
+    },
+    "assetVersion": {
+     "type": "integer"
+    },
+    "contextEnd": {
+     "type": "number"
+    },
+    "contextStart": {
+     "type": "number"
+    },
+    "effectiveMs": {
+     "type": "number"
+    },
+    "end": {
+     "type": "number"
+    },
+    "evidence": {
+     "enum": [
+      "alignment",
+      "indexed",
+      "manual"
+     ]
+    },
+    "fixed": {
+     "type": "number"
+    },
+    "id": {
+     "type": "string"
+    },
+    "indexKey": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "midi": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "onset": {
+     "type": "number"
+    },
+    "runId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sampleId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sampleVersion": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sourceEnd": {
+     "type": "number"
+    },
+    "sourceId": {
+     "type": "string"
+    },
+    "sourceStart": {
+     "type": "number"
+    },
+    "spread": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "start": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "assetId",
+    "assetVersion",
+    "contextEnd",
+    "contextStart",
+    "effectiveMs",
+    "end",
+    "evidence",
+    "fixed",
+    "id",
+    "indexKey",
+    "midi",
+    "name",
+    "onset",
+    "runId",
+    "sampleId",
+    "sampleVersion",
+    "sourceEnd",
+    "sourceId",
+    "sourceStart",
+    "spread",
+    "start"
+   ]
+  },
+  "VoiceLibraryRegion": {
+   "title": "VoiceLibraryRegion",
+   "type": "object",
+   "properties": {
+    "high": {
+     "type": "integer"
+    },
+    "low": {
+     "type": "integer"
+    },
+    "takeId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "high",
+    "low",
+    "takeId"
+   ]
+  },
+  "VoiceLibraryRender": {
+   "title": "VoiceLibraryRender",
+   "type": "object",
+   "properties": {
+    "duration": {
+     "type": "number"
+    },
+    "key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "duration",
+    "key"
+   ]
+  },
+  "VoiceLibraryResultParams": {
+   "title": "VoiceLibraryResultParams",
+   "type": "object",
+   "properties": {
+    "group": {
+     "type": "string"
+    },
+    "jobId": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "roleId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "jobId",
+    "key",
+    "roleId"
+   ]
+  },
+  "VoiceLibraryResults": {
+   "title": "VoiceLibraryResults",
+   "type": "object",
+   "properties": {
+    "coverage": {
+     "$ref": "#/$defs/VoiceLibraryCoverage"
+    },
+    "filtered": {
+     "type": "integer"
+    },
+    "groups": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryGroup"
+     }
+    }
+   },
+   "required": [
+    "coverage",
+    "filtered",
+    "groups"
+   ]
+  },
+  "VoiceLibraryRole": {
+   "title": "VoiceLibraryRole",
+   "type": "object",
+   "properties": {
+    "archived": {
+     "type": "boolean"
+    },
+    "character": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "scope": {
+     "$ref": "#/$defs/VoiceLibraryScope"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "archived",
+    "character",
+    "id",
+    "name",
+    "version"
+   ]
+  },
+  "VoiceLibraryScope": {
+   "title": "VoiceLibraryScope",
+   "type": "object",
+   "properties": {
+    "filters": {
+     "$ref": "#/$defs/SampleFilter"
+    },
+    "sampleIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": []
+  },
+  "VoiceLibrarySearch": {
+   "title": "VoiceLibrarySearch",
+   "type": "object",
+   "properties": {
+    "keys": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "mode": {
+     "enum": [
+      "local",
+      "pronunciations",
+      "transitions"
+     ]
+    },
+    "options": {
+     "$ref": "#/$defs/VoiceLibraryOptions"
+    },
+    "roleId": {
+     "type": "string"
+    },
+    "scope": {
+     "$ref": "#/$defs/VoiceLibraryScope"
+    }
+   },
+   "required": [
+    "roleId"
+   ]
+  },
+  "VoiceLibraryTake": {
+   "title": "VoiceLibraryTake",
+   "type": "object",
+   "properties": {
+    "actor": {
+     "type": "string"
+    },
+    "anchor": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "assembled",
+      "raw"
+     ]
+    },
+    "parts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceLibraryPart"
+     }
+    },
+    "raw": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VoiceLibraryRaw"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "session": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stale": {
+     "type": "boolean"
+    },
+    "universal": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "actor",
+    "anchor",
+    "id",
+    "kind",
+    "parts",
+    "raw",
+    "revision",
+    "session",
+    "stale",
+    "universal"
+   ]
+  },
+  "VoiceLibraryUpdateRole": {
+   "title": "VoiceLibraryUpdateRole",
+   "type": "object",
+   "properties": {
+    "archived": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "scope": {
+     "$ref": "#/$defs/VoiceLibraryScope"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "version"
+   ]
+  },
+  "VoiceLibraryVersion": {
+   "title": "VoiceLibraryVersion",
+   "type": "object",
+   "properties": {
+    "key": {
+     "type": "string"
+    },
+    "roleId": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "roleId",
+    "version"
    ]
   },
   "VoicebankAlias": {
