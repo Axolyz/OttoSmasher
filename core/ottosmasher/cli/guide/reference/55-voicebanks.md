@@ -15,4 +15,6 @@ The Tools page and `otto call voicebanks.*` work on the same saved projects. Use
 
 `otto call voicebanks.create '{"name":"Japanese CV probe","kind":"utau"}'` creates an empty project. Keep evolving selections in the project and open the same project in the desktop workbench to review in context.
 
+UTAU defaults to `{"minVowelMs":80,"priority":"duration","preferTargetPitch":false}` for `searchOptions`. Save these preferences with `voicebanks.update`. The minimum counts the vowel remaining after trimming and can be set as low as 45 ms. Use `"priority":"stability"` to prioritize steadier F0. Turn on `preferTargetPitch` to prefer the closer recording pitch when the primary criterion is tied.
+
 At export, check coverage, rejected or pending entries, and format errors. Pass the exact previewed version and record the returned package path and item results. Read the package manifest when passing material to another tool. The exported WAV has its own clock; use the manifest for original media and source times.

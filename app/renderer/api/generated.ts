@@ -3315,6 +3315,7 @@ export interface VoicebankProject {
   registers: VoicebankRegister[];
   scope: VoicebankScope;
   searchCoverage: VoicebankSearchCoverage | null;
+  searchOptions: VoicebankSearchOptions;
   slots: VoicebankSlot[];
   updatedAt: string;
   version: number;
@@ -3380,6 +3381,13 @@ export interface VoicebankSearchCoverage {
   total: number;
 }
 
+/** UTAU candidate search preferences. The minimum applies to the vowel only. */
+export interface VoicebankSearchOptions {
+  minVowelMs: number;
+  preferTargetPitch: boolean;
+  priority: "duration" | "stability";
+}
+
 export interface VoicebankSlot {
   alias: string;
   approved: boolean;
@@ -3426,6 +3434,7 @@ export interface VoicebankUpdateParams {
   refresh?: boolean;
   registers?: VoicebankRegister[];
   scope?: VoicebankScope;
+  searchOptions?: VoicebankSearchOptions;
   slot?: VoicebankSlotEdit;
   version: number;
 }

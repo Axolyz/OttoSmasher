@@ -14,7 +14,7 @@ import { Specimen } from "./Specimen";
 import { UtauWorkbench } from "./UtauWorkbench";
 import { VoicebankExport } from "./VoicebankExport";
 import { VoicebankScope } from "./VoicebankScope";
-import { reportError, type ProjectKind, type ProjectPatch, type ProjectSummary, type TrainingTarget, type VoicebankProject } from "./VoicebankTypes";
+import { reportError, type ProjectKind, type ProjectPatch, type ProjectSummary, type TrainingTarget, type UtauSearchOptions, type VoicebankProject } from "./VoicebankTypes";
 import s from "./Tools.module.css";
 
 type Stage = "setup" | "review" | "export";
@@ -120,10 +120,15 @@ export function ToolsPage({ active }: { active: boolean }) {
     setSearchJob(null);
     remember(null, "setup");
   };
-  const search = async ({ id, version }: VoicebankProject) => {
+  const search = async (current: VoicebankProject, options: UtauSearchOptions) => {
+    const { id } = current;
     setBusy(true);
     try {
-      const job = await call("voicebanks.search", { id, version });
+      const saved = JSON.stringify(current.searchOptions) === JSON.stringify(options) ? current :
+        await call("voicebanks.update", { id, version: current.version, searchOptions: options });
+      if (id !== currentId.current) return;
+      show(saved);
+      const job = await call("voicebanks.search", { id, version: saved.version });
       if (id !== currentId.current) return;
       setSearchJob(job);
       const latest = await call("jobs.get", { id: job.id });
@@ -133,6 +138,7 @@ export function ToolsPage({ active }: { active: boolean }) {
       }
     } catch (error) {
       reportError(error);
+      if (id === currentId.current) reload(id);
     } finally {
       setBusy(false);
     }
@@ -165,7 +171,7 @@ export function ToolsPage({ active }: { active: boolean }) {
         <Workbench project={project} stage={stage} target={target} onTarget={setTarget}
           busy={busy || searching || project.archived}
           update={(patch, version = project.version) => mutate(() => call("voicebanks.update", { id: project.id, version, ...patch }))}
-          search={() => void search(project)}
+          search={(options) => void search(project, options)}
           collect={() => void mutate(() => call("voicebanks.collect", { id: project.id, version: project.version }))} />
       )}
     </div> : <>
@@ -209,7 +215,7 @@ export function ToolsPage({ active }: { active: boolean }) {
 function Workbench(props: {
   project: VoicebankProject; stage: Stage; target: TrainingTarget; onTarget: (target: TrainingTarget) => void;
   busy: boolean; update: (patch: ProjectPatch, version?: number) => Promise<VoicebankProject | null>;
-  search: () => void; collect: () => void;
+  search: (options: UtauSearchOptions) => void; collect: () => void;
 }) {
   if (props.project.kind === "utau") return <UtauWorkbench {...props} review={props.stage === "review"} />;
   if (props.stage === "review") return <CorpusWorkbench {...props} />;

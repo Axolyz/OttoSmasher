@@ -41,6 +41,16 @@ def edit(core, project, **params):
     return rpc(core, "update", id=project["id"], version=project["version"], **params)
 
 
+def search_takes(core, project):
+    job = rpc(core, "search", id=project["id"], version=project["version"])
+    record = dict(core.conn.execute("SELECT * FROM job WHERE id=?", (job["id"],)).fetchone())
+    folder = core.jobs.jobs_dir / job["id"]
+    folder.mkdir(exist_ok=True, parents=True)
+    result = run(json.loads(record["params"]), SimpleNamespace(job_dir=folder, progress=lambda *args: None))
+    core.voicebanks._adopt_search(record, result)
+    return rpc(core, "get", id=project["id"])
+
+
 def test_project_edit_archive_and_undo_preserve_version_history(core):
     original = rpc(core, "create", name="One", kind="utau")
     assert len(original["slots"]) == 5
@@ -160,13 +170,7 @@ def test_utau_one_scan_keeps_five_per_capture_band_and_needs_review(core):
                                   {"id": "high", "name": "C5", "captureMinMidi": 69, "captureMidi": 72, "captureMaxMidi": 76,
                                    "minMidi": 65, "maxMidi": 127}])
     assert p["scope"]["sampleIds"] == [sid, alt_sample]
-    job = rpc(core, "search", id=p["id"], version=p["version"])
-    record = dict(core.conn.execute("SELECT * FROM job WHERE id=?", (job["id"],)).fetchone())
-    folder = core.jobs.jobs_dir / job["id"]
-    folder.mkdir(exist_ok=True, parents=True)
-    result = run(json.loads(record["params"]), SimpleNamespace(job_dir=folder, progress=lambda *args: None))
-    core.voicebanks._adopt_search(record, result)
-    p = rpc(core, "get", id=p["id"])
+    p = search_takes(core, p)
     low, high = (next(s for s in p["slots"] if s["registerId"] == r and s["alias"] == "\u3042") for r in ("main", "high"))
     assert len(low["candidates"]) == 5 and len(high["candidates"]) == 1
     assert low["candidates"][0]["speaker"] == "Speaker 1"
@@ -180,6 +184,43 @@ def test_utau_one_scan_keeps_five_per_capture_band_and_needs_review(core):
     assert p["slots"][0]["approved"] and p["slots"][0]["reviewer"] == {"actor": "user"}
     p = edit(core, p, scope={"sourceId": core.sid})
     assert p["slots"][0]["approved"] and p["slots"][0]["candidates"] == []
+
+
+def test_utau_ranks_trimmed_vowels_and_saves_search_preferences(core):
+    phones = [
+        {"label": label, "start": start, "end": end}
+        for label, start, end in [("a", 1.1, 1.16), ("i", 1.16, 1.45), ("a", 1.5, 1.71), ("a", 2.0, 2.12), ("a", 2.4, 2.63)]
+    ]
+    add_analysis(core, 1.0, 2.8, phones)
+    sid = core.samples.create(core.aid, 1.0, 2.8, name="Vowels", nature="speech")["id"]
+    key, analyzed = speech_keys(core.conn, [sid])[sid]
+    assert analyzed
+    wire = {"id": sid, "window": [1.0, 2.8], "b": {
+        "onset": [1.1, 1.5, 2.0, 2.4], "lead": [1.1, 1.5, 2.0, 2.4], "end": [1.45, 1.71, 2.12, 2.63],
+        "vowel": ["a"] * 4, "cons": [[]] * 4, "members": [[0, 1], [2], [3], [4]], "midi": [57.0, 59.0, 57.0, 61.0],
+        "spread": [2.0, 50.0, 5.0, 5.0], "coverage": [1.0] * 4, "sustain": [1.44, 1.71, 2.12, 2.63], "char": [None] * 4,
+    }}
+    core.conn.execute("INSERT INTO speech_index(sample_id,input_key,status,data,built_at) VALUES (?,?,'ok',?,?)",
+                      (sid, key, msgspec.msgpack.encode(wire), now_iso()))
+    project = rpc(core, "create", name="Search preferences", kind="utau")
+    project = search_takes(core, project)
+    default_options = {"minVowelMs": 80, "priority": "duration", "preferTargetPitch": False}
+    assert project["searchOptions"] == default_options
+    slot = project["slots"][0]
+    assert [c["onset"] for c in slot["candidates"]] == [1.5, 2.0]
+    chosen = slot["candidates"][0]["id"]
+    project = edit(core, project, slot={"id": slot["id"], "selectedId": chosen, "approve": True})
+
+    settings = {"minVowelMs": 60, "priority": "stability", "preferTargetPitch": True}
+    project = edit(core, project, searchOptions=settings)
+    assert project["searchOptions"] == settings and project["searchCoverage"] is None
+    assert project["slots"][0]["candidates"] == []
+    project = search_takes(core, project)
+    slot = project["slots"][0]
+    assert slot["approved"] and slot["selected"]["id"] == chosen
+    assert [c["onset"] for c in slot["candidates"]] == [1.1, 2.0, 1.5]
+    assert slot["candidates"][0]["end"] == pytest.approx(1.16)
+    assert "short-vowel" in slot["candidates"][0]["issues"]
 
 
 def test_frozen_selection_intersects_filters_and_rejects_missing_samples(core):

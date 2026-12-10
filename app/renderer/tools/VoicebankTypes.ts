@@ -9,6 +9,7 @@ export type ProjectKind = VoicebankProject["kind"];
 export type ProjectPatch = Omit<Commands["voicebanks.update"]["params"], "id" | "version">;
 export type VoicebankSlot = VoicebankProject["slots"][number];
 export type VoicebankCandidate = VoicebankSlot["candidates"][number];
+export type UtauSearchOptions = VoicebankProject["searchOptions"];
 export type TrainingClip = VoicebankProject["clips"][number];
 export const TARGETS = ["gpt-sovits", "so-vits-svc", "diffsinger"] as const;
 export type TrainingTarget = typeof TARGETS[number];
@@ -18,7 +19,7 @@ export interface WorkbenchProps {
   busy: boolean;
   update: (patch: ProjectPatch, version?: number) => Promise<VoicebankProject | null>;
   collect?: () => void;
-  search?: () => void;
+  search?: (options: UtauSearchOptions) => void;
 }
 
 export function reportError(error: unknown): void {

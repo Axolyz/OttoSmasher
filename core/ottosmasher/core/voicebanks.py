@@ -18,7 +18,10 @@ from .clock import new_id, now_iso
 from .edits import dumps, loads
 from .errors import CoreError
 from .search_index import speech_keys
-from .voicebank_search import CANDIDATE_LIMIT, JOB_KIND, MIN_VOWEL, source_interval_key
+from .voicebank_search import (
+    CANDIDATE_LIMIT, DEFAULT_SEARCH_OPTIONS, JOB_KIND, MIN_VOWEL_MS, SHORT_VOWEL_MS,
+    aligned_vowel_end, source_interval_key, vowel_duration_ms,
+)
 
 TARGETS = ("gpt-sovits", "so-vits-svc", "diffsinger")
 DEFAULT_BAND = {"id": "main", "name": "A3", "captureMidi": 57, "captureMinMidi": 54,
@@ -181,6 +184,7 @@ class VoicebankService:
     def get(self, project_id: str, version: int | None = None) -> Dict:
         row, state = self._load(project_id, version)
         state.setdefault("collectionCoverage", None)
+        state.setdefault("searchOptions", dict(DEFAULT_SEARCH_OPTIONS))
         checks = {}
         for slot in state["slots"]:
             slot["stale"] = bool(slot["selected"] and self._stale(slot["selected"], checks))
@@ -361,7 +365,9 @@ class VoicebankService:
         ids = self._scope_samples(state["scope"])
         return self.jobs.submit(JOB_KIND, {"id": project_id, "version": version, "db": str(self.ws.db_path),
                                            "samples": ids,
-                                           "registers": state["registers"], "aliases": state["aliases"]})
+                                           "registers": state["registers"], "aliases": state["aliases"],
+                                           "searchOptions": state.get("searchOptions", DEFAULT_SEARCH_OPTIONS),
+                                           "supportDir": str(self.speech.support_dir)})
 
     def _adopt_search(self, job: Dict, result: Dict) -> None:
         params = loads(job["params"])
@@ -372,6 +378,7 @@ class VoicebankService:
         ids = list({x["sampleId"] for band in winners.values() for slot in band.values() for x in slot})
         samples = self.samples.rows_by_id(ids)
         keys = speech_keys(self.conn, ids)
+        minimum = params.get("searchOptions", DEFAULT_SEARCH_OPTIONS)["minVowelMs"]
         candidate_cache = {}
         for slot in state["slots"]:
             ranked = winners[slot["registerId"]][slot["alias"]]
@@ -389,7 +396,7 @@ class VoicebankService:
                     except CoreError:
                         candidate_cache[cache_key] = None
                 item = candidate_cache[cache_key]
-                if item is None:
+                if item is None or vowel_duration_ms(item) < minimum:
                     continue
                 occurrence = source_interval_key(item["sourceId"], *item["sourceRange"])
                 if occurrence in source_intervals:
@@ -408,18 +415,16 @@ class VoicebankService:
         item["speaker"] = item["speaker"].removeprefix("character:")
         end = x["end"]
         if "trimLabel" in x:
-            matching = [
-                p["end"] for s in self.speech.for_asset(asset_id, x["start"], end) for p in s["phones"]
-                if p["label"].casefold() == x["trimLabel"].casefold() and p["start"] <= x["onset"] + 0.001 < p["end"]
-            ]
-            if not matching:
+            limit = aligned_vowel_end(self.speech.for_asset(asset_id, x["start"], end), x["onset"], x["trimLabel"])
+            if limit is None:
                 raise _invalid("vowel-not-aligned")
-            end = min(end, min(matching))
-            if end - x["onset"] < MIN_VOWEL:
-                raise _invalid("short-vowel")
-            if end - x["onset"] < 0.08 and "short-vowel" not in item["issues"]:
-                item["issues"] = [*item["issues"], "short-vowel"]
+            end = min(end, limit)
         asset, start, bounded_end, _ref, window, media = self._sound(asset_id, x["start"], end)
+        duration = vowel_duration_ms({"end": bounded_end, "onset": x["onset"]})
+        if duration < MIN_VOWEL_MS:
+            raise _invalid("short-vowel")
+        if duration < SHORT_VOWEL_MS and "short-vowel" not in item["issues"]:
+            item["issues"] = [*item["issues"], "short-vowel"]
         binding = self._sound_fields(asset, start, bounded_end, window, media)
         segs = self.speech.read_segments(source_id, *binding["sourceRange"])
         text = " ".join((s["text"] or "").strip() for s in segs).strip()
@@ -483,6 +488,16 @@ class VoicebankService:
                 self._require_samples(scope["sampleIds"])
             if scope != state["scope"]:
                 state.update(scope=scope, searchCoverage=None, collectionCoverage=None)
+                for slot in state["slots"]:
+                    slot["candidates"] = []
+        if "searchOptions" in p:
+            if row["kind"] != "utau":
+                raise _invalid("utau-only")
+            options = p["searchOptions"]
+            if options["minVowelMs"] < MIN_VOWEL_MS:
+                raise _invalid("vowel-minimum")
+            if options != state.get("searchOptions", DEFAULT_SEARCH_OPTIONS):
+                state.update(searchOptions=options, searchCoverage=None)
                 for slot in state["slots"]:
                     slot["candidates"] = []
         if "aliases" in p or "registers" in p:
