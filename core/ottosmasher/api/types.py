@@ -3671,14 +3671,25 @@ class VoiceLibraryScope(TypedDict):
 
 class VoiceLibraryCreate(TypedDict):
     name: str
-    character: str
+    character: NotRequired[str | None]
     scope: NotRequired[VoiceLibraryScope]
+
+
+class VoiceLibraryColor(TypedDict):
+    id: str
+    name: str
+
+
+class VoiceLibraryColorEdit(TypedDict):
+    id: NotRequired[str]
+    name: str
 
 
 class VoiceLibraryRole(VoiceLibraryCreate):
     id: str
     version: int
     archived: bool
+    colors: list[VoiceLibraryColor]
 
 
 class VoiceLibraryUpdateRole(TypedDict):
@@ -3686,11 +3697,18 @@ class VoiceLibraryUpdateRole(TypedDict):
     version: int
     scope: NotRequired[VoiceLibraryScope]
     archived: NotRequired[bool]
+    character: NotRequired[str | None]
+    colorEdit: NotRequired[VoiceLibraryColorEdit]
+
+
+class VoiceLibraryOverviewParams(IdParams):
+    color: NotRequired[str]
 
 
 class VoiceLibraryCell(TypedDict):
     roleId: str
     key: str
+    color: NotRequired[str]
 
 
 class VoiceLibraryVersion(VoiceLibraryCell):
@@ -3705,6 +3723,7 @@ class VoiceLibraryGridRow(TypedDict):
 class VoiceLibraryGrid(TypedDict):
     vowels: list[str]
     rows: list[VoiceLibraryGridRow]
+    extendedRows: list[VoiceLibraryGridRow]
     extras: list[str]
 
 
@@ -3729,6 +3748,15 @@ class VoiceLibraryMarks(TypedDict):
     fixed: NotRequired[float]
 
 
+class VoiceLibraryTransition(TypedDict):
+    kind: Literal["vc", "vv", "vcv"]
+    previousMidi: float | None
+    targetMidi: float | None
+    deltaSemitones: float | None
+    consonantStart: float | None
+    consonantMs: float | None
+
+
 class VoiceLibraryRaw(TypedDict):
     id: str
     sampleId: str | None
@@ -3743,6 +3771,9 @@ class VoiceLibraryRaw(TypedDict):
     spread: float | None
     effectiveMs: float
     evidence: Literal["indexed", "alignment", "manual"]
+    speaker: NotRequired[str | None]
+    issues: NotRequired[list[str]]
+    transition: NotRequired[VoiceLibraryTransition | None]
     start: float
     end: float
     onset: float
@@ -3777,6 +3808,7 @@ class VoiceLibraryTake(TypedDict):
     actor: str
     session: str | None
     stale: bool
+    colors: list[str]
 
 
 class VoiceLibraryComponent(TypedDict):
@@ -3804,6 +3836,7 @@ class VoiceLibraryOptions(TypedDict):
 
 class VoiceLibrarySearch(TypedDict):
     roleId: str
+    color: NotRequired[str]
     mode: NotRequired[Literal["local", "pronunciations", "transitions"]]
     keys: NotRequired[list[str]]
     scope: NotRequired[VoiceLibraryScope]
@@ -3882,7 +3915,7 @@ class VoiceLibraryManual(TypedDict):
 
 
 class VoiceLibraryEdit(VoiceLibraryVersion):
-    op: Literal["list", "adopt", "add", "assemble", "exclude", "restore", "remove", "revise", "anchor", "boundary"]
+    op: Literal["list", "adopt", "add", "assemble", "exclude", "restore", "remove", "revise", "anchor", "boundary", "share"]
     listed: NotRequired[bool]
     takeId: NotRequired[str]
     candidate: NotRequired[VoiceLibraryCandidate]
@@ -3894,6 +3927,7 @@ class VoiceLibraryEdit(VoiceLibraryVersion):
     leftId: NotRequired[str]
     rightId: NotRequired[str]
     excludedId: NotRequired[str]
+    targetColor: NotRequired[str]
 
 
 class VoiceLibraryAudition(VoiceLibraryCell):
@@ -3902,7 +3936,7 @@ class VoiceLibraryAudition(VoiceLibraryCell):
     manual: NotRequired[VoiceLibraryManual]
     parts: NotRequired[list[VoiceLibraryPartRef]]
     marks: NotRequired[VoiceLibraryMarks]
-    mode: NotRequired[Literal["cut", "context", "loop"]]
+    mode: NotRequired[Literal["cut", "context", "loop", "seam"]]
 
 
 class VoiceLibraryRender(TypedDict):

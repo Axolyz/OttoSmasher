@@ -16,8 +16,8 @@ import s from "./VoiceLibrary.module.css";
 export async function playVoice(p: VoiceLibraryAudition, id: string, name: string) {
   await startAudition({ target: { kind: "voiceLibrary", id }, name }, async () => {
     const result = await call("voiceLibrary.audition", p);
-    if (result.audio) return { ...result.audio, loop: p.mode === "loop" };
-    return { ...result.render!, plan: null, bpm: null, originalSpeed: true, loop: p.mode === "loop" };
+    if (result.audio) return { ...result.audio, loop: p.mode === "loop" || p.mode === "seam" };
+    return { ...result.render!, plan: null, bpm: null, originalSpeed: true, loop: p.mode === "loop" || p.mode === "seam" };
   });
   const active = useAudition.getState().current?.request.target;
   return active?.kind === "voiceLibrary" && active.id === id;
@@ -98,6 +98,7 @@ export function RecordingWave({ raw, request, draftKey, revision, action, disabl
       <Button size="sm" icon={<Play />} onPress={() => playing ? stopAudition() : play("cut")}>{t(playing ? "voices.stop" : "voices.listen")}</Button>
       <Button size="sm" onPress={() => play("context")}>{t("voices.context")}</Button>
       <Button size="sm" icon={<Repeat2 />} onPress={() => play("loop")}>{t("voices.loopOnset")}</Button>
+      {raw.transition?.consonantStart != null && <Button size="sm" onPress={() => play("seam")}>{t("voices.loopConsonant")}</Button>}
     </>}
     selection={null}
     process={<Button size="sm" variant="primary" isDisabled={disabled || !draft.ready || !media} data-testid="voice-library-save-take"

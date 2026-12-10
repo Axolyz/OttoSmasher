@@ -7,31 +7,35 @@ import re
 from .errors import CoreError
 
 VOWELS = ("a", "i", "u", "e", "o")
-ROWS = {
-    "k": "k.i k.u k.e k.o", "g": "g.i g.u g.e g.o",
-    "s": "sh.i s.u s.e s.o", "z": "j.i z.u z.e z.o",
-    "t": "ch.i ts.u t.e t.o", "d": "- - d.e d.o",
-    "n": "n.i n.u n.e n.o", "h": "h.i f.u h.e h.o",
-    "b": "b.i b.u b.e b.o", "p": "p.i p.u p.e p.o",
-    "m": "m.i m.u m.e m.o", "y": "- y.u - y.o",
-    "r": "r.i r.u r.e r.o", "w": "- - - -",
-}
-EXTRAS = ("N", "cl", "sh", "ch", "ts", "f", "j",
-          *(f"{c}.y.{v}" for c in ("k", "g", "n", "h", "b", "p", "m", "r") for v in ("a", "u", "o")),
-          *(f"{c}.{v}" for c in ("sh", "ch", "j") for v in ("a", "u", "o")), "ts.a", "ts.i", "ts.e", "ts.o")
+ROWS = ("k", "g", "s", "z", "t", "d", "n", "h", "b", "p", "m", "y", "r", "w")
+EXTENDED = ("sh", "ch", "ts", "f", "j", "v", *(f"{c}.y" for c in ("k", "g", "n", "h", "b", "p", "m", "r")))
+SPECIAL = ("N", "cl")
 PALATALS = {f"{c}y": (c, "y") for c in ("k", "g", "n", "h", "b", "p", "m", "r")}
 PAUSE = {"pau", "sil", "sp", "br", "breath", "spn", "ap", "asp", ""}
 
 
-def grid() -> dict:
-    return {"vowels": list(VOWELS), "rows": [
-        {"head": c, "cells": [f"{c}.a", *(p if p != "-" else None for p in tail.split())]}
-        for c, tail in ROWS.items()
-    ], "extras": list(EXTRAS)}
+def grid(custom=()) -> dict:
+    """The rows are consonant sounds and clusters, with all five vowel combinations."""
+    def row(c):
+        return {"head": c, "cells": [f"{c}.{v}" for v in VOWELS]}
+
+    extra_rows = list(EXTENDED)
+    special = list(SPECIAL)
+    for key in custom:
+        head, dot, vowel = key.rpartition(".")
+        if dot and vowel in VOWELS:
+            if head not in ROWS and head not in extra_rows:
+                extra_rows.append(head)
+            continue
+        if key not in VOWELS and key not in ROWS and key not in extra_rows and key not in special:
+            special.append(key)
+    return {"vowels": list(VOWELS), "rows": [row(c) for c in ROWS],
+            "extendedRows": [row(c) for c in extra_rows], "extras": special}
 
 
 def all_pronunciations() -> list[str]:
-    return [*VOWELS, *(p for row in grid()["rows"] for p in [row["head"], *row["cells"]] if p), *EXTRAS]
+    layout = grid()
+    return [*VOWELS, *(p for row in [*layout["rows"], *layout["extendedRows"]] for p in [row["head"], *row["cells"]]), "N"]
 
 
 def normalize(phone: str) -> tuple[str, ...]:

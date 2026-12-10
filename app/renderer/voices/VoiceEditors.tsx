@@ -10,6 +10,8 @@ import { Callout, Disclosure, Segmented } from "../components/Controls";
 import { NumberField, Select, TextField } from "../components/Fields";
 import { t } from "../i18n";
 import { useApp } from "../state/store";
+import { sourceOption } from "./ScopeFields";
+import { ScopePicker } from "./ScopePicker";
 import { label, report, useDraft } from "./voiceLibrary";
 import { playVoice, RecordingWave } from "./VoiceRecordingWave";
 import s from "./VoiceLibrary.module.css";
@@ -85,8 +87,8 @@ export function ManualRecording({ roleId, cell, page, scope, disabled, edit }: {
         { id: "", label: t("voices.chooseSample") }, ...samples.map((row) => ({ id: row.id, label: row.name })),
       ]} />
     </> : <>
-      <Select label={t("voices.scopeSource")} value={source} onChange={setSource} options={[{ id: "", label: t("voices.chooseSource") },
-        ...sources.map((row) => ({ id: row.id, label: row.rel_path ?? row.path.split(/[/\\]/u).at(-1) ?? row.id }))]} />
+      <ScopePicker label={t("voices.scopeSource")} placeholder={t("voices.findSource")} ids={source ? [source] : []}
+        options={sources.map(sourceOption)} change={(ids) => setSource(ids[0] ?? "")} testId="voice-library-manual-source" />
       <Select label={t("voices.track")} value={asset} onChange={(id) => {
         setAsset(id);
         setStart(0);
@@ -125,8 +127,8 @@ function refOf(part: VoiceLibraryPartRef): VoiceLibraryPartRef {
   return { key: part.key, takeId: part.takeId, revision: part.revision, gainDb: part.gainDb, joinMs: part.joinMs, marks: part.marks };
 }
 
-export function AssemblyEditor({ roleId, cell, page, take, disabled, edit }: {
-  roleId: string; cell: string; page: string; take: VoiceLibraryTake | null; disabled: boolean;
+export function AssemblyEditor({ roleId, cell, color, page, take, disabled, edit }: {
+  roleId: string; cell: string; color: string; page: string; take: VoiceLibraryTake | null; disabled: boolean;
   edit: (p: Edit) => Promise<boolean>;
 }) {
   const draft = useDraft<{ parts: VoiceLibraryPartRef[] }>(`${page}.assembly.${take?.id ?? "new"}`, String(take?.revision ?? 0), {
@@ -138,18 +140,22 @@ export function AssemblyEditor({ roleId, cell, page, take, disabled, edit }: {
   const [listened, setListened] = useState(false);
   useEffect(() => { void call("voiceLibrary.components", { id: roleId }).then(setComponents, report); }, [roleId, take?.revision]);
   const current = components.find((c) => c.take.id === selected);
-  const ref = { roleId, key: cell };
+  const ref = { roleId, key: cell, color };
   const name = label(cell);
   const update = (next: VoiceLibraryPartRef[]) => {
     setListened(false);
     draft.save({ parts: next });
   };
   const change = (index: number, patch: Partial<VoiceLibraryPartRef>) => update(parts.map((part, i) => i === index ? { ...part, ...patch } : part));
-  const withKey = (k: string) => components.find((c) => c.key === k && !c.take.stale && c.take.raw);
+  const withKey = (k: string) => {
+    const available = components.filter((c) => c.key === k && !c.take.stale && c.take.raw);
+    return available.find((c) => c.take.colors.includes(color)) ?? available.find((c) => c.take.colors.includes("main"));
+  };
   const [front, target] = cell.includes(">") ? cell.split(">") as [string, string] : ["", cell];
   const phones = target.split(".");
   const templates = [
     ...(front ? [[front, target], ...(phones.length > 1 ? [[`${front}>${phones[0]}`, phones.slice(1).join(".")]] : [])] : []),
+    ...(phones.length > 2 && !front ? [[phones.slice(0, -1).join("."), phones.at(-1)!]] : []),
     ...(phones.length > 1 ? [[...(front ? [front] : []), ...phones]] : []),
   ].filter((row) => row.every((k) => withKey(k)));
   const usable = draft.ready && parts.length >= 2;

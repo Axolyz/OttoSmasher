@@ -3134,10 +3134,11 @@ export interface VoiceLibraryAudio {
 
 export interface VoiceLibraryAudition {
   candidate?: VoiceLibraryCandidate;
+  color?: string;
   key: string;
   manual?: VoiceLibraryManual;
   marks?: VoiceLibraryMarks;
-  mode?: "context" | "cut" | "loop";
+  mode?: "context" | "cut" | "loop" | "seam";
   parts?: VoiceLibraryPartRef[];
   roleId: string;
   takeId?: string;
@@ -3149,6 +3150,7 @@ export interface VoiceLibraryCandidate {
 }
 
 export interface VoiceLibraryCell {
+  color?: string;
   key: string;
   roleId: string;
 }
@@ -3157,6 +3159,16 @@ export interface VoiceLibraryChanged {
   id: string;
   key?: string;
   version?: number;
+}
+
+export interface VoiceLibraryColor {
+  id: string;
+  name: string;
+}
+
+export interface VoiceLibraryColorEdit {
+  id?: string;
+  name: string;
 }
 
 export interface VoiceLibraryComponent {
@@ -3180,13 +3192,14 @@ export interface VoiceLibraryCoverage {
 }
 
 export interface VoiceLibraryCreate {
-  character: string;
+  character?: string | null;
   name: string;
   scope?: VoiceLibraryScope;
 }
 
 export interface VoiceLibraryEdit {
   candidate?: VoiceLibraryCandidate;
+  color?: string;
   excludedId?: string;
   key: string;
   leftId?: string;
@@ -3194,11 +3207,12 @@ export interface VoiceLibraryEdit {
   manual?: VoiceLibraryManual;
   marks?: VoiceLibraryMarks;
   midi?: number | null;
-  op: "add" | "adopt" | "anchor" | "assemble" | "boundary" | "exclude" | "list" | "remove" | "restore" | "revise";
+  op: "add" | "adopt" | "anchor" | "assemble" | "boundary" | "exclude" | "list" | "remove" | "restore" | "revise" | "share";
   parts?: VoiceLibraryPartRef[];
   rightId?: string;
   roleId: string;
   takeId?: string;
+  targetColor?: string;
   universal?: boolean;
   version: number;
 }
@@ -3227,6 +3241,7 @@ export interface VoiceLibraryExclusion {
 }
 
 export interface VoiceLibraryGrid {
+  extendedRows: VoiceLibraryGridRow[];
   extras: string[];
   rows: VoiceLibraryGridRow[];
   vowels: string[];
@@ -3285,6 +3300,11 @@ export interface VoiceLibraryOverview {
   role: VoiceLibraryRole;
 }
 
+export interface VoiceLibraryOverviewParams {
+  color?: string;
+  id: string;
+}
+
 export interface VoiceLibraryPart {
   gainDb?: number;
   joinMs?: number;
@@ -3315,6 +3335,7 @@ export interface VoiceLibraryRaw {
   fixed: number;
   id: string;
   indexKey: string | null;
+  issues?: string[];
   midi: number | null;
   name: string;
   onset: number;
@@ -3324,8 +3345,10 @@ export interface VoiceLibraryRaw {
   sourceEnd: number;
   sourceId: string;
   sourceStart: number;
+  speaker?: string | null;
   spread: number | null;
   start: number;
+  transition?: VoiceLibraryTransition | null;
 }
 
 export interface VoiceLibraryRegion {
@@ -3340,6 +3363,7 @@ export interface VoiceLibraryRender {
 }
 
 export interface VoiceLibraryResultParams {
+  color?: string;
   group?: string;
   jobId: string;
   key: string;
@@ -3356,7 +3380,8 @@ export interface VoiceLibraryResults {
 
 export interface VoiceLibraryRole {
   archived: boolean;
-  character: string;
+  character?: string | null;
+  colors: VoiceLibraryColor[];
   id: string;
   name: string;
   scope?: VoiceLibraryScope;
@@ -3369,6 +3394,7 @@ export interface VoiceLibraryScope {
 }
 
 export interface VoiceLibrarySearch {
+  color?: string;
   keys?: string[];
   mode?: "local" | "pronunciations" | "transitions";
   options?: VoiceLibraryOptions;
@@ -3379,6 +3405,7 @@ export interface VoiceLibrarySearch {
 export interface VoiceLibraryTake {
   actor: string;
   anchor: number | null;
+  colors: string[];
   id: string;
   kind: "assembled" | "raw";
   parts: VoiceLibraryPart[];
@@ -3389,14 +3416,26 @@ export interface VoiceLibraryTake {
   universal: boolean;
 }
 
+export interface VoiceLibraryTransition {
+  consonantMs: number | null;
+  consonantStart: number | null;
+  deltaSemitones: number | null;
+  kind: "vc" | "vcv" | "vv";
+  previousMidi: number | null;
+  targetMidi: number | null;
+}
+
 export interface VoiceLibraryUpdateRole {
   archived?: boolean;
+  character?: string | null;
+  colorEdit?: VoiceLibraryColorEdit;
   id: string;
   scope?: VoiceLibraryScope;
   version: number;
 }
 
 export interface VoiceLibraryVersion {
+  color?: string;
   key: string;
   roleId: string;
   version: number;
@@ -4152,7 +4191,7 @@ export interface Commands {
   /** Resolve a manually selected range and verify its source version. */
   "voiceLibrary.manual": { params: VoiceLibraryManual; result: VoiceLibraryRaw; effect: "read" };
   /** Read the Japanese grid and role coverage. */
-  "voiceLibrary.overview": { params: IdParams; result: VoiceLibraryOverview; effect: "read" };
+  "voiceLibrary.overview": { params: VoiceLibraryOverviewParams; result: VoiceLibraryOverview; effect: "read" };
   /** Page one cell's suggestions by measured pitch group. */
   "voiceLibrary.results": { params: VoiceLibraryResultParams; result: VoiceLibraryResults; effect: "read" };
   /** List role libraries and their default sample scopes. */
