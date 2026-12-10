@@ -15,4 +15,6 @@
 
 `otto call voicebanks.create '{"name":"日语 CV 试听","kind":"utau"}'` 可以新建空项目。逐步把选择写进项目，在桌面工作台打开同一个项目继续核对。
 
+UTAU 默认的 `searchOptions` 为 `{"minVowelMs":80,"priority":"duration","preferTargetPitch":false}`。通过 `voicebanks.update` 保存。最短时长只计算裁切后保留的元音，下限是 45 毫秒。`priority` 可改为 `stability`，优先基频稳定。开启 `preferTargetPitch` 后，主要条件相同的候选按距录音目标的远近排序。
+
 导出前检查覆盖情况、被排除和待审条目，以及格式错误。提交预览时的版本，记录成品位置和逐项结果。给其他工具交接时看包内清单。导出 WAV 有自己的时钟，原片和原片区间以清单为准。

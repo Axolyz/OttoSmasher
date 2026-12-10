@@ -4,16 +4,21 @@ from __future__ import annotations
 
 from collections import defaultdict
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from ..domain.mapping import Mapping
 from ..store.db import connect
+from ..store.workspace import Workspace
 from .edits import dumps, loads
 from .search_index import SpeechIndex, read_wires
+from .speech import SpeechService
 
 JOB_KIND = "voicebank.search"
 CANDIDATE_LIMIT = 5
-MIN_VOWEL = 0.045
+MIN_VOWEL_MS = 45
+SHORT_VOWEL_MS = 80
+DEFAULT_SEARCH_OPTIONS = {"minVowelMs": SHORT_VOWEL_MS, "priority": "duration", "preferTargetPitch": False}
 _RANKED_WINDOW = 15
 
 
@@ -24,6 +29,16 @@ def source_interval_key(source_id: str, start: float, end: float) -> tuple[str, 
 
 def _phone_key(labels: list[str]) -> tuple[str, ...]:
     return tuple(x if x == "N" else x.lower() for x in labels)
+
+
+def vowel_duration_ms(candidate: dict[str, Any]) -> float:
+    return round(1000 * (candidate["end"] - candidate["onset"]), 6)
+
+
+def aligned_vowel_end(segments: list[dict[str, Any]], onset: float, label: str) -> float | None:
+    return min((phone["end"] for segment in segments for phone in segment["phones"]
+                if phone["label"].casefold() == label.casefold() and phone["start"] <= onset + 0.001 < phone["end"]),
+               default=None)
 
 
 def match(index: dict[str, Any], accept_nasal: bool):
@@ -41,7 +56,7 @@ def match(index: dict[str, Any], accept_nasal: bool):
         start = max(index["window"][0], onset if vowel is None else b["lead"][i])
         stop = b["sustain"][i]
         end = min(index["window"][1], b["end"][i] if stop is None else stop)
-        if not start <= onset < end or end - onset < MIN_VOWEL:
+        if not start <= onset < end:
             continue
         spread, coverage = b["spread"][i], b["coverage"][i]
         issues = []
@@ -51,8 +66,6 @@ def match(index: dict[str, Any], accept_nasal: bool):
             issues.append("low-pitch-coverage")
         if spread is not None and spread > 100:
             issues.append("unstable-pitch")
-        if end - onset < 0.080:
-            issues.append("short-vowel")
         candidate = {
             "sampleId": index["id"], "indexKey": index["key"], "start": start,
             "end": end, "onset": onset, "midi": b["midi"][i], "spread": spread,
@@ -67,23 +80,28 @@ def match(index: dict[str, Any], accept_nasal: bool):
             yield (phones[-1],), {**candidate, "start": onset}
 
 
-def _score(candidate: dict[str, Any], band: dict[str, Any]) -> float:
+def _rank(candidate: dict[str, Any], band: dict[str, Any], options: dict[str, Any]) -> tuple[float, float, float]:
     midi, spread, coverage = (candidate[k] for k in ("midi", "spread", "coverage"))
-    length = min(0.25, candidate["end"] - candidate["onset"])
-    pitch = abs(midi - band["captureMidi"])
-    return (pitch + (spread if spread is not None else 200) / 100.0
-            + 2 * (1 - (coverage or 0)) + len(candidate["issues"]) * 0.30 - 3 * length)
+    length = -round(vowel_duration_ms(candidate))
+    stability = round((spread if spread is not None else 200) / 100
+                      + 2 * (1 - (coverage or 0)) + 0.30 * ("unknown-sustain" in candidate["issues"]), 2)
+    pitch = abs(midi - band["captureMidi"]) if options["preferTargetPitch"] else 0
+    return (stability, pitch, length) if options["priority"] == "stability" else (length, pitch, stability)
 
 
 def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
-    conn = connect(Path(params["db"]), readonly=True)
+    db = Path(params["db"])
+    conn = connect(db, readonly=True)
     try:
-        return _run(conn, params, ctx)
+        speech = SpeechService(conn, Workspace(db.parent.parent), SimpleNamespace(adopters={}),
+                               Path(params.get("supportDir", ".")))
+        return _run(conn, speech, params, ctx)
     finally:
         conn.close()
 
 
-def _run(conn: Any, params: dict[str, Any], ctx: Any) -> dict[str, Any]:
+def _run(conn: Any, speech: SpeechService, params: dict[str, Any], ctx: Any) -> dict[str, Any]:
+    options = params.get("searchOptions", DEFAULT_SEARCH_OPTIONS)
     aliases = defaultdict(list)
     for entry in params["aliases"]:
         aliases[_phone_key(entry["phones"])].append(entry["alias"])
@@ -106,21 +124,35 @@ def _run(conn: Any, params: dict[str, Any], ctx: Any) -> dict[str, Any]:
         ):
             if asset_id not in tracks:
                 tracks[asset_id] = (source_id, Mapping.of(loads(raw_mapping)))
-            source_of[sample_id] = tracks[asset_id]
+            source_of[sample_id] = asset_id, *tracks[asset_id]
         for wire in read_wires(conn, batch):
             track = source_of.get(wire["id"])
             if track is None:
                 continue
-            source_id, mapping = track
+            asset_id, source_id, mapping = track
+            segments = None
             for phones, item in match(wire, ("N",) in aliases):
                 midi = item["midi"]
-                if phones not in aliases or midi is None:
+                if phones not in aliases or midi is None or vowel_duration_ms(item) < options["minVowelMs"]:
                     continue
-                fingerprint = source_interval_key(source_id, mapping.to_source(item["start"]), mapping.to_source(item["end"]))
-                for band in params["registers"]:
-                    if not band["captureMinMidi"] <= midi <= band["captureMaxMidi"]:
+                bands = [band for band in params["registers"] if band["captureMinMidi"] <= midi <= band["captureMaxMidi"]]
+                if not bands:
+                    continue
+                if "trimLabel" in item:
+                    if segments is None:
+                        segments = speech.for_asset(asset_id, *wire["window"])
+                    limit = aligned_vowel_end(segments, item["onset"], item["trimLabel"])
+                    if limit is None:
                         continue
-                    rank = _score(item, band)
+                    item = {**item, "end": min(item["end"], limit)}
+                duration = vowel_duration_ms(item)
+                if duration < options["minVowelMs"]:
+                    continue
+                if duration < SHORT_VOWEL_MS:
+                    item = {**item, "issues": [*item["issues"], "short-vowel"]}
+                fingerprint = source_interval_key(source_id, mapping.to_source(item["start"]), mapping.to_source(item["end"]))
+                for band in bands:
+                    rank = _rank(item, band, options)
                     for alias in aliases[phones]:
                         group = candidates[band["id"]][alias]
                         member = (rank, serial, item)

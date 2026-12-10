@@ -3385,6 +3385,14 @@ class VoicebankRegister(TypedDict):
     maxMidi: int
 
 
+class VoicebankSearchOptions(TypedDict):
+    """UTAU candidate search preferences. The minimum applies to the vowel only."""
+
+    minVowelMs: int
+    priority: Literal["duration", "stability"]
+    preferTargetPitch: bool
+
+
 class VoicebankOto(TypedDict):
     """UTAU 原音设定，全部以导出 WAV 起点为基准、毫秒。"""
 
@@ -3496,6 +3504,7 @@ class VoicebankProject(VoicebankSummary):
     scope: VoicebankScope
     aliases: list[VoicebankAlias]
     registers: list[VoicebankRegister]
+    searchOptions: VoicebankSearchOptions
     slots: list[VoicebankSlot]
     clips: list[VoicebankClip]
     searchCoverage: VoicebankSearchCoverage | None
@@ -3546,6 +3555,7 @@ class VoicebankUpdateParams(VoicebankVersionParams):
     scope: NotRequired[VoicebankScope]
     aliases: NotRequired[list[VoicebankAlias]]
     registers: NotRequired[list[VoicebankRegister]]
+    searchOptions: NotRequired[VoicebankSearchOptions]
     slot: NotRequired[VoicebankSlotEdit]
     clip: NotRequired[VoicebankClipEdit]
     clips: NotRequired[list[VoicebankClipEdit]]

@@ -96,9 +96,19 @@ test("声库工作台可复查 UTAU 候选，并为三个训练目标分别保�
     await expect(page.getByTestId("voicebank-aliases")).toHaveValue(/あ\s+a/);
     await pinFixtureSample(page);
     await stage(page, "复查");
+    const minimum = page.getByTestId("voicebank-min-vowel").locator("input");
+    await expect(minimum).toBeVisible();
+    await minimum.fill("1200");
+    await minimum.press("Tab");
+    await page.getByTestId("voicebank-search").click();
+    await expect(page.getByTestId("voicebank-coverage")).toContainText("已检索 1/1");
+    await expect(page.getByRole("button", { name: /あ，A3，缺少候选/ })).toBeVisible();
+    await minimum.fill("1000");
+    await minimum.press("Tab");
     await page.getByTestId("voicebank-search").click();
     await expect(page.getByTestId("voicebank-coverage")).toContainText("已检索 1/1");
     await page.getByRole("button", { name: /あ，A3，1 条候选/ }).click();
+    await expect(page.getByTestId("voicebank-candidate")).toContainText("元音 1150 ms");
     await expect(page.getByTestId("voicebank-wave").getByTestId("timeline")).toBeVisible();
     await page.getByTestId("voicebank-take-approve").click();
     await expect(page.getByRole("button", { name: /あ，A3，已确认/ })).toBeVisible();
@@ -151,6 +161,7 @@ test("声库工作台可复查 UTAU 候选，并为三个训练目标分别保�
     await reopened.page.getByTestId("nav-tools").click();
     await expect(reopened.page.getByTestId("voicebank-project-title")).toHaveText("Voice takes");
     await expect(reopened.page.getByRole("button", { name: /あ，A3，已确认/ })).toBeVisible();
+    await expect(reopened.page.getByTestId("voicebank-min-vowel").locator("input")).toHaveValue("1000");
   } finally {
     await reopened.app.close();
   }

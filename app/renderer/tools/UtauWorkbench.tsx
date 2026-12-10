@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { call, type Result } from "../api/core";
 import type { VoicebankOto } from "../api/types";
 import { Button } from "../components/Button";
-import { Callout, EmptyState, Segmented, Stats } from "../components/Controls";
+import { Callout, Checkbox, EmptyState, Segmented, Stats } from "../components/Controls";
 import { NumberField, TextArea, TextField } from "../components/Fields";
 import { PagedTable, type TableColumn } from "../components/PagedTable";
 import { SplitPane } from "../components/SplitPane";
@@ -12,7 +12,7 @@ import { noteName } from "../pitch";
 import type { Layer } from "../sources/Timeline";
 import { ReviewWave } from "./VoicebankReview";
 import { VoicebankScope } from "./VoicebankScope";
-import type { VoicebankCandidate, VoicebankProject, VoicebankSlot, WorkbenchProps } from "./VoicebankTypes";
+import type { UtauSearchOptions, VoicebankCandidate, VoicebankProject, VoicebankSlot, WorkbenchProps } from "./VoicebankTypes";
 import { useVoicebankDraft } from "./useVoicebankDraft";
 import s from "./Tools.module.css";
 
@@ -82,9 +82,9 @@ export function UtauWorkbench(props: WorkbenchProps & { review: boolean }) {
   const approved = project.slots.filter((slot) => slot.approved && !slot.stale).length;
   return (
     <>
+      <UtauSearchSettings key={JSON.stringify(project.searchOptions)} saved={project.searchOptions} busy={busy} search={search} />
       <div className={s.toolbar}>
         <div className={s.btns}>
-          <Button variant="primary" icon={<Search />} isDisabled={busy} onPress={search} data-testid="voicebank-search">{t("voicebank.search")}</Button>
           <Segmented value={only} onChange={setOnly} label={t("voicebank.showSlots")} size="sm" wrap options={[
             { id: "all", label: t("voicebank.all") }, { id: "pending", label: t("voicebank.pending") }, { id: "missing", label: t("voicebank.slotMissing") },
           ]} />
@@ -103,6 +103,7 @@ export function UtauWorkbench(props: WorkbenchProps & { review: boolean }) {
               <Button key={take.id} size="sm" variant={take.id === activeTake?.id ? "primary" : "secondary"} data-testid="voicebank-candidate" onPress={() => setTakeId(take.id)}>
                 <span lang="ja" data-user-data>{take.text}</span>
                 {take.midi !== null ? <span className="mono">{noteName(Math.round(take.midi))}</span> : null}
+                <span>{t("voicebank.vowelLength", { ms: Math.round((take.end - take.onset) * 1000) })}</span>
               </Button>
             ))}</div>
             {activeTake ? <UtauTake key={`${selected.id}:${activeTake.id}:${takeId ?? "current"}:${rangeKey}`} project={project} slot={selected} take={activeTake} busy={busy} update={props.update} onSaved={(approve) => {
@@ -113,6 +114,37 @@ export function UtauWorkbench(props: WorkbenchProps & { review: boolean }) {
         </section>}
       />
     </>
+  );
+}
+
+function UtauSearchSettings({ saved, busy, search }: {
+  saved: UtauSearchOptions;
+  busy: boolean;
+  search: WorkbenchProps["search"];
+}) {
+  const [options, setOptions] = useState(saved);
+  return (
+    <section className={s.section}>
+      <h3>{t("voicebank.searchSettings")}</h3>
+      <p className={s.hint}>{t("voicebank.searchSettingsHint")}</p>
+      <div className={s.row}>
+        <span>{t("voicebank.minVowelMs")}</span>
+        <div data-testid="voicebank-min-vowel">
+          <NumberField label={t("voicebank.minVowelMs")} value={options.minVowelMs} minValue={45} step={1}
+            isDisabled={busy} onChange={(minVowelMs) => setOptions({ ...options, minVowelMs })} />
+        </div>
+        <Segmented value={options.priority} label={t("voicebank.searchPriority")}
+          onChange={(priority) => setOptions({ ...options, priority })} options={[
+            { id: "duration", label: t("voicebank.preferDuration"), isDisabled: busy },
+            { id: "stability", label: t("voicebank.preferStability"), isDisabled: busy },
+          ]} />
+      </div>
+      <div className={s.row}>
+        <Checkbox label={t("voicebank.preferTargetPitch")} isSelected={options.preferTargetPitch} isDisabled={busy}
+          onChange={(preferTargetPitch) => setOptions({ ...options, preferTargetPitch })}>{t("voicebank.preferTargetPitch")}</Checkbox>
+        <Button variant="primary" icon={<Search />} isDisabled={busy} onPress={() => search?.(options)} data-testid="voicebank-search">{t("voicebank.search")}</Button>
+      </div>
+    </section>
   );
 }
 

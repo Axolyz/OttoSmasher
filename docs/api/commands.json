@@ -19823,6 +19823,9 @@
       }
      ]
     },
+    "searchOptions": {
+     "$ref": "#/$defs/VoicebankSearchOptions"
+    },
     "slots": {
      "type": "array",
      "items": {
@@ -19848,6 +19851,7 @@
     "registers",
     "scope",
     "searchCoverage",
+    "searchOptions",
     "slots",
     "updatedAt",
     "version"
@@ -20101,6 +20105,30 @@
     "total"
    ]
   },
+  "VoicebankSearchOptions": {
+   "title": "VoicebankSearchOptions",
+   "description": "UTAU candidate search preferences. The minimum applies to the vowel only.",
+   "type": "object",
+   "properties": {
+    "minVowelMs": {
+     "type": "integer"
+    },
+    "preferTargetPitch": {
+     "type": "boolean"
+    },
+    "priority": {
+     "enum": [
+      "duration",
+      "stability"
+     ]
+    }
+   },
+   "required": [
+    "minVowelMs",
+    "preferTargetPitch",
+    "priority"
+   ]
+  },
   "VoicebankSlot": {
    "title": "VoicebankSlot",
    "type": "object",
@@ -20311,6 +20339,9 @@
     },
     "scope": {
      "$ref": "#/$defs/VoicebankScope"
+    },
+    "searchOptions": {
+     "$ref": "#/$defs/VoicebankSearchOptions"
     },
     "slot": {
      "$ref": "#/$defs/VoicebankSlotEdit"
