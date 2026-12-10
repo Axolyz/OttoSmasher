@@ -19294,6 +19294,9 @@
     "low": {
      "type": "integer"
     },
+    "matching": {
+     "type": "integer"
+    },
     "missing": {
      "type": "integer"
     },
@@ -19317,6 +19320,7 @@
     "end",
     "high",
     "low",
+    "matching",
     "missing",
     "reserved",
     "reviewed",
@@ -19704,6 +19708,28 @@
     "sourceStart"
    ]
   },
+  "VoiceLibraryFilter": {
+   "title": "VoiceLibraryFilter",
+   "type": "object",
+   "properties": {
+    "includeIssues": {
+     "type": "boolean"
+    },
+    "maxSpread": {
+     "type": "number"
+    },
+    "minConsonantMs": {
+     "type": "number"
+    },
+    "minMs": {
+     "type": "number"
+    },
+    "minTailMs": {
+     "type": "number"
+    }
+   },
+   "required": []
+  },
   "VoiceLibraryGap": {
    "title": "VoiceLibraryGap",
    "type": "object",
@@ -19724,7 +19750,13 @@
       }
      ]
     },
+    "filter": {
+     "$ref": "#/$defs/VoiceLibraryFilter"
+    },
     "high": {
+     "type": "integer"
+    },
+    "kept": {
      "type": "integer"
     },
     "key": {
@@ -19754,6 +19786,7 @@
     "band",
     "candidate",
     "high",
+    "kept",
     "key",
     "low",
     "outside",
@@ -19993,8 +20026,17 @@
    "title": "VoiceLibraryOverviewParams",
    "type": "object",
    "properties": {
+    "cellFilters": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/VoiceLibraryFilter"
+     }
+    },
     "color": {
      "type": "string"
+    },
+    "filter": {
+     "$ref": "#/$defs/VoiceLibraryFilter"
     },
     "id": {
      "type": "string"
@@ -20100,6 +20142,12 @@
      "type": "string"
     },
     "midi": {
+     "type": "integer"
+    },
+    "minMs": {
+     "type": "number"
+    },
+    "previousMidi": {
      "type": "integer"
     }
    },
@@ -20279,6 +20327,12 @@
    "title": "VoiceLibraryRecommend",
    "type": "object",
    "properties": {
+    "cellFilters": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/VoiceLibraryFilter"
+     }
+    },
     "color": {
      "type": "string"
     },
@@ -20287,6 +20341,9 @@
      "items": {
       "type": "integer"
      }
+    },
+    "filter": {
+     "$ref": "#/$defs/VoiceLibraryFilter"
     },
     "mode": {
      "enum": [
@@ -20342,6 +20399,9 @@
        "type": "null"
       }
      ]
+    },
+    "rescanJobId": {
+     "type": "string"
     }
    },
    "required": [
@@ -20394,6 +20454,9 @@
     "color": {
      "type": "string"
     },
+    "filter": {
+     "$ref": "#/$defs/VoiceLibraryFilter"
+    },
     "focus": {
      "type": "string"
     },
@@ -20412,7 +20475,13 @@
     "offset": {
      "type": "integer"
     },
+    "previousFilter": {
+     "$ref": "#/$defs/VoiceLibraryFilter"
+    },
     "roleId": {
+     "type": "string"
+    },
+    "selected": {
      "type": "string"
     }
    },
@@ -20437,6 +20506,31 @@
      "items": {
       "$ref": "#/$defs/VoiceLibraryGroup"
      }
+    },
+    "needsRescan": {
+     "type": "boolean"
+    },
+    "newlyVisible": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "outsideFilter": {
+     "type": "boolean"
+    },
+    "retainedMatching": {
+     "type": "integer"
+    },
+    "selected": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VoiceLibraryRaw"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [
@@ -20516,6 +20610,9 @@
    "type": "object",
    "properties": {
     "color": {
+     "type": "string"
+    },
+    "fromJobId": {
      "type": "string"
     },
     "keys": {
@@ -20631,6 +20728,16 @@
    "title": "VoiceLibraryTransition",
    "type": "object",
    "properties": {
+    "alignedConsonantMs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "consonantMs": {
      "anyOf": [
       {
@@ -20668,7 +20775,27 @@
       "vv"
      ]
     },
+    "leadingQuietMs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "previousMidi": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "previousTailMs": {
      "anyOf": [
       {
        "type": "number"

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from math import ceil, floor
 
+from .voice_library_filters import passes, promising
 from .voice_library_phones import VOWELS
 
 # Ordinary Japanese morae. Rare combinations are counted when explicitly requested.
@@ -30,21 +31,22 @@ class Evidence:
     strength: int
     job_id: str | None
     candidate_id: str
+    eligible: bool
+    delta: float | None
 
     @property
     def note(self):
         return min(127, max(0, floor(self.midi + 0.5)))
 
 
-def evidence(raw, job_id, segments):
+def evidence(raw, job_id, segments, settings, options, key):
     if raw["midi"] is None:
         return None
     # Multiple sample selections and processed tracks can point at the same subtitle segment.
     segment = raw.get("segmentId") or segments.get(raw["runId"])
     line = (raw["sourceId"], segment or raw["runId"] or raw["sampleId"] or raw["contextStart"])
-    min_ms = 30 if (raw.get("transition") or {}).get("kind") == "vc" else 120
-    strong = raw["effectiveMs"] >= min_ms and raw["spread"] is not None and raw["spread"] <= 100 and not raw.get("issues")
-    return Evidence(line, raw["midi"], 2 if job_id is None else int(strong), job_id, raw["id"])
+    return Evidence(line, raw["midi"], 2 if job_id is None else int(promising(raw, settings)), job_id, raw["id"],
+                    passes(raw, key, settings, options), (raw.get("transition") or {}).get("deltaSemitones"))
 
 
 def ranges(cuts, low=0, high=127):
@@ -55,7 +57,8 @@ def ranges(cuts, low=0, high=127):
 def lines(rows):
     strongest = {}
     for row in rows:
-        strongest[row.line] = max(strongest.get(row.line, 0), row.strength)
+        if row.eligible:
+            strongest[row.line] = max(strongest.get(row.line, 0), row.strength)
     return strongest.values()
 
 
@@ -73,7 +76,7 @@ def recommend(rows, keys, cuts, priorities):
         histogram = defaultdict(float)
         strong_keys, strong_reserves = 0, 0
         for key in keys:
-            items = section(key, lo, hi)
+            items = [item for item in section(key, lo, hi) if item.eligible]
             strengths = lines(items)
             strong_count = sum(s >= 1 for s in strengths)
             strong_keys += strong_count > 0
@@ -120,22 +123,25 @@ def recommend(rows, keys, cuts, priorities):
         band_lo, band_hi = max(low, limits[0]), min(high, limits[1])
         lo, hi = (band_lo, band_hi) if band_lo <= band_hi else (low, high)
         target = coverage(lo, hi)[3]
-        vetted = reserves = missing = 0
+        vetted = matching = reserves = missing = 0
         for key in keys:
             items = section(key, lo, hi)
             strengths = lines(items)
-            vetted += 2 in strengths
+            vetted += any(row.strength == 2 for row in items)
+            matching += 2 in strengths
             reserves += sum(s >= 1 for s in strengths) >= RESERVE
             missing += not strengths
             if sum(s >= 1 for s in strengths) < RESERVE:
-                gaps.append(gap(rows, key, low, target, lo, hi, False))
+                gaps.append(gap(rows.get(key, ()), key, low, target, lo, hi))
         bands.append({"low": low, "high": high, "start": lo, "end": hi, "target": target,
-                      "reviewed": vetted, "reserved": reserves, "missing": missing, "total": len(keys)})
-    for key, note in priorities:
+                      "reviewed": vetted, "matching": matching, "reserved": reserves, "missing": missing, "total": len(keys)})
+    for priority, items, settings in priorities:
+        key, note = priority["key"], priority["midi"]
         low = next(b["low"] for b in bands if b["low"] <= note <= b["high"])
-        item = gap(rows, key, low, note, max(0, note - NEARBY), min(127, note + NEARBY), True)
+        delta = note - priority["previousMidi"] if "previousMidi" in priority else None
+        item = gap(items, key, low, note, max(0, note - NEARBY), min(127, note + NEARBY), True, delta)
         if item["reviewed"] < RESERVE:
-            gaps.append(item)
+            gaps.append(item | ({"filter": settings} if settings else {}))
     gaps.sort(key=lambda row: (
         not row["priority"], row["reviewed"] > 0, row["strong"] >= RESERVE, row["available"] > 0,
         row["key"], row["target"],
@@ -143,16 +149,18 @@ def recommend(rows, keys, cuts, priorities):
     return cuts, bands, gaps
 
 
-def gap(rows, key, band, target, lo, hi, priority):
-    items = rows.get(key, ())
-    strengths = lines(row for row in items if lo <= row.note <= hi)
-    reviewed = {row.line for row in items if row.strength == 2 and lo <= row.note <= hi}
-    pending = [row for row in items if row.job_id and row.line not in reviewed and lo - NEARBY <= row.note <= hi + NEARBY]
+def gap(items, key, band, target, lo, hi, priority=False, delta=None):
+    in_range = [row for row in items if lo <= row.note <= hi]
+    strengths = lines(in_range)
+    reviewed = {row.line for row in in_range if row.strength == 2}
+    pending = [row for row in items if row.job_id and row.eligible and row.line not in reviewed and lo - NEARBY <= row.note <= hi + NEARBY]
     best = min(pending, key=lambda r: (
-        -r.strength, not lo <= r.note <= hi, abs(r.midi - target), r.candidate_id,
+        -r.strength, not lo <= r.note <= hi,
+        (float("inf") if r.delta is None else abs(r.delta - delta)) if delta is not None else 0,
+        abs(r.midi - target), r.candidate_id,
     ), default=None)
     candidate = None if best is None else {"jobId": best.job_id, "candidateId": best.candidate_id}
     return {"key": key, "band": band, "target": target, "low": lo, "high": hi, "priority": priority,
-            "reviewed": sum(s == 2 for s in strengths), "strong": sum(s >= 1 for s in strengths),
+            "reviewed": sum(s == 2 for s in strengths), "kept": len(reviewed), "strong": sum(s >= 1 for s in strengths),
             "available": len(strengths), "candidate": candidate,
             "outside": best is not None and not lo <= best.note <= hi}

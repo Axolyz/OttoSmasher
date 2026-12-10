@@ -16,6 +16,8 @@ class TransitionEvidence:
     issues: tuple[str, ...]
     consonant_start: float | None
     consonant_ms: float | None
+    previous_tail_ms: float | None = None
+    leading_quiet_ms: float | None = None
 
 
 def alignment_issues(phones: list[dict], *, transition: bool) -> tuple[str, ...] | None:
@@ -53,7 +55,8 @@ def evidence(phones: list[dict], first: float, target_vowel: bool, pauses, frame
     if step <= 0 or len(reference) < 3 or not np.any(reference > 0):
         return TransitionEvidence(tuple([*issues, "weak-vowel-tail"]), None, None)
     threshold = max(1e-10, float(np.percentile(reference, 70)) * 0.01)
-    if np.count_nonzero(reference > threshold) * step < 0.025:
+    previous_tail_ms = float(np.count_nonzero(reference > threshold) * step * 1000)
+    if previous_tail_ms < 25:
         issues.append("weak-vowel-tail")
 
     quiet = frames.measured & (frames.energy <= threshold)
@@ -62,21 +65,21 @@ def evidence(phones: list[dict], first: float, target_vowel: bool, pauses, frame
         if "possible-pause" not in issues:
             issues.append("possible-pause")
     if not has_consonant:
-        return TransitionEvidence(tuple(issues), None, None)
+        return TransitionEvidence(tuple(issues), None, None, previous_tail_ms)
 
     inner = (time >= c_start) & (time < c_stop) & frames.measured
     if np.count_nonzero(inner) < max(2, np.count_nonzero((time >= c_start) & (time < c_stop)) * 0.65):
-        return TransitionEvidence(tuple([*issues, "missing-acoustic-evidence"]), None, None)
+        return TransitionEvidence(tuple([*issues, "missing-acoustic-evidence"]), None, None, previous_tail_ms)
     audible = np.flatnonzero(inner & (frames.energy > threshold))
     if not len(audible):
-        return TransitionEvidence(tuple([*issues, "weak-consonant"]), None, 0.0)
+        return TransitionEvidence(tuple([*issues, "weak-consonant"]), None, 0.0, previous_tail_ms)
 
     # Look back from the right edge for a sound near the aligned consonant.
     # Keep the complete aligned interval and expose this estimate for review.
     last = audible[-1]
     if c_stop - time[last] > 0.035:
         issues.append("weak-consonant")
-        return TransitionEvidence(tuple(issues), None, float(len(audible) * step * 1000))
+        return TransitionEvidence(tuple(issues), None, float(len(audible) * step * 1000), previous_tail_ms)
     first_active = last
     for i in reversed(audible[:-1]):
         if (first_active - i) * step > 0.025:
@@ -85,4 +88,5 @@ def evidence(phones: list[dict], first: float, target_vowel: bool, pauses, frame
     suggested = max(c_start, float(time[first_active] - step / 2))
     if suggested - c_start >= 0.025:
         issues.append("uncertain-consonant-start")
-    return TransitionEvidence(tuple(issues), suggested, float(len(audible) * step * 1000))
+    return TransitionEvidence(tuple(issues), suggested, float(len(audible) * step * 1000),
+                              previous_tail_ms, (suggested - c_start) * 1000)
