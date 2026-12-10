@@ -160,7 +160,7 @@ export function Select(props: {
         <SelectValue className={s.selectValue} />
         <ChevronDown size={14} />
       </RacButton>
-      <Popover className={s.popover} offset={4}>
+      <Popover className={`${s.popover} ${s.selectPopover}`} offset={4}>
         <ListBox className={s.listbox}>
           {props.options.filter((o) => !o.group).map(item)}
           {[...new Set(props.options.filter((o) => o.group).map((o) => o.group!))].map((g) => (

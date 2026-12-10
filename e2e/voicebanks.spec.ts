@@ -46,6 +46,7 @@ try:
     start, onset, end = 1.0, 1.15, 2.5
     subtitle = "\\u304b"
     segment = add_segment(core, start, end, subtitle, speakers=["Speaker 1"])
+    add_segment(core, 2.8, 3.5, "Long character list", speakers=[f"Character {i:02}" for i in range(40)])
     add_analysis(core, start, end, [{"label": "k", "start": 1.05, "end": onset}, {"label": "a", "start": onset, "end": 2.4}],
                  segment_id=segment)
     item = core.samples.create(core.aid, start, end, name=subtitle, nature="speech")["id"]
@@ -101,7 +102,13 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     await page.getByTestId("nav-voices").click();
     await page.getByTestId("voice-library-new").click();
     await page.getByTestId("voice-library-character").getByRole("button").click();
-    await page.getByRole("option", { name: "Speaker 1" }).click();
+    const firstCharacter = page.getByRole("option", { name: "Character 00" });
+    const lastCharacter = page.getByRole("option", { name: "Speaker 1" });
+    await expect(firstCharacter).toBeInViewport({ ratio: 1 });
+    await firstCharacter.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect(lastCharacter).toBeInViewport({ ratio: 1 });
+    await lastCharacter.click();
     await page.getByTestId("voice-library-create").click();
     await page.getByTestId("voice-cell-k.a").click();
     await page.getByTestId("voice-library-search").click();
