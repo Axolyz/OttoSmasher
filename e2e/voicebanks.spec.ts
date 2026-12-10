@@ -40,6 +40,9 @@ core = Core(workspace, agent_link=False)
 core.open()
 try:
     core.aid = core.sources.add([str(source)])[0]["assets"][0]["assetId"]
+    core.conn.execute("INSERT INTO asset_role(asset_id,role,state) VALUES (?,?,?)", (core.aid,"vocal","on"))
+    old = core.voicebanks.create("Historical UTAU", "utau")
+    core.dispatch({"id": 1, "m": "ui.set", "p": {"page": "tools", "key": "voicebank", "value": {"id": old["id"], "stage": "review"}}})
     start, onset, end = 1.0, 1.15, 2.5
     subtitle = "\\u304b"
     segment = add_segment(core, start, end, subtitle, speakers=["Speaker 1"])
@@ -85,47 +88,65 @@ async function stage(page: Page, label: string) {
   await page.getByTestId("voicebank-steps").getByText(label, { exact: true }).click();
 }
 
-test("声库工作台可复查 UTAU 候选，并为三个训练目标分别保存确认", async () => {
-  const workspace = join(mkdtempSync(join(tmpdir(), "otto-voicebank-e2e-")), "声库测试");
-  execFileSync("tools/uv", ["run", "python", "-c", seed, workspace], { timeout: 30_000 });
-  const { app, page } = await launch({ workspace });
+test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练语料仍能续审", async () => {
+  const workspace = reviewWorkspace();
+  const launched = await launch({ workspace });
+  const { app, page } = launched;
 
   try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(850, 720));
     await page.getByTestId("nav-tools").click();
-    await create(page, "utau", "Voice takes");
-    await expect(page.getByTestId("voicebank-aliases")).toHaveValue(/あ\s+a/);
-    await pinFixtureSample(page);
-    await stage(page, "复查");
-    const minimum = page.getByTestId("voicebank-min-vowel").locator("input");
-    await expect(minimum).toBeVisible();
-    await minimum.fill("1200");
-    await minimum.press("Tab");
-    await page.getByTestId("voicebank-search").click();
-    await expect(page.getByTestId("voicebank-coverage")).toContainText("已检索 1/1");
-    await expect(page.getByRole("button", { name: /あ，A3，缺少候选/ })).toBeVisible();
-    await minimum.fill("1000");
-    await minimum.press("Tab");
-    await page.getByTestId("voicebank-search").click();
-    await expect(page.getByTestId("voicebank-coverage")).toContainText("已检索 1/1");
-    await page.getByRole("button", { name: /あ，A3，1 条候选/ }).click();
-    await expect(page.getByTestId("voicebank-candidate")).toContainText("元音 1150 ms");
-    await expect(page.getByTestId("voicebank-wave").getByTestId("timeline")).toBeVisible();
-    await page.getByTestId("voicebank-take-approve").click();
-    await expect(page.getByRole("button", { name: /あ，A3，已确认/ })).toBeVisible();
-    await stage(page, "导出");
-    await page.getByTestId("voicebank-preview").click();
-    await expect(page.getByTestId("voicebank-export-submit")).toBeDisabled();
-    await page.getByTestId("voicebank-partial").click();
-    await page.getByTestId("voicebank-preview").click();
-    await expect(page.getByTestId("voicebank-export-submit")).toBeEnabled();
-    await page.getByTestId("voicebank-export-submit").click();
-    const exportJob = page.getByTestId("job").filter({ hasText: "导出声库" });
-    await expect(exportJob).toHaveAttribute("data-status", "succeeded");
-    await exportJob.getByTestId("job-results").click();
-    await expect(exportJob.getByTestId("voicebank-export-results")).toContainText("音频已处理");
-    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("voicebank-new-utau")).toHaveCount(0);
+    await expect(page.getByText("Historical UTAU", { exact: true })).toHaveCount(0);
+    await page.getByTestId("nav-voices").click();
+    await page.getByTestId("voice-library-new").click();
+    await page.getByTestId("voice-library-character").getByRole("button").click();
+    await page.getByRole("option", { name: "Speaker 1" }).click();
+    await page.getByTestId("voice-library-create").click();
+    await page.getByTestId("voice-cell-k.a").click();
+    await page.getByTestId("voice-library-search").click();
+    await expect(page.getByTestId("voice-library-take").filter({ hasText: "か" })).toBeVisible({ timeout: 15000 });
+    const wave = page.getByTestId("voice-library-wave");
+    const timeline = wave.getByTestId("timeline");
+    await expect(timeline).toHaveAttribute("data-peaks", "ready");
+    await timeline.scrollIntoViewIfNeeded();
+    const axis = (await timeline.getAttribute("data-view"))!.split(",").map(Number);
+    const plot = (await timeline.boundingBox())!;
+    const markerX = (time: number) => plot.x + (time - axis[0]!) / (axis[1]! - axis[0]!) * plot.width;
+    const fixedY = plot.y + 20 + 11 + 2 * 17;
+    await page.mouse.move(markerX(1.175), fixedY);
+    await page.mouse.down();
+    await page.mouse.move(markerX(1.26), fixedY, { steps: 6 });
+    await page.mouse.up();
+    const before = await wave.boundingBox();
+    const row = await page.getByTestId("voice-library-candidates").boundingBox();
+    expect(before!.y).toBeGreaterThan(row!.y);
+    await wave.getByRole("button", { name: "试听选区" }).click();
+    await page.getByTestId("voice-library-save-take").click();
+    await expect(page.getByTestId("voice-cell-k.a")).toHaveAttribute("data-status", "raw");
+    const otto = cli(launched);
+    const role = (await otto("voiceLibrary.roles"))[0]!;
+    const cell = await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" });
+    expect(cell.takes[0]!.raw!.fixed).toBeCloseTo(1.26, 1);
+    await otto("voiceLibrary.edit", { roleId: role.id, key: "k.a", version: cell.version, op: "anchor", takeId: cell.takes[0]!.id, midi: 57 });
+    await expect(page.getByTestId("voice-library-take").first()).toContainText("A3");
+    const searched = await otto("voiceLibrary.search", { roleId: role.id, keys: ["a", "k"] }, true);
+    expect(searched.status).toBe("succeeded");
+    const matches = await otto("voiceLibrary.results", { roleId: role.id, key: "a", jobId: searched.id });
+    expect(matches.groups[0]?.items[0]?.midi).toBe(57);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1450, 840));
+    await expect.poll(async () => (await wave.boundingBox())!.x).toBeGreaterThan(before!.x);
+    await page.getByRole("button", { name: "角色列表" }).click();
+    await page.getByTestId("voice-library-open").click();
+    await expect(page.getByTestId("voice-library-current")).toHaveText("ka");
+    await expect(page.getByTestId("voice-cell-k.a")).toHaveAttribute("data-status", "raw");
+    await page.getByTestId("voice-library-views").getByText("过渡").click();
+    await page.getByTestId("voice-library-custom").fill("ts.a");
+    await page.getByTestId("voice-library-add-key").click();
+    await expect(page.getByTestId("voice-library-current")).toHaveText("i → tsa");
+    await expect(page.getByTestId("voice-cell-i>ts.a")).toHaveAttribute("data-status", "missing");
 
-    await page.getByTestId("voicebank-home").click();
+    await page.getByTestId("nav-tools").click();
     await create(page, "corpus", "Japanese corpus");
     await pinFixtureSample(page);
     await stage(page, "复查");
@@ -147,11 +168,6 @@ test("声库工作台可复查 UTAU 候选，并为三个训练目标分别保�
     await page.getByTestId("voicebank-clip-approve").click();
     await expect(page.getByTestId("voicebank-clip")).toHaveCount(0);
 
-    await page.getByTestId("voicebank-home").click();
-    await page.getByTestId("voicebank-open").filter({ hasText: "Voice takes" }).click();
-    await expect(page.getByTestId("voicebank-pinned-samples")).toContainText("已限定为 1 条采样");
-    await stage(page, "复查");
-    await expect(page.getByRole("button", { name: /あ，A3，已确认/ })).toBeVisible();
   } finally {
     await app.close();
   }
@@ -159,9 +175,13 @@ test("声库工作台可复查 UTAU 候选，并为三个训练目标分别保�
   const reopened = await launch({ workspace });
   try {
     await reopened.page.getByTestId("nav-tools").click();
-    await expect(reopened.page.getByTestId("voicebank-project-title")).toHaveText("Voice takes");
-    await expect(reopened.page.getByRole("button", { name: /あ，A3，已确认/ })).toBeVisible();
-    await expect(reopened.page.getByTestId("voicebank-min-vowel").locator("input")).toHaveValue("1000");
+    await expect(reopened.page.getByTestId("voicebank-project-title")).toHaveText("Japanese corpus");
+    await reopened.page.getByTestId("nav-voices").click();
+    await reopened.page.getByTestId("voice-library-open").click();
+    await expect(reopened.page.getByTestId("voice-library-current")).toHaveText("i → tsa");
+    await reopened.page.getByTestId("voice-library-views").getByText("发音").click();
+    await expect(reopened.page.getByTestId("voice-library-current")).toHaveText("ka");
+    await expect(reopened.page.getByTestId("voice-cell-k.a")).toHaveAttribute("data-status", "raw");
   } finally {
     await reopened.app.close();
   }
@@ -175,9 +195,10 @@ function reviewWorkspace() {
 
 function cli({ workspace, registry }: Launched) {
   const env = { ...process.env, OTTO_WORKSPACE: workspace, OTTO_REGISTRY_DIR: registry, OTTO_AGENT_SESSION: "e2e-voicebank-review" };
-  return async <M extends CommandName>(method: M, params?: Commands[M]["params"]): Promise<Commands[M]["result"]> => {
+  return async <M extends CommandName>(method: M, params?: Commands[M]["params"], wait = false): Promise<Commands[M]["result"]> => {
     const args = ["-m", "ottosmasher.cli", "call", method];
     if (params) args.push(JSON.stringify(params));
+    if (wait) args.push("--wait");
     const { stdout } = await run(python, args, { env, timeout: 15_000 });
     return JSON.parse(stdout);
   };

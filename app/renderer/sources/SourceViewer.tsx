@@ -110,6 +110,7 @@ export function SourceViewer(props: {
   // 「返回原素材」带来的区间（所有者 2026-10-12）：选区 = 采样的原素材起止，音源换到采样来自的整轨（永远不是局部成品），
   // “采样”车道上突出这个采样，时间线放大到它并把播放头放到起点
   const jump = useApp((st) => st.sourceJump);
+  const voiceSourcePage = useApp((st) => st.voiceSourcePage);
   const setJump = useApp((st) => st.setSourceJump);
   const pendingZoom = useRef<(Sel & { zoom: boolean }) | null>(null);
   const [zoomNonce, setZoomNonce] = useState(0);
@@ -950,7 +951,21 @@ export function SourceViewer(props: {
             testIds={{ flatten: "flatten", separate: "separate", reimport: "reimport", export: "export-menu" }}
           />
         }
-        actionsTail={<WaveHint>{t("sources.dragHint")}</WaveHint>}
+        actionsTail={voiceSourcePage ? <>
+          <Button size="sm" isDisabled={!selLocal || !asset} onPress={() => {
+            if (!selLocal || !asset) return;
+            const app = useApp.getState();
+            app.setVoiceSourceRange({ page: voiceSourcePage, manual: {
+              assetId: asset.id, sourceVersion: asset.version, start: selLocal.a, end: selLocal.b,
+            } });
+            app.setVoiceSourcePage(null);
+            app.setPage("voices");
+          }} data-testid="send-range-to-voice-library">{t("voices.useSourceSelection")}</Button>
+          <Button size="sm" variant="flat" onPress={() => {
+            useApp.getState().setVoiceSourcePage(null);
+            useApp.getState().setPage("voices");
+          }}>{t("common.cancel")}</Button>
+        </> : <WaveHint>{t("sources.dragHint")}</WaveHint>}
       >
         {pick.node}
         {tlMenu.node}

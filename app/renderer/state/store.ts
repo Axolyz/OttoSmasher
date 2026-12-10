@@ -1,12 +1,12 @@
 // 界面状态（不是用户资料）：当前页、抽屉、工作台、提示条、Core 状态。
 import { create } from "zustand";
 import type { CoreStatus } from "../../shared/protocol";
-import type { Hello, RhythmPlan, RhythmSound } from "../api/types";
+import type { Hello, RhythmPlan, RhythmSound, VoiceLibraryManual } from "../api/types";
 
-export type Page = "library" | "sources" | "tools";
+export type Page = "library" | "sources" | "tools" | "voices";
 
 export function visiblePages(): Page[] {
-  return ["library", "sources", "tools"];
+  return ["library", "sources", "tools", "voices"];
 }
 
 export interface Toast {
@@ -76,6 +76,10 @@ interface AppState {
   sourceJump: SourceJump | null;
   setOpenSample(id: string | null): void;
   setSourceJump(j: SourceJump | null): void;
+  voiceSourcePage: string | null;
+  setVoiceSourcePage(page: string | null): void;
+  voiceSourceRange: { page: string; manual: VoiceLibraryManual } | null;
+  setVoiceSourceRange(range: AppState["voiceSourceRange"]): void;
   /** 从原片页「派生采样」跳到采样库：查找栏里的临时“原片：…”块（UI_PLAN §2.3，不存进筛选器） */
   libraryScope: { sourceId: string; name: string } | null;
   setLibraryScope(v: { sourceId: string; name: string } | null): void;
@@ -159,6 +163,10 @@ export const useApp = create<AppState>((set) => ({
   separationRequest: null,
   requestSeparation: (separationRequest) => set({ separationRequest }),
   setSourceJump: (sourceJump) => set({ sourceJump }),
+  voiceSourcePage: null,
+  setVoiceSourcePage: (voiceSourcePage) => set({ voiceSourcePage }),
+  voiceSourceRange: null,
+  setVoiceSourceRange: (voiceSourceRange) => set({ voiceSourceRange }),
   libraryScope: null,
   setLibraryScope: (libraryScope) => set({ libraryScope }),
   tasksOpen: false,

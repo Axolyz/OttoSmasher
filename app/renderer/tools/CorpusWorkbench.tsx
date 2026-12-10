@@ -10,7 +10,7 @@ import { ConfirmDialog } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
 import { SplitPane } from "../components/SplitPane";
 import { t } from "../i18n";
-import { issueText, reviewerLabel } from "./UtauWorkbench";
+import { issueText, reviewerLabel } from "./reviewLabels";
 import { ReviewWave, type ReviewPhone } from "./VoicebankReview";
 import type { TrainingClip, TrainingTarget, WorkbenchProps } from "./VoicebankTypes";
 import { TARGETS, reportError } from "./VoicebankTypes";

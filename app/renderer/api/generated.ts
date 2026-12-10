@@ -3127,6 +3127,281 @@ export interface VisualPrepared {
   bindingId: string;
 }
 
+export interface VoiceLibraryAudio {
+  audio: AssetRangeParams | null;
+  render: VoiceLibraryRender | null;
+}
+
+export interface VoiceLibraryAudition {
+  candidate?: VoiceLibraryCandidate;
+  key: string;
+  manual?: VoiceLibraryManual;
+  marks?: VoiceLibraryMarks;
+  mode?: "context" | "cut" | "loop";
+  parts?: VoiceLibraryPartRef[];
+  roleId: string;
+  takeId?: string;
+}
+
+export interface VoiceLibraryCandidate {
+  candidateId: string;
+  jobId: string;
+}
+
+export interface VoiceLibraryCell {
+  key: string;
+  roleId: string;
+}
+
+export interface VoiceLibraryChanged {
+  id: string;
+  key?: string;
+  version?: number;
+}
+
+export interface VoiceLibraryComponent {
+  key: string;
+  take: VoiceLibraryTake;
+}
+
+export interface VoiceLibraryCount {
+  assembled: number;
+  key: string;
+  listed: boolean;
+  raw: number;
+  suggestions: number;
+}
+
+export interface VoiceLibraryCoverage {
+  changed: number;
+  fallback: number;
+  included: number;
+  unavailable: number;
+}
+
+export interface VoiceLibraryCreate {
+  character: string;
+  name: string;
+  scope?: VoiceLibraryScope;
+}
+
+export interface VoiceLibraryEdit {
+  candidate?: VoiceLibraryCandidate;
+  excludedId?: string;
+  key: string;
+  leftId?: string;
+  listed?: boolean;
+  manual?: VoiceLibraryManual;
+  marks?: VoiceLibraryMarks;
+  midi?: number | null;
+  op: "add" | "adopt" | "anchor" | "assemble" | "boundary" | "exclude" | "list" | "remove" | "restore" | "revise";
+  parts?: VoiceLibraryPartRef[];
+  rightId?: string;
+  roleId: string;
+  takeId?: string;
+  universal?: boolean;
+  version: number;
+}
+
+export interface VoiceLibraryEntry {
+  boundaries: Record<string, number>;
+  excluded: VoiceLibraryExclusion[];
+  id: string;
+  key: string;
+  listed: boolean;
+  local: VoiceLibraryJob | null;
+  presearch: VoiceLibraryJob | null;
+  regions: VoiceLibraryRegion[];
+  takes: VoiceLibraryTake[];
+  version: number;
+}
+
+export interface VoiceLibraryExclusion {
+  actor: string;
+  assetId: string;
+  id: string;
+  name: string;
+  session: string | null;
+  sourceEnd: number;
+  sourceStart: number;
+}
+
+export interface VoiceLibraryGrid {
+  extras: string[];
+  rows: VoiceLibraryGridRow[];
+  vowels: string[];
+}
+
+export interface VoiceLibraryGridRow {
+  cells: (string | null)[];
+  head: string;
+}
+
+export interface VoiceLibraryGroup {
+  count: number;
+  id: string;
+  items: VoiceLibraryRaw[];
+}
+
+export interface VoiceLibraryJob {
+  id: string;
+  options: VoiceLibraryOptions;
+  scope: VoiceLibraryScope;
+  status: string;
+}
+
+export interface VoiceLibraryManual {
+  assetId?: string;
+  end: number;
+  fixed?: number;
+  onset?: number;
+  sampleId?: string;
+  sourceVersion: number;
+  start: number;
+}
+
+export interface VoiceLibraryMarks {
+  end?: number;
+  fixed?: number;
+  onset?: number;
+  start?: number;
+}
+
+export interface VoiceLibraryOptions {
+  maxMidi?: number;
+  minConsonantMs?: number;
+  minMidi?: number;
+  minMs?: number;
+  next?: string;
+  octaveSize?: number;
+  previous?: string;
+  ranking?: "duration" | "stable";
+  targetMidi?: number;
+}
+
+export interface VoiceLibraryOverview {
+  entries: VoiceLibraryCount[];
+  grid: VoiceLibraryGrid;
+  role: VoiceLibraryRole;
+}
+
+export interface VoiceLibraryPart {
+  gainDb?: number;
+  joinMs?: number;
+  key: string;
+  marks?: VoiceLibraryMarks;
+  raw: VoiceLibraryRaw;
+  revision: number;
+  takeId: string;
+}
+
+export interface VoiceLibraryPartRef {
+  gainDb?: number;
+  joinMs?: number;
+  key: string;
+  marks?: VoiceLibraryMarks;
+  revision: number;
+  takeId: string;
+}
+
+export interface VoiceLibraryRaw {
+  assetId: string;
+  assetVersion: number;
+  contextEnd: number;
+  contextStart: number;
+  effectiveMs: number;
+  end: number;
+  evidence: "alignment" | "indexed" | "manual";
+  fixed: number;
+  id: string;
+  indexKey: string | null;
+  midi: number | null;
+  name: string;
+  onset: number;
+  runId: string | null;
+  sampleId: string | null;
+  sampleVersion: number | null;
+  sourceEnd: number;
+  sourceId: string;
+  sourceStart: number;
+  spread: number | null;
+  start: number;
+}
+
+export interface VoiceLibraryRegion {
+  high: number;
+  low: number;
+  takeId: string;
+}
+
+export interface VoiceLibraryRender {
+  duration: number;
+  key: string;
+}
+
+export interface VoiceLibraryResultParams {
+  group?: string;
+  jobId: string;
+  key: string;
+  limit?: number;
+  offset?: number;
+  roleId: string;
+}
+
+export interface VoiceLibraryResults {
+  coverage: VoiceLibraryCoverage;
+  filtered: number;
+  groups: VoiceLibraryGroup[];
+}
+
+export interface VoiceLibraryRole {
+  archived: boolean;
+  character: string;
+  id: string;
+  name: string;
+  scope?: VoiceLibraryScope;
+  version: number;
+}
+
+export interface VoiceLibraryScope {
+  filters?: SampleFilter;
+  sampleIds?: string[];
+}
+
+export interface VoiceLibrarySearch {
+  keys?: string[];
+  mode?: "local" | "pronunciations" | "transitions";
+  options?: VoiceLibraryOptions;
+  roleId: string;
+  scope?: VoiceLibraryScope;
+}
+
+export interface VoiceLibraryTake {
+  actor: string;
+  anchor: number | null;
+  id: string;
+  kind: "assembled" | "raw";
+  parts: VoiceLibraryPart[];
+  raw: VoiceLibraryRaw | null;
+  revision: number;
+  session: string | null;
+  stale: boolean;
+  universal: boolean;
+}
+
+export interface VoiceLibraryUpdateRole {
+  archived?: boolean;
+  id: string;
+  scope?: VoiceLibraryScope;
+  version: number;
+}
+
+export interface VoiceLibraryVersion {
+  key: string;
+  roleId: string;
+  version: number;
+}
+
 export interface VoicebankAlias {
   alias: string;
   phones: string[];
@@ -3864,6 +4139,30 @@ export interface Commands {
   "visuals.matchPlan": { params: IdsParams; result: MatchItem[]; effect: "read" };
   /** Register a picture file (video / animation / image) as a not-yet-attached binding; attach by editing visual_binding_id (undoable). */
   "visuals.prepare": { params: VisualPrepareParams; result: VisualPrepared; effect: "write" };
+  /** Resolve cut or context audio, or cache an assembled audition. */
+  "voiceLibrary.audition": { params: VoiceLibraryAudition; result: VoiceLibraryAudio; effect: "write" };
+  /** List raw recordings available for same-role assembly. */
+  "voiceLibrary.components": { params: IdParams; result: VoiceLibraryComponent[]; effect: "read" };
+  /** Create an empty role library. */
+  "voiceLibrary.create": { params: VoiceLibraryCreate; result: VoiceLibraryRole; effect: "write" };
+  /** Apply an explicit, versioned recording or cell edit. */
+  "voiceLibrary.edit": { params: VoiceLibraryEdit; result: VoiceLibraryEntry; effect: "write" };
+  /** Read a cell, independent recordings and current search references. */
+  "voiceLibrary.entry": { params: VoiceLibraryCell; result: VoiceLibraryEntry; effect: "read" };
+  /** Resolve a manually selected range and verify its source version. */
+  "voiceLibrary.manual": { params: VoiceLibraryManual; result: VoiceLibraryRaw; effect: "read" };
+  /** Read the Japanese grid and role coverage. */
+  "voiceLibrary.overview": { params: IdParams; result: VoiceLibraryOverview; effect: "read" };
+  /** Page one cell's suggestions by measured pitch group. */
+  "voiceLibrary.results": { params: VoiceLibraryResultParams; result: VoiceLibraryResults; effect: "read" };
+  /** List role libraries and their default sample scopes. */
+  "voiceLibrary.roles": { params: NoParams; result: VoiceLibraryRole[]; effect: "read" };
+  /** Search one or more cells using a frozen sample scope and analysis identity. */
+  "voiceLibrary.search": { params: VoiceLibrarySearch; result: JobSummary; effect: "job" };
+  /** Undo the last saved edit to this cell. */
+  "voiceLibrary.undo": { params: VoiceLibraryVersion; result: VoiceLibraryEntry; effect: "write" };
+  /** Versioned update to a role scope or archive status. */
+  "voiceLibrary.updateRole": { params: VoiceLibraryUpdateRole; result: VoiceLibraryRole; effect: "write" };
   /** Archive or reopen a voicebank project. */
   "voicebanks.archive": { params: VoicebankArchiveParams; result: VoicebankProject; effect: "write" };
   /** Collect existing Japanese subtitle audio and phone timing into a corpus draft. */
@@ -3948,6 +4247,8 @@ export interface Events {
   "sources.scanned": SourcesScanned;
   /** List thumbnails became available. */
   "thumbs.ready": ThumbsReady;
+  /** A role or one of its voice library cells changed. */
+  "voiceLibrary.changed": VoiceLibraryChanged;
   /** A voicebank project changed; read its latest version. */
   "voicebanks.changed": VoicebankVersionParams;
 }
@@ -4154,6 +4455,10 @@ export type ErrorCode =
   | "visual-changed"
   | "visual-invalid"
   | "visual-none"
+  | "voice-library-changed"
+  | "voice-library-invalid"
+  | "voice-library-not-found"
+  | "voice-library-stale"
   | "voicebank-changed"
   | "voicebank-export-invalid"
   | "voicebank-invalid"

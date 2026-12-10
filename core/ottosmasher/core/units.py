@@ -181,10 +181,11 @@ def to_reader(phones: list[dict[str, Any]], mapping: Any) -> list[dict[str, Any]
 # ---------------------------------------------------------------- SQL：采样读哪些段（列表状态、检索索引的失效键、固定结果的快照）
 
 
-def _segs(s: str, a: str) -> str:
+def _segs(s: str, a: str, *, full_range: bool = False) -> str:
+    start, stop = ("src_start", "src_end") if full_range else ("tag_judge_start", "tag_judge_end")
     return (
-        f"t.source_id = {a}.source_id AND t.deleted = 0 AND t.start < {s}.tag_judge_end AND t.\"end\" > {s}.tag_judge_start"
-        f" AND t.start > {s}.tag_judge_start - {SEGMENT_MAX + 1e-6}"
+        f"t.source_id = {a}.source_id AND t.deleted = 0 AND t.start < {s}.{stop} AND t.\"end\" > {s}.{start}"
+        f" AND t.start > {s}.{start} - {SEGMENT_MAX + 1e-6}"
     )
 
 
@@ -220,7 +221,7 @@ def state_sql(s: str = "s", a: str = "a") -> str:
     )
 
 
-def reads_sql(s: str = "s", a: str = "a") -> str:
+def reads_sql(s: str = "s", a: str = "a", *, full_range: bool = False) -> str:
     """采样读到的段与各段用的音素版本的签名（检索索引的失效键、固定结果的“分析变了”判断）：
     段的编号、区间、文本、说话人 + 可用版本（没有 = '-'）。没有读到段、或采样所在的轨不含人声 → NULL。"""
     pick = (
@@ -230,7 +231,7 @@ def reads_sql(s: str = "s", a: str = "a") -> str:
     )
     return (
         f"(CASE WHEN {voiced_sql(a)} THEN (SELECT group_concat(x, ',') FROM (SELECT t.id || '|' || t.start || '|' || t.\"end\" || '|' || t.text || '|' || t.speakers || '|' || COALESCE("
-        f"{pick}, '-') AS x FROM text_segment t WHERE {_segs(s, a)} ORDER BY t.start, t.\"end\", t.id)) END)"
+        f"{pick}, '-') AS x FROM text_segment t WHERE {_segs(s, a, full_range=full_range)} ORDER BY t.start, t.\"end\", t.id)) END)"
     )
 
 

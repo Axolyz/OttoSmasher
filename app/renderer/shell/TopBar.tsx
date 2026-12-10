@@ -64,7 +64,7 @@ export function TopBar() {
     <header className={s.top}>
       <div className={s.ptitle}>{t(`nav.${page}`)}</div>
       <WorkspaceTag />
-      {(["library", "sources", "tools"] as const).map((p) => (
+      {(["library", "sources", "tools", "voices"] as const).map((p) => (
         <TopSlotHost key={p} page={p} active={p === page} className={s.slot!} />
       ))}
       <label className={s.tempo} title={t("top.bpm.tip")}>

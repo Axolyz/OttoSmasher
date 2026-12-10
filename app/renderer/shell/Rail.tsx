@@ -1,4 +1,4 @@
-import { AudioLines, Clapperboard, Settings, SquareStack, Wrench } from "lucide-react";
+import { AudioLines, Clapperboard, Settings, SquareStack, UsersRound, Wrench } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button as RacButton } from "react-aria-components";
 import { t } from "../i18n";
@@ -31,6 +31,7 @@ export function Rail(props: { activeJobs: number }) {
       <Item testId="nav-library" on={page === "library"} icon={<SquareStack />} label={t("nav.library")} onPress={go("library")} />
       <Item testId="nav-sources" on={page === "sources"} icon={<Clapperboard />} label={t("nav.sources")} onPress={go("sources")} />
       <Item testId="nav-tools" on={page === "tools"} icon={<Wrench />} label={t("nav.tools")} onPress={go("tools")} />
+      <Item testId="nav-voices" on={page === "voices"} icon={<UsersRound />} label={t("nav.voices")} onPress={go("voices")} />
       <div className={s.grow} />
       <Item testId="nav-tasks" icon={<AudioLines />} label={t("nav.tasks")} badge={props.activeJobs} onPress={() => setTasksOpen(true)} />
       <Item testId="nav-settings" icon={<Settings />} label={t("nav.settings")} onPress={() => setSettingsOpen(true)} />

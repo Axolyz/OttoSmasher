@@ -401,6 +401,30 @@ class Core:
           lambda p: self.speech.f0(p["assetId"], float(p["start"]), float(p["end"])))
         r("speech.results", "read", T.JobIdParams, list[T.SpeechResultRow], "Per-item results of a speech analysis job.", lambda p: self.speech.results(p["jobId"]))
         # ---- Voicebank workbenches
+        r("voiceLibrary.roles", "read", T.NoParams, list[T.VoiceLibraryRole], "List role libraries and their default sample scopes.",
+          lambda p: self.voice_library.roles())
+        r("voiceLibrary.create", "write", T.VoiceLibraryCreate, T.VoiceLibraryRole, "Create an empty role library.",
+          lambda p: self.voice_library.create(p))
+        r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to a role scope or archive status.",
+          lambda p: self.voice_library.update_role(p))
+        r("voiceLibrary.overview", "read", T.IdParams, T.VoiceLibraryOverview, "Read the Japanese grid and role coverage.",
+          lambda p: self.voice_library.overview(p["id"]))
+        r("voiceLibrary.entry", "read", T.VoiceLibraryCell, T.VoiceLibraryEntry, "Read a cell, independent recordings and current search references.",
+          lambda p: self.voice_library.entry(p["roleId"], p["key"]))
+        r("voiceLibrary.components", "read", T.IdParams, list[T.VoiceLibraryComponent], "List raw recordings available for same-role assembly.",
+          lambda p: self.voice_library.components(p["id"]))
+        r("voiceLibrary.search", "job", T.VoiceLibrarySearch, T.JobSummary, "Search one or more cells using a frozen sample scope and analysis identity.",
+          lambda p: self.voice_library.search(p))
+        r("voiceLibrary.results", "read", T.VoiceLibraryResultParams, T.VoiceLibraryResults, "Page one cell's suggestions by measured pitch group.",
+          lambda p: self.voice_library.results(p))
+        r("voiceLibrary.edit", "write", T.VoiceLibraryEdit, T.VoiceLibraryEntry, "Apply an explicit, versioned recording or cell edit.",
+          lambda p: self.voice_library.edit(p))
+        r("voiceLibrary.undo", "write", T.VoiceLibraryVersion, T.VoiceLibraryEntry, "Undo the last saved edit to this cell.",
+          lambda p: self.voice_library.undo(p))
+        r("voiceLibrary.manual", "read", T.VoiceLibraryManual, T.VoiceLibraryRaw, "Resolve a manually selected range and verify its source version.",
+          lambda p: self.voice_library.manual(p))
+        r("voiceLibrary.audition", "write", T.VoiceLibraryAudition, T.VoiceLibraryAudio, "Resolve cut or context audio, or cache an assembled audition.",
+          lambda p: self.voice_library.audition(p))
         r("voicebanks.list", "read", T.NoParams, list[T.VoicebankSummary], "List voicebank projects, including archived projects.",
           lambda p: self.voicebanks.list())
         r("voicebanks.get", "read", T.IdParams, T.VoicebankProject, "Read a voicebank project with selections, drafts, and per-target approvals.",
@@ -607,6 +631,9 @@ class Core:
         from .acoustic import AcousticService
 
         self.search = SearchService(self.conn, self.ws, self.jobs, self.samples, self.speech, self.support_dir, emit=self.emit, rhythm=self.rhythm, post=self.post)
+        from .voice_library import VoiceLibrary
+
+        self.voice_library = VoiceLibrary(self.conn, self.ws, self.jobs, self.samples, self.speech, self.rhythm, self.edits)
         from .voicebank_exports import VoicebankExportService
         from .voicebanks import VoicebankService
 
@@ -693,6 +720,12 @@ class Core:
         return result
 
     def _on_change(self, cs: ChangeSet) -> None:
+        for entry_id in sorted(cs.entities.get("voice_library_entry", ())):
+            row = self.conn.execute("SELECT role_id,version,state FROM voice_library_entry WHERE id=?", (entry_id,)).fetchone()
+            if row:
+                self.emit("voiceLibrary.changed", {"id": row["role_id"], "key": loads(row["state"])["key"], "version": row["version"]})
+        for role_id in sorted(cs.entities.get("voice_library_role", ())):
+            self.emit("voiceLibrary.changed", {"id": role_id})
         for project_id in sorted(cs.entities.get("voicebank_project", ())):
             row = self.conn.execute("SELECT version FROM voicebank_project WHERE id=?", (project_id,)).fetchone()
             if row is not None:
