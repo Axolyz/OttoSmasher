@@ -407,10 +407,10 @@ class Core:
           lambda p: self.voice_library.create(p))
         r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to a role scope or archive status.",
           lambda p: self.voice_library.update_role(p))
-        r("voiceLibrary.overview", "read", T.IdParams, T.VoiceLibraryOverview, "Read the Japanese grid and role coverage.",
-          lambda p: self.voice_library.overview(p["id"]))
+        r("voiceLibrary.overview", "read", T.VoiceLibraryOverviewParams, T.VoiceLibraryOverview, "Read the Japanese grid and role coverage.",
+          lambda p: self.voice_library.overview(p["id"], p.get("color", "main")))
         r("voiceLibrary.entry", "read", T.VoiceLibraryCell, T.VoiceLibraryEntry, "Read a cell, independent recordings and current search references.",
-          lambda p: self.voice_library.entry(p["roleId"], p["key"]))
+          lambda p: self.voice_library.entry(p["roleId"], p["key"], p.get("color", "main")))
         r("voiceLibrary.components", "read", T.IdParams, list[T.VoiceLibraryComponent], "List raw recordings available for same-role assembly.",
           lambda p: self.voice_library.components(p["id"]))
         r("voiceLibrary.search", "job", T.VoiceLibrarySearch, T.JobSummary, "Search one or more cells using a frozen sample scope and analysis identity.",

@@ -15,6 +15,7 @@ import numpy as np
 
 from ..algo import rhythm as rh
 from ..algo import speech_search as search
+from ..domain import tagexpr
 from ..domain.mapping import Mapping
 from ..models import fcpe
 from ..store.db import connect
@@ -24,6 +25,7 @@ from .errors import CoreError
 from .search_index import block_characters, read_wires, speech_keys
 from .speech import SpeechService
 from .voice_library_phones import PAUSE, VOWELS, normalize, split
+from .voice_library_transitions import alignment_issues, evidence as transition_evidence
 
 KIND = "voiceLibrary.search"
 RESULT_DB = "suggestions.sqlite3"
@@ -73,10 +75,6 @@ def _block(blocks, vowel):
                  or blocks["vowel"][i] == vowel["label"].lower()), None)
 
 
-def _contiguous(phones: list[dict]) -> bool:
-    return all(-1e-8 <= b["start"] - a["end"] <= 0.03000001 for a, b in zip(phones, phones[1:]))
-
-
 def matches(segment: dict, queries: dict, start: float, end: float):
     """Match entire aligned phones, including a transition's actual preceding vowel."""
     phones = segment["phones"]
@@ -94,7 +92,7 @@ def matches(segment: dict, queries: dict, start: float, end: float):
                     continue
                 left = i - int(front is not None)
                 parts = phones[left:j + 1]
-                if not _contiguous(parts) or any(p["end"] <= p["start"] for p in parts):
+                if alignment_issues(parts, transition=bool(front)) is None:
                     continue
                 # A standalone vowel can also be taken from the vowel of a CV.
                 first = max(parts[0]["start"], parts[0]["end"] - 0.080) if front else parts[0]["start"]
@@ -114,6 +112,13 @@ def _rank(candidate, options):
     stability = spread if spread is not None else 1e6
     quality = (stability, -duration) if options["ranking"] == "stable" else (-duration, stability)
     preference = (proximity,) if target is not None else ()
+    transition = candidate.get("transition")
+    if transition:
+        # A longer unmeasured aligned consonant should not win for its length.
+        duration = (transition["consonantMs"] or 0) if transition["kind"] == "vc" else duration
+        quality = (stability, -duration) if options["ranking"] == "stable" else (-duration, stability)
+        review = sum(issue in ("possible-pause", "speaker-uncertain", "weak-vowel-tail", "weak-consonant") for issue in candidate["issues"])
+        return (review, quality[0], *preference, quality[1], candidate["sampleId"], candidate["id"])
     return (quality[0], *preference, quality[1], candidate["sampleId"], candidate["id"])
 
 
@@ -143,7 +148,7 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
             batch = dict(items[pos:pos + batch_size])
             conn.execute("BEGIN")
             try:
-                _scan(conn, speech, batch, queries, params["character"], options, coverage, result)
+                _scan(conn, speech, batch, queries, params.get("character"), params.get("scope", {}), options, coverage, result)
             finally:
                 conn.execute("ROLLBACK")
         result.commit()
@@ -154,7 +159,11 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
         conn.close()
 
 
-def _scan(conn, speech, batch, queries, character, options, coverage, result):
+def _scan(conn, speech, batch, queries, character, scope, options, coverage, result):
+    filters = scope.get("filters") or {}
+    tags = filters.get("tags") or {}
+    expressions = [tagexpr.parse(expr) for expr in (filters.get("expr"), tags.get("expr")) if expr]
+    people = [set(facet["values"]) for facet in tags.get("facets", ()) if facet["facet"] == "person"]
     current = speech_keys(conn, list(batch), full_range=True)
     cache_keys = speech_keys(conn, list(batch))
     wires = {w["id"]: w for w in read_wires(conn, list(batch))}
@@ -181,6 +190,8 @@ def _scan(conn, speech, batch, queries, character, options, coverage, result):
         if not fresh:
             coverage["fallback"] += 1
         mapping = Mapping.of(loads(s["mapping"]))
+        effective_tags = {row[0] for row in conn.execute("SELECT tag FROM sample_effective_tag WHERE sample_id=?", (sid,))
+                          if not row[0].startswith(("character:", "participants:"))} if expressions else set()
         pitch_cache = {}
         frames = None
         for segment in segments:
@@ -190,16 +201,25 @@ def _scan(conn, speech, batch, queries, character, options, coverage, result):
             chars = block_characters(conn, sid, [
                 rh.Block(first, parts[-1]["end"], None, (), None) for _, parts, first, _, _ in items
             ], [segment["unitId"]] * len(items))
+            labels = conn.execute("SELECT speakers FROM text_segment WHERE id=?", (segment["segmentId"],)).fetchone()
+            speakers = loads(labels[0]) if labels else []
             for (key, parts, first, prev, nxt), who in zip(items, chars):
-                if who != character:
-                    continue
                 target, front = split(key)
-                vowel = parts[-1] if target[-1] in (*VOWELS, "N") else parts[0] if front else None
-                onset = parts[-1]["start"] if target[-1] in (*VOWELS, "N") else parts[1]["start"] if front else first
+                if who is not None:
+                    if character and who != character or any(who.removeprefix("character:") not in allowed for allowed in people):
+                        continue
+                    if any(not tagexpr.matches(expr, effective_tags | {who, "participants:" + who.removeprefix("character:")}) for expr in expressions):
+                        continue
+                elif character and speakers and character.removeprefix("character:") not in speakers:
+                    continue
+                if front and len(set(speakers)) > 1:
+                    continue
+                issues = ["speaker-uncertain"] if who is None else []
+                voiced_target = target[-1] in (*VOWELS, "N")
+                vowel = parts[-1] if voiced_target else parts[0] if front else None
+                onset = parts[-1]["start"] if voiced_target else parts[1]["start"] if front else first
                 end = parts[-1]["end"]
                 ix = _block(blocks, vowel)
-                if front and any(p.start < parts[-1]["start"] and p.end > first for p in pauses):
-                    continue
                 if vowel and frames is None:
                     frames = Frames(speech, asset, s["start"], s["end"])
                 if vowel is parts[-1]:
@@ -210,8 +230,21 @@ def _scan(conn, speech, batch, queries, character, options, coverage, result):
                         end = min(end, stop)
                 if end <= onset:
                     continue
-                fixed = min(end, onset + 0.025)
-                duration = 1000 * (end - onset if target[-1] in (*VOWELS, "N") else end - first)
+                fixed = min(onset + 0.025, (onset + end) / 2)
+                duration = 1000 * (end - onset if voiced_target else end - first)
+                transition = None
+                if front:
+                    detail = transition_evidence(parts, first, voiced_target, pauses, frames)
+                    issues.extend(detail.issues)
+                    previous_pitch, _ = frames.pitch(first, parts[0]["end"])
+                    transition = {
+                        "kind": ("vv" if len(parts) == 2 else "vcv") if voiced_target else "vc",
+                        "previousMidi": previous_pitch, "targetMidi": None, "deltaSemitones": None,
+                        "consonantStart": detail.consonant_start, "consonantMs": detail.consonant_ms,
+                    }
+                    if not voiced_target:
+                        # Use the consonant length only, excluding the retained vowel.
+                        duration = max(0.0, (end - onset) * 1000)
                 midi, spread = None, None
                 if vowel:
                     window = (max(first, vowel["start"]), min(end, vowel["end"]))
@@ -223,7 +256,11 @@ def _scan(conn, speech, batch, queries, character, options, coverage, result):
                             pitch = blocks["midi"][ix], blocks["spread"][ix]
                         pitch_cache[pitch_key] = pitch
                     midi, spread = pitch_cache.get(pitch_key, (None, None))
-                minimum = options["minMs"] if target[-1] in (*VOWELS, "N") else options.get("minConsonantMs", 15)
+                if transition and voiced_target:
+                    previous_pitch = transition["previousMidi"]
+                    transition.update(targetMidi=midi,
+                                      deltaSemitones=midi - previous_pitch if midi is not None and previous_pitch is not None else None)
+                minimum = options["minMs"] if voiced_target else options.get("minConsonantMs", 15)
                 lo, hi = options.get("minMidi"), options.get("maxMidi")
                 pitch_ok = (lo is None or midi is not None and midi >= lo) and (hi is None or midi is not None and midi <= hi)
                 if duration + 1e-6 < minimum or not pitch_ok or (options.get("previous") and options["previous"] != prev) or (options.get("next") and options["next"] != nxt):
@@ -231,7 +268,7 @@ def _scan(conn, speech, batch, queries, character, options, coverage, result):
                     continue
                 identity = occurrence(asset, parts)
                 candidate = {
-                    "id": identity, "sampleId": sid, "sampleVersion": s["version"], "name": s["name"],
+                    "id": identity, "speaker": who.removeprefix("character:") if who else None, "transition": transition, "issues": issues, "sampleId": sid, "sampleVersion": s["version"], "name": s["name"],
                     "assetId": asset, "assetVersion": s["asset_version"], "sourceId": s["source_id"],
                     "runId": segment["runId"], "indexKey": known[0], "midi": midi, "spread": spread,
                     "effectiveMs": duration, "evidence": "indexed" if ix is not None else "alignment",

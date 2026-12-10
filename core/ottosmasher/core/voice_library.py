@@ -45,6 +45,56 @@ def _empty(key: str) -> dict:
     return {"key": key, "listed": False, "takes": [], "excluded": [], "boundaries": {}}
 
 
+MAIN = "main"
+
+
+def _character(value):
+    value = value.strip() if value else None
+    if value is not None and (not value.startswith("character:") or not value[10:]):
+        raise invalid("role")
+    return value
+
+
+def _colors(state):
+    return [{"id": MAIN, "name": ""}, *state.get("colors", [])]
+
+
+def _recordings(state):
+    for take in state["takes"]:
+        if "memberships" not in take:
+            take["memberships"] = {MAIN: {key: take.pop(key) for key in ("anchor", "universal")}}
+    return state
+
+
+def _layout(state, color):
+    """Project a shared recording into one color's independent selection."""
+    if color == MAIN:
+        meta = {field: state[field] for field in ("listed", "excluded", "boundaries")}
+    else:
+        meta = state.get("layouts", {}).get(color, {"listed": False, "excluded": [], "boundaries": {}})
+    return {**meta, "key": state["key"], "takes": [
+        take | take["memberships"][color] for take in state["takes"] if color in take["memberships"]
+    ]}
+
+
+def _store_layout(state, color, layout):
+    selected = {t["id"]: t for t in layout["takes"]}
+    remaining = []
+    for take in state["takes"]:
+        if take["id"] not in selected:
+            take["memberships"].pop(color, None)
+            if take["memberships"]:
+                remaining.append(take)
+    for take in selected.values():
+        take["memberships"][color] = {key: take.pop(key) for key in ("anchor", "universal")}
+    state["takes"] = [*remaining, *selected.values()]
+    meta = {field: layout[field] for field in ("listed", "excluded", "boundaries")}
+    if color == MAIN:
+        state.update(meta)
+    else:
+        state.setdefault("layouts", {})[color] = meta
+
+
 def pitch_regions(state: dict) -> list[dict]:
     anchors = sorted((t["anchor"], t["id"]) for t in state["takes"] if t["anchor"] is not None)
     if not anchors:
@@ -64,7 +114,8 @@ class VoiceLibrary:
 
     def _role(self, role_id: str, writable: bool = False):
         row = _required(self.conn.execute("SELECT * FROM voice_library_role WHERE id=?", (role_id,)).fetchone(), role_id)
-        role = {"id": role_id, "version": row["version"], **loads(row["state"])}
+        state = loads(row["state"])
+        role = {"id": role_id, "version": row["version"], **state, "colors": _colors(state)}
         if writable and role["archived"]:
             raise invalid("archived")
         return role
@@ -73,15 +124,26 @@ class VoiceLibrary:
         split(key)
         identity = _digest(role_id, key)
         row = self.conn.execute("SELECT * FROM voice_library_entry WHERE id=?", (identity,)).fetchone()
-        return identity, row, loads(row["state"]) if row else _empty(key)
+        state = loads(row["state"]) if row else _empty(key)
+        return identity, row, _recordings(state)
+
+    def _color(self, role, color=MAIN):
+        if not any(c["id"] == color for c in role["colors"]):
+            raise invalid("color")
+        return color
+
+    def _record(self, take):
+        public = {k: v for k, v in take.items() if k != "memberships"}
+        return {**public, "colors": list(take["memberships"]), "stale": self._stale(take)}
 
     def roles(self):
-        return [{"id": r["id"], "version": r["version"], **loads(r["state"])}
-                for r in self.conn.execute("SELECT * FROM voice_library_role ORDER BY updated_at DESC,id")]
+        return [{"id": r["id"], "version": r["version"], **state, "colors": _colors(state)}
+                for r in self.conn.execute("SELECT * FROM voice_library_role ORDER BY updated_at DESC,id")
+                for state in (loads(r["state"]),)]
 
     def create(self, p):
-        name, character = p["name"].strip(), p["character"].strip()
-        if not 0 < len(name) <= 120 or not character.startswith("character:") or len(character) <= len("character:"):
+        name, character = p["name"].strip(), _character(p.get("character"))
+        if not 0 < len(name) <= 120:
             raise invalid("role")
         scope = p.get("scope", {})
         self._scope(scope)
@@ -95,6 +157,21 @@ class VoiceLibrary:
         role = self._role(p["id"])
         _version(role, p["version"], p["id"])
         state = {k: role[k] for k in ("name", "character", "scope", "archived")}
+        state["colors"] = [c for c in role["colors"] if c["id"] != MAIN]
+        if "character" in p:
+            state["character"] = _character(p["character"])
+        if c := p.get("colorEdit"):
+            name = c["name"].strip()
+            identity = c.get("id")
+            if not 0 < len(name) <= 60 or name.casefold() == MAIN or any(
+                x["name"].casefold() == name.casefold() and x["id"] != identity for x in state["colors"]
+            ):
+                raise invalid("color")
+            if identity is None:
+                state["colors"].append({"id": new_id(), "name": name})
+            else:
+                existing = next((x for x in state["colors"] if x["id"] == identity), None)
+                _required(existing, identity)["name"] = name
         if "scope" in p:
             self._scope(p["scope"])
             state["scope"] = p["scope"]
@@ -117,24 +194,27 @@ class VoiceLibrary:
         matches = set(ids)
         return [sid for sid in exact if sid in matches]
 
-    def _job_rows(self, role_id):
+    def _job_rows(self, role_id, color):
         return self.conn.execute(
             """SELECT id,status,json_extract(params,'$.mode') AS mode,json_extract(params,'$.keys') AS keys,
                        json_extract(params,'$.options') AS options,json_extract(params,'$.scope') AS scope
-                FROM job WHERE kind=? AND json_extract(affects,'$.voiceLibrary[0]')=? ORDER BY rowid DESC""",
-            (KIND, role_id),
+                FROM job WHERE kind=? AND json_extract(affects,'$.voiceLibrary[0]')=?
+                  AND COALESCE(json_extract(params,'$.color'),'main')=? ORDER BY rowid DESC""",
+            (KIND, role_id, color),
         )
 
-    def overview(self, role_id: str):
+    def overview(self, role_id: str, color=MAIN):
         role = self._role(role_id)
-        states = [loads(r["state"]) for r in self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role_id,))]
+        self._color(role, color)
+        rows = self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role_id,))
+        states = [_layout(_recordings(loads(row["state"])), color) for row in rows]
         entries = {s["key"]: {
             "key": s["key"], "listed": s["listed"], "raw": sum(t["kind"] == "raw" for t in s["takes"]),
             "assembled": sum(t["kind"] == "assembled" for t in s["takes"]), "suggestions": 0,
         } for s in states}
         # Latest successful presearch per view, and latest local result per cell.
         local, bulk = {}, {}
-        for job in self._job_rows(role_id):
+        for job in self._job_rows(role_id, color):
             if job["status"] != "succeeded":
                 continue
             if job["mode"] == "local":
@@ -154,13 +234,14 @@ class VoiceLibrary:
                         continue
                     row = entries.setdefault(key, {"key": key, "listed": False, "raw": 0, "assembled": 0, "suggestions": 0})
                     row["suggestions"] = n
-        return {"role": role, "grid": grid(), "entries": list(entries.values())}
+        return {"role": role, "grid": grid(s["key"] for s in states if s["listed"] and ">" not in s["key"]), "entries": list(entries.values())}
 
-    def entry(self, role_id, key):
-        self._role(role_id)
-        identity, row, state = self._entry(role_id, key)
+    def entry(self, role_id, key, color=MAIN):
+        self._color(self._role(role_id), color)
+        identity, row, shared = self._entry(role_id, key)
+        state = _layout(shared, color)
         local, presearch = None, None
-        for job in self._job_rows(role_id):
+        for job in self._job_rows(role_id, color):
             if job["status"] in ("cancelled", "failed", "interrupted"):
                 continue
             if key not in loads(job["keys"]):
@@ -173,17 +254,18 @@ class VoiceLibrary:
             if local and presearch:
                 break
         return {"id": identity, "version": row["version"] if row else 0, "key": key, "listed": state["listed"],
-                "takes": [dict(t, stale=self._stale(t)) for t in state["takes"]], "excluded": state["excluded"],
+                "takes": [self._record(t) for t in state["takes"]], "excluded": state["excluded"],
                 "regions": pitch_regions(state), "boundaries": state["boundaries"], "local": local, "presearch": presearch}
 
     def search(self, p):
         role = self._role(p["roleId"], writable=True)
+        color = self._color(role, p.get("color", MAIN))
         mode = p.get("mode", "local" if p.get("keys") else "pronunciations")
         if not p.get("keys") and mode == "local":
             raise invalid("entry")
         basic = all_pronunciations()
         custom = [loads(row[0])["key"] for row in self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role["id"],))]
-        targets = list(dict.fromkeys([*basic, *(k for k in custom if ">" not in k)]))
+        targets = list(dict.fromkeys([*basic, *(k for k in custom if ">" not in k and k != "cl")]))
         automatic = targets if mode != "transitions" else [f"{v}>{key}" for v in VOWELS for key in targets]
         keys = list(dict.fromkeys(p.get("keys") or automatic))
         if len(keys) > 2500:
@@ -200,21 +282,23 @@ class VoiceLibrary:
         ids = self._scope(scope)
         frozen = {sid: key[0] for sid, key in speech_keys(self.conn, ids, full_range=True).items()}
         return self.jobs.submit(KIND, {
-            "roleId": role["id"], "character": role["character"], "scope": scope, "samples": frozen, "mode": mode, "keys": keys,
+            "roleId": role["id"], "color": color, "character": role["character"], "scope": scope, "samples": frozen, "mode": mode, "keys": keys,
             "options": options, "db": str(self.ws.db_path), "supportDir": str(self.speech.support_dir),
         }, affects={"voiceLibrary": [role["id"]]})
 
-    def _result(self, role_id, job_id, key):
+    def _result(self, role_id, job_id, key, color):
         job = self.conn.execute("SELECT status,params,result FROM job WHERE id=? AND kind=?", (job_id, KIND)).fetchone()
         p = loads(_required(job, job_id)["params"])
-        if p["roleId"] != role_id or key not in p["keys"] or job["status"] != "succeeded":
+        if p["roleId"] != role_id or p.get("color", MAIN) != color or key not in p["keys"] or job["status"] != "succeeded":
             raise invalid("search-result")
         return job, self.jobs.jobs_dir / job_id / RESULT_DB
 
     def results(self, p):
         key, role_id = p["key"], p["roleId"]
-        _, _, state = self._entry(role_id, key)
-        job, path = self._result(role_id, p["jobId"], key)
+        color = self._color(self._role(role_id), p.get("color", MAIN))
+        _, _, shared = self._entry(role_id, key)
+        state = _layout(shared, color)
+        job, path = self._result(role_id, p["jobId"], key, color)
         offset, limit = p.get("offset", 0), p.get("limit", 5)
         if offset < 0 or not 1 <= limit <= 100:
             raise invalid("page")
@@ -232,8 +316,8 @@ class VoiceLibrary:
             filtered = db.execute("SELECT count FROM filtered WHERE entry=?", (key,)).fetchone()
         return {"groups": groups, "filtered": filtered[0] if filtered else 0, "coverage": loads(job["result"])["coverage"]}
 
-    def _candidate(self, role_id, key, ref):
-        _, path = self._result(role_id, ref["jobId"], key)
+    def _candidate(self, role_id, key, ref, color):
+        _, path = self._result(role_id, ref["jobId"], key, color)
         with closing(connect(path, readonly=True)) as db:
             row = db.execute("SELECT data FROM candidate WHERE entry=? AND id=?", (key, ref["candidateId"])).fetchone()
         raw = loads(_required(row, ref["candidateId"])[0])
@@ -315,14 +399,15 @@ class VoiceLibrary:
             midi, spread = Frames(self.speech, raw["assetId"], updated["start"], updated["end"]).pitch(start, end)
             updated.update(midi=midi, spread=spread)
         if changed:
-            updated["effectiveMs"] = (updated["end"] - start) * 1000
+            duration_start = updated["onset"] if front and not is_voiced else start
+            updated["effectiveMs"] = (updated["end"] - duration_start) * 1000
         return updated
 
     def components(self, role_id):
         self._role(role_id)
-        return [{"key": s["key"], "take": dict(t, stale=self._stale(t))}
-                for row in self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role_id,))
-                for s in [loads(row[0])] for t in s["takes"] if t["raw"]]
+        rows = self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role_id,))
+        return [{"key": s["key"], "take": self._record(t | t["memberships"].get(MAIN, {"anchor": None, "universal": False}))}
+                for row in rows for s in (_recordings(loads(row["state"])),) for t in s["takes"] if t["raw"]]
 
     def _parts(self, role_id, refs):
         if not 2 <= len(refs) <= 8:
@@ -345,13 +430,15 @@ class VoiceLibrary:
 
     def edit(self, p):
         role_id, key = p["roleId"], p["key"]
-        self._role(role_id, writable=True)
-        identity, row, state = self._entry(role_id, key)
+        role = self._role(role_id, writable=True)
+        color = self._color(role, p.get("color", MAIN))
+        identity, row, shared = self._entry(role_id, key)
         _version(row, p["version"], identity)
+        state = _layout(shared, color)
         op = p["op"]
         take = next((t for t in state["takes"] if t["id"] == p.get("takeId")), None)
         if op in ("adopt", "add", "assemble"):
-            self._add(state, p)
+            self._add(state, shared, p, color)
         elif op == "list":
             state["listed"] = p.get("listed", True)
         elif op in ("exclude", "restore"):
@@ -359,7 +446,7 @@ class VoiceLibrary:
             if op == "exclude":
                 if candidate is None:
                     raise invalid("recording")
-                raw = self._candidate(role_id, key, candidate)
+                raw = self._candidate(role_id, key, candidate, color)
                 if not any(x["id"] == raw["id"] for x in state["excluded"]):
                     kind, session = actor.current(self.conn)
                     state["excluded"].append({k: raw[k] for k in ("id", "name", "assetId", "sourceStart", "sourceEnd")} |
@@ -372,6 +459,13 @@ class VoiceLibrary:
             _required(take, p.get("takeId", ""))
             if op == "remove":
                 state["takes"].remove(take)
+            elif op == "share":
+                target = self._color(role, p.get("targetColor", MAIN))
+                take["memberships"].setdefault(target, {"anchor": None, "universal": False})
+                if target == MAIN:
+                    shared["listed"] = True
+                else:
+                    shared.setdefault("layouts", {}).setdefault(target, {"listed": True, "excluded": [], "boundaries": {}})["listed"] = True
             elif op == "revise":
                 if take["raw"]:
                     take["raw"] = self._recut(key, take["raw"], p.get("marks", {}))
@@ -387,24 +481,30 @@ class VoiceLibrary:
             now = now_iso()
             self.conn.execute("INSERT INTO voice_library_entry(id,role_id,state,created_at,updated_at) VALUES (?,?,?,?,?)",
                               (identity, role_id, dumps(_empty(key)), now, now))
-        self._save("voice_library_entry", identity, row["version"] if row else 1, state, key)
-        return self.entry(role_id, key)
+        _store_layout(shared, color, state)
+        self._save("voice_library_entry", identity, row["version"] if row else 1, shared, key)
+        return self.entry(role_id, key, color)
 
-    def _add(self, state, p):
+    def _add(self, state, shared, p, color):
         op, role_id, key = p["op"], p["roleId"], p["key"]
         if op == "adopt" and not p.get("candidate") or op == "add" and not p.get("manual"):
             raise invalid("recording")
-        raw = self._candidate(role_id, key, p["candidate"]) if op == "adopt" else self._manual(p["manual"]) if op == "add" else None
+        raw = self._candidate(role_id, key, p["candidate"], color) if op == "adopt" else self._manual(p["manual"]) if op == "add" else None
         parts = self._parts(role_id, p.get("parts", [])) if op == "assemble" else []
         if raw:
             raw = self._recut(key, raw, p.get("marks", {}))
             if any(x["id"] == raw["id"] for x in state["excluded"]):
                 raise invalid("excluded")
-            if any(t["raw"] and t["raw"]["id"] == raw["id"] for t in state["takes"]):
-                raise invalid("duplicate")
+            existing = next((t for t in shared["takes"] if t["raw"] and t["raw"]["id"] == raw["id"]), None)
+            if existing:
+                if color in existing["memberships"]:
+                    raise invalid("duplicate")
+                state["takes"].append(existing | {"anchor": None, "universal": False})
+                state["listed"] = True
+                return
         kind, session = actor.current(self.conn)
         state["takes"].append({"id": new_id(), "revision": 1, "kind": "raw" if raw else "assembled", "raw": raw,
-                               "parts": parts, "anchor": None, "universal": False, "actor": kind, "session": session})
+                               "parts": parts, "memberships": {}, "anchor": None, "universal": False, "actor": kind, "session": session})
         state["listed"] = True
 
     def _anchor(self, state, take, p):
@@ -442,22 +542,22 @@ class VoiceLibrary:
 
     def undo(self, p):
         role_id, key = p["roleId"], p["key"]
-        self._role(role_id, writable=True)
+        color = self._color(self._role(role_id, writable=True), p.get("color", MAIN))
         identity, row, _ = self._entry(role_id, key)
         _version(row, p["version"], identity)
         edit = self.edits.latest_for_entity("voice_library_entry", identity)
         if edit:
             self.edits.undo_one(edit[0])
-        return self.entry(role_id, key)
+        return self.entry(role_id, key, color)
 
     def audition(self, p):
         role_id, key = p["roleId"], p["key"]
-        self._role(role_id)
+        color = self._color(self._role(role_id), p.get("color", MAIN))
         if sum(bool(p.get(field)) for field in ("candidate", "manual", "parts", "takeId")) != 1:
             raise invalid("recording")
         raw, parts = None, []
         if p.get("candidate"):
-            raw = self._candidate(role_id, key, p["candidate"])
+            raw = self._candidate(role_id, key, p["candidate"], color)
         elif p.get("manual"):
             raw = self._manual(p["manual"])
         elif p.get("parts"):
@@ -474,8 +574,10 @@ class VoiceLibrary:
             start, end = raw["start"], raw["end"]
             if mode == "context":
                 start, end = raw["contextStart"], raw["contextEnd"]
-            if mode == "loop":
-                start, end = max(start, raw["onset"] - 0.09), min(end, raw["onset"] + 0.16)
+            if mode in ("loop", "seam"):
+                estimate = (raw.get("transition") or {}).get("consonantStart") if mode == "seam" else None
+                center = raw["onset"] if estimate is None else min(end, max(start, estimate))
+                start, end = max(start, center - 0.09), min(end, center + 0.16)
             return {"audio": {"assetId": raw["assetId"], "start": start, "end": end}, "render": None}
         return {"audio": None, "render": self._render(parts, mode == "loop")}
 

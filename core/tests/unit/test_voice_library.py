@@ -123,9 +123,14 @@ def test_continuous_vv_vc_vcv_require_exact_phones_and_one_character(core):
     jid = search(core, rid, keys=keys, mode="transitions")
     for key in keys[:3]:
         group = results(core, rid, jid, key)["groups"][0]
-        assert group["id"] == "unknown" and group["count"] == 1
-        assert group["items"][0]["sampleId"] == good
-    assert results(core, rid, jid, "i>k")["groups"][0]["items"][0]["start"] == pytest.approx(1.11)
+        assert group["id"] == "unknown"
+        assert {r["sampleId"] for r in group["items"]} == ({good, overlap} if key.startswith("i>") else {good})
+        for candidate in group["items"]:
+            assert ("boundary-overlap" in candidate["issues"]) == (candidate["sampleId"] == overlap)
+    original = next(r for r in results(core, rid, jid, "i>k")["groups"][0]["items"] if r["sampleId"] == good)
+    assert original["start"] == pytest.approx(1.11)
+    assert original["effectiveMs"] == pytest.approx(30)
+    assert original["transition"]["kind"] == "vc"
     assert not results(core, rid, jid, keys[-1])["groups"]
     assert edit(core, rid, keys[-1], "list")["listed"]
 
@@ -190,3 +195,86 @@ def test_freezes_full_alignment_and_keeps_edits_when_search_is_cancelled(core):
 
 def loads_job(core, jid):
     return json.loads(core.conn.execute("SELECT params FROM job WHERE id=?", (jid,)).fetchone()[0])
+
+
+def test_unrestricted_role_reads_multiple_speakers_and_filters_the_actual_match(core):
+    phones = [("i", 0.04, 0.2), ("k", 0.2, 0.26), ("a", 0.26, 0.55)]
+    one = seed(core, 1.0, phones, speaker="One")
+    two = seed(core, 2.0, phones, speaker="Two")
+    unknown = seed(core, 3.0, phones)
+    core.conn.execute("UPDATE text_segment SET speakers='[]' WHERE start=3")
+    segment = add_segment(core, 4.0, 4.65, speakers=["One", "Two"])
+    add_analysis(core, 4.0, 4.65, [{"label": x, "start": 4+a, "end": 4+b} for x, a, b in phones], segment_id=segment)
+    group = core.samples.create(core.aid, 4.0, 4.65, name="Group", nature="speech")["id"]
+    # The sample spans three distinct aligned segments. Its coarse tags alone
+    # cannot tell which of those segments produced a particular match.
+    wide = core.samples.create(core.aid, 1.0, 3.65, name="Three segments", nature="speech")["id"]
+    role_id = call(core, "create", name="Mixed library", scope={"sampleIds": [one, two, unknown, group, wide]})["id"]
+    jid = search(core, role_id, keys=["i>k.a"])
+    matches = results(core, role_id, jid, "i>k.a")["groups"][0]["items"]
+    assert {m["speaker"] for m in matches} == {"One", "Two", None}
+    assert any(m["speaker"] is None and "speaker-uncertain" in m["issues"] for m in matches)
+    assert group not in {m["sampleId"] for m in matches}
+    core.conn.execute("INSERT OR IGNORE INTO sample_effective_tag(sample_id,tag) VALUES (?,?)", (wide, "character:One"))
+    narrowed = search(core, role_id, keys=["k.a"], scope={"sampleIds": [wide], "filters": {"expr": "character:One"}})
+    picks = results(core, role_id, narrowed, "k.a")["groups"][0]["items"]
+    assert "One" in {m["speaker"] for m in picks} and "Two" not in {m["speaker"] for m in picks}
+
+
+def test_color_search_and_anchors_keep_shared_takes_and_legacy_main(core):
+    sample = seed(core, 1.0, [("a", 0.05, 0.5)], pitch=57)
+    rid = role(core, [sample])
+    current = call(core, "roles")[0]
+    soft = call(core, "updateRole", id=rid, version=current["version"], colorEdit={"name": "Soft"})["colors"][-1]["id"]
+    main_job = search(core, rid, keys=["a"])
+    soft_job = search(core, rid, color=soft, keys=["a"])
+    assert get(core, rid, "a")["local"]["id"] == main_job
+    assert call(core, "entry", roleId=rid, key="a", color=soft)["local"]["id"] == soft_job
+    candidate = results(core, rid, main_job, "a")["groups"][0]["items"][0]
+    retained = edit(core, rid, "a", "adopt", candidate={"jobId": main_job, "candidateId": candidate["id"]})
+    take = retained["takes"][0]["id"]
+    edit(core, rid, "a", "anchor", takeId=take, midi=48)
+    shared = edit(core, rid, "a", "share", takeId=take, targetColor=soft)
+    colored = call(core, "edit", roleId=rid, key="a", color=soft, version=shared["version"], op="anchor", takeId=take, midi=72)
+    assert colored["takes"][0]["anchor"] == 72
+    assert get(core, rid, "a")["takes"][0]["anchor"] == 48
+    revised = call(core, "edit", roleId=rid, key="a", color=soft, version=colored["version"], op="revise", takeId=take, marks={"end": 1.45})
+    assert get(core, rid, "a")["takes"][0]["raw"]["end"] == pytest.approx(1.45)
+    disconnected = call(core, "edit", roleId=rid, key="a", color=soft, version=revised["version"], op="remove", takeId=take)
+    assert not disconnected["takes"] and get(core, rid, "a")["takes"][0]["id"] == take
+    old = core.conn.execute("SELECT state FROM voice_library_entry WHERE id=?", (revised["id"],)).fetchone()
+    legacy = json.loads(old[0])
+    legacy_take = legacy["takes"][0]
+    legacy_take.update(legacy_take.pop("memberships")["main"])
+    core.conn.execute("UPDATE voice_library_entry SET state=? WHERE id=?", (json.dumps(legacy), revised["id"]))
+    assert get(core, rid, "a")["takes"][0]["anchor"] == 48
+
+
+def test_transition_evidence_preserves_stop_closure_and_measures_consonant_tail():
+    from ottosmasher.algo.rhythm import Pause
+    from ottosmasher.core.voice_library_transitions import evidence
+
+    times = np.arange(0.0025, 0.34, 0.005)
+    energy = np.ones(len(times))
+    energy[(times > 0.09) & (times < 0.185)] = 1e-5
+    frames = SimpleNamespace(times=times, energy=energy, measured=np.ones(len(times), dtype=bool))
+    phones = [{"label": k, "start": a, "end": b} for k, a, b in
+              (("o", 0.0, 0.09), ("k", 0.09, 0.22), ("a", 0.22, 0.34))]
+    info = evidence(phones, 0.01, True, [Pause(0.10, 0.17)], frames)
+    assert set(info.issues) == {"possible-pause", "uncertain-consonant-start"}
+    assert info.consonant_start == pytest.approx(0.185)
+    assert info.consonant_ms == pytest.approx(35)
+
+
+def test_matrix_lists_rare_and_custom_combinations_without_duplicate_cells(core):
+    rid = role(core)
+    edit(core, rid, "k.a", "list")
+    edit(core, rid, "ng.i", "list")
+    layout = call(core, "overview", id=rid)["grid"]
+    rows = layout["rows"] + layout["extendedRows"]
+    keys = [key for row in rows for key in (row["head"], *row["cells"])]
+    assert {"w.i", "d.u", "ts.i", "k.y.e", "ng.i", "ng.a", "k.a"} <= set(keys)
+    assert not (set(keys) & set(layout["extras"]))
+    assert layout["extras"] == ["N", "cl"]
+    job = call(core, "search", roleId=rid)
+    assert "cl" not in loads_job(core, job["id"])["keys"]
