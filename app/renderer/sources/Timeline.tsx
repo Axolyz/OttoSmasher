@@ -116,6 +116,7 @@ function drawLabel(ctx: CanvasRenderingContext2D, l: LabelOut, baseline: number,
 const HANDLE_PX = 5;
 const MARKER_FONT = "11px sans-serif";
 const MARKER_LABEL_HEIGHT = 14;
+const MARKER_LABEL_HIT_PADDING = 2;
 const STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 
 function markerLabel(ctx: CanvasRenderingContext2D, label: string, x: number, waveWidth: number, waveTop: number, row: number) {
@@ -792,20 +793,14 @@ export const Timeline = forwardRef<
     const localY = e.clientY - rect.top;
     if (localY < waveTop || localY >= waveTop + waveH) return null;
     const [a, b] = viewRef.current;
-    let closest = null;
-    let closestDistance = Infinity;
     for (const [i, marker] of markers.entries()) {
       const x = Math.round(((marker.time - a) / (b - a)) * size.w);
       const label = markerLabel(ctx, marker.label, x, size.w, waveTop, i);
       if (localY >= label.top && localY <= label.top + MARKER_LABEL_HEIGHT &&
-          localX >= label.left && localX <= label.left + label.width) return marker;
-      const distance = Math.abs(localX - x);
-      if (distance <= HANDLE_PX && distance < closestDistance) {
-        closest = marker;
-        closestDistance = distance;
-      }
+          localX >= label.left - MARKER_LABEL_HIT_PADDING &&
+          localX <= label.left + label.width + MARKER_LABEL_HIT_PADDING) return marker;
     }
-    return closest;
+    return null;
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
