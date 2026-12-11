@@ -174,8 +174,8 @@ export const Timeline = forwardRef<
     onSelection: (s: Sel | null) => void;
     /** 选区的颜色：默认主色；gold = 拉平台的“内部拉平”内区（规格 11 §11.2） */
     selectionTone?: "accent" | "gold";
-    /** 可独立拖动的时间点。把手按行排开，重合时仍能分别操作。 */
-    markers?: ReadonlyArray<{ id: string; time: number; label: string }>;
+    /** 时间点各有可拖动的标签。与选区边缘绑定的时间点也可抓竖线。 */
+    markers?: ReadonlyArray<{ id: string; time: number; label: string; selectionEdge?: boolean }>;
     onMoveMarker?: (id: string, time: number) => void;
     /** 检索命中框（UI_PLAN §2.4：定位命中后画在波形上；绿 = 严格、琥珀 = 近似） */
     hitBox?: { a: number; b: number; approx?: boolean } | null;
@@ -793,14 +793,23 @@ export const Timeline = forwardRef<
     const localY = e.clientY - rect.top;
     if (localY < waveTop || localY >= waveTop + waveH) return null;
     const [a, b] = viewRef.current;
+    let closestEdge = null;
+    let edgeDistance = Infinity;
     for (const [i, marker] of markers.entries()) {
       const x = Math.round(((marker.time - a) / (b - a)) * size.w);
       const label = markerLabel(ctx, marker.label, x, size.w, waveTop, i);
       if (localY >= label.top && localY <= label.top + MARKER_LABEL_HEIGHT &&
           localX >= label.left - MARKER_LABEL_HIT_PADDING &&
           localX <= label.left + label.width + MARKER_LABEL_HIT_PADDING) return marker;
+      if (marker.selectionEdge) {
+        const distance = Math.abs(e.clientX - toX(marker.time));
+        if (distance <= HANDLE_PX && distance < edgeDistance) {
+          closestEdge = marker;
+          edgeDistance = distance;
+        }
+      }
     }
-    return null;
+    return closestEdge;
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
