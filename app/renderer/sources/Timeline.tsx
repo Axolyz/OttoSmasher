@@ -114,7 +114,15 @@ function drawLabel(ctx: CanvasRenderingContext2D, l: LabelOut, baseline: number,
   ctx.lineWidth = 1;
 }
 const HANDLE_PX = 5;
+const MARKER_FONT = "11px sans-serif";
+const MARKER_LABEL_HEIGHT = 14;
 const STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+
+function markerLabel(ctx: CanvasRenderingContext2D, label: string, x: number, waveWidth: number, waveTop: number, row: number) {
+  ctx.font = MARKER_FONT;
+  const width = ctx.measureText(label).width + 10;
+  return { left: x > waveWidth / 2 ? x - width : x, top: waveTop + 4 + row * 17, width };
+}
 
 function toFloats(b: Uint8Array | undefined): Float32Array {
   if (!b) return new Float32Array(0);
@@ -688,23 +696,19 @@ export const Timeline = forwardRef<
         }
         p.markers?.forEach((marker, i) => {
           const px = Math.round(x(marker.time));
-          const y = waveTop + 11 + i * 17;
+          const label = markerLabel(ctx, marker.label, px, size.w, waveTop, i);
           ctx.strokeStyle = cssVar(i % 2 ? "--gold" : "--accent");
           ctx.beginPath();
           ctx.moveTo(px + 0.5, waveTop);
           ctx.lineTo(px + 0.5, waveTop + waveH);
           ctx.stroke();
-          const alignLeft = px > size.w / 2;
-          ctx.font = "11px sans-serif";
-          const w = ctx.measureText(marker.label).width + 10;
-          const x0 = alignLeft ? px - w : px;
           ctx.fillStyle = cssVar("--bg");
-          ctx.fillRect(x0, y - 7, w, 14);
-          ctx.strokeRect(x0, y - 7, w, 14);
+          ctx.fillRect(label.left, label.top, label.width, MARKER_LABEL_HEIGHT);
+          ctx.strokeRect(label.left, label.top, label.width, MARKER_LABEL_HEIGHT);
           ctx.fillStyle = cssVar("--text");
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
-          ctx.fillText(marker.label, x0 + 5, y);
+          ctx.fillText(marker.label, label.left + 5, label.top + MARKER_LABEL_HEIGHT / 2);
         });
         if (p.hitBox) {
           const xa = x(p.hitBox.a);
@@ -755,7 +759,7 @@ export const Timeline = forwardRef<
     return Math.max(lo, Math.min(lo + extent, duration, v0 + ((clientX - r.left) / r.width) * (v1 - v0)));
   };
   const drag = useRef<null | { kind: "new" | "a" | "b" | "overview"; x0: number; t0: number; moved: boolean; shift: boolean }>(null);
-  const point = useRef<string | null>(null);
+  const point = useRef<{ id: string; grabOffset: number } | null>(null);
   const edge = useRef<null | { all: Boundary[]; i: number; lim: [number, number]; bands: EditBand[] }>(null);
   const editable = (): EditBand[] => (propsRef.current.overlay?.bands ?? []).filter((x) => x.id).map((x) => ({ key: x.id!, a: x.a, b: x.b }));
   const toX = (tt: number) => {
@@ -778,14 +782,30 @@ export const Timeline = forwardRef<
   };
 
   const markerAt = (e: React.PointerEvent) => {
-    const rect = wrap.current!.getBoundingClientRect();
+    const markers = propsRef.current.markers;
+    const canvas = over.current;
+    if (!markers?.length || !canvas) return null;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const rect = canvas.getBoundingClientRect();
     const localX = e.clientX - rect.left;
-    const row = Math.round((e.clientY - rect.top - waveTop - 11) / 17);
-    const marker = propsRef.current.markers?.[row];
+    const localY = e.clientY - rect.top;
+    if (localY < waveTop || localY >= waveTop + waveH) return null;
     const [a, b] = viewRef.current;
-    const px = marker ? ((marker.time - a) / (b - a)) * rect.width : -1000;
-    return marker && (px > rect.width / 2 ? localX >= px - 65 && localX <= px + 4 : localX >= px - 4 && localX <= px + 65)
-      ? marker.id : null;
+    let closest = null;
+    let closestDistance = Infinity;
+    for (const [i, marker] of markers.entries()) {
+      const x = Math.round(((marker.time - a) / (b - a)) * size.w);
+      const label = markerLabel(ctx, marker.label, x, size.w, waveTop, i);
+      if (localY >= label.top && localY <= label.top + MARKER_LABEL_HEIGHT &&
+          localX >= label.left && localX <= label.left + label.width) return marker;
+      const distance = Math.abs(localX - x);
+      if (distance <= HANDLE_PX && distance < closestDistance) {
+        closest = marker;
+        closestDistance = distance;
+      }
+    }
+    return closest;
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -805,8 +825,11 @@ export const Timeline = forwardRef<
     const r = wrap.current!.getBoundingClientRect();
     const y = e.clientY - r.top;
     (e.target as Element).setPointerCapture(e.pointerId);
-    point.current = markerAt(e);
-    if (point.current) return;
+    const marker = markerAt(e);
+    if (marker) {
+      point.current = { id: marker.id, grabOffset: e.clientX - toX(marker.time) };
+      return;
+    }
     if (propsRef.current.editing && y >= waveTop && y < waveTop + waveH) {
       // 编辑模式：按在边界上 = 拖边界；按在区间里 = 让表单显示它
       const bands = editable();
@@ -855,7 +878,8 @@ export const Timeline = forwardRef<
   };
   const onPointerMove = (e: React.PointerEvent) => {
     if (point.current) {
-      propsRef.current.onMoveMarker?.(point.current, timeAt(e.clientX));
+      const { id, grabOffset } = point.current;
+      propsRef.current.onMoveMarker?.(id, timeAt(e.clientX - grabOffset));
       return;
     }
     const ed = edge.current;
