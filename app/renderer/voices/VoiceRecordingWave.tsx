@@ -13,6 +13,8 @@ import { useApp } from "../state/store";
 import { marks, report, useDraft } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
+const MARK_STEP = 0.001;
+
 export async function playVoice(p: VoiceLibraryAudition, id: string, name: string) {
   await startAudition({ target: { kind: "voiceLibrary", id }, name }, async () => {
     const result = await call("voiceLibrary.audition", p);
@@ -75,9 +77,20 @@ export function RecordingWave({ raw, request, draftKey, revision, action, disabl
   const duration = media?.duration ?? raw.end;
   const bound: [number, number] = [Math.max(0, raw.start - 0.6), Math.min(duration, raw.end + 0.6)];
   const marker = (key: keyof typeof v, time: number) => {
-    const limits = { start: [0, v.onset], onset: [v.start, v.fixed], fixed: [v.onset, v.end - 0.001], end: [v.fixed + 0.001, duration] };
-    const [lo, hi] = limits[key];
-    draft.save({ ...v, [key]: Math.min(hi!, Math.max(lo!, time)) });
+    if (key === "start") {
+      const start = Math.max(0, Math.min(time, v.end - MARK_STEP));
+      const onset = Math.max(v.onset, start);
+      draft.save({ ...v, start, onset, fixed: Math.max(v.fixed, onset) });
+      return;
+    }
+    if (key === "end") {
+      const end = Math.min(duration, Math.max(v.start + MARK_STEP, time));
+      const fixed = Math.min(v.fixed, Math.max(v.start, end - MARK_STEP));
+      draft.save({ ...v, end, fixed, onset: Math.min(v.onset, fixed) });
+      return;
+    }
+    const [lo, hi] = key === "onset" ? [v.start, v.fixed] : [v.onset, Math.max(v.onset, v.end - MARK_STEP)];
+    draft.save({ ...v, [key]: Math.min(hi, Math.max(lo, time)) });
   };
   const play = (mode: VoiceLibraryAudition["mode"]) => void playVoice({ ...request, mode, marks: v }, raw.id, raw.name);
   const names = ["start", "onset", "fixed", "end"] as const;
@@ -92,7 +105,7 @@ export function RecordingWave({ raw, request, draftKey, revision, action, disabl
       }} playing={playing} selection={{ a: v.start, b: v.end }}
       curve={media?.curve} overlay={media?.layer} spectrum={spectrum} onSeek={setCursor} onPlayFrom={() => play("cut")}
       onSelection={(range) => { if (range && range.a <= v.onset && range.b > v.fixed) draft.save({ ...v, start: range.a, end: range.b }); }}
-      markers={names.map((id) => ({ id, time: v[id], label: t(`voices.mark.${id}`) }))}
+      markers={names.map((id) => ({ id, time: v[id], label: t(`voices.mark.${id}`), selectionEdge: id === "start" || id === "end" }))}
       onMoveMarker={(id, time) => marker(id as keyof typeof v, time)} />}
     play={<>
       <Button size="sm" icon={<Play />} onPress={() => playing ? stopAudition() : play("cut")}>{t(playing ? "voices.stop" : "voices.listen")}</Button>
@@ -104,7 +117,7 @@ export function RecordingWave({ raw, request, draftKey, revision, action, disabl
     process={<Button size="sm" variant="primary" isDisabled={disabled || !draft.ready || !media} data-testid="voice-library-save-take"
       onPress={() => void save(v).then((ok) => { if (ok) draft.clear(); })}>{action}</Button>}>
     <Disclosure title={t("voices.precise")}><div className={s.fields}>
-      {names.map((id) => <label key={id}>{t(`voices.mark.${id}`)}<NumberField label={t(`voices.mark.${id}`)} value={v[id]} step={0.001} minValue={0} maxValue={duration} onChange={(value) => marker(id, value)} /></label>)}
+      {names.map((id) => <label key={id}>{t(`voices.mark.${id}`)}<NumberField label={t(`voices.mark.${id}`)} value={v[id]} step={MARK_STEP} minValue={0} maxValue={duration} onChange={(value) => marker(id, value)} /></label>)}
     </div></Disclosure>
     <Button variant="flat" size="sm" onPress={() => {
       const app = useApp.getState();
