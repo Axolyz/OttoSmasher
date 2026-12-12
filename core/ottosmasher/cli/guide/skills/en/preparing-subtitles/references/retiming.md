@@ -6,6 +6,8 @@ Higher accuracy requires the text to match the speech in the selected window com
 
 Subtitles in another language can help estimate the overall offset; loudness, transcription, alignment and voiceprints can also help locate speech and find suspicious cases. When changing a boundary, use the actual words and neighbouring dialogue to establish which line the sound belongs to; silence or energy changes alone do not determine the edit.
 
+For imported lines inspect both endpoints in `subtitleQuality.scan`. Listen for padding, spill and neighbouring turns. A quiet onset can register as padding, so check it before editing.
+
 ## Retime a line
 
 1. Roughly locate the speech with a transcript with word times (such as audio-mcp's `audio_transcribe`) or loudness on/offsets, then check boundaries against the full sentence and neighbouring dialogue. Times from an exported file map back through its `mapping` (`otto guide export`).

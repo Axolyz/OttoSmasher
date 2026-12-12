@@ -1815,6 +1815,71 @@ class RangeTagRow(TypedDict):
     tags: list[str]
 
 
+class SubtitleQualityParams(TypedDict):
+    sourceId: str
+    level: NotRequired[Literal["wide", "normal", "strong", "all"] | None]
+
+
+class SubtitleQualityTrackParams(TypedDict):
+    sourceId: str
+    mixId: str | None  # 显式原混音，null 跟随默认人声轨
+
+
+class SubtitleListenedParams(TypedDict):
+    sourceId: str
+    tokens: list[str]
+    listened: bool
+
+
+class BoundaryMeasurement(TypedDict):
+    floorDb: float
+    thresholdDb: float
+    insideDb: float
+    outsideDb: float | None
+    quietMs: int
+    outsideMs: int
+    activeMs: int
+    silent: bool
+
+
+class SubtitleEndpoint(TypedDict):
+    outsideSource: bool
+    gapMs: int | None
+    reason: Literal["unchecked", "quiet", "cut", "outside", "shared", "padding", "clear"]
+    measurement: BoundaryMeasurement | None
+
+
+class SubtitleQualityRow(TypedDict):
+    id: str
+    ordinal: int
+    version: int
+    text: str
+    start: float  # 原片秒
+    end: float
+    head: SubtitleEndpoint
+    tail: SubtitleEndpoint
+    rank: int
+    selected: bool
+    token: str | None
+    listened: bool
+
+
+class SubtitleQualityResult(TypedDict):
+    sourceId: str
+    assetId: str | None
+    mixId: str | None
+    status: Literal["empty", "waiting", "pending", "failed", "partial", "ready"]
+    error: ErrorWire | None
+    totalEndpoints: int
+    timelineChecked: int
+    audioChecked: int
+    selected: int
+    flagged: int
+    selectedListened: int
+    remaining: int
+    rows: list[SubtitleQualityRow]
+
+
 class TextLayerParams(TypedDict):
     sourceId: str
     assetId: NotRequired[str | None]

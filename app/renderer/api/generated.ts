@@ -288,6 +288,17 @@ export interface BatchEditPlan {
   unchanged: number;
 }
 
+export interface BoundaryMeasurement {
+  activeMs: number;
+  floorDb: number;
+  insideDb: number;
+  outsideDb: number | null;
+  outsideMs: number;
+  quietMs: number;
+  silent: boolean;
+  thresholdDb: number;
+}
+
 export interface Bpm {
   bpm: number | null;
 }
@@ -2719,6 +2730,13 @@ export interface SubtitleCreated {
   segments: number;
 }
 
+export interface SubtitleEndpoint {
+  gapMs: number | null;
+  measurement: BoundaryMeasurement | null;
+  outsideSource: boolean;
+  reason: "clear" | "cut" | "outside" | "padding" | "quiet" | "shared" | "unchecked";
+}
+
 export interface SubtitleImportItem {
   sourceId: string;
   token: string;
@@ -2775,6 +2793,12 @@ export interface SubtitleInvalidLine {
   no: number;
   reason: string;
   ref: string;
+}
+
+export interface SubtitleListenedParams {
+  listened: boolean;
+  sourceId: string;
+  tokens: string[];
 }
 
 export interface SubtitleOped {
@@ -2865,6 +2889,47 @@ export interface SubtitlePreviewParams {
 export interface SubtitleProblem {
   line: number;
   reason: string;
+}
+
+export interface SubtitleQualityParams {
+  level?: "all" | "normal" | "strong" | "wide" | null;
+  sourceId: string;
+}
+
+export interface SubtitleQualityResult {
+  assetId: string | null;
+  audioChecked: number;
+  error: ErrorWire | null;
+  flagged: number;
+  mixId: string | null;
+  remaining: number;
+  rows: SubtitleQualityRow[];
+  selected: number;
+  selectedListened: number;
+  sourceId: string;
+  status: "empty" | "failed" | "partial" | "pending" | "ready" | "waiting";
+  timelineChecked: number;
+  totalEndpoints: number;
+}
+
+export interface SubtitleQualityRow {
+  end: number;
+  head: SubtitleEndpoint;
+  id: string;
+  listened: boolean;
+  ordinal: number;
+  rank: number;
+  selected: boolean;
+  start: number;
+  tail: SubtitleEndpoint;
+  text: string;
+  token: string | null;
+  version: number;
+}
+
+export interface SubtitleQualityTrackParams {
+  mixId: string | null;
+  sourceId: string;
 }
 
 export interface SubtitleRemoved {
@@ -4275,6 +4340,12 @@ export interface Commands {
   "storage.report": { params: NoParams; result: StorageReport; effect: "read" };
   /** PyMSS Studio installation and model list (submits a listing job when unknown). */
   "studio.status": { params: StudioStatusParams; result: StudioStatus; effect: "read" };
+  /** Select an original stream for subtitle checks or null to follow default vocals. Retry a failed measurement. */
+  "subtitleQuality.configure": { params: SubtitleQualityTrackParams; result: null; effect: "write" };
+  /** Mark or clear listening coverage for current evidence tokens in one source, atomically. */
+  "subtitleQuality.listened": { params: SubtitleListenedParams; result: null; effect: "write" };
+  /** Check subtitle endpoints on one source. Return every row, evidence, filtered scope and listening coverage. */
+  "subtitleQuality.scan": { params: SubtitleQualityParams; result: SubtitleQualityResult; effect: "read" };
   /** Delete the markers imported from subtitles (segments, sfx hints, rule OP/ED) of these sources in one undoable edit; protected ones stay unless protected=true. */
   "subtitles.clear": { params: SubtitleClearParams; result: SubtitleCleared; effect: "write" };
   /** What deleting the subtitle-imported markers of these sources would remove. */
@@ -4451,6 +4522,8 @@ export interface Events {
   "search.started": SearchStartedEvent;
   /** A scan of the source folders finished: counts, new source ids, failures (first 50), offline folders. */
   "sources.scanned": SourcesScanned;
+  /** Measurement or listening coverage changed. Read subtitleQuality.scan again. */
+  "subtitleQuality.changed": SourceIdParams;
   /** List thumbnails became available. */
   "thumbs.ready": ThumbsReady;
   /** A role or one of its voice library cells changed. */
@@ -4642,6 +4715,7 @@ export type ErrorCode =
   | "subtitle-candidate-save-first"
   | "subtitle-candidates-changed"
   | "subtitle-encoding"
+  | "subtitle-evidence-changed"
   | "subtitle-format"
   | "subtitle-missing"
   | "subtitle-not-associated"

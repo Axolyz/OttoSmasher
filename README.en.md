@@ -60,7 +60,7 @@ Want help from an agent? See the [OttoSmasher harness](#using-llm-agents-with-th
 
 ### Browse your sources
 
-Import dialogue timings and optional speaker labels from subtitles, then jump around the original video from the script. Search by text or reading, including across episodes. After full-source separation, switch to the vocal track or another output, such as the backing track. Turn a line into a sample named after the dialogue.
+Import dialogue timings and optional speaker labels from subtitles, then jump around the original video from the script. Search by text or reading, including across episodes. In the development build, open Check timing in the script panel to filter flags and audition line boundaries. After full-source separation, switch to the vocal track or another output, such as the backing track. Turn a line into a sample named after the dialogue.
 
 Make samples from a whole season of dialogue at once, skipping marked openings and endings, or batch-create them from sound hints or whole files.
 

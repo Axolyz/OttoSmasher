@@ -52,6 +52,7 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "music-wav-handoff": ((), "Use WAV handoff for music samples."),
     # ---- 协议与分发
     "unknown-method": (("method",), "No such command."),
+    "subtitle-evidence-changed": ((), "The listening evidence changed or is incomplete. Refresh the checks."),
     "bad-request": (("method", "reason"), "Parameters do not match the command's schema."),
     "internal-error": (("method", "reason"), "Unexpected failure inside Core (a bug)."),
     "result-mismatch": (("method", "reason"), "Strict mode: a command returned data that does not match its declared result type."),

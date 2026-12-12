@@ -145,3 +145,11 @@
 .releasedLines { overflow: auto; min-height: 0; flex: 1; padding: 8px 16px; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
 .releasedLine { display: flex; gap: 10px; color: var(--sub); }
 .clearBody { display: flex; flex-direction: column; gap: 8px; }
+
+/* 台本与质检共用原片右栏。窄窗下筛选和操作换行，列表仍保留可滚动的高度。 */
+.qualityBar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--sub); }
+.qualityBar > * { min-width: 0; max-width: 100%; }
+.qualitySummary { display: grid; gap: 3px; font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.qualityList { display: flex; flex-direction: column; flex: 1; min-height: 88px; }
+.qualityRow { grid-column: 1 / -1; min-width: 0; line-height: 1.5; }
+.qualityRow > :last-child { font-size: var(--fs-xs); white-space: normal; }

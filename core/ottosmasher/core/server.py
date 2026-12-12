@@ -58,6 +58,7 @@ from .sources import SourceService
 from .imports import ImportService
 from .roots import RootService
 from .thumbnails import ThumbnailService
+from .subtitle_quality import SubtitleQuality
 from .waveforms import WaveformService
 
 log = logging.getLogger(__name__)
@@ -350,6 +351,15 @@ class Core:
           lambda p: self.subtitles.clear(list(p["sourceIds"]), bool(p.get("protected", False))))
         r("subtitles.importMany", "write", T.SubtitleImportManyParams, list[T.SubtitleImportManyRow], "Batch subtitle import with default options, each source atomic.",
           lambda p: self.subtitles.import_many(list(p["items"])))
+        r("subtitleQuality.scan", "read", T.SubtitleQualityParams, T.SubtitleQualityResult,
+          "Check subtitle endpoints on one source. Return every row, evidence, filtered scope and listening coverage.",
+          lambda p: self.quality.scan(p["sourceId"], p.get("level") or "normal"), layer="library")
+        r("subtitleQuality.configure", "write", T.SubtitleQualityTrackParams, None,
+          "Select an original stream for subtitle checks or null to follow default vocals. Retry a failed measurement.",
+          lambda p: self.quality.configure(p["sourceId"], p["mixId"]), layer="library")
+        r("subtitleQuality.listened", "write", T.SubtitleListenedParams, None,
+          "Mark or clear listening coverage for current evidence tokens in one source, atomically.",
+          lambda p: self.quality.listened(p["sourceId"], p["tokens"], p["listened"]), layer="library")
         r("textLayer.list", "read", T.TextLayerParams, T.TextLayerList, "Text segments, sfx hints, range tags, OP/ED and derived samples of a source.",
           lambda p: text_layer_mod.list_for_source(self.conn, p["sourceId"], p.get("assetId")))
         r("textLayer.search", "read", T.TextLayerSearchParams, T.TextLayerSearchResult,
@@ -663,7 +673,9 @@ class Core:
         self.video_export = VideoExportService(self.conn, self.ws, self.exports, self.handoff, self.jobs, emit=self.emit)
         from .search_auto import AutoPrepare
 
+        self.quality = SubtitleQuality(self.conn, self.ws.root, self.post, self.emit)
         self.auto = AutoPrepare(self.conn, self.search, self.jobs, self.post, speech=self.speech)
+        self.auto.quality = self.quality
         self.acoustic = AcousticService(self.conn, self.ws, self.jobs, self.search, self.speech, self.support_dir, emit=self.emit)
         self.roots = RootService(self.conn, self.ws, self.jobs, self.sources, on_change=self._on_change, emit=self.emit)
         self.interrupted_on_start = self.jobs.recover()
@@ -694,6 +706,8 @@ class Core:
         try:
             if self.link is not None:
                 self.link.close()
+            if hasattr(self, "quality"):
+                self.quality.shutdown()
             self.waveforms.shutdown()
             self.thumbs.shutdown()
             self.jobs.kill_all()
