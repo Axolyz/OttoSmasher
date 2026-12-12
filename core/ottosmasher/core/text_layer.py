@@ -366,7 +366,9 @@ class TextLayer:
             {"entity": "segment", "op": "create", "fields": base | {"start": at, "end": t["end"], "text": right}},
         ]
         edit_id, changes = self._apply({"label": {"code": "segment-split", "args": {}}, "ops": ops})
-        return {"ids": sorted(changes.entities.get("segment", set()) - {segment_id}), "editId": edit_id}
+        # 调用方按左右顺序接手两段。随机 ID 的字典序与发声顺序无关。
+        children = changes.entities.get("segment", set()) - {segment_id}
+        return {"ids": sorted(children, key=lambda sid: self._segment(sid)["start"]), "editId": edit_id}
 
     def merge(self, ids: list[str], text: str | None = None) -> dict[str, Any]:
         """合并 = 删这些段、建一个新段（区间并起来，文本默认按时间用换行连接，说话人按出现顺序合并；受保护，继承相交组的关联）。"""

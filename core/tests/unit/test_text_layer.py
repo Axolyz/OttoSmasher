@@ -133,7 +133,7 @@ def test_split_merge_and_hint(db, tmp_path):
     sid, edits, layer = setup(db, tmp_path, [(1, 3, "あいう\nえお"), (3, 4, "か")])
     a, b = tl.list_for_source(db, sid)["segments"]
     r = layer.split(a["id"], a["version"], 2.0, "あいう", "えお")
-    assert len(r["ids"]) == 2
+    assert [tl.get_segment(db, child)["start"] for child in r["ids"]] == [1.0, 2.0]
     rows = [tuple(x) for x in db.execute('SELECT start, "end", text, edited, deleted FROM text_segment WHERE source_id=? ORDER BY deleted, start', (sid,))]
     assert rows[:3] == [(1.0, 2.0, "あいう", 1, 0), (2.0, 3.0, "えお", 1, 0), (3.0, 4.0, "か", 0, 0)] and rows[3][4] == 1  # 旧段删掉
     with pytest.raises(CoreError):
