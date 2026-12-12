@@ -35,6 +35,7 @@ from ..store.workspace import Workspace
 from . import assets as assets_mod
 from . import settings as settings_mod
 from . import units
+from . import actor
 from .clock import new_id, now_iso
 from .edits import SEGMENT_MAX, ChangeSet, dumps, loads
 from .probes import record_probes
@@ -167,10 +168,10 @@ class SpeechService:
             (uid, OWNER, KIND)).fetchone()
         if not run:
             raise CoreError("speech-blocked", reason="not-a-unit")
-        seg = self._segment(group["segment_id"]) if group["segment_id"] else None
+        seg = self._segment(group["seed_segment_id"]) if group["seed_segment_id"] else None
         if seg is None or seg["deleted"]:
             return self._independent(uid, run["asset_id"], run["seg_start"], run["seg_end"], run["seg_text"], memo,
-                                     origin=group["segment_id"])
+                                     origin=group["seed_segment_id"])
         try:
             return self.segment_unit(seg, run["asset_id"], memo)
         except CoreError:
@@ -582,6 +583,29 @@ class SpeechService:
         self._changed([owner])
         return {"runId": run_id, "version": version + 1}
 
+    def _reviews(self, run_id: str) -> list[dict[str, Any]]:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT verdict,note,actor_kind AS actor,actor_session AS session,created_at AS createdAt"
+            " FROM phoneme_review WHERE run_id=? ORDER BY seq DESC", (run_id,))]
+
+    def assess(self, owner: str, run_id: str, version: int, verdict: str, note: str) -> dict[str, Any]:
+        """只评价正在使用的确切版本。记录判断不复制音素，也不替换采用版本。"""
+        owner = units.normalize(self.conn, owner)
+        if verdict not in ("confirmed", "needsWork", "unreviewed"):
+            raise CoreError("speech-invalid", field="verdict", reason="not-an-option")
+        if not isinstance(note, str) or len(note) > 4000:
+            raise CoreError("speech-invalid", field="note", reason="invalid-text")
+        with transaction(self.conn):
+            head, run, group = self._head_full(owner)
+            if head["version"] != version or run["id"] != run_id or not group["enabled"]:
+                raise CoreError("speech-edit-conflict", expected=version, actual=head["version"])
+            self.conn.execute(
+                "INSERT INTO phoneme_review(run_id,verdict,note,actor_kind,actor_session,created_at) VALUES (?,?,?,?,?,?)",
+                (run_id, verdict, note.strip(), *actor.current(self.conn), now_iso()))
+            self.conn.execute("UPDATE measure_head SET version=version+1 WHERE run_id=?", (run_id,))
+        self._changed([owner])
+        return {"runId": run_id, "version": version + 1}
+
     def archive(self, owner: str, version: int) -> dict[str, Any]:
         """暂停采用，无损保留所有版本。用 switchHead 恢复。"""
         owner = units.normalize(self.conn, owner)
@@ -768,12 +792,24 @@ class SpeechService:
                 cur = (seg | {"deleted": False, "id": owner, "source_id": asset["source_id"]}) if it.get("independent") else self._segment(it["segment"])
                 if cur is None or cur["deleted"] or not units.content_matches({"seg_start": seg.get("start"), "seg_end": seg.get("end"), "seg_text": seg.get("text")}, cur):
                     continue  # 段已删或内容在任务期间变了：只进历史
+                # 拆合产生的当前关联与原测量来源独立。新测量先作为候选，不能制造第二套重叠发音。
+                if it.get("segment") and it.get("independent") and units.linked_segments(self.conn, owner):
+                    continue  # 按已删除原句的快照重测时，不能替当前关联句决定。
+                if it.get("segment") and not it.get("independent") and any(
+                    link["uid"] != owner for link in units.active_links(self.conn, it["segment"], units.base_of(asset))
+                ):
+                    continue
                 head = self._head_row(owner)
                 if head is None and (it.get("baseHead") or self._removed_version(owner) != it.get("baseVersion", 0)):
                     continue
                 if head is not None:
                     if head["run_id"] != it.get("baseHead") or head["version"] != it.get("baseVersion", head["version"]):
                         continue  # 已被更新：只进历史
+                    last = self.conn.execute(
+                        "SELECT verdict FROM phoneme_review WHERE run_id=? ORDER BY seq DESC LIMIT 1",
+                        (head["run_id"],)).fetchone()
+                    if last and last[0] != "unreviewed":
+                        continue
                     if head["manual"] or not units.boundary_fit(head, cur):
                         continue  # 重测不替换手修或与当前台词不一致的标注，须显式采用。
                     if not self.conn.execute("SELECT enabled FROM phoneme_group WHERE id=?", (owner,)).fetchone()[0]:
@@ -830,20 +866,26 @@ class SpeechService:
         except CoreError:
             return None
 
+    def _context(self, run: sqlite3.Row) -> dict[str, Any]:
+        links = units.linked_segments(self.conn, run["uid"])
+        seg = links[0] if len(links) == 1 else None
+        return {"segmentIds": [t["id"] for t in links], "segmentId": seg["id"] if seg else None,
+                "review": "linked" if len(links) > 1 else units.review(run, seg),
+                "speakers": units.speakers(links)}
+
     def _group_view(self, asset: dict[str, Any], ordinal: int, src: tuple[float, float] | None,
                     memo: dict[str, Any], *, run: Any = None, seg: Any = None) -> dict[str, Any]:
         """采用的标注与它的来源状态。没有标注时可用台词作为分析入口。"""
         if run is not None:
             uid = run["uid"]
-            seg = self._segment(run["segment_id"]) if run["segment_id"] else None
-            check = units.review(run, seg)
-            if seg and seg["deleted"]:
-                seg = None
+            context = self._context(run)
+            seg = self._segment(context["segmentId"]) if context["segmentId"] else None
             text = run["seg_text"] or ""
             lo, hi = run["lo"], run["hi"]
         else:
             uid = units.linked_id(self.conn, seg["id"], units.base_of(asset))
-            check = "missing"
+            context = {"segmentIds": [seg["id"]], "segmentId": seg["id"], "review": "missing",
+                       "speakers": loads(seg["speakers"])}
             text, lo, hi = seg["text"], seg["start"], seg["end"]
         runs = units.runs_for(self.conn, uid)
         head = self._head_row(uid)
@@ -854,10 +896,10 @@ class SpeechService:
         res = loads(run["result"]) if run else None
         wire = self._run_wire(run, run["head_version"], self._local_result(res, m)) if run else None
         return {
-            "unitId": uid, "segmentId": seg["id"] if seg else None, "ordinal": ordinal,
-            "name": text.replace("\n", " "), "text": text, "speakers": loads(seg["speakers"]) if seg else [],
+            "unitId": uid, **context, "ordinal": ordinal,
+            "name": text.replace("\n", " "), "text": text,
             "target": list(target) if target else None, "state": state, "partial": bool(part and run),
-            "head": wire, "current": wire, "review": check,
+            "head": wire, "current": wire,
             "boundaryFit": units.boundary_fit(run, seg) if run and seg else None,
             "headVersion": int(head["version"]) if head else 0,
             "measuredOn": self._measured_on(run["asset_id"], memo) if run and run["asset_id"] else None,
@@ -881,17 +923,18 @@ class SpeechService:
         a, b = m.to_source(start), m.to_source(end)
         out = []
         for r in self.conn.execute(
-            "SELECT g.id AS uid,g.enabled,g.segment_id,h.run_id,coalesce(h.version,g.removed_version) AS version,r.id,r.asset_id,r.manual,r.seg_text,r.seg_start,r.seg_end,"
-            " r.span_start,r.span_end,r.created_at,r.inputs FROM phoneme_group g"
+            "SELECT g.id AS uid,g.enabled,g.seed_segment_id AS segment_id,h.run_id,coalesce(h.version,g.removed_version) AS version,r.id,r.asset_id,r.manual,r.seg_text,r.seg_start,r.seg_end,"
+            " r.span_start,r.span_end,r.created_at,r.inputs,r.actor_kind,r.actor_session FROM phoneme_group g"
             " JOIN measure_run r ON r.owner_id=g.id AND r.owner_type=? AND r.kind=?"
             " LEFT JOIN measure_head h ON h.owner_id=g.id AND h.kind=r.kind AND h.owner_type=r.owner_type"
             " WHERE g.content_id=? AND r.status='ok'"
             " AND ((r.span_start<? AND r.span_end>?) OR (r.seg_start<? AND r.seg_end>?))"
             " ORDER BY g.lo,g.id,r.created_at DESC,r.rowid DESC", (OWNER, KIND, units.base_of(asset), b, a, b, a)):
-            seg = self._segment(r["segment_id"]) if r["segment_id"] else None
+            context = self._context(r)
             out.append({"unitId": r["uid"], "runId": r["id"], "version": r["version"], "measuredOn": r["asset_id"],
                         "active": bool(r["enabled"] and r["run_id"] == r["id"]), "manual": bool(r["manual"]),
-                        "segmentId": r["segment_id"], "review": units.review(r, seg), "text": r["seg_text"] or "",
+                        **context, "originSegmentId": r["segment_id"], "text": r["seg_text"] or "",
+                        "createdBy": r["actor_kind"], "createdSession": r["actor_session"], "assessments": self._reviews(r["id"]),
                         "start": r["span_start"] if r["span_start"] is not None else r["seg_start"],
                         "end": r["span_end"] if r["span_end"] is not None else r["seg_end"], "createdAt": r["created_at"],
                         "language": (loads(r["inputs"]).get("versions") or {}).get("language", lang.JAPANESE)})
@@ -913,8 +956,7 @@ class SpeechService:
                 local = None
         base = {"judge": list(judge) if judge else None, "judgeLocal": local, "head": None, "conflict": None, "blocked": None}
         active = units.current(self.conn, units.base_of(asset), *judge) if judge and units.voiced(asset) else []
-        represented = {r["segment_id"] for r in active}
-        base["unmatchedSegments"] = [t["id"] for t in segs if t["id"] not in represented]
+        base["unmatchedSegments"] = [t["id"] for t in segs]
         if not segs and not active:
             return base | {"text": None, "textSource": None, "reason": "no-text", "units": []}
         if not units.voiced(asset):
@@ -922,8 +964,13 @@ class SpeechService:
             return base | {"text": text, "textSource": "segments", "reason": "no-voice", "units": []}
         ords = self.ordinals(asset["source_id"], [t["id"] for t in segs])
         src = (float(s["src_start"]), float(s["src_end"])) if s["src_start"] is not None else None
-        views = [self._group_view(asset, ords.get(r["segment_id"], i), src, memo, run=r) for i, r in enumerate(active, 1)]
-        if not active:
+        if active:
+            views = [self._group_view(asset, i, src, memo, run=r) for i, r in enumerate(active, 1)]
+            for view in views:
+                view["ordinal"] = ords.get(view["segmentId"], view["ordinal"])
+            represented = {sid for view in views for sid in view["segmentIds"]}
+            base["unmatchedSegments"] = [t["id"] for t in segs if t["id"] not in represented]
+        else:
             views = [self._group_view(asset, ords[t["id"]], src, memo, seg=t) for t in segs]
         text = " ".join(v["name"] for v in views)
         out = base | {"text": text, "textSource": "segments" if not active else "alignment", "reason": None, "units": views}
@@ -976,19 +1023,17 @@ class SpeechService:
         except CoreError:
             return []
         rows = units.current(self.conn, units.base_of(asset), a, b)
-        ords = self.ordinals(asset["source_id"], [r["segment_id"] for r in rows if r["segment_id"]]) if rows else {}
+        contexts = [self._context(r) for r in rows]
+        ords = self.ordinals(asset["source_id"], [c["segmentId"] for c in contexts if c["segmentId"]])
         out = []
-        for i, r in enumerate(rows, 1):
-            t = self._segment(r["segment_id"]) if r["segment_id"] else None
-            check = units.review(r, t)
-            if t and t["deleted"]:
-                t = None
+        for i, (r, context) in enumerate(zip(rows, contexts), 1):
+            t = self._segment(context["segmentId"]) if context["segmentId"] else None
             phones = units.to_reader(loads(r["result"])["phones"], m)
             if not phones:
                 continue
             out.append({
-                "unitId": r["uid"], "segmentId": t["id"] if t else None, "ordinal": ords.get(r["segment_id"], i),
-                "name": (r["seg_text"] or "").replace("\n", " "), "review": check,
+                "unitId": r["uid"], **context, "ordinal": ords.get(context["segmentId"], i),
+                "name": (r["seg_text"] or "").replace("\n", " "),
                 "runId": r["id"], "manual": bool(r["manual"]), "measuredOn": r["asset_id"], "boundaryFit": units.boundary_fit(r, t) if t else None,
                 "phones": [{"label": p["label"], "start": p["start"], "end": p["end"]} for p in phones],
             })

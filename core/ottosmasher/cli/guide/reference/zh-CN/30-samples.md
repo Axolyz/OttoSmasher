@@ -40,11 +40,17 @@ otto call speech.results '{"jobId": "<job>"}'
 ```sh
 otto call speech.annotate '{"assetId":"<track>","start":1.1,"end":1.6,"text":"えっ"}' --wait
 otto call speech.groups '{"assetId":"<track>","start":1.1,"end":1.6}'
-otto call speech.archive '{"unitId":"<group>","version":1}'
-otto call speech.switchHead '{"unitId":"<group>","runId":"<run>","version":2}'
+otto call speech.assess '{"unitId":"<group>","runId":"<run>","version":1,"verdict":"confirmed"}'
+otto call speech.archive '{"unitId":"<group>","version":2}'
+otto call speech.switchHead '{"unitId":"<group>","runId":"<run>","version":3}'
 ```
 
 `speech.annotate` 用本轨秒和日语文字创建独立组，成功后直接采用，不建台词。`speech.groups` 按发音或原目标与选区相交查询，返回原片秒。手修或内容有分歧时重测只增加版本，审核后用 `speech.switchHead` 显式采用。`speech.saveManual` 传读取轨 `assetId` 和本轨时间。停用可解除重复发音冲突。版本冲突后重新读取。
+
+`originSegmentId` 是最初来源。`segmentIds` 是当前关联，恰好一条才有非空 `segmentId`。拆合后 `review=linked` 表示沿用原标注，新句重测有其他组在用时先留候选。`active` 表示采用中，`assessments` 按新到旧列出本版判断。
+
+`speech.assess` 只评价采用中的版本。用刚读出的 `unitId`、`runId` 和 `version`，可附 `note`。`confirmed` 核准、`needsWork` 标记需要修正，两者都阻止自动换版。`unreviewed` 撤回判断并保留历史。每次写入递增组版本。示例版本号只适用于从 1 开始且中途没有其他写入的情况。
+
 分析完成后应用会在后台准备检索索引（事件 `search.coverage`）。
 
 ## 打标签

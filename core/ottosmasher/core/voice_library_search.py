@@ -201,8 +201,7 @@ def _scan(conn, speech, batch, queries, character, scope, options, coverage, res
             chars = block_characters(conn, sid, [
                 rh.Block(first, parts[-1]["end"], None, (), None) for _, parts, first, _, _ in items
             ], [segment["unitId"]] * len(items))
-            labels = conn.execute("SELECT speakers FROM text_segment WHERE id=?", (segment["segmentId"],)).fetchone()
-            speakers = loads(labels[0]) if labels else []
+            speakers = segment["speakers"]
             for (key, parts, first, prev, nxt), who in zip(items, chars):
                 target, front = split(key)
                 if who is not None:

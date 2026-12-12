@@ -28,7 +28,7 @@ export function useAlignmentImpact(ops: EditOp[]) {
   const current = preview?.key === key ? preview : undefined;
   const changes = current?.changes ?? [];
   const impacts = changes.flatMap((c) => c.alignmentImpacts ?? []);
-  const review = impacts.filter((a) => ["text", "timing", "detached"].includes(a.review));
+  const review = impacts.filter((a) => ["text", "timing", "linked", "detached"].includes(a.review));
   const extended = impacts.some((a) => a.nextRunId === a.runId && a.boundaryFit === "extended");
   const notice = current?.error ?? [
     review.length ? t("seg.review", { n: review.length, manual: review.filter((a) => a.manual).length }) : "",

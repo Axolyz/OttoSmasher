@@ -159,6 +159,8 @@ export interface AssetAlignment {
   review: string;
   runId: string;
   segmentId: string | null;
+  segmentIds: string[];
+  speakers: string[];
   unitId: string;
 }
 
@@ -1179,14 +1181,20 @@ export interface PeaksParams {
 
 export interface PhonemeVersion {
   active: boolean;
+  assessments: SpeechAssessment[];
   createdAt: string;
+  createdBy: string;
+  createdSession: string | null;
   end: number;
   language: string;
   manual: boolean;
   measuredOn: string;
+  originSegmentId: string | null;
   review: string;
   runId: string;
   segmentId: string | null;
+  segmentIds: string[];
+  speakers: string[];
   start: number;
   text: string;
   unitId: string;
@@ -2310,6 +2318,22 @@ export interface SpeechArchiveParams {
   version: number;
 }
 
+export interface SpeechAssessParams {
+  note?: string;
+  runId: string;
+  unitId: string;
+  verdict: "confirmed" | "needsWork" | "unreviewed";
+  version: number;
+}
+
+export interface SpeechAssessment {
+  actor: string;
+  createdAt: string;
+  note: string;
+  session: string | null;
+  verdict: "confirmed" | "needsWork" | "unreviewed";
+}
+
 /** 语音检索的一个音块条件（09 §9.6.3）；留空 = 不限。节奏策略下 note 必填。 */
 export interface SpeechBlockCond {
   beats?: (number | null)[] | null;
@@ -2519,6 +2543,7 @@ export interface SpeechUnit {
   review: string;
   runs: SpeechRun[];
   segmentId: string | null;
+  segmentIds: string[];
   speakers: string[];
   state: "failed" | "none" | "ok" | "stale";
   target: number[] | null;
@@ -3458,6 +3483,7 @@ export interface VoiceLibraryRaw {
   sampleId: string | null;
   sampleVersion: number | null;
   segmentId?: string | null;
+  soundKey?: string;
   sourceEnd: number;
   sourceId: string;
   sourceStart: number;
@@ -4240,6 +4266,8 @@ export interface Commands {
   "speech.annotate": { params: SpeechAnnotateParams; result: JobSummary; effect: "job" };
   /** Deactivate a phoneme group without deleting versions. Restore with speech.switchHead. */
   "speech.archive": { params: SpeechArchiveParams; result: SpeechHeadRef; effect: "write" };
+  /** Record an assessment of the active version without changing phonemes. Use speech.groups for version, current links and assessment history. */
+  "speech.assess": { params: SpeechAssessParams; result: SpeechHeadRef; effect: "write" };
   /** Adopted phoneme groups on an asset range, in that track's time (none on tracks without voice). */
   "speech.forAsset": { params: AssetRangeParams; result: AssetAlignment[]; effect: "read" };
   /** Find successful phoneme versions by speech span or original target intersecting an asset-local range, including archived ones. Output times in source seconds. */

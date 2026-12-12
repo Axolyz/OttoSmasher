@@ -246,8 +246,10 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 | 表 / 文件 | 关键字段 | 说明 |
 |---|---|---|
 | `measure_run` | id, kind(`alignment`/`f0`/`acoustic`), owner_type(`asset_text`/`asset`), owner_id, asset_id, range（目标）, span_start/span_end（首个到末个非停顿音素，迁移 0011）, inputs（语言、文本与来源、句名、辞典版本、前端版本、模型身份与指纹、目标区间、窗口、容差、音频身份、设备）, status(`ok`/`failed`/`cancelled`/`stale`), manual(bool), result（对齐结果；F0 指向文件）, created_at | 不可变版本 |
-| `phoneme_group` | id, source_id, content_id, segment_id（可空）, enabled, lo, hi, removed_version | 迁移 0023。组独立存在，`segment_id` 仅记录来源。按同一台词、同一声音发起测量时复用组，直接选区新建的组无台词。采用版本的首末非停顿音素范围（原片秒，旧数据缺跨度时取原测量目标）由触发器维护。 |
-| `measure_head` | owner_type, owner_id, kind, run_id, version | 对齐仍用 `asset_text`，`owner_id` 为不透明的组 ID。切换、手修、停用均检查并递增组版本，停用不删除头。`phoneme_current` 连接组、头和成功测量，读取采用版本须限定 `enabled=1`。 |
+| `phoneme_group` | id, source_id, content_id, seed_segment_id（可空）, enabled, lo, hi, removed_version | 0023 建组，0024 将旧 `segment_id` 改名。来源与声音的唯一键只用于普通重测去重。独立选区无来源句。触发器维护采用版本的首末非停顿音素范围（原片秒，旧数据缺跨度时取原测量目标）。 |
+| `phoneme_group_segment` | group_id, segment_id（联合主键） | 0024 回填已知来源，建组时自动关联原句。限制同一原素材。`phoneme_links` 只读未删除的台词。 |
+| `phoneme_review` | seq, run_id, verdict, note, actor_kind, actor_session, created_at | 0024 追加审查记录。按版本取 seq 最大的一条，撤回也留痕。随测量版本删除。 |
+| `measure_head` | owner_type, owner_id, kind, run_id, version | 对齐仍用 `asset_text`，`owner_id` 为不透明的组 ID。切换、手修、停用和审查均检查并递增组版本，停用不删除头。`phoneme_current` 连接组、头和成功测量，读取采用版本须限定 `enabled=1`。 |
 | `Data/Measurements/f0/<asset_id>/<身份>/` | 每 60 秒一段 `<段号>.npy`（6000×3：F0、置信度、能量，float32 逐帧无损，两侧各 1 秒上下文推理）+ `manifest.json` | 按资产共享；身份 = 文件快照 + 音频流 + 存储窗口 + 映射 + 模型与算法版本（`models/f0store.py`）；只测用到且没测过的段；测量记录 kind=f0、归属 asset（阶段 4.5b） |
 | （音高检索索引） | 阶段 7：完整检索直接读 F0 测量（上一行），不另建 50 ms 摘要；“已索引” = 范围所在的 F0 段都已测 | F0 就是音高检索索引，**不当缓存删**（规格 10 §10.2.5） |
 
@@ -344,6 +346,10 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 `voiceLibrary.recommend` 读取当前音色的最近成功预搜和各格单格任务，排除来源过期和人工排除的建议，按对齐段统计不同台词。人工保留录音和自动证据分别计数。算法在实测半音分布上尝试拆分，要求两侧仍保有多数重点发音及足够的独立备选，并改善候选到代表音高的距离。默认重点为常见 CV 和元音，用户也可加入具体音素和音高的优先项。页面在同一组分界上刷新审核统计，采用时通过角色版本保存 `presearchBands`。分页时按保存的分界对任务结果分组，单格搜索与谱面主选使用原有规则。缺项带原任务的试听定位，或提供可编辑的单格补搜范围。
 
 搜索任务在快照中保存时长短的有效匹配。任务的范围、音高和上下文照常冻结，`voice_library_filters` 在读取覆盖、分页与建议时统一计算筛选条件。任务结果的 `candidatePool` 标出支持调低时长的快照。旧任务缺候选或测量时，通过 `voiceLibrary.search` 的 `fromJobId` 用原范围和条件重搜。页面用 `ui.*` 保存音色与视图下的全局和单格条件。结果的 `selected` 可携带当前筛选范围外的录音，编辑记录仍由角色和格子持有。VC 将对齐长度、音频中的辅音证据和低能量区分别保存，按前元音分组。VCV 按后元音分组，歌曲优先项提供前音时用两端音程来排序。
+
+候选入选前按原采样和索引核对。入选后 `sampleId` 和 `indexKey` 保留作出处，字幕候选退场不影响已保存的区间。新录音的 `soundKey` 取自资产 ID、映射和 `measured_as` 的逻辑音源身份。旧录音没有这个字段时保留资产版本检查。逐条检查标记范围、存储窗口和实际用到的 `runId` 是否仍在同一声音上采用，拼合时对每个原声组件做相同检查。审查不改变 `runId`。
+
+训练片段按收集时的原范围核对声音指纹、转写、所用的音素版本和说话人。手动刷新时，若来源采样已退场，沿用收集时的范围。检索结果仍须独立校验，不能把另一个候选当作原采样。
 
 选区和标记用资产局部秒，通过 `domain.mapping` 关联原片。手工加样核对音轨或采样版本。拼合引用同角色的原声及对应修订，试听渲染到共用缓存，通过播放键交给全局试听。
 
@@ -447,8 +453,10 @@ class LanguageProfile:
 
 - `core/speech.py` 通过 `LanguageProfile` 冻结版本，分析语言参与输入指纹。`speech.analyze` 和 `speech.align` 按任务的 `versions.language` 打开同一个语言实现。日语实现见 `lang/ja/alignment.py`。旧版缺失语言时按既有日语数据读取，显式未注册语言报错。当前每个任务用一种语言，文本层尚无逐句语言选择。
 - `domain/phonemes.py` 只处理同一时钟上的音素，负责停顿归一、发音跨度、裁剪、合并和重叠报告。各语言适配器输出资产局部秒，停顿统一为 `pau`。日语继续用 mora / morae。其他实现可返回独立的 syllable / syllables（可含 tone、stress），没有音拍的音素保留空索引。跨句合并分别偏移音拍、音节和词序号。日语多行拼接、对齐明细、语音检索与显示仍需随第二种语言单独适配。
-- `sound_asset.content_id` 标识声音来源。第一条容器音频流及按原混音挂入的等长外部轨沿用原素材 ID，其他流和回导成品使用各自 ID，衍生轨继承输入轨。换默认轨不会改动归属。迁移 0023 按实际测量轨拆开旧历史，保留旧头所在分支的 ID，只启用升级前可用的版本。每个版本由 `measure_run.asset_id` 指向测量轨，手修另外记录 `editedOn`。删除该轨时一并清理其版本。若当前头被移除，`removed_version` 保存递增后的版本号，防止旧草稿覆盖之后的重新采用。其他轨上的历史须显式采用。已保留的声库录音按声音、标注和人物等检索输入核对，单独星标不会作废已有索引依据的录音。
+- `sound_asset.content_id` 标识声音来源。第一条容器音频流及按原混音挂入的等长外部轨沿用原素材 ID，其他流和回导成品使用各自 ID，衍生轨继承输入轨。换默认轨不会改动归属。迁移 0023 按实际测量轨拆开旧历史，保留旧头所在分支的 ID，只启用升级前可用的版本。每个版本由 `measure_run.asset_id` 指向测量轨，手修另外记录 `editedOn`。删除该轨时一并清理其版本。若当前头被移除，`removed_version` 保存递增后的版本号，防止旧草稿覆盖之后的重新采用。其他轨上的历史须显式采用。录音与训练语料的依赖见 §4.11。
 - `core/units.py` 按声音来源和发音跨度读取组。`speech.forAsset` 使用本轨秒，`speech.groups` 输入本轨秒、返回原片秒，按发音跨度或原测量目标找回成功版本。`speech.annotate` 从选区和日语文本建立独立组。`speech.archive` 停用，`speech.switchHead` 重新采用。`speech.saveManual` 从同一声音的读取轨编辑可见音素，被轨道裁过且未改的端点保持原值。所有换算经过 `domain.mapping`。
+- 从台词重测用 `seed_segment_id` 寻址。`speech.groups` 的 `originSegmentId` 指向最初来源，`segmentIds` 列出当前关联，仅有一条时才填 `segmentId`。拆合在编辑事务中沿本次删除的来源句传递关联，要求发音跨度与新句有正长度交集。撤销通过软删除恢复可见关系。没有来源证据的旧拆合不推断。说话人取关联句的并集。
+- `review` 表示测量与台词的关系（`linked` 表示拆合后沿用）。`active` 表示当前采用。`assessments` 记录对这个版本的判断，最新在前。`speech.assess` 在同一事务核对组版本、采用状态和 `runId`，追加判断并递增组版本，避免旧草稿或进行中的任务覆盖新判断。已核准、需要修正、从原句快照重测已有新关联的组，或新句已有其他组在用时，重测结果需显式采用。
 - 采样用判定区间选择组，再按采样范围合并、裁切，保留 `clipped` 和重叠报告。台词是否仍匹配由 `review` 描述，`unmatchedSegments` 列出缺少对应标注的台词。编辑台词不改变采用状态。任务采纳前核对文本、窗口、测量指纹与组版本，保护手修和有分歧的头。字幕拆合后不自动创建重叠标注。见 DECISIONS §4。
 - 与语言无关、直接复用：FCPE、停顿检测、音块合组的时间规则（以 `core_phonemes` 为参数）、占格推断、卡拍与映射、音高检索、拉平、导出、REAPER。
 - 采样库按语言筛选是交集条件；在只有一种语言时不显示入口（规格 04 §4.9）。

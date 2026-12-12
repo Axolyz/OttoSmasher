@@ -111,8 +111,7 @@ def block_characters(conn: sqlite3.Connection, sample_id: str, blocks: Sequence[
     ).fetchall()
     speakers: dict[str, list[str]] = {}
     for u in {x for x in block_units if x}:
-        r = conn.execute("SELECT t.speakers FROM phoneme_group g JOIN text_segment t ON t.id=g.segment_id AND t.deleted=0 WHERE g.id=?", (u,)).fetchone()
-        speakers[u] = loads(r[0]) if r else []
+        speakers[u] = units.speakers(units.linked_segments(conn, u))
     out: list[str | None] = []
     for i, b in enumerate(blocks):
         found = set(local)

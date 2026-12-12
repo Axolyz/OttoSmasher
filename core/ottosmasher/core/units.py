@@ -23,19 +23,59 @@ def unit_id(segment: str, base: str) -> str:
 
 
 def linked_id(conn: sqlite3.Connection, segment: str, base: str) -> str:
-    row = conn.execute("SELECT id FROM phoneme_group WHERE segment_id=? AND content_id=?", (segment, base)).fetchone()
+    row = conn.execute("SELECT id FROM phoneme_group WHERE seed_segment_id=? AND content_id=?", (segment, base)).fetchone()
     return row[0] if row else unit_id(segment, base)
 
 
 def register(conn: sqlite3.Connection, uid: str, asset: Any, segment: str | None) -> None:
-    conn.execute("INSERT INTO phoneme_group(id,source_id,content_id,segment_id) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING",
+    conn.execute("INSERT INTO phoneme_group(id,source_id,content_id,seed_segment_id) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING",
                  (uid, asset["source_id"], base_of(asset), segment))
-    row = conn.execute("SELECT content_id,segment_id FROM phoneme_group WHERE id=?", (uid,)).fetchone()
+    row = conn.execute("SELECT content_id,seed_segment_id FROM phoneme_group WHERE id=?", (uid,)).fetchone()
     if tuple(row) != (base_of(asset), segment):
         raise CoreError("speech-blocked", reason="other-source")
 
 
-SEGMENT_OWNER_SQL = "r.owner_id IN (SELECT g.id FROM phoneme_group g WHERE g.segment_id={t}.id)"
+SEGMENT_OWNER_SQL = "r.owner_id IN (SELECT l.group_id FROM phoneme_group_segment l WHERE l.segment_id={t}.id)"
+
+
+def inherit_links(conn: sqlite3.Connection, plan: list[dict]) -> None:
+    """只沿本批拆合的确定来源传递关联。撤销靠软删除过滤，不改测量快照。"""
+    removed = {p["id"] for p in plan if p["entity"] == "segment" and p["diffs"].get("deleted", (None, False))[1]}
+    for p in plan:
+        if p["entity"] != "segment" or p["op"] != "create":
+            continue
+        fields = {k: pair[1] for k, pair in p["diffs"].items()}
+        provenance = fields.get("provenance")
+        parents = provenance.get("from") if isinstance(provenance, dict) else None
+        if not isinstance(parents, list):
+            continue
+        for parent in parents:
+            if not isinstance(parent, str) or parent not in removed:
+                continue
+            conn.execute(
+                "INSERT INTO phoneme_group_segment(group_id,segment_id)"
+                " SELECT g.id,t.id FROM phoneme_group_segment l JOIN phoneme_group g ON g.id=l.group_id"
+                " JOIN text_segment t ON t.id=? AND t.source_id=g.source_id"
+                ' WHERE l.segment_id=? AND g.lo<t."end" AND g.hi>t.start'
+                " ON CONFLICT DO NOTHING", (p["id"], parent))
+
+
+def linked_segments(conn: sqlite3.Connection, uid: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        'SELECT t.* FROM phoneme_group_segment l JOIN text_segment t ON t.id=l.segment_id'
+        ' WHERE l.group_id=? AND t.deleted=0 ORDER BY t.start,t."end",t.id', (uid,)).fetchall()
+
+
+def speakers(rows: list[sqlite3.Row]) -> list[str]:
+    """多句共同解释一个组时保留所有参与者，不猜单一说话人。"""
+    return list(dict.fromkeys(name for row in rows for name in loads(row["speakers"])))
+
+
+def active_links(conn: sqlite3.Connection, sid: str, base: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT c.uid FROM phoneme_group_segment l JOIN phoneme_current c ON c.uid=l.group_id"
+        " WHERE l.segment_id=? AND c.content_id=? AND c.enabled=1 ORDER BY c.lo,c.hi,c.uid",
+        (sid, base)).fetchall()
 
 
 def is_unit(unit: str) -> bool:
@@ -68,6 +108,8 @@ def current(conn: sqlite3.Connection, content: str, start: float, end: float) ->
 
 
 def review(run: Any, seg: Any) -> str:
+    if seg and not seg["deleted"] and seg["id"] != run["segment_id"]:
+        return "linked"
     if run["segment_id"] is None:
         return "independent"
     if seg is None or seg["deleted"]:
@@ -159,8 +201,8 @@ def boundary_fit(run: Any, seg: Any) -> str | None:
 def edit_impact(conn: sqlite3.Connection, sid: str, fields: dict[str, Any]) -> dict[str, Any]:
     """台词编辑只影响一致性，不会替换或停用标注。"""
     versions, impacts = {}, []
-    seg = dict(conn.execute('SELECT start, "end", text, deleted FROM text_segment WHERE id=?', (sid,)).fetchone()) | fields
-    for r in conn.execute("SELECT * FROM phoneme_current WHERE segment_id=? AND enabled=1", (sid,)):
+    seg = dict(conn.execute('SELECT id, start, "end", text, deleted FROM text_segment WHERE id=?', (sid,)).fetchone()) | fields
+    for r in conn.execute("SELECT c.* FROM phoneme_current c JOIN phoneme_group_segment l ON c.uid=l.group_id WHERE l.segment_id=? AND c.enabled=1", (sid,)):
         versions[r["uid"]] = r["head_version"]
         impacts.append({"unitId": r["uid"], "runId": r["id"], "manual": bool(r["manual"]),
                         "nextRunId": r["id"], "boundaryFit": None if seg["deleted"] else boundary_fit(r, seg),
@@ -250,7 +292,7 @@ def state_sql(s: str = "s", a: str = "a") -> str:
           WHEN MAX(g.lo<{s}.src_start-{EPS} OR g.hi>{s}.src_end+{EPS}) THEN 'partial'
           WHEN MAX(g.manual) THEN 'manual' ELSE 'ok' END FROM phoneme_current g WHERE {_interval(s,a)}),
         (SELECT CASE WHEN MAX(r.status='ok') THEN 'stale' WHEN MAX(r.status='failed') THEN 'failed' ELSE 'none' END
-         FROM text_segment t JOIN phoneme_group p ON p.segment_id=t.id AND p.content_id={base_sql(a)}
+         FROM text_segment t JOIN phoneme_group_segment l ON l.segment_id=t.id JOIN phoneme_group p ON p.id=l.group_id AND p.content_id={base_sql(a)}
          JOIN measure_run r ON r.owner_id=p.id AND r.owner_type='asset_text' AND r.kind='alignment'
          WHERE {_segs(s,a)} AND p.enabled=1 AND NOT EXISTS
            (SELECT 1 FROM measure_head h WHERE h.owner_id=p.id AND h.owner_type='asset_text' AND h.kind='alignment'))
@@ -262,6 +304,7 @@ def reads_sql(s: str = "s", a: str = "a", *, full_range: bool = False) -> str:
     旧组保留原签名的格式，但取测量快照，以免未改变的已选录音因迁移失效。"""
     return f"""(CASE WHEN {voiced_sql(a)} THEN (SELECT group_concat(x, ',') FROM (
         SELECT (CASE WHEN g.uid LIKE 'seg:%' THEN g.segment_id || '|' || g.seg_start || '|' || g.seg_end || '|' || g.seg_text
-                     ELSE g.uid END) || '|' || COALESCE(t.speakers,'[]') || '|' || g.id || ':' || g.manual AS x
-        FROM phoneme_current g LEFT JOIN text_segment t ON t.id=g.segment_id AND t.deleted=0
+                     ELSE g.uid END) || '|' || COALESCE((SELECT group_concat(v.speakers,';') FROM
+                     (SELECT speakers FROM phoneme_links WHERE group_id=g.uid ORDER BY start,"end",segment_id) v),'[]') || '|' || g.id || ':' || g.manual AS x
+        FROM phoneme_current g
         WHERE {_interval(s,a,full_range)} ORDER BY g.lo,g.hi,g.uid)) END)"""

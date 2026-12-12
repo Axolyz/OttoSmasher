@@ -83,7 +83,7 @@ def _analysis_states(conn: sqlite3.Connection, asset_id: str, segs: list[sqlite3
         ).fetchall()
         if rows and units.usable_run(conn, uid, t) is not None:
             out[t["id"]] = "ok"
-        elif any(r["status"] == "ok" for r in rows):
+        elif any(r["status"] == "ok" for r in rows) or units.active_links(conn, t["id"], base):
             out[t["id"]] = "stale"
         elif rows:
             out[t["id"]] = "failed"
@@ -352,7 +352,7 @@ class TextLayer:
         return {"id": new[0] if new else None, "editId": edit_id}
 
     def split(self, segment_id: str, version: int, at: float, left: str, right: str) -> dict[str, Any]:
-        """拆分 = 删旧段、建两个新段（受保护；新段没有分析）。``at`` 原片秒，必须在段内。"""
+        """拆分 = 删旧段、建两个新段（受保护，继承相交组的关联）。``at`` 原片秒，必须在段内。"""
         t = self._segment(segment_id)
         if int(t["version"]) != int(version):
             raise CoreError("edit-conflict", entity="segment", id=segment_id, expected=version, actual=int(t["version"]))
@@ -369,7 +369,7 @@ class TextLayer:
         return {"ids": sorted(changes.entities.get("segment", set()) - {segment_id}), "editId": edit_id}
 
     def merge(self, ids: list[str], text: str | None = None) -> dict[str, Any]:
-        """合并 = 删这些段、建一个新段（区间并起来，文本默认按时间用换行连接，说话人按出现顺序合并；受保护；新段没有分析）。"""
+        """合并 = 删这些段、建一个新段（区间并起来，文本默认按时间用换行连接，说话人按出现顺序合并；受保护，继承相交组的关联）。"""
         segs = [self._segment(i) for i in dict.fromkeys(ids)]
         if len(segs) < 2 or len({s["source_id"] for s in segs}) != 1:
             raise CoreError("segment-invalid", reason="merge-needs-two")

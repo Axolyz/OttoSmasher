@@ -1823,6 +1823,18 @@
    }
   },
   {
+   "name": "speech.assess",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Record an assessment of the active version without changing phonemes. Use speech.groups for version, current links and assessment history.",
+   "params": {
+    "$ref": "#/$defs/SpeechAssessParams"
+   },
+   "result": {
+    "$ref": "#/$defs/SpeechHeadRef"
+   }
+  },
+  {
    "name": "speech.forAsset",
    "effect": "read",
    "layer": "library",
@@ -5243,6 +5255,18 @@
       }
      ]
     },
+    "segmentIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "speakers": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
     "unitId": {
      "type": "string"
     }
@@ -5257,6 +5281,8 @@
     "review",
     "runId",
     "segmentId",
+    "segmentIds",
+    "speakers",
     "unitId"
    ]
   },
@@ -9816,8 +9842,27 @@
     "active": {
      "type": "boolean"
     },
+    "assessments": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SpeechAssessment"
+     }
+    },
     "createdAt": {
      "type": "string"
+    },
+    "createdBy": {
+     "type": "string"
+    },
+    "createdSession": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "end": {
      "type": "number"
@@ -9830,6 +9875,16 @@
     },
     "measuredOn": {
      "type": "string"
+    },
+    "originSegmentId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "review": {
      "type": "string"
@@ -9847,6 +9902,18 @@
       }
      ]
     },
+    "segmentIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "speakers": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
     "start": {
      "type": "number"
     },
@@ -9862,14 +9929,20 @@
    },
    "required": [
     "active",
+    "assessments",
     "createdAt",
+    "createdBy",
+    "createdSession",
     "end",
     "language",
     "manual",
     "measuredOn",
+    "originSegmentId",
     "review",
     "runId",
     "segmentId",
+    "segmentIds",
+    "speakers",
     "start",
     "text",
     "unitId",
@@ -15380,6 +15453,76 @@
     "version"
    ]
   },
+  "SpeechAssessParams": {
+   "title": "SpeechAssessParams",
+   "type": "object",
+   "properties": {
+    "note": {
+     "type": "string"
+    },
+    "runId": {
+     "type": "string"
+    },
+    "unitId": {
+     "type": "string"
+    },
+    "verdict": {
+     "enum": [
+      "confirmed",
+      "needsWork",
+      "unreviewed"
+     ]
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "runId",
+    "unitId",
+    "verdict",
+    "version"
+   ]
+  },
+  "SpeechAssessment": {
+   "title": "SpeechAssessment",
+   "type": "object",
+   "properties": {
+    "actor": {
+     "type": "string"
+    },
+    "createdAt": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "session": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "verdict": {
+     "enum": [
+      "confirmed",
+      "needsWork",
+      "unreviewed"
+     ]
+    }
+   },
+   "required": [
+    "actor",
+    "createdAt",
+    "note",
+    "session",
+    "verdict"
+   ]
+  },
   "SpeechBlockCond": {
    "title": "SpeechBlockCond",
    "description": "语音检索的一个音块条件（09 §9.6.3）；留空 = 不限。节奏策略下 note 必填。",
@@ -16657,6 +16800,12 @@
       }
      ]
     },
+    "segmentIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
     "speakers": {
      "type": "array",
      "items": {
@@ -16716,6 +16865,7 @@
     "review",
     "runs",
     "segmentId",
+    "segmentIds",
     "speakers",
     "state",
     "target",
@@ -20606,6 +20756,9 @@
        "type": "null"
       }
      ]
+    },
+    "soundKey": {
+     "type": "string"
     },
     "sourceEnd": {
      "type": "number"
