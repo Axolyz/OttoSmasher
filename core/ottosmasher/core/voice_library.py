@@ -554,7 +554,8 @@ class VoiceLibrary:
             asset_store.check_media(file)
         if analysis and raw["sampleId"]:
             sample = self.samples.rows_by_id([raw["sampleId"]]).get(raw["sampleId"])
-            if not sample or sample["version"] != raw["sampleVersion"]:
+            # 已索引的录音按声音、范围和标注版本检查。星标等整理动作不改变这些输入。
+            if not sample or (not raw["indexKey"] and sample["version"] != raw["sampleVersion"]):
                 raise CoreError("voice-library-stale", id=raw["id"])
             if raw["indexKey"]:
                 k = speech_keys(self.conn, [raw["sampleId"]], full_range=True).get(raw["sampleId"])

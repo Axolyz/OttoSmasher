@@ -104,9 +104,14 @@ def test_overlap_rules_replace_keep_protected_force(db, env, tmp_path):
     # 用户改过“ありがとう”这段（受保护）；“こんにちは”在某条轨上有人工音素版本（受保护）
     edits.apply({"ops": [{"entity": "segment", "id": old["ありがとう"]["id"], "version": old["ありがとう"]["version"], "fields": {"end": 6.2}}]})
     aid = make_asset(db, sid)
+    from ottosmasher.core import units
+    asset = db.execute("SELECT * FROM sound_asset WHERE id=?", (aid,)).fetchone()
+    segment = old["こんにちは"]["id"]
+    uid = units.unit_id(segment, asset["content_id"])
+    units.register(db, uid, asset, segment)
     db.execute(
         "INSERT INTO measure_run(id, kind, owner_type, owner_id, asset_id, inputs, status, manual, result, created_at) VALUES (?, 'alignment', 'asset_text', ?, ?, '{}', 'ok', 1, '{}', ?)",
-        (new_id(), f"seg:{old['こんにちは']['id']}@{aid}", aid, now_iso()),
+        (new_id(), uid, aid, now_iso()),
     )
     p.write_text(srt((1.0, 2.1, "（京子）こんにちは！"), (5.0, 6.0, "（京子）（結衣）ありがとう"), (40.0, 41.0, "ふつうの台詞"), (50.0, 51.0, "新しい")), encoding="utf-8")
     pv = imp.preview(sid)

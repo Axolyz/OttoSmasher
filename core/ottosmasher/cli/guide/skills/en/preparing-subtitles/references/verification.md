@@ -16,6 +16,6 @@ For long work, note input versions, actual coverage, decisions and unresolved ca
 
 ## Write back and check results
 
-For library review, commit versioned changes with `edits.apply`. Check whether entries with a null `nextRunId` need re-analysis. For `boundaryFit` set to `extended`, check added audio for missed speech. When separately preparing files before import, use `subtitles.parse` to check final speakers, problems and OP/ED pairs, then check overlap, coverage and name consistency.
+For library review, commit versioned changes with `edits.apply`. Review `text` or `timing` differences and remeasure as needed. Inspect `speech.groups` and adopt verified results with `speech.switchHead`. For `boundaryFit` set to `extended`, check added audio for missed speech. When separately preparing files before import, use `subtitles.parse` to check final speakers, problems and OP/ED pairs, then check overlap, coverage and name consistency.
 
 Inspect per-item analysis results and refresh parts affected by revisions. Update related records when inputs or arrangements change. Finish by reporting the scope actually checked, saved results and cases still needing confirmation.

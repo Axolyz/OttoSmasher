@@ -13,6 +13,8 @@ import type { AssetRecord, SampleRow, SpeechPhone, SpeechSampleView, SpeechUnit 
 import { Button } from "../components/Button";
 import { Callout, Token } from "../components/Controls";
 import { Select, TextArea, TextField, TimeField } from "../components/Fields";
+import { assetLabel } from "../sources/assetLabel";
+import { PhonemeGroups } from "../sources/PhonemeGroups";
 import { AnnotationDialog, type AnnTarget } from "../sources/AnnotationDialog";
 import { hangOffset } from "../sources/hang";
 import { exportWords } from "../exportWords";
@@ -36,23 +38,14 @@ type LayerId = "ph" | "mora" | "none";
 const VOWELS = new Set(["a", "i", "u", "e", "o", "N", "cl"]);
 const F0_PAD = 2;
 /** ← → 的“一帧”（详情区没有画面帧率可用时按 30 帧） */
+export { assetLabel };
+
 const FRAME = 1 / 30;
 
 function toFloats(b: Uint8Array): Float32Array {
   const copy = new Uint8Array(b.byteLength);
   copy.set(b);
   return new Float32Array(copy.buffer);
-}
-
-export function assetLabel(a: AssetRecord | null): string {
-  if (!a) return "";
-  if (a.origin === "stream") return `${t("track.mix")} · ${t("sources.trackN", { n: (a.stream_ordinal ?? 0) + 1 })}`;
-  if (a.origin === "flatten" || a.origin === "reimport") {
-    const target = (a.production?.target as { name?: string } | undefined)?.name;
-    return [t(`track.origin.${a.origin}`), target].filter(Boolean).join(" · ");
-  }
-  const model = typeof a.production?.model === "string" ? a.production.model : "";
-  return [model, a.stem_name].filter(Boolean).join(" · ");
 }
 
 /** 音素 → 覆盖层的色带（编辑时带 id = 序号，才能拖） */
@@ -197,7 +190,7 @@ export function StageSpeech(props: {
   // 读到的段、它们的分析、判定区间变了都要重读（段在别处改了也会影响这里）
   useCoreEvent("data.changed", (d) => {
     const c = d as Record<string, string[]>;
-    if (c.segment || (c.measure ?? []).includes(smp.id) || (c.sample ?? []).includes(smp.id)) loadSpeech();
+    if (c.asset || c.segment || (c.measure ?? []).includes(smp.id) || (c.sample ?? []).includes(smp.id)) loadSpeech();
   });
 
   useEffect(() => {
@@ -208,8 +201,7 @@ export function StageSpeech(props: {
   const unitList = view?.units ?? [];
   const unit: SpeechUnit | null = unitList.find((u) => u.unitId === unitSel) ?? unitList.find((u) => u.head?.status === "ok") ?? unitList[0] ?? null;
   const usable = unit?.head && unit.head.status === "ok" && unit.head.result ? unit.head : null;
-  // 能直接修的：可用版本就是当前头（段改过、撤销之后可能不是：先在版本里切到它）
-  const ownHead = usable && unit?.current?.runId === usable.runId ? usable : null;
+  const ownHead = usable;
   // 显示：读到的段合成的头；冲突时显示所选那一段（去修它的音素时间）
   const res = view?.head?.result ?? (view?.conflict ? (usable?.result ?? null) : null);
   const editing = editBands !== null;
@@ -224,7 +216,7 @@ export function StageSpeech(props: {
   const lanes = [...(["ph", "mora"] as const).filter((k) => k !== (editing ? "ph" : layer) && laneOn[k] && layers[k]).map((k) => layers[k]!), ...(judgeLane && judgeOn ? [judgeLane] : [])];
 
   const fail = (e: unknown) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
-  const editableRuns = unit?.runs.filter((r) => r.status === "ok" && r.matches) ?? [];
+  const editableRuns = unit?.runs.filter((r) => r.status === "ok") ?? [];
   const saveManual = async (args: { phones?: Array<{ label: string; start: number; end: number }>; text?: string }) => {
     const base = draftBase.current;
     if (!base || base.unitId !== unit?.unitId || base.assetId !== smp.asset_id || base.version !== ownHead?.version) {
@@ -284,7 +276,7 @@ export function StageSpeech(props: {
   };
   // 编辑这段（文本 = 对齐文本、说话人、边界）：同原片页的段编辑框，写明“这段被 N 个采样使用”（P13）
   const editSegment = async () => {
-    if (!unit) return;
+    if (!unit?.segmentId) return;
     try {
       setAnnTarget({ mode: "edit-segment", seg: await call("segments.get", { id: unit.segmentId }) });
     } catch (e) {
@@ -759,9 +751,10 @@ export function StageSpeech(props: {
             {t(`speech.blocked.${blocked.code}`, blocked.args as TArgs)}
           </Callout>
         ) : null}
-        {usable && !ownHead ? <div className={s.mutedText}>{t("speech.notCurrentHead")}</div> : null}
+        {view?.head && view.unmatchedSegments.length > 0 ? <Callout tone="warn">{t("speech.groups.unmatched", { n: view.unmatchedSegments.length })}</Callout> : null}
         {unit ? (
           <div className={s.mutedText} data-testid="speech-unit-note">
+            {usable && !unit.boundaryFit ? t(`speech.review.${unit.review}`) + " " : null}
             {unit.boundaryFit === "extended" ? t("speech.unit.extended") + " " : null}
             {t("speech.unit.reads", { n: unitList.length })}
             {unit.measuredOn ? ` ${t("speech.unit.measuredOn", { track: assetLabel(unit.measuredOn) })}` : ""}
@@ -785,7 +778,8 @@ export function StageSpeech(props: {
           <span className={s.mutedText}>{t("judge.note")}</span>
         </div>
         <div className={s.speechActions}>
-          <Button size="sm" onPress={() => requestSpeech({ entry: "samples", ids: [smp.id] })} isDisabled={!unitList.length || editing} data-testid="speech-analyze">
+          <PhonemeGroups disabled={editing || timesOpen} range={asset && { assetId: smp.asset_id, sourceId: asset.source_id, start: range.a, end: range.b }} />
+          <Button size="sm" onPress={() => requestSpeech({ entry: "samples", ids: [smp.id] })} isDisabled={(!unitList.length && !view?.unmatchedSegments.length) || editing} data-testid="speech-analyze">
             {t("speech.menu")}
           </Button>
           <Button size="sm" variant="flat" onPress={startEdit} isDisabled={!ownHead || editing} data-testid="speech-edit">
@@ -803,7 +797,7 @@ export function StageSpeech(props: {
           </Button>
           <div className={s.grow} />
           {smp.nature === "pitched" || smp.nature === "unpitched" || smp.nature === "music" ? null : <GroupingPanel sample={smp} isDisabled={editing} />}
-          <Button size="sm" variant="flat" isDisabled={editing || !unit} onPress={() => void editSegment()} data-testid="speech-text-edit">
+          <Button size="sm" variant="flat" isDisabled={editing || !unit?.segmentId} onPress={() => void editSegment()} data-testid="speech-text-edit">
             {t("speech.editSegment")}
           </Button>
           <AnchoredPanel

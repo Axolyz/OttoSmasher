@@ -28,10 +28,10 @@ export function useAlignmentImpact(ops: EditOp[]) {
   const current = preview?.key === key ? preview : undefined;
   const changes = current?.changes ?? [];
   const impacts = changes.flatMap((c) => c.alignmentImpacts ?? []);
-  const retired = impacts.filter((a) => a.nextRunId !== a.runId);
+  const review = impacts.filter((a) => ["text", "timing", "detached"].includes(a.review));
   const extended = impacts.some((a) => a.nextRunId === a.runId && a.boundaryFit === "extended");
   const notice = current?.error ?? [
-    retired.length ? t("seg.retire", { n: retired.length, manual: retired.filter((a) => a.manual).length }) : "",
+    review.length ? t("seg.review", { n: review.length, manual: review.filter((a) => a.manual).length }) : "",
     extended ? t("speech.unit.extended") : "",
   ].filter(Boolean).join(" ");
 

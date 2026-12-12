@@ -122,21 +122,13 @@ class FlattenService:
                     return unavailable("analysis-window-incomplete")
                 phones = [{"label": p.get("orig", p["label"]), "start": p["start"], "end": p["end"], "eff": p.get("eff")} for p in head["result"]["phones"]]
                 return {"runId": head["runId"], "manual": bool(head["manual"]), "owner": ",".join(head.get("units") or []), "phones": phones}
-        segs = self.speech.read_segments(asset["source_id"], a, b)
-        if not segs:
+        rows = units.current(self.conn, units.base_of(asset), a, b)
+        if not rows:
             return unavailable("no-segments")
-        ords = self.speech.ordinals(asset["source_id"], [t["id"] for t in segs])
-        base = units.base_of(asset)
-        parts = []
-        for t in segs:
-            uid = units.unit_id(t["id"], base)
-            r = self.speech.usable_run(uid, t)
-            if r is None:
-                return unavailable("segment-analysis-unavailable", segmentId=t["id"])
-            parts.append((uid, t["id"], r, loads(r["result"])))
+        parts = [(r["uid"], i, r, loads(r["result"])) for i, r in enumerate(rows, 1)]
         if not self._covers([res.get("window") or [r["range_start"], r["range_end"]] for _, _, r, res in parts], a, b):
             return unavailable("analysis-window-incomplete")
-        merged = units.merge([{"unitId": uid, "ordinal": ords.get(sid, 0), "result": self.speech._local_result(res, m)} for uid, sid, _, res in parts], start, end)
+        merged = units.merge([{"unitId": uid, "ordinal": sid, "result": self.speech._local_result(res, m)} for uid, sid, _, res in parts], start, end)
         if "conflict" in merged:
             return unavailable("phoneme-conflict", conflict=merged["conflict"])
         phones = [{"label": p.get("orig", p["label"]), "start": p["start"], "end": p["end"], "eff": p.get("eff")} for p in merged["phones"]]

@@ -70,9 +70,9 @@ OP/ED 类型可在 `options` 中显式指定：`{"opedConfirm": [{"index": 0, "k
   局部分离出来的声部只盖住那一段，人声声部自动带人声角色；**局部分离的每个声部还会自动建一个采样**（整轨分离不建）——这些采样撤销不了，删除要用户确认，多段分离就会建很多个。每次请求都真的分离一遍、生成新的音轨，不会复用已有结果；要重跑前先看 `assets.tracks`，多出来的用 `assets.delete` 删（有采样在用的删不了）。整集分离要十几到几十分钟（长任务的等法见总览“等待长任务”）。
 - 默认人声 / 音效轨必须盖住整个原素材，局部声部不能当默认轨。但需要指定音轨的地方都能直接给它：
   `speech.preview` / `speech.submit` 加 `"assetId"` 就用那条轨分析（只分析落在它范围里的段），`samples.create`、`exports.wav`、原始能力也都收 `assetId`。
-- 一句台词的音素只有一份，属于原素材的时间线：不论用哪条轨分析，原混音、整轨人声、局部声部上都读同一份。
-- 库内改轴先用 `edits.preview`。每项 `alignmentImpacts` 给出原版本 `runId`、是否手修 `manual`、修改后可读的 `nextRunId`（空表示没有）。提交 `edits.apply` 时将对应项的 `alignmentVersions` 原样带回同一条操作，同时保留段的 `version`。发生冲突时重新读取再判断。编辑不写外部字幕。
-- 一个文件有多条音频流时，只有“分析音轨”参与（主题 `concepts`）。
+- 音素按组保存。音频流和回导成品分别分析。每个版本归 `measuredOn` 的测量轨。`assets.deletePreview` 和 `assets.unused` 提供 `activeGroups` 和 `manualVersions`。`assets.delete` 会同时删除该轨的音素版本，其他轨的历史版本仍需显式采用。
+- 库内改轴先用 `edits.preview`。`alignmentImpacts` 给出 `runId`、`manual` 和改后的 `review`。编辑不会切换或停用音素。提交 `edits.apply` 时将 `alignmentVersions` 原样带回同一条操作，同时保留段的 `version`。冲突时重新读取再判断。外部字幕文件不改。
+- 一个文件有多条流时，查看 `assets.tracks`，按实际配音选择测量轨。
 
 ## 任务与队列
 

@@ -107,7 +107,7 @@
    "name": "assets.delete",
    "effect": "write",
    "layer": "library",
-   "summary": "Delete generated tracks and their library files, measurements and range tags (not undoable). Refused for original streams and tracks with samples on them.",
+   "summary": "Delete generated tracks, library files, measurements including shared phoneme versions measured on these tracks, and range tags (not undoable). Refused for original streams and tracks with samples on them.",
    "params": {
     "$ref": "#/$defs/AssetDeleteParams"
    },
@@ -258,7 +258,7 @@
    "name": "edits.apply",
    "effect": "write",
    "layer": "library",
-   "summary": "Apply an edit batch atomically (undoable). Remove a segment with fields {\"deleted\": true}. Retiming keeps the current alignment if all non-pause phones still fit. Changing text or cutting speech can require re-analysis (analysis.auto_rerun_segments).",
+   "summary": "Apply an edit batch atomically (undoable). Remove a segment with fields {\"deleted\": true}. Caption edits preserve adopted phonemes. Review alignment impacts separately.",
    "params": {
     "$ref": "#/$defs/EditBatchParams"
    },
@@ -1799,10 +1799,34 @@
    }
   },
   {
+   "name": "speech.annotate",
+   "effect": "job",
+   "layer": "library",
+   "summary": "Align Japanese text in an asset-local range as a new independent phoneme group without creating a caption.",
+   "params": {
+    "$ref": "#/$defs/SpeechAnnotateParams"
+   },
+   "result": {
+    "$ref": "#/$defs/JobSummary"
+   }
+  },
+  {
+   "name": "speech.archive",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Deactivate a phoneme group without deleting versions. Restore with speech.switchHead.",
+   "params": {
+    "$ref": "#/$defs/SpeechArchiveParams"
+   },
+   "result": {
+    "$ref": "#/$defs/SpeechHeadRef"
+   }
+  },
+  {
    "name": "speech.forAsset",
    "effect": "read",
    "layer": "library",
-   "summary": "Usable phonemes of all segments on an asset range, in that track's time (none on tracks without voice).",
+   "summary": "Adopted phoneme groups on an asset range, in that track's time (none on tracks without voice).",
    "params": {
     "$ref": "#/$defs/AssetRangeParams"
    },
@@ -1810,6 +1834,21 @@
     "type": "array",
     "items": {
      "$ref": "#/$defs/AssetAlignment"
+    }
+   }
+  },
+  {
+   "name": "speech.groups",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Find successful phoneme versions by speech span or original target intersecting an asset-local range, including archived ones. Output times in source seconds.",
+   "params": {
+    "$ref": "#/$defs/AssetRangeParams"
+   },
+   "result": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/PhonemeVersion"
     }
    }
   },
@@ -1844,7 +1883,7 @@
    "name": "speech.sample",
    "effect": "read",
    "layer": "library",
-   "summary": "Speech analysis a sample reads: the segments overlapping its judge interval (the source timeline's phonemes, seen on its track), each with versions, plus the merged result.",
+   "summary": "Read adopted phoneme groups in the sample judge interval, merged result and unmatched caption ids.",
    "params": {
     "$ref": "#/$defs/IdParams"
    },
@@ -1856,7 +1895,7 @@
    "name": "speech.saveManual",
    "effect": "write",
    "layer": "library",
-   "summary": "Save edited phoneme times of a segment (as seen on a track) as a new manual version of its one shared analysis (times only; labels/order fixed; rejected if the version changed).",
+   "summary": "Save edited times of an active phoneme group as a shared manual version (times only; labels/order fixed; rejected if the version changed).",
    "params": {
     "$ref": "#/$defs/SpeechManualParams"
    },
@@ -1880,7 +1919,7 @@
    "name": "speech.switchHead",
    "effect": "write",
    "layer": "library",
-   "summary": "Make another successful version of a segment's analysis the current one.",
+   "summary": "Activate a successful phoneme group version, including a previously archived one.",
    "params": {
     "$ref": "#/$defs/SpeechSwitchParams"
    },
@@ -5133,6 +5172,9 @@
       }
      ]
     },
+    "review": {
+     "type": "string"
+    },
     "runId": {
      "type": "string"
     },
@@ -5144,6 +5186,7 @@
     "boundaryFit",
     "manual",
     "nextRunId",
+    "review",
     "runId",
     "unitId"
    ]
@@ -5153,10 +5196,17 @@
    "type": "object",
    "properties": {
     "boundaryFit": {
-     "enum": [
-      "exact",
-      "extended",
-      "trimmed"
+     "anyOf": [
+      {
+       "enum": [
+        "exact",
+        "extended",
+        "trimmed"
+       ]
+      },
+      {
+       "type": "null"
+      }
      ]
     },
     "manual": {
@@ -5177,11 +5227,21 @@
       "$ref": "#/$defs/AlignedPhone"
      }
     },
+    "review": {
+     "type": "string"
+    },
     "runId": {
      "type": "string"
     },
     "segmentId": {
-     "type": "string"
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "unitId": {
      "type": "string"
@@ -5194,6 +5254,7 @@
     "name",
     "ordinal",
     "phones",
+    "review",
     "runId",
     "segmentId",
     "unitId"
@@ -5218,6 +5279,9 @@
    "title": "AssetDeletePreview",
    "type": "object",
    "properties": {
+    "activeGroups": {
+     "type": "integer"
+    },
     "analyses": {
      "type": "integer"
     },
@@ -5235,6 +5299,9 @@
     },
     "deletable": {
      "type": "boolean"
+    },
+    "manualVersions": {
+     "type": "integer"
     },
     "reason": {
      "anyOf": [
@@ -5254,11 +5321,13 @@
     }
    },
    "required": [
+    "activeGroups",
     "analyses",
     "assetId",
     "bytes",
     "defaults",
     "deletable",
+    "manualVersions",
     "reason",
     "samples",
     "sourceId"
@@ -5312,6 +5381,9 @@
        "type": "null"
       }
      ]
+    },
+    "content_id": {
+     "type": "string"
     },
     "created_at": {
      "type": "string"
@@ -5465,6 +5537,7 @@
    "required": [
     "actor_kind",
     "actor_session",
+    "content_id",
     "created_at",
     "duration",
     "from_separation",
@@ -5523,6 +5596,9 @@
        "type": "null"
       }
      ]
+    },
+    "content_id": {
+     "type": "string"
     },
     "created_at": {
      "type": "string"
@@ -5673,6 +5749,7 @@
    "required": [
     "actor_kind",
     "actor_session",
+    "content_id",
     "created_at",
     "duration",
     "from_separation",
@@ -9730,6 +9807,73 @@
     "assetId",
     "end",
     "start"
+   ]
+  },
+  "PhonemeVersion": {
+   "title": "PhonemeVersion",
+   "type": "object",
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "createdAt": {
+     "type": "string"
+    },
+    "end": {
+     "type": "number"
+    },
+    "language": {
+     "type": "string"
+    },
+    "manual": {
+     "type": "boolean"
+    },
+    "measuredOn": {
+     "type": "string"
+    },
+    "review": {
+     "type": "string"
+    },
+    "runId": {
+     "type": "string"
+    },
+    "segmentId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "start": {
+     "type": "number"
+    },
+    "text": {
+     "type": "string"
+    },
+    "unitId": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "active",
+    "createdAt",
+    "end",
+    "language",
+    "manual",
+    "measuredOn",
+    "review",
+    "runId",
+    "segmentId",
+    "start",
+    "text",
+    "unitId",
+    "version"
    ]
   },
   "PitchBand": {
@@ -15196,6 +15340,46 @@
     "items"
    ]
   },
+  "SpeechAnnotateParams": {
+   "title": "SpeechAnnotateParams",
+   "type": "object",
+   "properties": {
+    "assetId": {
+     "type": "string"
+    },
+    "end": {
+     "type": "number"
+    },
+    "start": {
+     "type": "number"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "assetId",
+    "end",
+    "start",
+    "text"
+   ]
+  },
+  "SpeechArchiveParams": {
+   "title": "SpeechArchiveParams",
+   "type": "object",
+   "properties": {
+    "unitId": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "unitId",
+    "version"
+   ]
+  },
   "SpeechBlockCond": {
    "title": "SpeechBlockCond",
    "description": "语音检索的一个音块条件（09 §9.6.3）；留空 = 不限。节奏策略下 note 必填。",
@@ -16333,6 +16517,12 @@
      "items": {
       "$ref": "#/$defs/SpeechUnit"
      }
+    },
+    "unmatchedSegments": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     }
    },
    "required": [
@@ -16345,7 +16535,8 @@
     "sampleId",
     "text",
     "textSource",
-    "units"
+    "units",
+    "unmatchedSegments"
    ]
   },
   "SpeechSwitchParams": {
@@ -16388,7 +16579,7 @@
   },
   "SpeechUnit": {
    "title": "SpeechUnit",
-   "description": "采样读到的一段的音素（原素材时间线上一份、回导来的另一份），换到采样所在的轨上。人工修正改的是这句的那一份，所有读到它的采样同时生效。",
+   "description": "采样按判定区间读到的音素组，或没有可读发音时的台词分析入口。",
    "type": "object",
    "properties": {
     "boundaryFit": {
@@ -16447,6 +16638,9 @@
     "partial": {
      "type": "boolean"
     },
+    "review": {
+     "type": "string"
+    },
     "runs": {
      "type": "array",
      "items": {
@@ -16454,7 +16648,14 @@
      }
     },
     "segmentId": {
-     "type": "string"
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "speakers": {
      "type": "array",
@@ -16512,6 +16713,7 @@
     "name",
     "ordinal",
     "partial",
+    "review",
     "runs",
     "segmentId",
     "speakers",
@@ -18963,6 +19165,9 @@
    "description": "没有采样在用、也不是默认轨的音轨与成品。",
    "type": "object",
    "properties": {
+    "activeGroups": {
+     "type": "integer"
+    },
     "analyses": {
      "type": "integer"
     },
@@ -18977,6 +19182,9 @@
     },
     "fileMissing": {
      "type": "boolean"
+    },
+    "manualVersions": {
+     "type": "integer"
     },
     "model": {
      "anyOf": [
@@ -19015,11 +19223,13 @@
     }
    },
    "required": [
+    "activeGroups",
     "analyses",
     "assetId",
     "bytes",
     "createdAt",
     "fileMissing",
+    "manualVersions",
     "model",
     "origin",
     "sourceId",
@@ -20388,7 +20598,14 @@
      ]
     },
     "segmentId": {
-     "type": "string"
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "sourceEnd": {
      "type": "number"

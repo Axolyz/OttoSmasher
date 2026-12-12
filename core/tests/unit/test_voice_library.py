@@ -192,6 +192,21 @@ def test_short_candidates_reappear_without_search_and_keep_review_decisions(core
     assert after["gaps"][0]["kept"] == 1 and after["gaps"][0]["reviewed"] == 0
 
 
+def test_kept_recording_survives_a_star_and_caption_retiming_but_not_a_new_alignment(core):
+    sid = seed(core, 1.0, [("a", 0.05, 0.4)], pitch=57)
+    rid = role(core, [sid])
+    jid = search(core, rid, keys=["a"])
+    item = results(core, rid, jid, "a")["groups"][0]["items"][0]
+    edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": item["id"]})
+    core.edits.apply({"ops": [{"entity": "sample", "id": sid, "version": item["sampleVersion"], "fields": {"starred": True}}]})
+    assert not get(core, rid, "a")["takes"][0]["stale"]
+    core.conn.execute("UPDATE text_segment SET start=start+.1")
+    assert not get(core, rid, "a")["takes"][0]["stale"]
+    group = core.speech.groups(core.aid, 1, 1.5)[0]
+    core.speech.archive(group["unitId"], group["version"])
+    assert get(core, rid, "a")["takes"][0]["stale"]
+
+
 def test_legacy_job_can_rescan_its_own_scope_and_keep_reviews(core):
     short = seed(core, 1.0, [("a", 0.1, 0.155)], pitch=57)
     longer = seed(core, 2.0, [("a", 0.1, 0.38)], pitch=57)

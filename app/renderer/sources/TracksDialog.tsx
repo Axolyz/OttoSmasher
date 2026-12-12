@@ -163,7 +163,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
                 <>
                   <div>{t("tracks.deleteConfirm", { name: trackName(del.tr, detail), size: fileSize(del.pv.bytes) })}</div>
                   {del.pv.defaults.length ? <div>{t("tracks.deleteDefault", { roles: del.pv.defaults.map((x) => t(`role.${x}`)).join(t("settings.subtitle.speakerSep")) })}</div> : null}
-                  {del.pv.analyses ? <div>{t("tracks.deleteAnalyses", { n: del.pv.analyses })}</div> : null}
+                  {del.pv.analyses ? <div>{t("tracks.deleteAnalyses", { n: del.pv.analyses, active: del.pv.activeGroups, manual: del.pv.manualVersions })}</div> : null}
                 </>
               ) : (
                 <div>{t(`tracks.deleteBlocked.${del.pv.reason}`, { n: del.pv.samples })}</div>

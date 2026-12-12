@@ -75,13 +75,13 @@ def _analysis_states(conn: sqlite3.Connection, asset_id: str, segs: list[sqlite3
         return out
     base = units.base_of(a)
     for t in segs:
-        uid = units.unit_id(t["id"], base)
+        uid = units.linked_id(conn, t["id"], base)
         rows = conn.execute(
             "SELECT id, status, manual, seg_start, seg_end, seg_text, span_start, span_end FROM measure_run"
             " WHERE owner_type='asset_text' AND kind='alignment' AND owner_id=? ORDER BY created_at DESC, rowid DESC",
             (uid,),
         ).fetchall()
-        if units.pick_usable(rows, t, units.head_id(conn, uid) if rows else None) is not None:
+        if rows and units.usable_run(conn, uid, t) is not None:
             out[t["id"]] = "ok"
         elif any(r["status"] == "ok" for r in rows):
             out[t["id"]] = "stale"

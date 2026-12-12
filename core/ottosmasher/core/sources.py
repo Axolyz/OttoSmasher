@@ -689,8 +689,15 @@ class SourceService:
             out |= set((loads(affects) if affects else {}).get("asset", []))
         return out
 
+    def _phoneme_impact(self, asset_id: str) -> dict[str, int]:
+        row = self.conn.execute(
+            "SELECT count(DISTINCT r.owner_id),count(c.id),coalesce(sum(r.manual),0)"
+            " FROM measure_run r LEFT JOIN phoneme_current c ON c.id=r.id AND c.enabled=1"
+            " WHERE r.asset_id=? AND r.kind='alignment'", (asset_id,)).fetchone()
+        return {"analyses": row[0], "activeGroups": row[1], "manualVersions": row[2]}
+
     def asset_delete_preview(self, asset_id: str) -> dict[str, Any]:
-        """确认里要写清楚的东西：能不能删、为什么不能、是不是默认轨、连带删多少语音分析、占多大。"""
+        """确认里要写清楚的东西：能不能删、为什么不能、是不是默认轨、会移除多少组语音分析、占多大。"""
         a = self.conn.execute("SELECT source_id, origin FROM sound_asset WHERE id=?", (asset_id,)).fetchone()
         if a is None:
             raise CoreError("asset-not-found", id=asset_id)
@@ -709,7 +716,7 @@ class SourceService:
             "reason": reason,
             "samples": samples,
             "defaults": [r[0] for r in self.conn.execute("SELECT role FROM default_track WHERE asset_id=? ORDER BY role", (asset_id,))],
-            "analyses": self.conn.execute("SELECT COUNT(DISTINCT owner_id) FROM measure_run WHERE asset_id=? AND kind='alignment'", (asset_id,)).fetchone()[0],
+            **self._phoneme_impact(asset_id),
             "bytes": sum(p.stat().st_size for p, lib in self._asset_files(asset_id) if lib and p.is_file()),
         }
 
@@ -733,13 +740,13 @@ class SourceService:
                 "assetId": r["id"], "sourceId": r["source_id"], "sourceName": source_display_name(r["work"], r["episode"], r["path"]),
                 "origin": a["origin"], "model": (a["production"] or {}).get("model"), "stem": a["stem_name"], "createdAt": a["created_at"],
                 "bytes": sum(p.stat().st_size for p, lib in files if lib and p.is_file()),
-                "analyses": self.conn.execute("SELECT COUNT(DISTINCT owner_id) FROM measure_run WHERE asset_id=? AND kind='alignment'", (r["id"],)).fetchone()[0],
+                **self._phoneme_impact(r["id"]),
                 "fileMissing": any(not p.exists() for p, _lib in files),
             })
         return out
 
     def delete_assets(self, ids: list[str]) -> dict[str, Any]:
-        """删除音轨（不可撤销，确认由调用方做）：连带它的测量、作用于它的区段标签；是默认轨就取消默认（不自动换一条）；
+        """删除音轨（不可撤销，确认由调用方做）：连带该轨测量的版本与区段标签，其他轨上的历史不会自动采用；是默认轨就取消默认（不自动换一条）；
         素材库里的文件一起删，外部文件只删记录。其中一条不能删 → 整批不动。"""
         ids = list(dict.fromkeys(ids))
         if not ids:

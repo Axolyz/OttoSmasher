@@ -189,7 +189,8 @@ export function StoragePanel() {
         onClose={() => setConfirming(false)}
         testId="storage-unused-confirm"
       >
-        {t("storage.unusedConfirmBody", { size: fileSize(selectedRows.reduce((a, u) => a + u.bytes, 0)), n: selectedRows.filter((u) => u.analyses).length })}
+        {t("storage.unusedConfirmBody", { size: fileSize(selectedRows.reduce((a, u) => a + u.bytes, 0)), n: selectedRows.filter((u) => u.analyses).length,
+          active: selectedRows.reduce((a, u) => a + u.activeGroups, 0), manual: selectedRows.reduce((a, u) => a + u.manualVersions, 0) })}
       </ConfirmDialog>
       <Callout>{t("storage.never.note")}</Callout>
     </div>
