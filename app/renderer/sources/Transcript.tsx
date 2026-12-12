@@ -60,6 +60,7 @@ export type Oped = OpedRange;
 type Row = { id: string; kind: "seg"; seg: Seg } | { id: string; kind: "oped"; oped: Oped; n: number };
 
 export function Transcript(props: {
+  onQuality?: () => void;
   sourceId: string;
   segs: Seg[];
   opeds: Oped[];
@@ -152,7 +153,9 @@ export function Transcript(props: {
     >
       <div className={s.transcriptHead}>
         <span>{t("sources.transcript")}</span>
-        <span className={s.transcriptSub}>{t("transcript.follow")}</span>
+        {props.onQuality && props.segs.length ? (
+          <Button size="sm" data-testid="open-quality" onPress={props.onQuality}>{t("qc.title")}</Button>
+        ) : <span className={s.transcriptSub}>{t("transcript.follow")}</span>}
         <Tip content={t("transcript.help")}>
           <Button variant="flat" size="sm" icon={<Info />} aria-label={t("transcript.help")} />
         </Tip>

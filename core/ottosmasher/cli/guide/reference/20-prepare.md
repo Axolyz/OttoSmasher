@@ -50,6 +50,20 @@ In incremental mode, a cue with unchanged time and text also keeps its previous 
 
 Set an OP/ED kind explicitly through `options`: `{"opedConfirm": [{"index": 0, "kind": "OP"}]}`. The index is the zero-based pair index from preview `oped` / `pairs`, not a cue number; kind is OP or ED. Preview again and import using the same options, including for standalone OP/ED clips or to correct an inferred kind.
 
+## Checking one source for timing issues
+
+```sh
+otto call subtitleQuality.scan '{"sourceId":"SOURCE","level":"normal"}'
+otto call subtitleQuality.configure '{"sourceId":"SOURCE","mixId":"STREAM_ASSET"}'
+otto call subtitleQuality.configure '{"sourceId":"SOURCE","mixId":null}'
+otto call subtitleQuality.listened '{"sourceId":"SOURCE","tokens":["TOKEN"],"listened":true}'
+```
+
+- The scan reads all live text segments including OP/ED. It follows default vocals. Only when requested, select an original full stream asset of this source with `configure`. This choice persists for this source. Pass null to follow vocals again. Repeat the current setting to retry a failed measurement.
+- `empty` means no lines, `waiting` needs a vocal track, `pending` needs more time, `partial` has unmeasured edges and `failed` supplies an error. Read again on `subtitleQuality.changed` or poll after a delay. Check for `ready` and compare both `timelineChecked` and `audioChecked` against `totalEndpoints` before reporting full coverage of these checks.
+- `rows` includes every line. Filter by `selected` for the requested level. Use `strong` for strong evidence, `normal` for standard screening (default), `wide` for all flags and `all` for every line. Times are source seconds. Both `head` and `tail` give gapMs (negative for overlap), outsideSource, reason and measurement (null when unchecked). Check the actual `assetId` and use the mapping when exporting. Simultaneous speech can be legitimate.
+- Report `selectedListened/selected` in scope, `flagged` for the whole source and `remaining` for unheard flagged lines. Send non-null tokens of lines actually heard to `subtitleQuality.listened`. Pass false to clear. A stale token rejects the batch. Refresh and review the changed evidence. Listening leaves flags visible. Use `edits.preview` and `edits.apply` for changes and check the line and neighbours again. Leave external subtitles untouched.
+
 ## The prep checklist
 
 `sources.prep {"id"}` returns seven status items (each with `ok`). It is a status summary: no fixed order, and no item is mandatory (sources without subtitles are normal):

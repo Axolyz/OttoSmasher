@@ -9,6 +9,8 @@ Goal: one UTF-8 `.srt` per video with exactly the same name, where each cue hold
 
 Distinguish speaker labels not yet processed from identities still uncertain after review; the former is unfinished work.
 
+For timing checks on imported lines, start with `subtitleQuality.scan` and verify coverage as described in `references/verification.md`. Edit only the library. Skip file creation and import below.
+
 ## Scope and precision
 
 Follow the user's requirements and applicable preferences. If precision is open, use `otto guide workflow` to ask once for quick / standard / fine. This sets the review coverage and effort; see `references/verification.md`.

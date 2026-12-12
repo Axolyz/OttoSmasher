@@ -6,6 +6,8 @@ Read the original text and relevant style/track information, then compare a few 
 
 When counts or candidate collection would help, write a temporary script from those observations. Set aside unfamiliar forms to examine in context and adjust the counting method as you learn. The app's parsing rules help check the finished output.
 
+For library work read `subtitleQuality.scan` before and after edits. Verify the track and both endpoint counts, review the selected flags and sample unflagged lines. Use `subtitleQuality.listened` only for lines actually heard. Report coverage, in-scope listening and outstanding unheard flags separately. Identify missing tracks, failures and unchecked edges. See `otto guide prepare`.
+
 ## Review at the chosen precision
 
 Check starts, ends, sequential turns and overlaps, including neighbouring utterances with no silent gap. Choose screening methods and thresholds for the material. At fine precision, review every suspicious case found and sample other scenes.

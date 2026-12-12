@@ -1991,6 +1991,42 @@
    }
   },
   {
+   "name": "subtitleQuality.configure",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Select an original stream for subtitle checks or null to follow default vocals. Retry a failed measurement.",
+   "params": {
+    "$ref": "#/$defs/SubtitleQualityTrackParams"
+   },
+   "result": {
+    "type": "null"
+   }
+  },
+  {
+   "name": "subtitleQuality.listened",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Mark or clear listening coverage for current evidence tokens in one source, atomically.",
+   "params": {
+    "$ref": "#/$defs/SubtitleListenedParams"
+   },
+   "result": {
+    "type": "null"
+   }
+  },
+  {
+   "name": "subtitleQuality.scan",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Check subtitle endpoints on one source. Return every row, evidence, filtered scope and listening coverage.",
+   "params": {
+    "$ref": "#/$defs/SubtitleQualityParams"
+   },
+   "result": {
+    "$ref": "#/$defs/SubtitleQualityResult"
+   }
+  },
+  {
    "name": "subtitles.clear",
    "effect": "write",
    "layer": "library",
@@ -2979,6 +3015,13 @@
    "summary": "A scan of the source folders finished: counts, new source ids, failures (first 50), offline folders.",
    "payload": {
     "$ref": "#/$defs/SourcesScanned"
+   }
+  },
+  {
+   "name": "subtitleQuality.changed",
+   "summary": "Measurement or listening coverage changed. Read subtitleQuality.scan again.",
+   "payload": {
+    "$ref": "#/$defs/SourceIdParams"
    }
   },
   {
@@ -4369,6 +4412,11 @@
     "path"
    ],
    "summary": "Subtitle file is not UTF-8; convert it first."
+  },
+  {
+   "code": "subtitle-evidence-changed",
+   "args": [],
+   "summary": "The listening evidence changed or is incomplete. Refresh the checks."
   },
   {
    "code": "subtitle-format",
@@ -5921,6 +5969,53 @@
     "preview",
     "samples",
     "unchanged"
+   ]
+  },
+  "BoundaryMeasurement": {
+   "title": "BoundaryMeasurement",
+   "type": "object",
+   "properties": {
+    "activeMs": {
+     "type": "integer"
+    },
+    "floorDb": {
+     "type": "number"
+    },
+    "insideDb": {
+     "type": "number"
+    },
+    "outsideDb": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "outsideMs": {
+     "type": "integer"
+    },
+    "quietMs": {
+     "type": "integer"
+    },
+    "silent": {
+     "type": "boolean"
+    },
+    "thresholdDb": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "activeMs",
+    "floorDb",
+    "insideDb",
+    "outsideDb",
+    "outsideMs",
+    "quietMs",
+    "silent",
+    "thresholdDb"
    ]
   },
   "Bpm": {
@@ -17520,6 +17615,52 @@
     "segments"
    ]
   },
+  "SubtitleEndpoint": {
+   "title": "SubtitleEndpoint",
+   "type": "object",
+   "properties": {
+    "gapMs": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "measurement": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BoundaryMeasurement"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "outsideSource": {
+     "type": "boolean"
+    },
+    "reason": {
+     "enum": [
+      "clear",
+      "cut",
+      "outside",
+      "padding",
+      "quiet",
+      "shared",
+      "unchecked"
+     ]
+    }
+   },
+   "required": [
+    "gapMs",
+    "measurement",
+    "outsideSource",
+    "reason"
+   ]
+  },
   "SubtitleImportItem": {
    "title": "SubtitleImportItem",
    "type": "object",
@@ -17751,6 +17892,29 @@
     "no",
     "reason",
     "ref"
+   ]
+  },
+  "SubtitleListenedParams": {
+   "title": "SubtitleListenedParams",
+   "type": "object",
+   "properties": {
+    "listened": {
+     "type": "boolean"
+    },
+    "sourceId": {
+     "type": "string"
+    },
+    "tokens": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "listened",
+    "sourceId",
+    "tokens"
    ]
   },
   "SubtitleOped": {
@@ -18157,6 +18321,210 @@
    "required": [
     "line",
     "reason"
+   ]
+  },
+  "SubtitleQualityParams": {
+   "title": "SubtitleQualityParams",
+   "type": "object",
+   "properties": {
+    "level": {
+     "anyOf": [
+      {
+       "enum": [
+        "all",
+        "normal",
+        "strong",
+        "wide"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sourceId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "sourceId"
+   ]
+  },
+  "SubtitleQualityResult": {
+   "title": "SubtitleQualityResult",
+   "type": "object",
+   "properties": {
+    "assetId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "audioChecked": {
+     "type": "integer"
+    },
+    "error": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ErrorWire"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "flagged": {
+     "type": "integer"
+    },
+    "mixId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "remaining": {
+     "type": "integer"
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SubtitleQualityRow"
+     }
+    },
+    "selected": {
+     "type": "integer"
+    },
+    "selectedListened": {
+     "type": "integer"
+    },
+    "sourceId": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "empty",
+      "failed",
+      "partial",
+      "pending",
+      "ready",
+      "waiting"
+     ]
+    },
+    "timelineChecked": {
+     "type": "integer"
+    },
+    "totalEndpoints": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "assetId",
+    "audioChecked",
+    "error",
+    "flagged",
+    "mixId",
+    "remaining",
+    "rows",
+    "selected",
+    "selectedListened",
+    "sourceId",
+    "status",
+    "timelineChecked",
+    "totalEndpoints"
+   ]
+  },
+  "SubtitleQualityRow": {
+   "title": "SubtitleQualityRow",
+   "type": "object",
+   "properties": {
+    "end": {
+     "type": "number"
+    },
+    "head": {
+     "$ref": "#/$defs/SubtitleEndpoint"
+    },
+    "id": {
+     "type": "string"
+    },
+    "listened": {
+     "type": "boolean"
+    },
+    "ordinal": {
+     "type": "integer"
+    },
+    "rank": {
+     "type": "integer"
+    },
+    "selected": {
+     "type": "boolean"
+    },
+    "start": {
+     "type": "number"
+    },
+    "tail": {
+     "$ref": "#/$defs/SubtitleEndpoint"
+    },
+    "text": {
+     "type": "string"
+    },
+    "token": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "end",
+    "head",
+    "id",
+    "listened",
+    "ordinal",
+    "rank",
+    "selected",
+    "start",
+    "tail",
+    "text",
+    "token",
+    "version"
+   ]
+  },
+  "SubtitleQualityTrackParams": {
+   "title": "SubtitleQualityTrackParams",
+   "type": "object",
+   "properties": {
+    "mixId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sourceId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "mixId",
+    "sourceId"
    ]
   },
   "SubtitleRemoved": {

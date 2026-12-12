@@ -47,6 +47,20 @@ otto call sources.rescan --wait                            # 改过、新加过�
 
 OP/ED 类型可在 `options` 中显式指定：`{"opedConfirm": [{"index": 0, "kind": "OP"}]}`。index 是预览 `oped` / `pairs` 的配对序号（从 0 起），不是字幕行号；kind 为 OP 或 ED。用同一份 options 重新预览并导入，适用于独立 OP/ED 片段或需要修正类型推断时。
 
+## 检查一集的台词边界
+
+```sh
+otto call subtitleQuality.scan '{"sourceId":"SOURCE","level":"normal"}'
+otto call subtitleQuality.configure '{"sourceId":"SOURCE","mixId":"STREAM_ASSET"}'
+otto call subtitleQuality.configure '{"sourceId":"SOURCE","mixId":null}'
+otto call subtitleQuality.listened '{"sourceId":"SOURCE","tokens":["TOKEN"],"listened":true}'
+```
+
+- 从已导入的文本层读所有未删除台词，含片头片尾。默认跟随人声轨。只有明确要求用原混音时才用 `configure` 指定同一原片的整条原音频流资产。该选择在本集保留，传 null 恢复跟随。重设当前选择可重试失败的测量。
+- `empty` 无台词，`waiting` 等人声轨，`pending` 等后台测量，`partial` 有端点无法测量，`failed` 看 error。收到 `subtitleQuality.changed` 后重读，或等片刻再查。对照 `timelineChecked`、`audioChecked` 和 `totalEndpoints`，只有 `ready` 且两项覆盖齐全才算完成这两类检查。
+- `rows` 总是返回全量。按 `selected` 取当前范围，`strong` 高度可疑，`normal` 常规（默认），`wide` 全部疑点，`all` 全部台词。起止为原片秒。`head` 和 `tail` 各有相邻间隔 gapMs（负值为重叠）、越界标志、原因和测量依据。measurement 为 null 表示未测。用 `assetId` 对照音轨，导出时按映射换算。重叠也可能是真实同时发声。
+- 分别报告本档已听句数 `selectedListened/selected`、全集疑点句数 `flagged` 和其中未听句数 `remaining`。只把实际听过的行的非空 token 交给 `subtitleQuality.listened`，传 false 取消。依据过期则整批拒绝，刷新后复查。已听不会消除疑点。修改用 `edits.preview` 和 `edits.apply`，写后重查本句与邻句。外部字幕保持原样。
+
 ## 准备清单
 
 `sources.prep {"id"}` 返回七项状态（各带 `ok`）。这是状态摘要，没有固定顺序，也不要求每项都完成（没有字幕本来就是正常的）：

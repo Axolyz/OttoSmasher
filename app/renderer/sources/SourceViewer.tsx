@@ -22,6 +22,7 @@ import { type SpectrumScale } from "../components/SpectrumMenu";
 import { WaveCard, WaveEditBar, WaveEditHint, WaveEditName, WaveHint, WaveLayers, WaveProcess, WaveSelection } from "../components/WaveCard";
 import { ReimportDialog, type ReimportRequest } from "./ReimportDialog";
 import { hangOffset } from "./hang";
+import { SubtitleQuality } from "./SubtitleQuality";
 import { ClipPanel } from "./ClipPanel";
 import type { SeparationRequest as SeparationInput } from "../state/store";
 import { displayName } from "./SourceList";
@@ -68,6 +69,8 @@ export function SourceViewer(props: {
   const [assets, setAssets] = useState<AssetInfo[]>([]);
   // 当前音源：资产 ID（容器音轨或分离声部）；null = 该原片的分析音轨
   const [assetSel, setAssetSel] = useState<string | null>(null);
+  const [quality, setQuality] = useState(false);
+  const [loaded, setLoaded] = useState<string | null>(null);
   const [addingTrack, setAddingTrack] = useState(false);
   const [coverage, setCoverage] = useState<[number, number] | null>(null);
   const addTrack = async () => {
@@ -114,7 +117,7 @@ export function SourceViewer(props: {
   const jump = useApp((st) => st.sourceJump);
   const voiceSourcePage = useApp((st) => st.voiceSourcePage);
   const setJump = useApp((st) => st.setSourceJump);
-  const pendingZoom = useRef<(Sel & { zoom: boolean }) | null>(null);
+  const pendingZoom = useRef<(Sel & { zoom: boolean; track?: string | null }) | null>(null);
   const [zoomNonce, setZoomNonce] = useState(0);
   const [highlight, setHighlight] = useState<string | null>(null);
   useEffect(() => {
@@ -362,6 +365,7 @@ export function SourceViewer(props: {
   // 播放器：打开原片（换音源时只换音轨 / 外挂声部，选区保留）
   useEffect(() => {
     let live = true;
+    setLoaded(null);
     setOpenError(null);
     window.otto.player
       .openSource(row.id, asset ? undefined : row.default_audio_stream, asset?.id)
@@ -369,6 +373,7 @@ export function SourceViewer(props: {
         if (!live) return;
         setHasVideo(r.hasVideo);
         setCoverage(r.coverage);
+        setLoaded(asset?.id ?? null);
       })
       .catch((e: { code: string; args: Record<string, unknown> }) => live && setOpenError(errorText(e)));
     return () => {
@@ -407,13 +412,15 @@ export function SourceViewer(props: {
   useEffect(() => {
     const z = pendingZoom.current;
     if (!z || !asset) return;
+    if (z.track && z.track !== asset.id) { pendingZoom.current = null; return; }
+    if (z.track && loaded !== z.track) return;
     pendingZoom.current = null;
     // 等时间线完成原片切换，再应用跳转范围
     setTimeout(() => {
       if (z.zoom) tl.current?.zoomTo(z.a, z.b);
       window.otto.player.seek(z.a);
     }, 0);
-  }, [asset, zoomNonce]);
+  }, [asset, zoomNonce, loaded]);
   const audioStreams = (detail?.streams ?? []).filter((x) => x.kind === "audio");
   const playing = state?.playing ?? false;
 
@@ -701,8 +708,37 @@ export function SourceViewer(props: {
               </div>
             </div>
           }
-          right={
+          right={quality ? (
+            <SubtitleQuality
+              key={row.id}
+              sourceId={row.id}
+              loaded={openError || loaded !== asset?.id ? null : loaded}
+              mixes={assets.filter((a) => a.origin === "stream" && a.isFullTrack).map((a) => ({ id: a.id, label: t("qc.mix", { name: assetLabel(a) }) }))}
+              name={(id) => {
+                const a = assets.find((item) => item.id === id);
+                return a && assetLabel(a);
+              }}
+              onClose={() => setQuality(false)}
+              onMenu={(id, at) => {
+                const g = segs.find((seg) => seg.id === id);
+                if (g) segMenu.open({ clientX: at.x, clientY: at.y }, objectMenu([g], [], at, null));
+              }}
+              onLocate={(g, aid) => {
+                if (aid && !assets.some((a) => a.id === aid)) return outOfCover();
+                if (aid) setAssetSel(aid);
+                setSel({ a: g.start, b: g.end });
+                pendingZoom.current = { a: g.start, b: g.end, zoom: true, track: aid };
+                setZoomNonce((n) => n + 1);
+              }}
+              onPlay={(a, b) => {
+                const from = Math.max(cov[0], a), to = Math.min(cov[1], b);
+                if (from >= to) return outOfCover();
+                window.otto.player.playRange(from, to);
+              }}
+            />
+          ) : (
             <Transcript
+              onQuality={() => setQuality(true)}
               sourceId={row.id}
               segs={segs}
               opeds={opeds}
@@ -732,7 +768,7 @@ export function SourceViewer(props: {
                 window.otto.player.playRange(a, b);
               }}
             />
-          }
+          )}
         />
       </div>
 

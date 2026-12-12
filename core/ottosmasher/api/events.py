@@ -82,6 +82,7 @@ EVENTS: dict[str, tuple[Any, str]] = {
     "exports.videoDone": (VideoDone, "A queued video clip export finished; path is the file."),
     "sources.scanned": (SourcesScanned, "A scan of the source folders finished: counts, new source ids, failures (first 50), offline folders."),
     "rhythm.bpm": (BpmEvent, "The global target BPM changed."),
+    "subtitleQuality.changed": (T.SourceIdParams, "Measurement or listening coverage changed. Read subtitleQuality.scan again."),
     "peaks.ready": (PeaksEvent, "Waveform peaks became available for these assets."),
     "peaks.failed": (PeaksEvent, "Building waveform peaks failed for these assets."),
     "thumbs.ready": (ThumbsReady, "List thumbnails became available."),

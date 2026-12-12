@@ -35,6 +35,7 @@ class AutoPrepare:
     def __init__(self, conn: Any, search: Any, jobs: Any, post: Callable[[Callable[[], None]], None], delay: float = DEBOUNCE, speech: Any = None) -> None:
         self.conn = conn
         self.search = search
+        self.quality: Any = None
         self.speech = speech
         self._sources_speech: set[str] = set()
         self._rerun: set[str] = set()
@@ -100,6 +101,11 @@ class AutoPrepare:
             self._samples, self._sources, self._all, self._all_speech = set(), set(), False, False
             rerun, src_speech = self._rerun, self._sources_speech
             self._rerun, self._sources_speech = set(), set()
+        if self.quality is not None:
+            try:
+                self.quality.schedule(None if full or full_speech else sources | src_speech)
+            except Exception:
+                log.exception("subtitle quality scheduling failed")
         values = settings_mod.values(self.conn)
         if rerun and values["analysis.auto_rerun_segments"]:
             try:
