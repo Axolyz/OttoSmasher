@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { call, CoreFailure, useCoreEvent } from "../api/core";
-import type { PhonemeVersion, SpeechAssessment } from "../api/types";
+import type { PhonemeVersion } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Controls";
 import { TextArea } from "../components/Fields";
@@ -27,8 +27,6 @@ function Versions({ target, close }: { target: Range; close: () => void }) {
   const [names, setNames] = useState(new Map<string, string>());
   const [rows, setRows] = useState<PhonemeVersion[]>();
   const [text, setText] = useState("");
-  const [detail, setDetail] = useState<PhonemeVersion>();
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [queued, setQueued] = useState(false);
   const [error, setError] = useState("");
@@ -52,17 +50,14 @@ function Versions({ target, close }: { target: Range; close: () => void }) {
     return () => { live = false; };
   }, [sourceId, assetId, start, end, revision]);
 
-  async function apply(row?: PhonemeVersion, verdict?: SpeechAssessment["verdict"]) {
+  async function apply(row?: PhonemeVersion) {
     setBusy(true);
     setError("");
     try {
       if (row) {
         const { unitId, runId, version } = row;
-        if (verdict) await call("speech.assess", { unitId, runId, version, verdict, note });
-        else if (row.active) await call("speech.archive", { unitId, version });
+        if (row.active) await call("speech.archive", { unitId, version });
         else await call("speech.switchHead", { unitId, runId, version });
-        setDetail(undefined);
-        setNote("");
       } else {
         await call("speech.annotate", { assetId, start, end, text });
         setText("");
@@ -76,7 +71,7 @@ function Versions({ target, close }: { target: Range; close: () => void }) {
     }
   }
 
-  return <DialogBox isOpen onClose={close} title={t("speech.groups")} width={640} testId="phoneme-versions"
+  return <DialogBox isOpen onClose={close} title={t("speech.groups")} width={590} testId="phoneme-versions"
     sub={t("speech.groups.range", { a: clock(target.start), b: clock(target.end) })}
     footer={<Button onPress={close}>{t("common.close")}</Button>}>
     <Callout>{t("speech.groups.help")}</Callout>
@@ -87,48 +82,20 @@ function Versions({ target, close }: { target: Range; close: () => void }) {
     {queued && <Callout>{t("speech.groups.queued")}</Callout>}
     {error && <Callout tone="warn">{error}</Callout>}
     {rows?.length === 0 && <Callout>{t("speech.groups.empty")}</Callout>}
-    {rows?.map((v) => {
-      const latest = v.assessments[0];
-      const open = detail?.runId === v.runId;
-      const stale = open && detail.version !== v.version;
-      return <section key={v.runId} style={{ paddingBlock: 8, overflowWrap: "anywhere" }}>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <div style={{ flex: 1 }}>
-            <div>{v.active && <strong>{t("speech.groups.active")} · </strong>}
-              {t(v.manual ? "speech.versionManual" : "speech.versionModel")} · {clock(v.start)}–{clock(v.end)}
-            </div>
-            <div>{t(`speech.review.${v.review}`)} · <span data-user-data="" lang={v.language}>{v.text}</span></div>
+    {rows?.map((v) => (
+      <div key={v.runId} style={{ display: "flex", gap: 12, alignItems: "center", paddingBlock: 6 }}>
+        <div style={{ flex: 1, overflowWrap: "anywhere" }}>
+          <div>{v.active && <strong>{t("speech.groups.active")} · </strong>}
+            {t(v.manual ? "speech.versionManual" : "speech.versionModel")} · {clock(v.start)}–{clock(v.end)} · {v.createdAt.replace("T", " ").slice(0, 19)}
           </div>
-          <Button size="sm" variant="flat" isDisabled={busy} onPress={() => {
-            setDetail(open ? undefined : v);
-            setNote("");
-            setError("");
-          }} data-testid={v.active ? "phoneme-assess" : "phoneme-history"}>
-            {t(`speech.assessment.${(latest?.verdict ?? "unreviewed")}`)}…
-          </Button>
-          <Button size="sm" isDisabled={busy} onPress={() => void apply(v)} data-testid={v.active ? "phoneme-archive" : "phoneme-use"}>
-            {t(v.active ? "speech.groups.archive" : "speech.groups.use")}
-          </Button>
+          <div>{t("speech.unit.measuredOn", { track: names.get(v.measuredOn) || v.measuredOn })} · {t("speech.groups.links", { n: v.segmentIds.length })}</div>
+          <div>{t(`speech.by.${v.createdBy}`)} {v.createdSession}</div>
+          <div>{t(`speech.review.${v.review}`)} · <span data-user-data="" lang={v.language}>{v.text}</span></div>
         </div>
-        <div>{t("speech.unit.measuredOn", { track: names.get(v.measuredOn) || v.measuredOn })} · {t("speech.groups.links", { n: v.segmentIds.length })}</div>
-        {open && <>
-          <div>{v.createdAt.replace("T", " ").slice(0, 19)} · {t(`speech.by.${v.createdBy}`)} {v.createdSession}</div>
-          {v.assessments.map((a, i) => <div key={i} data-testid="assessment-row">
-            {a.createdAt.replace("T", " ").slice(0, 19)} · {t(`speech.by.${a.actor}`)} {a.session} · {t(`speech.assessment.${a.verdict}`)}
-            {a.note && <div data-user-data="">{a.note}</div>}
-          </div>)}
-          {stale ? <Callout tone="warn">{t("speech.assessment.changed")}</Callout> : v.active && <>
-            <Callout>{t("speech.assessment.help")}</Callout>
-            <TextArea label={t("speech.assessment.note")} value={note} onChange={setNote} rows={2} testId="assessment-note" />
-            <div style={{ display: "flex", gap: 8 }}>
-              {(["confirmed", "needsWork", "unreviewed"] as const).map((verdict) =>
-                verdict === "unreviewed" && (!latest || latest.verdict === verdict) ? null :
-                <Button key={verdict} size="sm" isDisabled={busy} onPress={() => void apply(v, verdict)}
-                  data-testid={"assess-" + verdict}>{t(`speech.assessment.action.${verdict}`)}</Button>)}
-            </div>
-          </>}
-        </>}
-      </section>;
-    })}
+        <Button size="sm" isDisabled={busy} onPress={() => void apply(v)} data-testid={v.active ? "phoneme-archive" : "phoneme-use"}>
+          {t(v.active ? "speech.groups.archive" : "speech.groups.use")}
+        </Button>
+      </div>
+    ))}
   </DialogBox>;
 }

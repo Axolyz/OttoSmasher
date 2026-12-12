@@ -645,6 +645,12 @@ def test_0023_preserves_adoption_history_and_splits_dubs(tmp_path):
     assert x("SELECT count(*) FROM phoneme_links").fetchone()[0] == 4
     assert [tuple(r) for r in x("SELECT id,head_version FROM phoneme_current WHERE enabled=1")] == [("lineB", 5)]
     assert not x("PRAGMA foreign_key_check").fetchall()
+    x("INSERT INTO phoneme_review(run_id,verdict,note,actor_kind,created_at) VALUES ('lineB','confirmed','old','user',?)", (ts,))
+    migrate(conn, tmp_path / "bk", migrations[:25])
+    assert x("SELECT note FROM legacy_phoneme_review WHERE run_id='lineB'").fetchone()[0] == "old"
+    assert [tuple(r) for r in x("SELECT id,head_version FROM phoneme_current WHERE enabled=1")] == [("lineB", 5)]
+    assert x("SELECT count(*) FROM phoneme_links").fetchone()[0] == 4
+    assert not x("PRAGMA foreign_key_check").fetchall()
     conn.close()
 
 
@@ -694,25 +700,14 @@ def test_merge_and_split_only_inherit_overlapping_groups(core):
     assert [v["segmentIds"] for v in core.speech.for_asset(core.aid, 1, 3)] == [[first], [second]]
 
 
-def test_assessment_history_is_version_specific_and_protects_model(core):
+def test_remeasure_unmodified_model_adopts_new_run_and_preserves_previous(core):
     sid = seg(core, 1., 2.)
     _run(core, [sid], entry="segments")
-    v, = core.speech.groups(core.aid, 1, 2)
-    u, run = v["unitId"], v["runId"]
-    param = {"unitId": u, "runId": run, "version": 1, "verdict": "confirmed", "note": "checked tail"}
-    result = core.dispatch({"id": 1, "m": "speech.assess", "p": param, "actor": {"kind": "agent", "session": "test"}})
-    assert result["ok"] and result["r"] == {"runId": run, "version": 2}
-    with pytest.raises(CoreError, match="speech-edit-conflict"):
-        core.speech.assess(u, run, 1, "needsWork", "")
+    first, = core.speech.groups(core.aid, 1, 2)
     _run(core, [sid], entry="segments", rerun=True)
-    candidate, original = core.speech.groups(core.aid, 1, 2)
-    assert original["active"] and not original["manual"] and not candidate["active"]
-    review, = original["assessments"]
-    assert (review["actor"], review["session"], review["note"]) == ("agent", "test", "checked tail")
-    core.speech.switch_head(u, candidate["runId"], 2)
-    assert not core.speech.groups(core.aid, 1, 2)[0]["assessments"]
-    core.speech.switch_head(u, run, 3)
-    core.speech.assess(u, run, 4, "unreviewed", "")
-    assert [a["verdict"] for a in core.speech.groups(core.aid, 1, 2)[1]["assessments"]] == ["unreviewed", "confirmed"]
-    _run(core, [sid], entry="segments", rerun=True)
-    assert heads(core, u)[0] != run
+    current, previous = core.speech.groups(core.aid, 1, 2)
+    assert current["active"] and current["runId"] != first["runId"]
+    assert previous["runId"] == first["runId"] and not previous["active"]
+    assert current["version"] == first["version"] + 1
+    core.speech.switch_head(current["unitId"], first["runId"], current["version"])
+    assert heads(core, first["unitId"])[0] == first["runId"]

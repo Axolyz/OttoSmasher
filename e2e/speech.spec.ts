@@ -149,14 +149,7 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await expect(page.getByTestId("speech-status")).toContainText("人工版本");
   await page.getByTestId("phoneme-groups").click();
   const versions = page.getByTestId("phoneme-versions");
-  await versions.getByTestId("phoneme-assess").click();
-  await versions.getByTestId("assessment-note").fill("已听过尾音");
-  await versions.getByTestId("assess-confirmed").click();
-  await expect(versions.getByTestId("phoneme-assess")).toContainText("已核准");
-  await versions.getByTestId("phoneme-assess").click();
-  await expect(versions.getByTestId("assessment-row")).toContainText("已听过尾音");
-  await versions.getByTestId("assess-unreviewed").click();
-  await expect(versions.getByTestId("phoneme-assess")).toContainText("未核准");
+  await expect(versions.getByTestId("phoneme-archive")).toBeVisible();
   await versions.getByTestId("phoneme-archive").click();
   await expect(versions.getByTestId("phoneme-archive")).toHaveCount(0);
   await versions.getByTestId("phoneme-use").first().click();

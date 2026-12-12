@@ -1823,18 +1823,6 @@
    }
   },
   {
-   "name": "speech.assess",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Record an assessment of the active version without changing phonemes. Use speech.groups for version, current links and assessment history.",
-   "params": {
-    "$ref": "#/$defs/SpeechAssessParams"
-   },
-   "result": {
-    "$ref": "#/$defs/SpeechHeadRef"
-   }
-  },
-  {
    "name": "speech.forAsset",
    "effect": "read",
    "layer": "library",
@@ -9842,12 +9830,6 @@
     "active": {
      "type": "boolean"
     },
-    "assessments": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/SpeechAssessment"
-     }
-    },
     "createdAt": {
      "type": "string"
     },
@@ -9929,7 +9911,6 @@
    },
    "required": [
     "active",
-    "assessments",
     "createdAt",
     "createdBy",
     "createdSession",
@@ -15451,76 +15432,6 @@
    "required": [
     "unitId",
     "version"
-   ]
-  },
-  "SpeechAssessParams": {
-   "title": "SpeechAssessParams",
-   "type": "object",
-   "properties": {
-    "note": {
-     "type": "string"
-    },
-    "runId": {
-     "type": "string"
-    },
-    "unitId": {
-     "type": "string"
-    },
-    "verdict": {
-     "enum": [
-      "confirmed",
-      "needsWork",
-      "unreviewed"
-     ]
-    },
-    "version": {
-     "type": "integer"
-    }
-   },
-   "required": [
-    "runId",
-    "unitId",
-    "verdict",
-    "version"
-   ]
-  },
-  "SpeechAssessment": {
-   "title": "SpeechAssessment",
-   "type": "object",
-   "properties": {
-    "actor": {
-     "type": "string"
-    },
-    "createdAt": {
-     "type": "string"
-    },
-    "note": {
-     "type": "string"
-    },
-    "session": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "verdict": {
-     "enum": [
-      "confirmed",
-      "needsWork",
-      "unreviewed"
-     ]
-    }
-   },
-   "required": [
-    "actor",
-    "createdAt",
-    "note",
-    "session",
-    "verdict"
    ]
   },
   "SpeechBlockCond": {

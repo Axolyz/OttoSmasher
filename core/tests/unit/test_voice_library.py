@@ -452,9 +452,6 @@ def test_candidate_refresh_does_not_retire_kept_sound_or_collected_clip(core):
         return get(core, rid, "a")["takes"][0]["stale"], rpc(core, "get", id=pid)["clips"][0]["stale"]
 
     assert stale() == (False, False)
-    group, = core.speech.groups(core.aid, 1, 2)
-    core.speech.assess(group["unitId"], group["runId"], group["version"], "confirmed", "")
-    assert stale() == (False, False)
     change(core.conn, core.edits, "segment", "text_segment", seg, end=1.70)
     assert not core.samples.rows_by_id([sid]) and stale() == (False, False)
     core.edits.undo()

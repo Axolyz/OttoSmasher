@@ -35,7 +35,6 @@ from ..store.workspace import Workspace
 from . import assets as assets_mod
 from . import settings as settings_mod
 from . import units
-from . import actor
 from .clock import new_id, now_iso
 from .edits import SEGMENT_MAX, ChangeSet, dumps, loads
 from .probes import record_probes
@@ -583,29 +582,6 @@ class SpeechService:
         self._changed([owner])
         return {"runId": run_id, "version": version + 1}
 
-    def _reviews(self, run_id: str) -> list[dict[str, Any]]:
-        return [dict(r) for r in self.conn.execute(
-            "SELECT verdict,note,actor_kind AS actor,actor_session AS session,created_at AS createdAt"
-            " FROM phoneme_review WHERE run_id=? ORDER BY seq DESC", (run_id,))]
-
-    def assess(self, owner: str, run_id: str, version: int, verdict: str, note: str) -> dict[str, Any]:
-        """只评价正在使用的确切版本。记录判断不复制音素，也不替换采用版本。"""
-        owner = units.normalize(self.conn, owner)
-        if verdict not in ("confirmed", "needsWork", "unreviewed"):
-            raise CoreError("speech-invalid", field="verdict", reason="not-an-option")
-        if not isinstance(note, str) or len(note) > 4000:
-            raise CoreError("speech-invalid", field="note", reason="invalid-text")
-        with transaction(self.conn):
-            head, run, group = self._head_full(owner)
-            if head["version"] != version or run["id"] != run_id or not group["enabled"]:
-                raise CoreError("speech-edit-conflict", expected=version, actual=head["version"])
-            self.conn.execute(
-                "INSERT INTO phoneme_review(run_id,verdict,note,actor_kind,actor_session,created_at) VALUES (?,?,?,?,?,?)",
-                (run_id, verdict, note.strip(), *actor.current(self.conn), now_iso()))
-            self.conn.execute("UPDATE measure_head SET version=version+1 WHERE run_id=?", (run_id,))
-        self._changed([owner])
-        return {"runId": run_id, "version": version + 1}
-
     def archive(self, owner: str, version: int) -> dict[str, Any]:
         """暂停采用，无损保留所有版本。用 switchHead 恢复。"""
         owner = units.normalize(self.conn, owner)
@@ -805,11 +781,6 @@ class SpeechService:
                 if head is not None:
                     if head["run_id"] != it.get("baseHead") or head["version"] != it.get("baseVersion", head["version"]):
                         continue  # 已被更新：只进历史
-                    last = self.conn.execute(
-                        "SELECT verdict FROM phoneme_review WHERE run_id=? ORDER BY seq DESC LIMIT 1",
-                        (head["run_id"],)).fetchone()
-                    if last and last[0] != "unreviewed":
-                        continue
                     if head["manual"] or not units.boundary_fit(head, cur):
                         continue  # 重测不替换手修或与当前台词不一致的标注，须显式采用。
                     if not self.conn.execute("SELECT enabled FROM phoneme_group WHERE id=?", (owner,)).fetchone()[0]:
@@ -934,7 +905,7 @@ class SpeechService:
             out.append({"unitId": r["uid"], "runId": r["id"], "version": r["version"], "measuredOn": r["asset_id"],
                         "active": bool(r["enabled"] and r["run_id"] == r["id"]), "manual": bool(r["manual"]),
                         **context, "originSegmentId": r["segment_id"], "text": r["seg_text"] or "",
-                        "createdBy": r["actor_kind"], "createdSession": r["actor_session"], "assessments": self._reviews(r["id"]),
+                        "createdBy": r["actor_kind"], "createdSession": r["actor_session"],
                         "start": r["span_start"] if r["span_start"] is not None else r["seg_start"],
                         "end": r["span_end"] if r["span_end"] is not None else r["seg_end"], "createdAt": r["created_at"],
                         "language": (loads(r["inputs"]).get("versions") or {}).get("language", lang.JAPANESE)})
