@@ -28,6 +28,7 @@ import { displayName } from "./SourceList";
 import { noSubtitles } from "./rowInfo";
 import s from "./Sources.module.css";
 import { AnnotationDialog, type AnnTarget } from "./AnnotationDialog";
+import { useAlignmentImpact } from "./useAlignmentImpact";
 import { boundaries, limits, moveBoundary } from "./bounds";
 import { type Layer, type LayerBand, type Sel, Timeline, type TimelineHandle } from "./Timeline";
 import { isTyping, waveKey } from "./waveKeys";
@@ -266,10 +267,12 @@ export function SourceViewer(props: {
 
   const startEdit = () => {
     if (!baseOverlay) return;
+    setBaseline({ bands: baseOverlay.bands, editRef });
     setEditBands(baseOverlay.bands);
     setEditFocus(null);
   };
   const stopEdit = () => {
+    setBaseline(null);
     setEditBands(null);
     setEditFocus(null);
   };
@@ -285,16 +288,18 @@ export function SourceViewer(props: {
             : opeds.find((o) => o.id === key)?.version;
     return { entity: ENTITY[kind]!, id: key, version };
   };
-  const saveEdit = async () => {
-    if (!editBands || !baseOverlay) return;
-    const before = new Map(baseOverlay.bands.map((b) => [b.id, b]));
+  // 保存和预览都以进入编辑时的区间与版本为准，避免覆盖其他人随后写入的边界。
+  const [baseline, setBaseline] = useState<{ bands: LayerBand[]; editRef: typeof editRef } | null>(null);
+  const ops = useMemo(() => {
+    if (!editBands || !baseline) return [];
+    const before = new Map(baseline.bands.map((b) => [b.id, b]));
     const ops: EditOp[] = [];
     const done = new Set<string>();
     for (const b of editBands) {
       const o = b.id ? before.get(b.id) : undefined;
       if (!b.id || !o || done.has(b.id) || (o.a === b.a && o.b === b.b)) continue;
       done.add(b.id);
-      const r = editRef(b.id);
+      const r = baseline.editRef(b.id);
       const fields: Record<string, number> = {};
       // 资产作用域的区段标签存资产局部秒
       const shift = b.id.startsWith("tag:") && rtags.find((g) => `tag:${g.id}` === b.id)?.scope === "asset" ? offset : 0;
@@ -302,9 +307,13 @@ export function SourceViewer(props: {
       if (o.b !== b.b) fields.end = b.b - shift;
       ops.push({ entity: r.entity, id: r.id, version: r.version, fields });
     }
+    return ops;
+  }, [editBands, baseline, rtags, offset]);
+  const impact = useAlignmentImpact(ops);
+  const saveEdit = async () => {
     if (!ops.length) return stopEdit();
     try {
-      await call("edits.apply", { batch: { label: { code: "bounds-edit", args: { n: ops.length } }, ops } });
+      await call("edits.apply", { batch: { label: { code: "bounds-edit", args: { n: ops.length } }, ops: await impact.guarded(ops) } });
       stopEdit();
       toast({ text: t("edit.boundsSaved", { n: ops.length }), action: { label: t("edit.boundsUndo"), run: () => void undo() } });
     } catch (e) {
@@ -782,7 +791,7 @@ export function SourceViewer(props: {
         bar={
           editing ? (
             <WaveEditBar
-              title={t("edit.editing", { layer: t(`layers.${overlayId}`) })}
+              title={impact.notice || t("edit.editing", { layer: t(`layers.${overlayId}`) })}
               onDiscard={() => {
                 stopEdit();
                 toast({ text: t("edit.boundsDiscarded") });

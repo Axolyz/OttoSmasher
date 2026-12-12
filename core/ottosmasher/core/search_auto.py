@@ -19,6 +19,7 @@ from typing import Any
 
 from ..models import f0store
 from . import settings as settings_mod
+from . import units
 from .edits import loads
 from .errors import CoreError
 from .search_index import asset_identities, pitch_coverage
@@ -138,10 +139,10 @@ class AutoPrepare:
             origins = [sid] + list((loads(row["provenance"]) or {}).get("from") or []) if row["provenance"] else [sid]
             bases: set[str] = set()
             for o in origins:
-                bases |= {str(r[0]).split("@", 1)[1] for r in self.conn.execute(
+                bases |= {units.parse(r[0])[1] for r in self.conn.execute(
                     "SELECT DISTINCT owner_id FROM measure_run WHERE owner_type='asset_text' AND kind='alignment' AND owner_id >= ? AND owner_id < ?",
-                    (f"seg:{o}@", f"seg:{o}A"))}
-            unit_ids += [f"seg:{sid}@{b}" for b in sorted(bases) if f"seg:{sid}@{b}" not in busy]
+                    units.unit_prefix(o))}
+            unit_ids += [units.unit_id(sid, b) for b in sorted(bases) if units.unit_id(sid, b) not in busy]
         if not unit_ids:
             return
         try:

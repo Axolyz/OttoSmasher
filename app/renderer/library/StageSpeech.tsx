@@ -118,6 +118,8 @@ export function StageSpeech(props: {
   const [editFocus, setEditFocus] = useState<string | null>(null);
   const [timesOpen, setTimesOpen] = useState(false);
   const [timesDraft, setTimesDraft] = useState("");
+  // 后台刷新可能更换当前版本或选中段，草稿只能提交到打开时的版本。
+  const draftBase = useRef<{ unitId: string; version: number; assetId: string } | null>(null);
   const [annTarget, setAnnTarget] = useState<AnnTarget | null>(null);
   const [asset, setAsset] = useState<AssetRecord | null>(null);
   const [view, setView] = useState<SpeechSampleView | null>(null);
@@ -192,7 +194,7 @@ export function StageSpeech(props: {
     };
   }, [asset, smp.id, view?.head?.runId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 读到的段、它们的分析、判定区间变了都要重读（段在别处改了也会让这里停用）
+  // 读到的段、它们的分析、判定区间变了都要重读（段在别处改了也会影响这里）
   useCoreEvent("data.changed", (d) => {
     const c = d as Record<string, string[]>;
     if (c.segment || (c.measure ?? []).includes(smp.id) || (c.sample ?? []).includes(smp.id)) loadSpeech();
@@ -222,10 +224,15 @@ export function StageSpeech(props: {
   const lanes = [...(["ph", "mora"] as const).filter((k) => k !== (editing ? "ph" : layer) && laneOn[k] && layers[k]).map((k) => layers[k]!), ...(judgeLane && judgeOn ? [judgeLane] : [])];
 
   const fail = (e: unknown) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+  const editableRuns = unit?.runs.filter((r) => r.status === "ok" && r.matches) ?? [];
   const saveManual = async (args: { phones?: Array<{ label: string; start: number; end: number }>; text?: string }) => {
-    if (!ownHead) return false;
+    const base = draftBase.current;
+    if (!base || base.unitId !== unit?.unitId || base.assetId !== smp.asset_id || base.version !== ownHead?.version) {
+      toast({ text: t("error.speech-edit-conflict"), tone: "error" });
+      return false;
+    }
     try {
-      await call("speech.saveManual", { unitId: unit!.unitId, version: ownHead.version, assetId: smp.asset_id, ...args });
+      await call("speech.saveManual", { ...base, ...args });
       toast({ text: t("speech.manualSaved") });
       loadSpeech();
       return true;
@@ -236,7 +243,8 @@ export function StageSpeech(props: {
     }
   };
   const startEdit = () => {
-    if (!ownHead?.result) return;
+    if (!ownHead?.result || !unit) return;
+    draftBase.current = { unitId: unit.unitId, version: ownHead.version, assetId: smp.asset_id };
     setLayer("ph");
     setEditBands(phoneBands(ownHead.result.phones, true).bands);
     setEditFocus(null);
@@ -263,7 +271,7 @@ export function StageSpeech(props: {
     const byIdx = [...editBands].sort((x, y) => Number(x.id!.slice(2)) - Number(y.id!.slice(2)));
     if (await saveManual({ phones: byIdx.map((b) => ({ label: b.label, start: b.a, end: b.b })) })) stopEdit();
   };
-  // 切换版本：在这段这条轨上、内容与段现在一致的成功版本之间换当前头
+  // 切换版本：只列出适用于当前台词的版本
   const switchTo = async (runId: string) => {
     if (!unit || runId === unit.current?.runId) return;
     try {
@@ -668,14 +676,14 @@ export function StageSpeech(props: {
               testId="speech-unit"
             />
           ) : null}
-          {ownHead && (unit?.runs.filter((r) => r.status === "ok").length ?? 0) > 1 ? (
+          {unit?.current && editableRuns.some((r) => r.id !== unit.current?.runId) ? (
             <Select
               label={t("speech.version")}
               prefix={t("speech.version")}
-              value={ownHead.runId}
+              value={ownHead?.runId ?? ""}
+              isDisabled={editing || timesOpen}
               onChange={(id) => void switchTo(id)}
-              options={unit!.runs
-                .filter((r) => r.status === "ok")
+              options={editableRuns
                 .map((r) => ({ id: r.id, label: `${r.manual ? t("speech.versionManual") : t("speech.versionModel")} · ${r.createdAt.replace("T", " ").slice(5, 16)}` }))}
             />
           ) : null}
@@ -754,6 +762,7 @@ export function StageSpeech(props: {
         {usable && !ownHead ? <div className={s.mutedText}>{t("speech.notCurrentHead")}</div> : null}
         {unit ? (
           <div className={s.mutedText} data-testid="speech-unit-note">
+            {unit.boundaryFit === "extended" ? t("speech.unit.extended") + " " : null}
             {t("speech.unit.reads", { n: unitList.length })}
             {unit.measuredOn ? ` ${t("speech.unit.measuredOn", { track: assetLabel(unit.measuredOn) })}` : ""}
             {usable ? ` ${t("speech.unit.shared")}` : ""}
@@ -802,7 +811,10 @@ export function StageSpeech(props: {
             isOpen={timesOpen}
             onOpenChange={(o) => {
               setTimesOpen(o);
-              if (o && ownHead?.result) setTimesDraft(timesText(ownHead.result.phones));
+              if (o && ownHead?.result && unit) {
+                draftBase.current = { unitId: unit.unitId, version: ownHead.version, assetId: smp.asset_id };
+                setTimesDraft(timesText(ownHead.result.phones));
+              }
             }}
             width={340}
             placement="bottom end"
@@ -828,7 +840,7 @@ export function StageSpeech(props: {
         duration={Number.POSITIVE_INFINITY}
         onClose={() => setAnnTarget(null)}
         // 「添加台词…」加完就打开分析确认框（给这条轨上的采样测这句：Core 按采样入口的规则选轨）
-        onSegmentAdded={(id) => requestSpeech({ entry: "units", ids: [`seg:${id}@${smp.asset_id}`] })}
+        onSegmentAdded={(id) => requestSpeech({ entry: "segments", ids: [id], readerAssetId: smp.asset_id })}
       />
     </>
   );

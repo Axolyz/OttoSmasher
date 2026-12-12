@@ -64,15 +64,10 @@ def text_analyze(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
 
 
 def speech_align(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
-    from ..models import domino, registry
-    from ..models.onnx import Device, create_session
-    from .speech import align_item
+    from ..lang import open_alignment
+    from ..models.onnx import Device
 
-    rt = _runtime(params, ctx)
-    path, sha = registry.locate(domino.MODEL_ID, domino.MODEL_FILE, Path(params["models_dir"]), Path(params["support_dir"]))
-    if sha != params["versions"]["model"]["sha256"]:
-        raise CoreError("model-sha-mismatch", model=domino.MODEL_ID, path=str(path), expected=params["versions"]["model"]["sha256"], got=sha)
-    aligner = domino.Aligner(create_session(domino.MODEL_ID, path, sha, Device.of(ctx.device)))
+    rt = open_alignment(params, Device.of(ctx.device))
     cache = ctx.job_dir / "cache"
     fronts: dict[str, Any] = {}
 
@@ -86,7 +81,7 @@ def speech_align(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
             fe, spans = join_lines(it["lines"], [front(t) for t in it["lines"]])
         else:
             fe, spans = front(it["text"]), None
-        res = align_item(it, lambda _t: fe, aligner, cache=cache)
+        res = rt.align(it, fe, cache)
         return shape_alignment(it, fe, res, spans)
 
     result = _each(params["items"], ctx, "align", "speech-aligning", one)

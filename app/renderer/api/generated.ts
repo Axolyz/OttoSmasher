@@ -140,7 +140,16 @@ export interface AlignedPhone {
   start: number;
 }
 
+export interface AlignmentImpact {
+  boundaryFit: "exact" | "extended" | "trimmed" | null;
+  manual: boolean;
+  nextRunId: string | null;
+  runId: string;
+  unitId: string;
+}
+
 export interface AssetAlignment {
+  boundaryFit: "exact" | "extended" | "trimmed";
   manual: boolean;
   measuredOn: string;
   name: string;
@@ -381,6 +390,8 @@ export interface EditBatchParams {
 }
 
 export interface EditChange {
+  alignmentImpacts?: AlignmentImpact[];
+  alignmentVersions?: Record<string, number>;
   diffs: EditDiff[];
   entity: string;
   id: string;
@@ -428,6 +439,7 @@ export interface EditLabel {
 
 /** 一条编辑：``op`` 缺省为 update（要 ``id`` 与 ``version``）；create 只要 ``fields``。字段与取值由编辑通道逐条校验。 */
 export interface EditOp {
+  alignmentVersions?: Record<string, number>;
   entity: string;
   fields?: Record<string, unknown> | null;
   id?: string | null;
@@ -2322,6 +2334,7 @@ export interface SpeechEvidence {
 
 export interface SpeechHead {
   createdAt: string;
+  language: string | null;
   manual: boolean;
   partial?: boolean;
   result: SpeechResult | null;
@@ -2359,6 +2372,7 @@ export interface SpeechPhone {
   seg?: number;
   start: number;
   strength?: number;
+  syllable?: number | null;
   word: number | null;
 }
 
@@ -2366,6 +2380,7 @@ export interface SpeechPlanParams {
   assetId?: string | null;
   entry: "samples" | "segments" | "source" | "units";
   ids: string[];
+  readerAssetId?: string;
   rerunFresh?: boolean;
 }
 
@@ -2406,6 +2421,7 @@ export interface SpeechResult {
   frontend: Record<string, unknown>;
   morae: string[];
   phones: SpeechPhone[];
+  syllables?: SpeechSyllable[];
   window?: number[];
   words: SpeechWord[];
 }
@@ -2449,8 +2465,15 @@ export interface SpeechSwitchParams {
   version: number;
 }
 
+export interface SpeechSyllable {
+  label: string;
+  stress?: string;
+  tone?: string;
+}
+
 /** 采样读到的一段的音素（原素材时间线上一份、回导来的另一份），换到采样所在的轨上。人工修正改的是这句的那一份，所有读到它的采样同时生效。 */
 export interface SpeechUnit {
+  boundaryFit: "exact" | "extended" | "trimmed" | null;
   current: SpeechHead | null;
   head: SpeechHead | null;
   headVersion: number;
@@ -2471,7 +2494,7 @@ export interface SpeechUnit {
 export interface SpeechWord {
   end: number | null;
   mapped: boolean;
-  moraStart: number;
+  moraStart?: number;
   reading: string;
   start: number | null;
   text: string;
@@ -3933,13 +3956,13 @@ export interface Commands {
   "dictionary.preview": { params: DictionaryPreviewParams; result: JobSummary; effect: "job" };
   /** Compile the user dictionary in a job; on success it becomes active atomically (undoable, rejected if changed meanwhile). */
   "dictionary.save": { params: DictionarySaveParams; result: JobSummary; effect: "job" };
-  /** Apply an edit batch atomically (undoable). Remove a segment with fields {"deleted": true}. Changing a segment's text or bounds retires its old analysis; it is re-analysed automatically only if the setting analysis.auto_rerun_segments is on. */
+  /** Apply an edit batch atomically (undoable). Remove a segment with fields {"deleted": true}. Retiming keeps the current alignment if all non-pause phones still fit. Changing text or cutting speech can require re-analysis (analysis.auto_rerun_segments). */
   "edits.apply": { params: EditBatchParams; result: EditApplied; effect: "write" };
   /** Edit records, newest first; filter by actor kind or by command-line session. */
   "edits.history": { params: EditHistoryParams; result: EditHistoryItem[]; effect: "read" };
   /** What undo would revert next. */
   "edits.peekUndo": { params: NoParams; result: UndoPeek | null; effect: "read" };
-  /** Validate an edit batch and show its changes without writing. */
+  /** Validate an edit batch and show changes, including affected alignment versions, without writing. */
   "edits.preview": { params: EditBatchParams; result: EditPreview; effect: "read" };
   /** Undo the latest edit that can be undone safely. */
   "edits.undo": { params: NoParams; result: EditUndone; effect: "write" };
