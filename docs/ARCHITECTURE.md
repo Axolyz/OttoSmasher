@@ -206,7 +206,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `sound_asset` | id, source_id, origin(`stream`/`external_track`/`separation`/`flatten`/`reimport`), media_file_id, stream_ordinal, duration, mapping（控制点数组）, input_asset_id, input_start, input_end, stem_name（原样大小写）, production（操作、参数、模型身份/指纹、算法版本）, language, reimport_id, from_separation | 不可变。声音的测量（F0、单音指标）按“资产 + 音频流”共享（同一资产内覆盖所需区间即可复用；不同资产不共享）；**音素不按资产，属于原素材时间线**（§4.5）。`input_asset_id` 等构成**加工链**（`core/lineage.py`：详情区「加工链」、「返回原素材」换到的整轨 = 沿链往上第一条整轨）。建资产时由触发器从输入资产抄下两件事（迁移 0015）：`reimport_id` = 从哪个回导成品来的（回导成品 = 自己），`from_separation` = 是不是从分离声部来的 |
+| `sound_asset` | id, source_id, origin(`stream`/`external_track`/`separation`/`flatten`/`reimport`), media_file_id, stream_ordinal, duration, mapping（控制点数组）, input_asset_id, input_start, input_end, stem_name（原样大小写）, production（操作、参数、模型身份/指纹、算法版本）, language, reimport_id, from_separation, content_id | 不可变。声音的测量（F0、单音指标）按“资产 + 音频流”共享（同一资产内覆盖所需区间即可复用；不同资产不共享）；**音素不按资产，属于原素材时间线**（§4.5）。`input_asset_id` 等构成**加工链**（`core/lineage.py`：详情区「加工链」、「返回原素材」换到的整轨 = 沿链往上第一条整轨）。建资产时由触发器从输入资产抄下两件事（迁移 0015）：`reimport_id` = 从哪个回导成品来的（回导成品 = 自己），`from_separation` = 是不是从分离声部来的 |
 | `asset_storage` | asset_id, range_start, range_end, media_file_id, kind(`primary`/`materialized_slice`) | 资产的**物理存储**。正常只有一条 primary；独立化时增加覆盖采样区间的无损切片（§4.9）。这是规格 04 §4.2.4 允许的“显式存储迁移”：只改位置/编码，不改时间关系 |
 | `media_file` | id, path（工作区相对或绝对）, location(`external`/`library`), file_snapshot, format, sample_rate, frames, encode_manifest | 原片文件、库内音轨、回导文件、物化切片 |
 | `asset_role` | asset_id, role(`vocal`/`sfx`), state(`on`/`removed_by_user`) | 角色集合；“用户显式移除”单独记，系统不再加回（R2.5） |
@@ -246,7 +246,8 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 | 表 / 文件 | 关键字段 | 说明 |
 |---|---|---|
 | `measure_run` | id, kind(`alignment`/`f0`/`acoustic`), owner_type(`asset_text`/`asset`), owner_id, asset_id, range（目标）, span_start/span_end（首个到末个非停顿音素，迁移 0011）, inputs（语言、文本与来源、句名、辞典版本、前端版本、模型身份与指纹、目标区间、窗口、容差、音频身份、设备）, status(`ok`/`failed`/`cancelled`/`stale`), manual(bool), result（对齐结果；F0 指向文件）, created_at | 不可变版本 |
-| `measure_head` | owner_type, owner_id, kind, run_id, version | 当前采用的版本（version 供人工修正与切换版本的乐观并发）；采纳规则见规格 08 §8.4。**音素属于原素材时间线**（所有者 2026-10-12【基线变更】，`core/units.py`；取代 2026-10-09 的“段 + 具体那条资产”）：一句台词只有一份当前音素，owner_type = `asset_text`，owner_id = `seg:<段>@<原素材>`；回导成品和从它再加工出来的资产读 `seg:<段>@<回导成品>` 那一份（`reimport_id`）。在哪条轨上测的只记在 `measure_run.asset_id`（界面写“在某某轨上测得”）。**时间存原素材秒**（采纳时把测量资产的局部秒换算过来）；任何资产读取时按自己的映射换成局部秒，越出这条资产覆盖范围的音素去掉、被裁掉一部分的非停顿音素标 `clipped`。**只在盖住整句的含人声资产上测**（对齐要整句；容差 20 ms），所以没有半句分析；原素材页 = 正在看的那条轨，采样入口 = 默认人声轨，没有就是采样所在的轨（盖不住整句时沿加工链往上第一条盖得住的人声轨），再没有用原混音；明确选的轨不含人声或盖不住整句 → 写原因不分析。**含人声** = 开着 `vocal` 角色，或者一个角色都没开、又不是从分离声部来的（`from_separation = 0`：原混音以及从它截取 / 拉平 / 回导的）；不含人声的资产不读音素（列表状态 `novoice`）。目标 = 段区间映射到测量资产，窗口 = 目标 ± 对齐容差（默认 0.2 秒；2026-10-30 前是 0.65 秒），只送这段的文本。`measure_run` 保留版本建立时的 seg_start / seg_end / seg_text 和非停顿音素跨度（原片秒）。**可用**（2026-12-12，DECISIONS §4）取成功且段内容完全匹配的当前头，或同文且新区间完整包含发音跨度的当前头。其余历史版本自动回退只看完全匹配，人工优先、其次最新。缺少有效跨度时只认完全匹配。`boundaryFit` 为 exact、trimmed、extended 或空，外扩提示查漏。跳过重算时用原测量目标核对其余输入，任务采纳仍严格核对提交时的原文、起止、版本和指纹。段内容或删除状态变化递增同段各归属的头版本，防止并发草稿覆盖。`edits.preview` 和 `edits.apply` 返回 `alignmentImpacts` 和编辑前的 `alignmentVersions`，将后者随对应操作提交可拒绝预览后头发生的变化。「改段后自动在后台重跑」默认关，仍适用的人工头受保护。人工修时间可以从任何读这句的轨上改（只改这条轨盖得住的音素，被边界裁过、没改的端点保持原值）。不属于任何采样：删采样，音素和人工修正都在。**采样读取规则只有一条**：读与判定区间正长度交叠的所有段的音素（采样所在资产不含人声时不读）；任何一段不可用 → 节奏不可用并写明哪段（`rhythm-segments-missing` / `rhythm-segment-stale`）；两段的非停顿音素在采样范围内交叠 → 不可用（`rhythm-units-conflict`，“第 X 段与第 Y 段在 a–b 秒重叠”，X、Y 是读取时按存活段排出的序号）。合成时去掉各段首尾停顿、段间补停顿、mora/词序号依次平移，音素裁到采样范围，被裁掉一部分的非停顿音素标 `clipped`（音素上的 ◐）。列表与详情区标题的 ◐（状态 `partial`）= 采样的原素材起止没有盖住读到的某一段 |
+| `phoneme_group` | id, source_id, content_id, segment_id（可空）, enabled, lo, hi, removed_version | 迁移 0023。组独立存在，`segment_id` 仅记录来源。按同一台词、同一声音发起测量时复用组，直接选区新建的组无台词。采用版本的首末非停顿音素范围（原片秒，旧数据缺跨度时取原测量目标）由触发器维护。 |
+| `measure_head` | owner_type, owner_id, kind, run_id, version | 对齐仍用 `asset_text`，`owner_id` 为不透明的组 ID。切换、手修、停用均检查并递增组版本，停用不删除头。`phoneme_current` 连接组、头和成功测量，读取采用版本须限定 `enabled=1`。 |
 | `Data/Measurements/f0/<asset_id>/<身份>/` | 每 60 秒一段 `<段号>.npy`（6000×3：F0、置信度、能量，float32 逐帧无损，两侧各 1 秒上下文推理）+ `manifest.json` | 按资产共享；身份 = 文件快照 + 音频流 + 存储窗口 + 映射 + 模型与算法版本（`models/f0store.py`）；只测用到且没测过的段；测量记录 kind=f0、归属 asset（阶段 4.5b） |
 | （音高检索索引） | 阶段 7：完整检索直接读 F0 测量（上一行），不另建 50 ms 摘要；“已索引” = 范围所在的 F0 段都已测 | F0 就是音高检索索引，**不当缓存删**（规格 10 §10.2.5） |
 
@@ -446,7 +447,9 @@ class LanguageProfile:
 
 - `core/speech.py` 通过 `LanguageProfile` 冻结版本，分析语言参与输入指纹。`speech.analyze` 和 `speech.align` 按任务的 `versions.language` 打开同一个语言实现。日语实现见 `lang/ja/alignment.py`。旧版缺失语言时按既有日语数据读取，显式未注册语言报错。当前每个任务用一种语言，文本层尚无逐句语言选择。
 - `domain/phonemes.py` 只处理同一时钟上的音素，负责停顿归一、发音跨度、裁剪、合并和重叠报告。各语言适配器输出资产局部秒，停顿统一为 `pau`。日语继续用 mora / morae。其他实现可返回独立的 syllable / syllables（可含 tone、stress），没有音拍的音素保留空索引。跨句合并分别偏移音拍、音节和词序号。日语多行拼接、对齐明细、语音检索与显示仍需随第二种语言单独适配。
-- 库内音素归属、版本选择和读取状态由 `core/units.py` 负责。界面传段与读取轨，单元 ID 作为不透明值。以后独立声学检测可直接消费原片时间区间与轨道，检查某次标注时还要记录该版本，避免把所有检测结果固定到台词段。
+- `sound_asset.content_id` 标识声音来源。第一条容器音频流及按原混音挂入的等长外部轨沿用原素材 ID，其他流和回导成品使用各自 ID，衍生轨继承输入轨。换默认轨不会改动归属。迁移 0023 按实际测量轨拆开旧历史，保留旧头所在分支的 ID，只启用升级前可用的版本。每个版本由 `measure_run.asset_id` 指向测量轨，手修另外记录 `editedOn`。删除该轨时一并清理其版本。若当前头被移除，`removed_version` 保存递增后的版本号，防止旧草稿覆盖之后的重新采用。其他轨上的历史须显式采用。已保留的声库录音按声音、标注和人物等检索输入核对，单独星标不会作废已有索引依据的录音。
+- `core/units.py` 按声音来源和发音跨度读取组。`speech.forAsset` 使用本轨秒，`speech.groups` 输入本轨秒、返回原片秒，按发音跨度或原测量目标找回成功版本。`speech.annotate` 从选区和日语文本建立独立组。`speech.archive` 停用，`speech.switchHead` 重新采用。`speech.saveManual` 从同一声音的读取轨编辑可见音素，被轨道裁过且未改的端点保持原值。所有换算经过 `domain.mapping`。
+- 采样用判定区间选择组，再按采样范围合并、裁切，保留 `clipped` 和重叠报告。台词是否仍匹配由 `review` 描述，`unmatchedSegments` 列出缺少对应标注的台词。编辑台词不改变采用状态。任务采纳前核对文本、窗口、测量指纹与组版本，保护手修和有分歧的头。字幕拆合后不自动创建重叠标注。见 DECISIONS §4。
 - 与语言无关、直接复用：FCPE、停顿检测、音块合组的时间规则（以 `core_phonemes` 为参数）、占格推断、卡拍与映射、音高检索、拉平、导出、REAPER。
 - 采样库按语言筛选是交集条件；在只有一种语言时不显示入口（规格 04 §4.9）。
 - 本轮只注册 `ja`；新语言的前端与对齐模型由所有者另行定型。

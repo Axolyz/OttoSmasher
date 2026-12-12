@@ -1,16 +1,5 @@
-"""音素属于原素材时间线（所有者 2026-10-12【基线变更】，docs/history/QUESTIONS.md「音素回到原素材时间线、去掉父采样」）。
-
-- 一句台词（文本层的段）只有一份当前音素，原素材上的所有音轨都读它；唯一的例外是回导成品（外面改过的声音）：
-  它和从它再加工出来的音轨读“段 + 这个回导成品”那一份。键 = ``seg:<段>@<原素材或回导成品>``（measure_head / measure_run 的归属类型 ``asset_text``）。
-  版本、当前头、人工修音素时间都挂在这里；在哪条轨上测的只作记录（``measure_run.asset_id``）。
-- 测量结果里的时间（音素、有效范围、窗口、目标、跨度）都存**原素材秒**；每条音轨读时按自己的映射换成本轨时间，
-  越出这条轨覆盖范围的音素去掉、被裁掉一部分的非停顿音素标 clipped（◐）。
-- 只在盖住整句的音轨上测（对齐要整句），所以没有“半句分析”。
-- 不含人声的音轨不读音素（所有者 2026-10-12）：含人声 = 开着“人声”角色，或者一个角色都没开、又不是从分离声部来的（原混音以及从它截取 / 拉平 / 回导的）。
-  按角色在读取时判断，不存。
-- 分析版本保留当时的段内容。当前头可沿用到同文且仍覆盖全部非停顿音素的新区间；其他版本只精确匹配，人工优先，其次最新。
-- 采样只读取：读与判定区间正长度交叠的所有段的音素；任何一段没有可用音素 → 节奏不可用并写明缺哪段；
-  音素裁到采样范围，被裁掉一部分的非停顿音素标 ◐；两段的非停顿音素在采样范围内交叠 → 冲突（不自动裁决）。
+"""独立音素组（DECISIONS §4）。组在一种声音内容的原片时间线上，文字只是可选来源。
+采样和加工读取采用版本的非停顿跨度。文字一致性只用于复查和安排重测。
 """
 
 from __future__ import annotations
@@ -18,6 +7,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 from ..domain.mapping import FULL_TRACK_TOLERANCE, Mapping
 from ..domain.phonemes import EPS, merge as merge, span_of as span_of
@@ -28,43 +18,63 @@ OWNER = "asset_text"
 
 
 def unit_id(segment: str, base: str) -> str:
-    return f"seg:{segment}@{base}"
+    """首次从台词创建时使用稳定的去重键，避免并发任务重复建组。此后仅查组表。"""
+    return "ph:" + uuid5(NAMESPACE_URL, f"otto/phonemes/{base}/{segment}").hex
 
 
-def unit_prefix(segment_id: str) -> tuple[str, str]:
-    """段下所有归属的索引范围。"""
-    return unit_id(segment_id, ""), f"seg:{segment_id}A"
+def linked_id(conn: sqlite3.Connection, segment: str, base: str) -> str:
+    row = conn.execute("SELECT id FROM phoneme_group WHERE segment_id=? AND content_id=?", (segment, base)).fetchone()
+    return row[0] if row else unit_id(segment, base)
 
 
-SEGMENT_OWNER_SQL = "r.owner_id >= 'seg:' || {t}.id || '@' AND r.owner_id < 'seg:' || {t}.id || 'A'"
+def register(conn: sqlite3.Connection, uid: str, asset: Any, segment: str | None) -> None:
+    conn.execute("INSERT INTO phoneme_group(id,source_id,content_id,segment_id) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING",
+                 (uid, asset["source_id"], base_of(asset), segment))
+    row = conn.execute("SELECT content_id,segment_id FROM phoneme_group WHERE id=?", (uid,)).fetchone()
+    if tuple(row) != (base_of(asset), segment):
+        raise CoreError("speech-blocked", reason="other-source")
+
+
+SEGMENT_OWNER_SQL = "r.owner_id IN (SELECT g.id FROM phoneme_group g WHERE g.segment_id={t}.id)"
 
 
 def is_unit(unit: str) -> bool:
-    return unit.startswith("seg:") and "@" in unit
-
-
-def parse(unit: str) -> tuple[str, str]:
-    """``seg:<段>@<x>`` → (段, x)；x 是原素材、回导成品，或（界面按采样所在音轨拼的）某条音轨，用 ``normalize`` 换成归属。"""
-    if not is_unit(unit):
-        raise CoreError("speech-blocked", reason="not-a-unit")
-    seg, rest = unit[len("seg:") :].split("@", 1)
-    return seg, rest
+    return unit.startswith("ph:") or unit.startswith("seg:") and "@" in unit
 
 
 def base_of(asset: Any) -> str:
-    """音轨读哪一份音素：回导来的 = 那个回导成品；其余 = 原素材。"""
-    return asset["reimport_id"] or asset["source_id"]
+    return asset["content_id"]
 
 
 def base_sql(a: str = "a") -> str:
-    return f"COALESCE({a}.reimport_id, {a}.source_id)"
+    return f"{a}.content_id"
 
 
 def normalize(conn: sqlite3.Connection, unit: str) -> str:
-    """把 ``seg:<段>@<音轨>`` 换成 ``seg:<段>@<归属>``；本来就是归属的原样返回。"""
-    seg, x = parse(unit)
-    r = conn.execute("SELECT source_id, reimport_id FROM sound_asset WHERE id=?", (x,)).fetchone()
-    return unit_id(seg, base_of(r)) if r is not None else unit
+    """旧客户端仍可传 seg:<段>@<轨道>。迁移后的旧组 ID 优先原样解析。"""
+    if not unit.startswith("seg:") or "@" not in unit or conn.execute("SELECT 1 FROM phoneme_group WHERE id=?", (unit,)).fetchone():
+        return unit
+    sid, key = unit[4:].split("@", 1)
+    a = conn.execute("SELECT content_id FROM sound_asset WHERE id=?", (key,)).fetchone()
+    return linked_id(conn, sid, a[0] if a else key)
+
+
+def current(conn: sqlite3.Connection, content: str, start: float, end: float) -> list[sqlite3.Row]:
+    """原片秒。与 state_sql / reads_sql 共用同一采用视图，端点相接不算。"""
+    return conn.execute(
+        "SELECT * FROM phoneme_current WHERE enabled=1 AND content_id=? AND lo<? AND hi>? ORDER BY lo,hi,uid",
+        (content, end, start),
+    ).fetchall()
+
+
+def review(run: Any, seg: Any) -> str:
+    if run["segment_id"] is None:
+        return "independent"
+    if seg is None or seg["deleted"]:
+        return "detached"
+    if run["seg_text"] != seg["text"]:
+        return "text"
+    return boundary_fit(run, seg) or "timing"
 
 
 def voiced(asset: Any) -> bool:
@@ -146,56 +156,16 @@ def boundary_fit(run: Any, seg: Any) -> str | None:
     return "extended" if seg["start"] < run["seg_start"] - EPS or seg["end"] > run["seg_end"] + EPS else "trimmed"
 
 
-def pick_usable(runs: list[Any], seg: Any, head_run: str | None) -> Any | None:
-    """与 _pick_sql 一致。历史版本须精确匹配，避免扩大范围时意外启用旧标注。"""
-    fallback = None
-    for r in runs:  # created_at、rowid 降序
-        if r["status"] != "ok":
-            continue
-        if r["id"] == head_run and boundary_fit(r, seg):
-            return r
-        if content_matches(r, seg) and (fallback is None or (r["manual"] and not fallback["manual"])):
-            fallback = r
-    return fallback
-
-
 def edit_impact(conn: sqlite3.Connection, sid: str, fields: dict[str, Any]) -> dict[str, Any]:
-    """编辑前后各归属实际读取的版本，只取元数据。没有可用版本也返回头版本，供提交时检查。"""
-    groups: dict[str, list[sqlite3.Row]] = {}
-    versions: dict[str, int] = {}
-    for r in conn.execute(
-        "SELECT r.owner_id, r.id, r.status, r.manual, r.seg_text, r.seg_start, r.seg_end, r.span_start, r.span_end,"
-        " h.run_id, h.version FROM measure_run r LEFT JOIN measure_head h"
-        " ON h.owner_id=r.owner_id AND h.owner_type=r.owner_type AND h.kind=r.kind"
-        " WHERE r.owner_type=? AND r.kind='alignment' AND r.owner_id>=? AND r.owner_id<? AND r.status='ok'"
-        " ORDER BY r.created_at DESC, r.rowid DESC", (OWNER, *unit_prefix(sid)),
-    ):
-        groups.setdefault(r["owner_id"], []).append(r)
-        if r["version"] is not None:
-            versions[r["owner_id"]] = r["version"]
-    impacts = []
-    if groups:
-        before = dict(conn.execute('SELECT start, "end", text, deleted FROM text_segment WHERE id=?', (sid,)).fetchone())
-        after = before | fields
-        for uid, rows in groups.items():
-            head = rows[0]["run_id"]
-            old = None if before["deleted"] else pick_usable(rows, before, head)
-            if old is None:
-                continue
-            new = None if after["deleted"] else pick_usable(rows, after, head)
-            impacts.append({
-                "unitId": uid, "runId": old["id"], "manual": bool(old["manual"]),
-                "nextRunId": new["id"] if new else None, "boundaryFit": boundary_fit(new, after) if new else None,
-            })
+    """台词编辑只影响一致性，不会替换或停用标注。"""
+    versions, impacts = {}, []
+    seg = dict(conn.execute('SELECT start, "end", text, deleted FROM text_segment WHERE id=?', (sid,)).fetchone()) | fields
+    for r in conn.execute("SELECT * FROM phoneme_current WHERE segment_id=? AND enabled=1", (sid,)):
+        versions[r["uid"]] = r["head_version"]
+        impacts.append({"unitId": r["uid"], "runId": r["id"], "manual": bool(r["manual"]),
+                        "nextRunId": r["id"], "boundaryFit": None if seg["deleted"] else boundary_fit(r, seg),
+                        "review": review(r, seg)})
     return {"alignmentImpacts": impacts, "alignmentVersions": versions}
-
-
-def invalidate_editors(conn: sqlite3.Connection, sid: str) -> None:
-    """时间或文字变化使已打开的手修草稿过期。保留当前版本指向。"""
-    conn.execute(
-        "UPDATE measure_head SET version=version+1 WHERE owner_type=? AND kind='alignment' AND owner_id>=? AND owner_id<?",
-        (OWNER, *unit_prefix(sid)),
-    )
 
 
 def runs_for(conn: sqlite3.Connection, unit: str) -> list[sqlite3.Row]:
@@ -205,13 +175,10 @@ def runs_for(conn: sqlite3.Connection, unit: str) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-def head_id(conn: sqlite3.Connection, unit: str) -> str | None:
-    r = conn.execute("SELECT run_id FROM measure_head WHERE owner_type=? AND owner_id=? AND kind='alignment'", (OWNER, unit)).fetchone()
-    return r[0] if r else None
-
-
 def usable_run(conn: sqlite3.Connection, unit: str, seg: Any) -> sqlite3.Row | None:
-    return pick_usable(runs_for(conn, unit), seg, head_id(conn, unit))
+    """台词准备状态，只判断采用的标注能否解释当前台词。"""
+    r = conn.execute("SELECT * FROM phoneme_current WHERE uid=? AND enabled=1", (unit,)).fetchone()
+    return r if r is not None and boundary_fit(r, seg) else None
 
 
 # ---------------------------------------------------------------- 时间换算：测量音轨局部秒 → 原素材秒（采纳时）；原素材秒 → 读取方本轨（读取时）
@@ -271,54 +238,30 @@ def _segs(s: str, a: str, *, full_range: bool = False) -> str:
     )
 
 
-def _runs(a: str, extra: str = "") -> str:
-    return (
-        f"FROM measure_run r WHERE r.owner_type = 'asset_text' AND r.kind = 'alignment' AND r.owner_id = 'seg:' || t.id || '@' || {base_sql(a)}{extra}"
-    )
-
-
-_HEAD = "(SELECT h.run_id FROM measure_head h WHERE h.owner_type = 'asset_text' AND h.owner_id = r.owner_id AND h.kind = 'alignment')"
-
-
-def _usable(a: str) -> str:
-    return _runs(a, f""" AND r.status = 'ok' AND r.seg_text = t.text AND (
-        (abs(r.seg_start - t.start) < {EPS} AND abs(r.seg_end - t."end") < {EPS})
-        OR (r.id = {_HEAD} AND r.seg_start IS NOT NULL AND r.seg_end IS NOT NULL
-            AND r.span_end > r.span_start AND r.span_start + {EPS} >= t.start AND r.span_end <= t."end" + {EPS}))""")
-
-
-def _pick_sql(a: str, field: str) -> str:
-    return (f"(SELECT {field} {_usable(a)} ORDER BY (r.id = {_HEAD}) DESC,"
-            " r.manual DESC, r.created_at DESC, r.rowid DESC LIMIT 1)")
+def _interval(s: str, a: str, full_range: bool = False) -> str:
+    lo, hi = ("src_start", "src_end") if full_range else ("tag_judge_start", "tag_judge_end")
+    return f"g.enabled=1 AND g.content_id={base_sql(a)} AND g.lo<{s}.{hi} AND g.hi>{s}.{lo}"
 
 
 def state_sql(s: str = "s", a: str = "a") -> str:
-    """语音分析状态（列表）：novoice（采样所在的轨不含人声）> stale（段改过待重新分析）> incomplete（读到的段有的还没分析）> failed > none
-    > partial（◐）/ manual / ok。``a`` = 采样所在资产的别名。
-    partial（◐）= 只读到某段的一部分：采样的原素材起止没有盖住读到的某一段。"""
-    flags = (
-        f"SELECT EXISTS (SELECT 1 {_usable(a)}) AS u,"
-        f" EXISTS (SELECT 1 {_runs(a, ' AND r.status = ' + chr(39) + 'ok' + chr(39))}) AS ok,"
-        f" EXISTS (SELECT 1 {_runs(a, ' AND r.status = ' + chr(39) + 'failed' + chr(39))}) AS fl,"
-        f" {_pick_sql(a, 'r.manual')} AS man,"
-        f" ({s}.src_start > t.start + 1e-6 OR {s}.src_end < t.\"end\" - 1e-6) AS part"
-        f" FROM text_segment t WHERE {_segs(s, a)}"
-    )
-    return (
-        f"(CASE WHEN NOT {voiced_sql(a)} THEN 'novoice' ELSE (SELECT CASE WHEN COUNT(*) = 0 THEN 'none'"
-        " WHEN SUM(u = 0 AND ok = 1) > 0 THEN 'stale'"
-        " WHEN SUM(u) = COUNT(*) THEN (CASE WHEN MAX(part) = 1 THEN 'partial' WHEN MAX(man) = 1 THEN 'manual' ELSE 'ok' END)"
-        " WHEN SUM(u) > 0 THEN 'incomplete'"
-        " WHEN SUM(fl) > 0 THEN 'failed' ELSE 'none' END"
-        f" FROM ({flags})) END)"
-    )
+    """采样状态由实际发音决定。只有完全没有可读标注时才显示台词准备状态。"""
+    return f"""(CASE WHEN NOT {voiced_sql(a)} THEN 'novoice' ELSE COALESCE(
+        (SELECT CASE WHEN COUNT(*)=0 THEN NULL
+          WHEN MAX(g.lo<{s}.src_start-{EPS} OR g.hi>{s}.src_end+{EPS}) THEN 'partial'
+          WHEN MAX(g.manual) THEN 'manual' ELSE 'ok' END FROM phoneme_current g WHERE {_interval(s,a)}),
+        (SELECT CASE WHEN MAX(r.status='ok') THEN 'stale' WHEN MAX(r.status='failed') THEN 'failed' ELSE 'none' END
+         FROM text_segment t JOIN phoneme_group p ON p.segment_id=t.id AND p.content_id={base_sql(a)}
+         JOIN measure_run r ON r.owner_id=p.id AND r.owner_type='asset_text' AND r.kind='alignment'
+         WHERE {_segs(s,a)} AND p.enabled=1 AND NOT EXISTS
+           (SELECT 1 FROM measure_head h WHERE h.owner_id=p.id AND h.owner_type='asset_text' AND h.kind='alignment'))
+        ) END)"""
 
 
 def reads_sql(s: str = "s", a: str = "a", *, full_range: bool = False) -> str:
-    """采样读到的段与各段用的音素版本的签名（检索索引的失效键、固定结果的“分析变了”判断）：
-    段的编号、区间、文本、说话人 + 可用版本（没有 = '-'）。没有读到段、或采样所在的轨不含人声 → NULL。"""
-    pick = _pick_sql(a, "r.id || ':' || r.manual")
-    return (
-        f"(CASE WHEN {voiced_sql(a)} THEN (SELECT group_concat(x, ',') FROM (SELECT t.id || '|' || t.start || '|' || t.\"end\" || '|' || t.text || '|' || t.speakers || '|' || COALESCE("
-        f"{pick}, '-') AS x FROM text_segment t WHERE {_segs(s, a, full_range=full_range)} ORDER BY t.start, t.\"end\", t.id)) END)"
-    )
+    """索引只依赖实际采用的版本及其说话人，忽略邻句的字幕留白。
+    旧组保留原签名的格式，但取测量快照，以免未改变的已选录音因迁移失效。"""
+    return f"""(CASE WHEN {voiced_sql(a)} THEN (SELECT group_concat(x, ',') FROM (
+        SELECT (CASE WHEN g.uid LIKE 'seg:%' THEN g.segment_id || '|' || g.seg_start || '|' || g.seg_end || '|' || g.seg_text
+                     ELSE g.uid END) || '|' || COALESCE(t.speakers,'[]') || '|' || g.id || ':' || g.manual AS x
+        FROM phoneme_current g LEFT JOIN text_segment t ON t.id=g.segment_id AND t.deleted=0
+        WHERE {_interval(s,a,full_range)} ORDER BY g.lo,g.hi,g.uid)) END)"""

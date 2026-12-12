@@ -6,7 +6,7 @@
 都是**后台任务**：同一通道里排在用户提交的任务后面。正在排队或运行的不重复提交（按采样 / 按 F0 段记账，任务结束就清掉）。
 启动时全量补一次。设置「语音分析 → 自动准备检索」可以关掉（关了以后检索浮层里仍有手动的「准备」）。
 
-另有「改段后自动在后台重跑」（所有者 2026-10-09，默认关，单独的开关）：段的文本或边界改了、拆分 / 合并 / 切开之后，
+另有「改段后自动在后台重跑」（所有者 2026-10-09，默认关，单独的开关）：仍然关联原标注的段改了文本或边界之后，
 在原段已有分析的资产上排后台语音分析（导入替换不触发）；正在排队或运行的不重复提交。
 """
 
@@ -19,7 +19,6 @@ from typing import Any
 
 from ..models import f0store
 from . import settings as settings_mod
-from . import units
 from .edits import loads
 from .errors import CoreError
 from .search_index import asset_identities, pitch_coverage
@@ -126,23 +125,18 @@ class AutoPrepare:
             log.exception("auto prepare failed")
 
     def _rerun_segments(self, ids: set[str]) -> None:
-        """段内容变了之后：原段（拆分 / 合并的产物看来源段）已有音素的归属（原素材 / 回导成品）上排后台语音分析，
-        在当前版本测量用的轨上（它不在了用默认，speech.unit_by_id）。"""
+        """在已有组的测量轨上重测仍存活的原段。"""
         if self.speech is None:
             return
         busy = set().union(*self.pending_units.values()) if self.pending_units else set()
         unit_ids: list[str] = []
         for sid in ids:
-            row = self.conn.execute("SELECT deleted, provenance FROM text_segment WHERE id=?", (sid,)).fetchone()
+            row = self.conn.execute("SELECT deleted FROM text_segment WHERE id=?", (sid,)).fetchone()
             if row is None or row["deleted"]:
                 continue
-            origins = [sid] + list((loads(row["provenance"]) or {}).get("from") or []) if row["provenance"] else [sid]
-            bases: set[str] = set()
-            for o in origins:
-                bases |= {units.parse(r[0])[1] for r in self.conn.execute(
-                    "SELECT DISTINCT owner_id FROM measure_run WHERE owner_type='asset_text' AND kind='alignment' AND owner_id >= ? AND owner_id < ?",
-                    units.unit_prefix(o))}
-            unit_ids += [units.unit_id(sid, b) for b in sorted(bases) if units.unit_id(sid, b) not in busy]
+            # 拆分、合并的新台词没有原标注，不能自动制造一份与原有标注重叠的结果。
+            unit_ids.extend(r[0] for r in self.conn.execute(
+                "SELECT id FROM phoneme_group WHERE segment_id=? AND enabled=1", (sid,)) if r[0] not in busy)
         if not unit_ids:
             return
         try:

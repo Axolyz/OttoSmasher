@@ -816,10 +816,6 @@ class EditService:
             else:
                 before = {n: d[0] for n, d in p["diffs"].items()}
                 version_after = self._update(spec, p["id"], after, p["version"], ts)
-                if p["entity"] == "segment" and ALIGNMENT_FIELDS.intersection(after):
-                    from . import units
-
-                    units.invalidate_editors(self.conn, p["id"])
             self.conn.execute(
                 "INSERT INTO edit_change(edit_id, idx, entity, entity_id, op, before, after, version_before, version_after)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",

@@ -91,6 +91,7 @@ class AlignmentImpact(TypedDict):
     runId: str
     manual: bool
     nextRunId: str | None
+    review: str
     boundaryFit: Literal["exact", "trimmed", "extended"] | None
 
 
@@ -858,6 +859,7 @@ class AssetRecord(TypedDict):
     roles: list[Role]
     # 从哪个回导成品来的（回导成品 = 自己；不是回导来的为 null）：音素读“段 + 原素材”还是“段 + 这个回导成品”那一份
     reimport_id: str | None
+    content_id: str
     # 是不是从分离声部来的（没开任何角色时据此区分“混音”与“没标角色的声部”）
     from_separation: int
 
@@ -1139,7 +1141,7 @@ class SampleRow(TypedDict):
     independent: bool
     # 人物（说话人显示层：character: 在前，participants: 在后，只显示名字）
     people: list[str]
-    # 语音分析（判定区间读到的段）：ok / manual 有人工版本 / partial 只读到某段的一部分（◐）/ stale 段改过待重新分析 / incomplete 有的段还没分析 / failed 只有失败 / none 没有可用分析或没读到段
+    # 语音分析按采用的发音跨度判断。partial 表示采样裁掉了部分发音，stale 表示需核对版本。
     # / novoice 采样所在的轨不含人声（不读音素）
     analysis: Literal["ok", "manual", "partial", "stale", "incomplete", "failed", "none", "novoice"]
     # 有效标签（只有 samples.get 返回）
@@ -2192,34 +2194,35 @@ class SpeechRun(TypedDict):
     createdAt: str
     error: ErrorWire | None
     text: str | None
-    # 该版本的文字和发音跨度是否适用于当前段，可用于判断能否手动切换
+    # 该版本的文字和发音跨度是否适用于当前台词，仅供复查。
     matches: NotRequired[bool]
 
 
 class SpeechUnit(TypedDict):
-    """采样读到的一段的音素（原素材时间线上一份、回导来的另一份），换到采样所在的轨上。人工修正改的是这句的那一份，所有读到它的采样同时生效。"""
+    """采样按判定区间读到的音素组，或没有可读发音时的台词分析入口。"""
 
     unitId: str
-    segmentId: str
-    # 段在文本层里的序号（读取时按存活段的起点排出）
+    segmentId: str | None
+    review: str
+    # 关联台词的序号，独立标注按读取顺序编号。
     ordinal: int
     name: str
     text: str
     speakers: list[str]
     # 资产局部秒；段不在这条轨的范围里时为 null
     target: list[float] | None
-    # ok 可用 / stale 段改过待重新分析 / failed 只有失败记录 / none 还没分析
+    # ok 已采用 / stale 历史存在但未读到 / failed 只有失败记录 / none 还没分析
     state: Literal["ok", "stale", "failed", "none"]
     boundaryFit: Literal["exact", "trimmed", "extended"] | None
     # 采样只读到这段的一部分（◐）
     partial: bool
-    # 可用的音素测在哪条轨上（只作记录）
+    # 采用版本归属的测量轨。
     measuredOn: AssetRecord | None
     # 可用版本的对齐窗口（原素材秒）
     windowSource: list[float] | None
-    # 可用的分析（内容与段一致；音素不裁剪）
+    # 采用的分析，音素按读取轨覆盖范围换算。
     head: SpeechHead | None
-    # 实际的当前头（可能已停用）
+    # 与 head 相同，保留接口兼容。
     current: SpeechHead | None
     headVersion: int
     runs: list[SpeechRun]
@@ -2246,15 +2249,16 @@ class SpeechSampleView(TypedDict):
     # 判定区间（原片秒）；judgeLocal = 同一区间换到采样所在资产的局部秒（舞台上显示、编辑用）
     judge: list[float] | None
     judgeLocal: list[float] | None
-    # 读到的段的文本连起来；没读到段时给 reason：no-text；采样所在的轨不含人声时给 reason：no-voice（units 为空）
+    # 采用版本的文本拼接。没有组时返回可发起分析的台词。
     text: str | None
     textSource: str | None
     reason: str | None
-    # 读到的段合成的结果（音素裁到采样范围）；任何一段不可用或冲突时为 null
+    # 采用组的合并结果，按采样裁切。没有发音或发音冲突时为空。
     head: SpeechHead | None
     conflict: SpeechConflict | None
     blocked: SpeechReadBlock | None
     units: list[SpeechUnit]
+    unmatchedSegments: list[str]
 
 
 class AlignedPhone(TypedDict):
@@ -2264,9 +2268,10 @@ class AlignedPhone(TypedDict):
 
 
 class AssetAlignment(TypedDict):
-    boundaryFit: Literal["exact", "trimmed", "extended"]
+    boundaryFit: Literal["exact", "trimmed", "extended"] | None
     unitId: str
-    segmentId: str
+    segmentId: str | None
+    review: str
     ordinal: int
     name: str
     runId: str
@@ -2274,6 +2279,32 @@ class AssetAlignment(TypedDict):
     # 测在哪条轨上
     measuredOn: str
     phones: list[AlignedPhone]
+
+
+class SpeechAnnotateParams(AssetRangeParams):
+    text: str
+
+
+class SpeechArchiveParams(TypedDict):
+    unitId: str
+    version: int
+
+
+class PhonemeVersion(TypedDict):
+    measuredOn: str
+    unitId: str
+    runId: str
+    version: int
+    active: bool
+    manual: bool
+    segmentId: str | None
+    review: str
+    text: str
+    # 原片秒
+    start: float
+    end: float
+    createdAt: str
+    language: str
 
 
 class ManualPhone(TypedDict):
@@ -3112,6 +3143,8 @@ class AssetDeletePreview(TypedDict):
     defaults: list[str]
     # 连带删掉的语音分析（段数）
     analyses: int
+    activeGroups: int
+    manualVersions: int
     bytes: int
 
 
@@ -3127,6 +3160,8 @@ class UnusedAsset(TypedDict):
     createdAt: str
     bytes: int
     analyses: int
+    activeGroups: int
+    manualVersions: int
     fileMissing: bool
 
 
@@ -3811,7 +3846,7 @@ class VoiceLibraryRaw(TypedDict):
     assetId: str
     assetVersion: int
     sourceId: str
-    segmentId: NotRequired[str]
+    segmentId: NotRequired[str | None]
     runId: str | None
     indexKey: str | None
     midi: float | None

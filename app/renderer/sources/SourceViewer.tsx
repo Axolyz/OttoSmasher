@@ -27,6 +27,7 @@ import type { SeparationRequest as SeparationInput } from "../state/store";
 import { displayName } from "./SourceList";
 import { noSubtitles } from "./rowInfo";
 import s from "./Sources.module.css";
+import { PhonemeGroups } from "./PhonemeGroups";
 import { AnnotationDialog, type AnnTarget } from "./AnnotationDialog";
 import { useAlignmentImpact } from "./useAlignmentImpact";
 import { boundaries, limits, moveBoundary } from "./bounds";
@@ -752,6 +753,7 @@ export function SourceViewer(props: {
           <Button size="sm" variant="flat" icon={<Plus />} isDisabled={editing || addingTrack} onPress={() => void addTrack()} data-testid="source-add-track">
             {t(addingTrack ? "sources.checkingTrack" : "sources.addTrack")}
           </Button>
+          <PhonemeGroups disabled={editing} range={selLocal && asset ? { assetId: asset.id, sourceId: row.id, start: selLocal.a, end: selLocal.b } : null} />
           <Button size="sm" variant="flat" icon={<Pencil />} isDisabled={!baseOverlay || editing || overlayId === "ph"} onPress={startEdit} data-testid="edit-bounds">
             {baseOverlay ? t("edit.button", { layer: t(`layers.${overlayId}`) }) : t("edit.buttonNone")}
           </Button>

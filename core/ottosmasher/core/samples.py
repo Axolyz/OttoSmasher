@@ -111,7 +111,7 @@ class SampleService:
         whole = True
         for sid in segment_ids:
             seg = self.conn.execute('SELECT id, start, "end", text FROM text_segment WHERE id=?', (sid,)).fetchone()
-            uid = units.unit_id(sid, base)
+            uid = units.linked_id(self.conn, sid, base)
             use = units.usable_run(self.conn, uid, seg) if seg is not None else None
             if use is None:
                 return None

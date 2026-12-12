@@ -7,8 +7,8 @@
 | **Source** (原素材) | One registered video or audio file, never copied. Belongs to a **work** (first-level folder) and has an **episode / identifier**. | `sources.list`, `sources.get`, `sources.prep` |
 | **Sound asset / track** | Audio that belongs to a source: the original mix (`origin: stream`), separated stems (`separation`), flattened or reimported versions. Each has **roles** `vocal` / `sfx`; a source has one **default vocal track** and one **default sfx track**. | `assets.listForSource`, `assets.tracks` |
 | **Text layer** | Per source: **segments** (what was said: `text`, `speakers`, `start`/`end`), **sfx hints**, **range tags**, **OP/ED** ranges. Comes from subtitles or is typed by hand. | `textLayer.list` |
-| **Phonemes** | Speech analysis result of one segment; shared by every vocal track of the source. | `speech.forAsset`, `speech.sample` |
-| **Sample** | A usable piece cut from a source: a saved range on one asset (cut one by one, or created in bulk from segments; being a sample does not mean "valuable" — the star and tags record that), with name, **nature** (`speech`, `pitched`, `unpitched`, `unclassified`), tags, star, rating. Samples read the segments their judge interval overlaps. | `samples.list`, `samples.get`, `samples.ids` |
+| **Phonemes** | Groups of annotations on the source clock, created from captions or audio selections. | `speech.forAsset`, `speech.sample`, `speech.groups` |
+| **Sample** | A usable piece cut from a source: a saved range on one asset (cut one by one, or created in bulk from segments; being a sample does not mean "valuable" — the star and tags record that), with name, **nature** (`speech`, `pitched`, `unpitched`, `unclassified`), tags, star, rating. Samples read active groups overlapping their judge interval. | `samples.list`, `samples.get`, `samples.ids` |
 | **Fixed result** | The saved outcome of a rhythm or pitch search. | `results.list`, `results.page` |
 | **Job** | Any long or model-based work (scan, separation, analysis, export of video). | `jobs.list`, event `job.updated` |
 
@@ -16,8 +16,7 @@ A file may have several audio streams (the main mix, a commentary, a dub in anot
 (`default_audio_stream` in `sources.get` = the `ordinal` of an audio stream in `streams`; `audio_streams` in `sources.list` is how many there are):
 subtitle import, setting the original mix as vocal, creating samples from lines and playback all use it. On registration the app picks the stream whose language tag matches the source language in the settings, else the first one —
 with no tags, or a commentary tagged with the same language, it picks wrong; to change it see topic `combine`. Changing it does not switch the default vocal track.
-The app's convention is one original track per source: line segments and phonemes belong to the source's timeline, and any other track given the vocal role shows the same phonemes.
-To use another stream on its own, extract it to a separate file and register that as another source.
+Streams share a source clock and text layer. Each audio stream has separate phonemes. Register separate sources for independent text layers.
 
 ## Time
 

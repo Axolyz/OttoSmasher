@@ -93,6 +93,11 @@ def test_alignment_must_cover_the_selection_and_be_the_same_physical_sound(core)
     alignment(core, big, 0.5, 3.0)
     assert core.flatten.open(core.aid, 1.0, 2.0, "single", s)["alignment"] is None
     core.conn.execute('UPDATE text_segment SET deleted=1 WHERE NOT (abs(start-0.5)<1e-9 AND abs("end"-3.0)<1e-9)')
+    # 删除台词不消除发音冲突。显式停用旧组后，才剩下覆盖整个选区的标注。
+    assert core.flatten.open(core.aid, 1.0, 2.0, "single", s)["alignment"] is None
+    for row in core.speech.groups(core.aid, 1, 2):
+        if row["active"] and row["review"] == "detached":
+            core.speech.archive(row["unitId"], row["version"])
     op = core.flatten.open(core.aid, 1.0, 2.0, "single", s)
     assert op["alignment"] is not None and op["name"] == "s"
 

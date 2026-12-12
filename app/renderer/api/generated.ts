@@ -144,19 +144,21 @@ export interface AlignmentImpact {
   boundaryFit: "exact" | "extended" | "trimmed" | null;
   manual: boolean;
   nextRunId: string | null;
+  review: string;
   runId: string;
   unitId: string;
 }
 
 export interface AssetAlignment {
-  boundaryFit: "exact" | "extended" | "trimmed";
+  boundaryFit: "exact" | "extended" | "trimmed" | null;
   manual: boolean;
   measuredOn: string;
   name: string;
   ordinal: number;
   phones: AlignedPhone[];
+  review: string;
   runId: string;
-  segmentId: string;
+  segmentId: string | null;
   unitId: string;
 }
 
@@ -165,11 +167,13 @@ export interface AssetDeleteParams {
 }
 
 export interface AssetDeletePreview {
+  activeGroups: number;
   analyses: number;
   assetId: string;
   bytes: number;
   defaults: string[];
   deletable: boolean;
+  manualVersions: number;
   reason: string | null;
   samples: number;
   sourceId: string;
@@ -187,6 +191,7 @@ export interface AssetHandle {
 export interface AssetInfo {
   actor_kind: string;
   actor_session: string | null;
+  content_id: string;
   created_at: string;
   duration: number;
   from_separation: number;
@@ -218,6 +223,7 @@ export interface AssetRangeParams {
 export interface AssetRecord {
   actor_kind: string;
   actor_session: string | null;
+  content_id: string;
   created_at: string;
   duration: number;
   from_separation: number;
@@ -1169,6 +1175,22 @@ export interface PeaksParams {
   end: number;
   points?: number;
   start: number;
+}
+
+export interface PhonemeVersion {
+  active: boolean;
+  createdAt: string;
+  end: number;
+  language: string;
+  manual: boolean;
+  measuredOn: string;
+  review: string;
+  runId: string;
+  segmentId: string | null;
+  start: number;
+  text: string;
+  unitId: string;
+  version: number;
 }
 
 export interface PitchBand {
@@ -2276,6 +2298,18 @@ export interface SpeechAlignParams {
   items: AlignItemParams[];
 }
 
+export interface SpeechAnnotateParams {
+  assetId: string;
+  end: number;
+  start: number;
+  text: string;
+}
+
+export interface SpeechArchiveParams {
+  unitId: string;
+  version: number;
+}
+
 /** 语音检索的一个音块条件（09 §9.6.3）；留空 = 不限。节奏策略下 note 必填。 */
 export interface SpeechBlockCond {
   beats?: (number | null)[] | null;
@@ -2457,6 +2491,7 @@ export interface SpeechSampleView {
   text: string | null;
   textSource: string | null;
   units: SpeechUnit[];
+  unmatchedSegments: string[];
 }
 
 export interface SpeechSwitchParams {
@@ -2471,7 +2506,7 @@ export interface SpeechSyllable {
   tone?: string;
 }
 
-/** 采样读到的一段的音素（原素材时间线上一份、回导来的另一份），换到采样所在的轨上。人工修正改的是这句的那一份，所有读到它的采样同时生效。 */
+/** 采样按判定区间读到的音素组，或没有可读发音时的台词分析入口。 */
 export interface SpeechUnit {
   boundaryFit: "exact" | "extended" | "trimmed" | null;
   current: SpeechHead | null;
@@ -2481,8 +2516,9 @@ export interface SpeechUnit {
   name: string;
   ordinal: number;
   partial: boolean;
+  review: string;
   runs: SpeechRun[];
-  segmentId: string;
+  segmentId: string | null;
   speakers: string[];
   state: "failed" | "none" | "ok" | "stale";
   target: number[] | null;
@@ -3070,11 +3106,13 @@ export interface UndoPeek {
 
 /** 没有采样在用、也不是默认轨的音轨与成品。 */
 export interface UnusedAsset {
+  activeGroups: number;
   analyses: number;
   assetId: string;
   bytes: number;
   createdAt: string;
   fileMissing: boolean;
+  manualVersions: number;
   model: string | null;
   origin: "external_track" | "flatten" | "reimport" | "separation" | "stream";
   sourceId: string;
@@ -3419,7 +3457,7 @@ export interface VoiceLibraryRaw {
   runId: string | null;
   sampleId: string | null;
   sampleVersion: number | null;
-  segmentId?: string;
+  segmentId?: string | null;
   sourceEnd: number;
   sourceId: string;
   sourceStart: number;
@@ -3932,7 +3970,7 @@ export interface Commands {
   "app.quit": { params: QuitParams; result: Quit; effect: "app" };
   /** The UI reports real user input (idle timer for automatic cache cleanup; polling does not count). */
   "app.userInput": { params: NoParams; result: null; effect: "ui" };
-  /** Delete generated tracks and their library files, measurements and range tags (not undoable). Refused for original streams and tracks with samples on them. */
+  /** Delete generated tracks, library files, measurements including shared phoneme versions measured on these tracks, and range tags (not undoable). Refused for original streams and tracks with samples on them. */
   "assets.delete": { params: AssetDeleteParams; result: AssetsDeleted; effect: "write" };
   /** What deleting a track would do: whether it can be deleted, samples on it, default roles, analyses, size. */
   "assets.deletePreview": { params: IdParams; result: AssetDeletePreview; effect: "read" };
@@ -3956,7 +3994,7 @@ export interface Commands {
   "dictionary.preview": { params: DictionaryPreviewParams; result: JobSummary; effect: "job" };
   /** Compile the user dictionary in a job; on success it becomes active atomically (undoable, rejected if changed meanwhile). */
   "dictionary.save": { params: DictionarySaveParams; result: JobSummary; effect: "job" };
-  /** Apply an edit batch atomically (undoable). Remove a segment with fields {"deleted": true}. Retiming keeps the current alignment if all non-pause phones still fit. Changing text or cutting speech can require re-analysis (analysis.auto_rerun_segments). */
+  /** Apply an edit batch atomically (undoable). Remove a segment with fields {"deleted": true}. Caption edits preserve adopted phonemes. Review alignment impacts separately. */
   "edits.apply": { params: EditBatchParams; result: EditApplied; effect: "write" };
   /** Edit records, newest first; filter by actor kind or by command-line session. */
   "edits.history": { params: EditHistoryParams; result: EditHistoryItem[]; effect: "read" };
@@ -4198,19 +4236,25 @@ export interface Commands {
   "speech.align": { params: SpeechAlignParams; result: JobSummary; effect: "job" };
   /** Per-item results of a speech.align job; paginated by offset/limit (default 100; continue until an empty page). */
   "speech.alignResults": { params: PrimitiveResultsParams; result: AlignRow[]; effect: "read" };
-  /** Usable phonemes of all segments on an asset range, in that track's time (none on tracks without voice). */
+  /** Align Japanese text in an asset-local range as a new independent phoneme group without creating a caption. */
+  "speech.annotate": { params: SpeechAnnotateParams; result: JobSummary; effect: "job" };
+  /** Deactivate a phoneme group without deleting versions. Restore with speech.switchHead. */
+  "speech.archive": { params: SpeechArchiveParams; result: SpeechHeadRef; effect: "write" };
+  /** Adopted phoneme groups on an asset range, in that track's time (none on tracks without voice). */
   "speech.forAsset": { params: AssetRangeParams; result: AssetAlignment[]; effect: "read" };
+  /** Find successful phoneme versions by speech span or original target intersecting an asset-local range, including archived ones. Output times in source seconds. */
+  "speech.groups": { params: AssetRangeParams; result: PhonemeVersion[]; effect: "read" };
   /** What a speech analysis would do: M segments to analyze (each on a track covering the whole segment), N up to date (skipped), K blocked with reasons. */
   "speech.preview": { params: SpeechPlanParams; result: SpeechPreview; effect: "read" };
   /** Per-item results of a speech analysis job. */
   "speech.results": { params: JobIdParams; result: SpeechResultRow[]; effect: "read" };
-  /** Speech analysis a sample reads: the segments overlapping its judge interval (the source timeline's phonemes, seen on its track), each with versions, plus the merged result. */
+  /** Read adopted phoneme groups in the sample judge interval, merged result and unmatched caption ids. */
   "speech.sample": { params: IdParams; result: SpeechSampleView; effect: "read" };
-  /** Save edited phoneme times of a segment (as seen on a track) as a new manual version of its one shared analysis (times only; labels/order fixed; rejected if the version changed). */
+  /** Save edited times of an active phoneme group as a shared manual version (times only; labels/order fixed; rejected if the version changed). */
   "speech.saveManual": { params: SpeechManualParams; result: SpeechHeadRef; effect: "write" };
   /** Queue a speech analysis job; read per-item results with speech.results. */
   "speech.submit": { params: SpeechPlanParams; result: JobSummary; effect: "job" };
-  /** Make another successful version of a segment's analysis the current one. */
+  /** Activate a successful phoneme group version, including a previously archived one. */
   "speech.switchHead": { params: SpeechSwitchParams; result: SpeechHeadRef; effect: "write" };
   /** Clean rebuildable caches and adopted job intermediates, archive old alignment results, and optionally clear the derived search index. */
   "storage.clean": { params: StorageCleanParams; result: StorageCleaned; effect: "write" };

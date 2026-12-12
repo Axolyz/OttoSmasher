@@ -76,8 +76,8 @@ def speech_keys(conn: sqlite3.Connection, sample_ids: Sequence[str], *, full_ran
     out: dict[str, tuple[str, bool]] = {}
     for part in _chunks(list(dict.fromkeys(sample_ids))):
         for r in conn.execute(_KEY_SQL.format(marks=",".join("?" * len(part)), storage=STORAGE_SIG_SQL.format(asset="s.asset_id"), reads=units.reads_sql("s", "a", full_range=full_range)), part):
-            # 读到的段都有可用分析才需要索引（段改过、还没分析的计入“缺少有效分析”）；冲突的建索引时记为 none
-            has = bool(r["reads"]) and all(not x.endswith("|-") for x in str(r["reads"]).split(","))
+            # 签名只含采用的标注。真实发音冲突在合并阶段检查。
+            has = bool(r["reads"])
             # F0 只看采样范围所在的段（同一资产别处补测 F0 不让这条失效）
             f0 = loads(r["f0res"]) if r["f0res"] else {}
             need = f0store.chunks_for(float(r["start"]), float(r["end"]), float(r["adur"]))
@@ -111,8 +111,7 @@ def block_characters(conn: sqlite3.Connection, sample_id: str, blocks: Sequence[
     ).fetchall()
     speakers: dict[str, list[str]] = {}
     for u in {x for x in block_units if x}:
-        seg_id = units.parse(u)[0]
-        r = conn.execute("SELECT speakers FROM text_segment WHERE id = ?", (seg_id,)).fetchone()
+        r = conn.execute("SELECT t.speakers FROM phoneme_group g JOIN text_segment t ON t.id=g.segment_id AND t.deleted=0 WHERE g.id=?", (u,)).fetchone()
         speakers[u] = loads(r[0]) if r else []
     out: list[str | None] = []
     for i, b in enumerate(blocks):

@@ -142,7 +142,7 @@ class Core:
         r("edits.undoSession", "write", T.SessionParams, T.SessionUndone,
           "Undo everything one command-line session changed, newest first; stops at the first edit changed again afterwards and reports it.",
           lambda p: self.edits.undo_session(str(p["session"])))
-        r("edits.apply", "write", T.EditBatchParams, T.EditApplied, "Apply an edit batch atomically (undoable). Remove a segment with fields {\"deleted\": true}. Retiming keeps the current alignment if all non-pause phones still fit. Changing text or cutting speech can require re-analysis (analysis.auto_rerun_segments).", lambda p: self.edits.apply(p["batch"]))
+        r("edits.apply", "write", T.EditBatchParams, T.EditApplied, "Apply an edit batch atomically (undoable). Remove a segment with fields {\"deleted\": true}. Caption edits preserve adopted phonemes. Review alignment impacts separately.", lambda p: self.edits.apply(p["batch"]))
         r("edits.undo", "write", T.NoParams, T.EditUndone, "Undo the latest edit that can be undone safely.", lambda p: self.edits.undo())
         r("edits.undoOne", "write", T.EditIdParams, T.EditUndone,
           "Undo one specific edit from the history, if nothing it changed was edited again afterwards (edits.history marks it undoable).",
@@ -213,7 +213,7 @@ class Core:
         r("assets.unused", "read", T.NoParams, list[T.UnusedAsset], "Generated tracks with no samples on them that are not default tracks: candidates for cleanup.",
           lambda p: self.sources.unused_assets())
         r("assets.delete", "write", T.AssetDeleteParams, T.AssetsDeleted,
-          "Delete generated tracks and their library files, measurements and range tags (not undoable). Refused for original streams and tracks with samples on them.",
+          "Delete generated tracks, library files, measurements including shared phoneme versions measured on these tracks, and range tags (not undoable). Refused for original streams and tracks with samples on them.",
           lambda p: self.sources.delete_assets(list(p["ids"])), danger=True)
         r("tracks.originalAsVocal", "write", T.SourceIdsParams, T.OriginalAsVocal,
           "For sources without a default vocal track: give the original mix the vocal role and make it the default vocal track (one undoable edit).",
@@ -389,13 +389,22 @@ class Core:
         r("speech.submit", "job", T.SpeechPlanParams, T.JobSummary, "Queue a speech analysis job; read per-item results with speech.results.",
           lambda p: self.speech.submit(p["entry"], list(p["ids"]), bool(p.get("rerunFresh", False)), p.get("assetId"), reader_asset_id=p.get("readerAssetId")))
         r("speech.saveManual", "write", T.SpeechManualParams, T.SpeechHeadRef,
-          "Save edited phoneme times of a segment (as seen on a track) as a new manual version of its one shared analysis (times only; labels/order fixed; rejected if the version changed).",
+          "Save edited times of an active phoneme group as a shared manual version (times only; labels/order fixed; rejected if the version changed).",
           lambda p: self.speech.save_manual(p["unitId"], int(p["version"]), p.get("phones"), p.get("text"), p.get("assetId")))
-        r("speech.switchHead", "write", T.SpeechSwitchParams, T.SpeechHeadRef, "Make another successful version of a segment's analysis the current one.",
+        r("speech.switchHead", "write", T.SpeechSwitchParams, T.SpeechHeadRef, "Activate a successful phoneme group version, including a previously archived one.",
           lambda p: self.speech.switch_head(p["unitId"], p["runId"], int(p["version"])))
-        r("speech.sample", "read", T.IdParams, T.SpeechSampleView, "Speech analysis a sample reads: the segments overlapping its judge interval (the source timeline's phonemes, seen on its track), each with versions, plus the merged result.",
+        r("speech.sample", "read", T.IdParams, T.SpeechSampleView, "Read adopted phoneme groups in the sample judge interval, merged result and unmatched caption ids.",
           lambda p: self.speech.sample_view(p["id"]))
-        r("speech.forAsset", "read", T.AssetRangeParams, list[T.AssetAlignment], "Usable phonemes of all segments on an asset range, in that track's time (none on tracks without voice).",
+        r("speech.groups", "read", T.AssetRangeParams, list[T.PhonemeVersion],
+          "Find successful phoneme versions by speech span or original target intersecting an asset-local range, including archived ones. Output times in source seconds.",
+          lambda p: self.speech.groups(p["assetId"], float(p["start"]), float(p["end"])))
+        r("speech.annotate", "job", T.SpeechAnnotateParams, T.JobSummary,
+          "Align Japanese text in an asset-local range as a new independent phoneme group without creating a caption.",
+          lambda p: self.speech.annotate(p["assetId"], float(p["start"]), float(p["end"]), p["text"]))
+        r("speech.archive", "write", T.SpeechArchiveParams, T.SpeechHeadRef,
+          "Deactivate a phoneme group without deleting versions. Restore with speech.switchHead.",
+          lambda p: self.speech.archive(p["unitId"], int(p["version"])))
+        r("speech.forAsset", "read", T.AssetRangeParams, list[T.AssetAlignment], "Adopted phoneme groups on an asset range, in that track's time (none on tracks without voice).",
           lambda p: self.speech.for_asset(p["assetId"], float(p["start"]), float(p["end"])))
         r("measure.f0", "read", T.AssetRangeParams, T.F0Frames, "FCPE pitch/confidence/energy frames of an asset range (unmeasured frames are NaN).",
           lambda p: self.speech.f0(p["assetId"], float(p["start"]), float(p["end"])))

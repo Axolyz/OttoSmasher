@@ -111,10 +111,10 @@ def test_retiming_checks_reimport_independently_in_source_seconds(core):
     op = {"entity": "segment", "id": sid, "version": version, "fields": {"start": 9.8}}
     change = core.edits.preview({"ops": [op]})["changes"][0]
     impacts = {i["runId"]: i["nextRunId"] for i in change["alignmentImpacts"]}
-    assert impacts == {orig: None, manual: manual}
+    assert impacts == {orig: orig, manual: manual}
     op["alignmentVersions"] = change["alignmentVersions"]
     assert core.edits.apply({"ops": [op]})["changes"] == [change]
-    assert not core.speech.for_asset(core.aid, 9, 13)
+    assert core.speech.for_asset(core.aid, 9, 13)[0]["review"] == "timing"
     view = core.speech.for_asset(other, 0, 3)[0]
     assert view["runId"] == manual and view["phones"][0]["start"] == .5
     core.edits.undo()
@@ -298,3 +298,21 @@ def test_release_keeps_phonemes_measured_on_a_dropped_track(core):
     assert core.conn.execute("SELECT media_file_id FROM sound_asset WHERE id=?", (vox,)).fetchone()[0] is None
     after = core.speech.sample_view(keep)["head"]
     assert after is not None and after["runId"] == before["runId"]
+
+
+def test_removing_measurement_track_removes_its_versions_only(core):
+    aid = track(core, "separation", [[0, 0], [20, 20]], core.aid, ("vocal",), "vocals")
+    phones = [{"label": "a", "start": 1.1, "end": 1.9}]
+    orig, sid = add_analysis(core, 1, 2, phones)
+    removed, _ = add_analysis(core, 1, 2, phones, asset_id=aid, snapshot={}, manual=True, segment_id=sid)
+    assert core.speech.for_asset(core.aid, 1, 2)[0]["runId"] == removed
+    preview = core.sources.asset_delete_preview(aid)
+    assert preview["activeGroups"] == preview["manualVersions"] == 1
+    core.sources.delete_assets([aid])
+    assert not core.speech.for_asset(core.aid, 1, 2)
+    row, = core.speech.groups(core.aid, 1, 2)
+    assert row["runId"] == orig and not row["active"] and row["version"] == 3
+    restored = core.speech.switch_head(row["unitId"], orig, row["version"])
+    assert restored["version"] == 4
+    assert core.speech.for_asset(core.aid, 1, 2)[0]["runId"] == orig
+    assert not core.conn.execute("PRAGMA foreign_key_check").fetchall()

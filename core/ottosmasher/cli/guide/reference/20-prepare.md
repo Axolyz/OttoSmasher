@@ -75,9 +75,9 @@ In the `speech` item, segments that failed because their text has nothing to pro
   Stems from a partial separation cover only that part; the vocal stem gets the vocal role automatically; **every stem of a partial separation also gets a sample automatically** (whole-track separation does not) — those samples cannot be undone and deleting them needs the user's confirmation, so a many-range separation creates many samples. Every request really separates again and makes new tracks; existing results are never reused. Check `assets.tracks` before re-running, and remove extras with `assets.delete` (tracks with samples on them cannot be deleted). Separating a whole episode takes ten to several tens of minutes (how to wait: overview, "Long jobs").
 - The default vocal / sfx track must cover the whole source, so a partial stem cannot be the default. But wherever a track can be named, you can pass it:
   `speech.preview` / `speech.submit` with `"assetId"` analyse on that track (only segments inside its range), and `samples.create`, `exports.wav` and the primitives take an `assetId` too.
-- A line's phonemes exist once and belong to the source's timeline: whichever track analysed them, the original mix, a full vocal stem and partial stems all read the same ones.
-- Preview library retiming with `edits.preview`. Each `alignmentImpacts` entry reports the original `runId`, its `manual` flag and the usable `nextRunId` (null if none). In `edits.apply`, copy each change's `alignmentVersions` back onto its operation alongside the segment `version`. Reload and reassess on conflict. Library edits leave external subtitles untouched.
-- When a file has several audio streams, only the "analysis track" takes part (topic `concepts`).
+- Phoneme groups use source time. Analyze each audio stream and re-import separately. Each version belongs to its `measuredOn` track. Check `activeGroups` and `manualVersions` in `assets.deletePreview` or `assets.unused`. `assets.delete` also removes versions measured on the deleted tracks. Versions on other tracks remain available for explicit adoption.
+- Preview library retiming with `edits.preview`. Inspect `runId`, `manual` and `review` in `alignmentImpacts`. Caption edits preserve active groups. In `edits.apply`, copy each change's `alignmentVersions` back onto its operation alongside the segment `version`. Reload and reassess on conflict. Leave external subtitles untouched.
+- For files with multiple streams, use `assets.tracks` to select the track containing the intended speech.
 
 ## Jobs and the queue
 

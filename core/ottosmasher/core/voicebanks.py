@@ -287,19 +287,32 @@ class VoicebankService:
         lo, hi = item.get("original", item)["sourceRange"]
         asset = asset if asset is not None else assets.get(self.conn, item["assetId"])
         base = units.base_of(asset)
-        out = {}
-        segment_id = item.get("segmentId")
-        if segment_id is None:
-            segments = self.speech.read_segments(item["sourceId"], lo, hi)
-        else:
-            seg = self.speech._segment(segment_id)
-            segments = [seg] if seg is not None and not seg["deleted"] else []
-        for seg in segments:
-            uid = units.unit_id(seg["id"], base)
-            run = self.speech.usable_run(uid, seg)
-            if run is not None:
-                out[uid] = _digest([run["id"], seg["speakers"]])
-        return out
+        linked = item.get("segmentId")
+        groups = list(self._groups(base, lo, hi, linked))
+        if "original" in item and "text" in item["original"]:
+            segs = self.speech.read_segments(item["sourceId"], lo, hi)
+            if linked:
+                segs = [t for t in segs if t["id"] == linked]
+            if self._transcript(segs, groups) != item["original"]["text"]:
+                raise CoreError("voicebank-stale", id=item["id"])
+        return {r["uid"]: _digest([r["id"], r["speakers"]]) for r in groups}
+
+    @staticmethod
+    def _transcript(segments, groups):
+        texts = [s["text"] for s in segments] if segments else [r["seg_text"] for r in groups]
+        return " ".join((text or "").strip() for text in texts).strip()
+
+    def _groups(self, base, lo, hi, linked=None):
+        rows = units.current(self.conn, base, lo, hi)
+        if linked:
+            # 单句语料忽略补边中的邻句。独立标注仍可填补本句。
+            seg = self.speech._segment(linked)
+            if seg and not seg["deleted"]:
+                rows = [r for r in rows if r["segment_id"] == linked or
+                        (r["lo"] < seg["end"] and r["hi"] > seg["start"] and r["segment_id"] is None)]
+        for run in rows:
+            t = self.speech._segment(run["segment_id"]) if run["segment_id"] else None
+            yield dict(run) | {"speakers": t["speakers"] if t and not t["deleted"] else "[]"}
 
     def verify_item(self, item: Dict, memo: Dict | None = None) -> tuple:
         asset, a, b, ref, window, media = self._sound(item["assetId"], item["start"], item["end"], memo)
@@ -608,15 +621,13 @@ class VoicebankService:
         versions = {}
         people = {p["name"] if isinstance(p, dict) else p for p in seed.get("people", [])}
         phones = []
-        partial, missing = False, False
-        for seg in segments:
-            uid = units.unit_id(seg["id"], base)
-            run = self.speech.usable_run(uid, seg)
-            if run is None:
-                missing = True
-                continue
-            people.update(loads(seg["speakers"]) or [])
-            versions[uid] = _digest([run["id"], seg["speakers"]])
+        partial = False
+        represented = set()
+        groups = list(self._groups(base, *binding["sourceRange"], linked["id"] if linked is not None else None))
+        for run in groups:
+            represented.add(run["segment_id"])
+            people.update(loads(run["speakers"]) or [])
+            versions[run["uid"]] = _digest([run["id"], run["speakers"]])
             for p in units.to_reader(loads(run["result"])["phones"], m):
                 a, b = max(start, p["start"]), min(end, p["end"])
                 if b - a <= 1e-6:
@@ -627,7 +638,7 @@ class VoicebankService:
         if not versions:
             return None
         issues = []
-        if missing:
+        if any(seg["id"] not in represented for seg in segments):
             issues.append("missing-alignment")
         if partial:
             issues.append("clipped-phones")
@@ -636,7 +647,7 @@ class VoicebankService:
             # Preserve the untouched auto analysis separately so it can be compared after repair.
             issues.append("overlapping-phones")
         original = {"start": start, "end": end, "sourceRange": binding["sourceRange"],
-                    "text": " ".join((s["text"] or "").strip() for s in segments).strip(),
+                    "text": self._transcript(segments, groups),
                     "phones": phones, "speaker": next(iter(people)) if len(people) == 1 else ""}
         item = {
             **binding, **original, "id": _digest([asset_id, start, end])[:24], "sampleId": seed["id"], "assetId": asset_id,

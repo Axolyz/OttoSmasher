@@ -33,8 +33,18 @@ otto call speech.preview '{"entry": "samples", "ids": ["<sampleId>", ...]}'   # 
 otto call speech.submit  '{"entry": "samples", "ids": [...]}' --wait
 otto call speech.results '{"jobId": "<job>"}'
 ```
-分析属于段，不属于采样；删采样不删分析。已是最新的段会跳过（`rerunFresh: true` 强制重跑）。
-`speech.sample` 各段的 `boundaryFit` 为 `exact`（原区间）、`trimmed`（收边）、`extended`（扩边）或空（无可用结果）。同文且仍覆盖所有非停顿音素可沿用当前标注。扩边后检查漏音。`speech.preview` 和 `speech.submit` 的 `segments` 入口可传 `readerAssetId`，按采样所在轨选择测量轨。显式指定测量轨的 `assetId` 优先。
+台词分析默认跳过仍适用的结果，`rerunFresh: true` 强制重测。`speech.preview` 和 `speech.submit` 用 `segments` 时，`readerAssetId` 按读取轨选择测量轨，显式 `assetId` 优先。`speech.sample` 按判定区间读采用的发音，`unmatchedSegments` 是待核对的台词。`boundaryFit` 为空时查看 `review`，标注可能仍可用。`extended` 要检查新增声音。
+
+以下示例展示独立建组、查询、停用和恢复。实际写入使用最新返回的 `unitId`、`runId` 和 `version`。
+
+```sh
+otto call speech.annotate '{"assetId":"<track>","start":1.1,"end":1.6,"text":"えっ"}' --wait
+otto call speech.groups '{"assetId":"<track>","start":1.1,"end":1.6}'
+otto call speech.archive '{"unitId":"<group>","version":1}'
+otto call speech.switchHead '{"unitId":"<group>","runId":"<run>","version":2}'
+```
+
+`speech.annotate` 用本轨秒和日语文字创建独立组，成功后直接采用，不建台词。`speech.groups` 按发音或原目标与选区相交查询，返回原片秒。手修或内容有分歧时重测只增加版本，审核后用 `speech.switchHead` 显式采用。`speech.saveManual` 传读取轨 `assetId` 和本轨时间。停用可解除重复发音冲突。版本冲突后重新读取。
 分析完成后应用会在后台准备检索索引（事件 `search.coverage`）。
 
 ## 打标签

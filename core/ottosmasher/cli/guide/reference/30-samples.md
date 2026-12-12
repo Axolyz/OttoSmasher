@@ -33,8 +33,18 @@ otto call speech.preview '{"entry": "samples", "ids": ["<sampleId>", ...]}'   # 
 otto call speech.submit  '{"entry": "samples", "ids": [...]}' --wait
 otto call speech.results '{"jobId": "<job>"}'
 ```
-Analysis belongs to segments, not samples; deleting a sample keeps it. Up-to-date segments are skipped (`rerunFresh: true` forces).
-Each unit in `speech.sample` has `boundaryFit` set to `exact`, `trimmed`, `extended` or null (no usable result). Unchanged text and full coverage of non-pause phones keep the current alignment. Check added audio for missed speech. The `segments` entry of `speech.preview` and `speech.submit` accepts `readerAssetId` to select a measurement track as for a sample on that track. An explicit `assetId` takes precedence.
+Fresh analyses are skipped unless `rerunFresh: true`. For `segments` in `speech.preview` and `speech.submit`, `readerAssetId` chooses the measurement track as for a sample. Explicit `assetId` takes precedence. `speech.sample` reads adopted speech in the judge interval. Review `unmatchedSegments` separately. A null `boundaryFit` can still have usable phones. Inspect `review` and check added audio for `extended`.
+
+Create, inspect, deactivate and restore an independent group. Use the returned `unitId`, `runId` and latest `version` in each write.
+
+```sh
+otto call speech.annotate '{"assetId":"<track>","start":1.1,"end":1.6,"text":"えっ"}' --wait
+otto call speech.groups '{"assetId":"<track>","start":1.1,"end":1.6}'
+otto call speech.archive '{"unitId":"<group>","version":1}'
+otto call speech.switchHead '{"unitId":"<group>","runId":"<run>","version":2}'
+```
+
+`speech.annotate` uses track-local seconds and Japanese text. Success activates a new group without creating a caption. `speech.groups` finds speech spans or original targets overlapping the selection and returns source seconds. Remeasuring a manual or mismatched version adds a candidate. Review it and adopt with `speech.switchHead`. For `speech.saveManual` supply the reader `assetId` and its local times. Deactivate duplicates to resolve conflicts. Reload on version conflict.
 After analysis the app prepares search indexes in the background (event `search.coverage`).
 
 ## Tag

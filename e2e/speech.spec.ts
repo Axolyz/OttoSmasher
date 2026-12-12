@@ -25,7 +25,7 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
     const aid = add.r[0]!.assets[0]!.assetId;
     // 台词 = 文本层的段（所有者 2026-10-09）：采样读判定区间里的段；「なし」那里没有段
     for (const [s, e, n, text] of [[1, 2, "ああ", "あー"], [3, 4, "おと", "♪"], [4.5, 5.5, "なし", ""]] as const) {
-      await req("samples.create", { assetId: aid, start: s, end: e, name: n, nature: "speech" });
+      await req("samples.create", { assetId: aid, start: s - 0.2, end: e + 0.2, name: n, nature: "speech" });
       if (text) await req("segments.add", { sourceId: add.r[0]!.sourceId, start: s, end: e, text });
     }
   }, wav);
@@ -69,7 +69,7 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("speech-results")).toBeHidden();
   // 列表里的分析状态：任务完成后已有的行就地更新，不用点「刷新浏览列表」（所有者 2026-11-05）
-  // 分析属于“段 + 轨”：对齐出来的音素可能伸出采样范围一点 → 已分析 ◐（只读到这段的一部分）
+  // 合成正弦上模型把发音放在字幕之前，采样多留了 200 ms，保证能读到实际发音。
   await expect(rows.filter({ hasText: "ああ" }).getByTestId("row-analysis")).toHaveText(/^(手动截取 · 已分析( ◐)?|\d+ 块( · .*)?)$/); // 索引建好后显示节奏字形 + 音块数
   await expect(rows.filter({ hasText: "おと" }).getByTestId("row-analysis")).toHaveText("手动截取 · 分析失败");
 
@@ -115,7 +115,7 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   }), { timeout: 60000 }).toBe(2);
   await expect(page.getByTestId("speech-status")).toHaveText("人工版本");
 
-  // 选区与音素块同步（所有者 2026-10-12）：先把两个音素放进采样范围（合成正弦的对齐落在采样外），
+  // 选区与音素块同步（所有者 2026-10-12）：先把两个音素放进采样范围（合成正弦的对齐落在台词外），
   // 单击音素 = 选中它；Shift+单击 = 扩展到它；中点在选区里的都高亮；单击假名 = 选中整个 mora
   await page.getByTestId("speech-times").click();
   await times.fill("1.100\t1.500\ta\n1.500\t1.900\ta");
@@ -135,7 +135,7 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await expect.poll(async () => Number(await readout.getAttribute("data-a"))).toBeCloseTo(1.5, 3);
   await expect(morae.nth(1)).toHaveAttribute("data-selected", "true");
   await expect(morae.nth(0)).not.toHaveAttribute("data-selected", "true");
-  // 改字时明确预告手修版本会停用，扩大范围则继续使用，并提示核对新增的声音。
+  // 改字时明确预告手修版本会保留，扩大范围则继续使用，并提示核对新增的声音。
   await page.getByTestId("speech-text-edit").click();
   await page.getByTestId("seg-text").fill("あい");
   await expect(page.getByTestId("seg-impact")).toContainText("手修 1 份");
@@ -147,5 +147,20 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await page.getByTestId("ann-save").click();
   await expect(page.getByTestId("speech-unit-note")).toContainText("新增部分");
   await expect(page.getByTestId("speech-status")).toContainText("人工版本");
+  await page.getByTestId("phoneme-groups").click();
+  const versions = page.getByTestId("phoneme-versions");
+  await versions.getByTestId("phoneme-archive").click();
+  await expect(versions.getByTestId("phoneme-archive")).toHaveCount(0);
+  await versions.getByTestId("phoneme-use").first().click();
+  await expect(versions.getByTestId("phoneme-archive")).toBeVisible();
+  await versions.getByRole("button", { name: "关闭", exact: true }).last().click();
+  await expect(page.getByTestId("speech-status")).toHaveText("人工版本");
+  // 未建台词的声音也可以直接从采样发起标注，任务完成后列表自动刷新。
+  await rows.filter({ hasText: "なし" }).click();
+  await page.getByTestId("phoneme-groups").click();
+  await versions.getByTestId("phoneme-text").fill("えっ");
+  await versions.getByTestId("phoneme-create").click();
+  await expect(versions.getByTestId("phoneme-archive")).toBeVisible({ timeout: 30000 });
+  await expect(versions).toContainText("独立标注");
   await app.close();
 });
