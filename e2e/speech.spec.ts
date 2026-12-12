@@ -135,5 +135,17 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await expect.poll(async () => Number(await readout.getAttribute("data-a"))).toBeCloseTo(1.5, 3);
   await expect(morae.nth(1)).toHaveAttribute("data-selected", "true");
   await expect(morae.nth(0)).not.toHaveAttribute("data-selected", "true");
+  // 改字时明确预告手修版本会停用，扩大范围则继续使用，并提示核对新增的声音。
+  await page.getByTestId("speech-text-edit").click();
+  await page.getByTestId("seg-text").fill("あい");
+  await expect(page.getByTestId("seg-impact")).toContainText("手修 1 份");
+  await page.getByTestId("seg-text").fill("あー");
+  const end = page.getByTestId("ann-end");
+  await end.fill("2.2");
+  await end.press("Tab");
+  await expect(page.getByTestId("seg-impact")).toContainText("新增部分");
+  await page.getByTestId("ann-save").click();
+  await expect(page.getByTestId("speech-unit-note")).toContainText("新增部分");
+  await expect(page.getByTestId("speech-status")).toContainText("人工版本");
   await app.close();
 });

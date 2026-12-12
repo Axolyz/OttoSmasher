@@ -2,16 +2,15 @@
 
 - **音素属于原素材时间线**（所有者 2026-10-12【基线变更】，``core/units.py``）：一句台词只有一份当前音素，原素材上所有含人声的音轨都读它；
   回导成品和从它再加工出来的音轨另有一份。版本、当前头、人工修音素时间都挂在“段 + 原素材 / 回导成品”上；在哪条轨上测的只作记录。
-- 一个操作、统一复用规则（D45）：输入（段文本、辞典、前端、模型、测量音轨与目标区间、容差、输入音频身份）与这段可用的音素完全相同 → 跳过；
-  任何不同 → 重跑。确认框写清“将分析 M 段；N 段已是最新，跳过；K 条无法处理（原因）”。
+- 对可用标注以原测量目标核对指纹。分析语言、段文本、辞典、前端、模型、测量轨、容差或输入音频变了仍需重算。
 - 在哪条轨上测：只在盖住整句、含人声的轨上（对齐要整句）。原片页 = 用户正在看的那条轨（没有就是默认人声轨或原混音）；
   段右键同原片页；采样库 = 默认人声轨，没有就是采样所在的轨（盖不住整句时沿加工链往上第一条盖得住的含人声的轨），再没有用原混音
   （回导来的采样只在它那条加工链里找，最后用回导成品）；结果表重跑 = 当前版本测量用的轨（它不在了用默认）。
   明确选的轨盖不住整句或不含人声 → 写原因不分析，不偷偷换轨。
 - 目标 = 段区间映射到测量音轨，窗口 = 目标两侧各扩展对齐容差，只送这段的文本，不带邻句。
 - 采纳（按顺序）：任务取消 → 不写；段已删或内容（文本、区间）在任务期间变了、其他输入变了 → 只进历史；
-  当前头是人工版本且内容仍与段一致、或当前头已被更新 → 只进历史；否则成为新的当前头。失败结果只进历史。采纳时把结果从测量音轨局部秒换成原素材秒。
-- 段的文本或区间改了之后，旧音素立即停用（读到的采样显示“第 X 段改过，待重新分析”），直到重新分析；人工版本保护也只对内容一致的头生效。
+  当前人工版本仍适用、或头已被更新 → 只进历史；否则成为新头。失败结果只进历史。采纳时换成原素材秒。
+- 同文且覆盖全部非停顿音素的边界调整沿用当前标注，详见 DECISIONS §4。
 - 读取测量没有副作用。
 时钟：存的音素时间是原素材秒；读出来的（采样、原片页音素层）是读取方那条轨的局部秒；采样的 start/end 是资产局部秒；段、判定区间是原片秒。
 """
@@ -28,13 +27,10 @@ from typing import Any
 
 import math
 
-from ..algo import speech as derive
+from .. import lang
 from ..domain.mapping import Mapping
 from ..domain.overlap import overlaps
-from ..lang.ja import dictionary as dict_mod
-from ..lang.ja import frontend as fe_mod
-from ..lang.ja import openjtalk as oj_mod
-from ..models import domino, f0store, fcpe, registry
+from ..models import f0store, fcpe, registry
 from ..store.db import transaction
 from ..store.workspace import Workspace
 from . import assets as assets_mod
@@ -53,6 +49,21 @@ OWNER = units.OWNER
 
 def _sha(obj: Any) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _fingerprint(ver: dict[str, Any], text_version: str, target: list[float], audio: dict[str, Any]) -> str:
+    return _sha({
+        "language": ver["language"], "text": text_version, "dictionary": ver["dictionary"], "frontend": ver["frontend"],
+        "model": ver["model"], "target": [round(t, 6) for t in target], "tolerance": ver["tolerance"], "audio": audio,
+    })
+
+
+def _fresh(use: Any, item: dict[str, Any], ver: dict[str, Any]) -> bool:
+    """仅对已经判定可用的版本沿用原测量目标，其余输入仍逐一核对。"""
+    inputs = loads(use["inputs"])
+    target = inputs.get("target")
+    fp = _fingerprint(ver, item["textVersion"], target, item["audio"]) if target else item["fingerprint"]
+    return inputs.get("fingerprint") == fp
 
 
 def _txt(text: str) -> dict[str, Any]:
@@ -190,31 +201,15 @@ class SpeechService:
                 out[sid] = i
         return out
 
-    def _runs(self, unit: str) -> list[sqlite3.Row]:
-        return self.conn.execute(
-            "SELECT * FROM measure_run WHERE owner_type=? AND owner_id=? AND kind=? ORDER BY created_at DESC, rowid DESC", (OWNER, unit, KIND)
-        ).fetchall()
-
-    def _head_run(self, unit: str) -> str | None:
-        r = self.conn.execute("SELECT run_id FROM measure_head WHERE owner_type=? AND owner_id=? AND kind=?", (OWNER, unit, KIND)).fetchone()
-        return r[0] if r else None
-
     def usable_run(self, unit: str, seg: Any) -> sqlite3.Row | None:
-        """可用的分析：内容与段现在一致的成功版本里，当前头 > 人工 > 最新（文件快照另在读取时核对）。"""
-        return units.pick_usable(self._runs(unit), seg, self._head_run(unit))
+        return units.usable_run(self.conn, unit, seg)
 
-    # ------------------------------------------------------------ 冻结输入
-
-    def _versions(self) -> dict[str, Any]:
+    def _versions(self, language: str | None = None) -> dict[str, Any]:
         values = settings_mod.values(self.conn)
-        d = values["frontend.user_dictionary"]
-        _, sha = registry.locate(domino.MODEL_ID, domino.MODEL_FILE, self.ws.models, self.support_dir)
+        profile = lang.get(language)
         return {
-            "language": "ja",
-            "dictionary": dict_mod.version_of(d["compiled"]),
-            "dictionaryPath": str(self.ws.dictionary / d["compiled"]) if d["compiled"] else None,
-            "frontend": f"{fe_mod.FRONTEND_VERSION}+{oj_mod.TSQYOMI_VERSION}+pyopenjtalk-plus {oj_mod.PYOPENJTALK_VERSION}",
-            "model": {"id": domino.MODEL_ID, "sha256": sha, "decoder": domino.DECODER_VERSION},
+            "language": profile.code,
+            **profile.alignment_versions(self.ws.models, self.support_dir, self.ws.dictionary, values["frontend.user_dictionary"]["compiled"]),
             "tolerance": [float(values["analysis.tolerance_before"]), float(values["analysis.tolerance_after"])],
         }
 
@@ -253,17 +248,13 @@ class SpeechService:
             "ordinal": who["ordinal"] if who["ordinal"] is not None else ref.ordinal,
             "storage": who["storage"],
         }
-        fp_inputs = {
-            "language": ver["language"], "text": txt["version"], "dictionary": ver["dictionary"], "frontend": ver["frontend"],
-            "model": ver["model"], "target": [round(start, 6), round(end, 6)], "tolerance": ver["tolerance"], "audio": audio,
-        }
         return {
             "ownerType": owner_type, "owner": owner, "sample": owner if owner_type == "sample" else None, "asset": asset["id"], "name": name,
             "text": txt["text"], "textSource": txt["source"], "textVersion": txt["version"], "equalsSubtitle": txt["equalsSubtitle"],
             "target": [start, end], "window": [w0, w1], "requested": ver["tolerance"], "actual": [round(start - w0, 6), round(w1 - end, 6)],
             "truncated": [start - before < lo - 1e-9, end + after > hi + 1e-9],
             "file": {"path": ref.path, "ordinal": ref.ordinal, "sample_rate": ref.sample_rate, "channels": ref.channels, "codec": ref.codec, "format": ref.format_name},
-            "frames": [a, b], "audio": audio, "fingerprint": _sha(fp_inputs),
+            "frames": [a, b], "audio": audio, "fingerprint": _fingerprint(ver, txt["version"], [start, end], audio),
         }
 
 
@@ -308,7 +299,7 @@ class SpeechService:
                 out.setdefault(u["unitId"], u)
         return out
 
-    def plan(self, entry: str, ids: list[str], rerun_fresh: bool, asset_id: str | None = None) -> dict[str, Any]:
+    def plan(self, entry: str, ids: list[str], rerun_fresh: bool, asset_id: str | None = None, reader_asset_id: str | None = None) -> dict[str, Any]:
         if entry not in ("source", "segments", "samples", "units"):
             raise CoreError("speech-invalid", reason="not-an-option", field="entry")
         ver = self._versions()
@@ -323,8 +314,11 @@ class SpeechService:
                 if seg is None or seg["deleted"]:
                     blocked.append({"id": sid, "name": sid, "reason": "segment-deleted"})
                     continue
-                track = self._track_for(seg["source_id"], asset_id)
                 try:
+                    if reader_asset_id and not asset_id:
+                        track = self.sample_track(self._asset(reader_asset_id, memo), seg, memo)
+                    else:
+                        track = self._track_for(seg["source_id"], asset_id)
                     if track is None:
                         raise CoreError("speech-blocked", reason="no-track")
                     u = self.segment_unit(seg, track, memo)
@@ -373,26 +367,27 @@ class SpeechService:
             asset = self._asset(u["asset"], memo)
             if asset["origin"] == "stream" or not asset["roles"]:
                 mix += 1
-            head = self._head_run(u["unitId"])
-            it["baseHead"] = head
-            use = units.pick_usable(self._runs(u["unitId"]), u["seg"], head)
-            is_fresh = use is not None and loads(use["inputs"]).get("fingerprint") == it["fingerprint"]
+            head = self._head_row(u["unitId"])
+            it["baseHead"] = head["run_id"] if head else None
+            it["baseVersion"] = head["version"] if head else 0
+            use = units.pick_usable(units.runs_for(self.conn, u["unitId"]), u["seg"], it["baseHead"])
+            is_fresh = use is not None and _fresh(use, it, ver)
             if is_fresh and not rerun_fresh:
                 fresh.append(it)
             else:
                 run.append(it | {"wasFresh": True} if is_fresh else it)
         return {"run": run, "fresh": fresh, "blocked": blocked, "mix": mix, "versions": ver}
 
-    def preview(self, entry: str, ids: list[str], rerun_fresh: bool, asset_id: str | None = None) -> dict[str, Any]:
-        p = self.plan(entry, ids, rerun_fresh, asset_id)
+    def preview(self, entry: str, ids: list[str], rerun_fresh: bool, asset_id: str | None = None, reader_asset_id: str | None = None) -> dict[str, Any]:
+        p = self.plan(entry, ids, rerun_fresh, asset_id, reader_asset_id)
         fresh_all = sum(1 for it in p["run"] if it.get("wasFresh")) + len(p["fresh"])
         return {
             "run": len(p["run"]), "fresh": len(p["fresh"]), "blocked": len(p["blocked"]),
             "blockedList": p["blocked"][:BLOCKED_LIST_MAX], "mixBound": p["mix"], "freshAll": fresh_all,
         }
 
-    def submit(self, entry: str, ids: list[str], rerun_fresh: bool, asset_id: str | None = None, background: bool = False) -> dict[str, Any]:
-        p = self.plan(entry, ids, rerun_fresh, asset_id)
+    def submit(self, entry: str, ids: list[str], rerun_fresh: bool, asset_id: str | None = None, background: bool = False, reader_asset_id: str | None = None) -> dict[str, Any]:
+        p = self.plan(entry, ids, rerun_fresh, asset_id, reader_asset_id)
         if not p["run"]:
             raise CoreError("speech-nothing-to-do", fresh=len(p["fresh"]), blocked=len(p["blocked"]))
         return self._submit_items(p["run"], p["fresh"], p["versions"], background)
@@ -449,20 +444,21 @@ class SpeechService:
 
 
     def save_manual(self, owner: str, version: int, phones: list[dict[str, Any]] | None, text: str | None, asset_id: str | None = None) -> dict[str, Any]:
-        """编辑这句的音素时间 → 新的人工版本并成为当前头（之后的自动重跑不覆盖它，除非段改过）。只能改时间：行数、标签、顺序不变；
-        前一个结束 ≤ 本个开始 < 本个结束 ≤ 窗口终点（不重叠，允许空隙；句中停顿可以零长度）。版本变了要求重新载入；段改过之后不能在旧头上改。
+        """编辑这句的音素时间 → 新的人工版本并成为当前头（之后的自动重跑不覆盖它，除非该版本已不适用）。只能改时间：行数、标签、顺序不变；
+        前一个结束 ≤ 本个开始 < 本个结束 ≤ 窗口终点（不重叠，允许空隙；句中停顿可以零长度）。版本变了要求重新载入；旧头不再适用时不能在它上面改。
         时间是 ``asset_id`` 这条轨（读取方，默认 = 测量用的轨）的局部秒，只含这条轨盖得住的那几个音素；
         被这条轨的边界裁掉的端点没改就保持原值（所有者 2026-10-12：从拉平成品上也能改）。"""
         owner = units.normalize(self.conn, owner)
         head, run, seg = self._head_full(owner)
         if int(head["version"]) != int(version):
             raise CoreError("speech-edit-conflict", expected=int(version), actual=int(head["version"]))
-        if not units.content_matches(run, seg):
+        if not units.boundary_fit(run, seg):
             raise CoreError("speech-edit-invalid", reason="segment-changed")
         if text is not None:
             phones = self.parse_times(text)
         res = loads(run["result"])
         inputs = loads(run["inputs"])
+        profile = lang.get((inputs.get("versions") or {}).get("language", lang.JAPANESE))
         old = res["phones"]
         reader = assets_mod.get(self.conn, asset_id or run["asset_id"])
         m = Mapping.of(reader["mapping"])
@@ -494,7 +490,7 @@ class SpeechService:
                 raise CoreError("speech-edit-invalid", reason="order", line=i)
             prev = b
             ph = {k: v for k, v in o.items() if k not in ("start", "end", "eff", "strength", "_edited")} | {"start": a, "end": b}
-            if o["label"] in derive.EFFECTIVE_LABELS or o.get("orig") in derive.EFFECTIVE_LABELS:
+            if o["label"] in profile.effective_labels or o.get("orig") in profile.effective_labels:
                 ph["eff"] = [a, b]  # 人工版本不收缩
             elif o.get("eff") is not None:
                 ph["eff"] = o["eff"]
@@ -506,7 +502,7 @@ class SpeechService:
             meas = assets_mod.get(self.conn, run["asset_id"])
             mm = Mapping.of(meas["mapping"])
             loc = lambda t: mm.to_local(min(max(t, mm.source_start), mm.source_end))  # noqa: E731
-            strengths = self._strengths(run["asset_id"], loc(float(w0)), loc(float(w1)),
+            strengths = self._strengths(profile, run["asset_id"], loc(float(w0)), loc(float(w1)),
                                         [(p.get("orig", p["label"]), loc(p["start"]), loc(p["end"])) for p in final])
             for p, st in zip(final, strengths, strict=True):
                 if st is not None:
@@ -521,14 +517,14 @@ class SpeechService:
                 " span_start, span_end, seg_start, seg_end, seg_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ok', 1, ?, ?, ?, ?, ?, ?, ?)",
                 (rid, KIND, OWNER, owner, run["asset_id"], run["range_start"], run["range_end"], dumps(inputs | {"manualOf": run["id"], "editedOn": reader["id"]}),
                  dumps(res | {"phones": final}), now_iso(), span[0] if span else None, span[1] if span else None,
-                 run["seg_start"], run["seg_end"], run["seg_text"]),
+                 seg["start"], seg["end"], seg["text"]),
             )
             self.conn.execute("UPDATE measure_head SET run_id=?, version=version+1 WHERE owner_type=? AND owner_id=? AND kind=?", (rid, OWNER, owner, KIND))
         self._changed([owner])
         return {"runId": rid, "version": int(head["version"]) + 1}
 
     def switch_head(self, owner: str, run_id: str, version: int) -> dict[str, Any]:
-        """切换版本：这句内容与段现在一致的成功版本（人工/模型，可能测在不同的轨上）之间换当前头。"""
+        """切换版本：这句当前可用的成功版本（人工/模型，可能测在不同的轨上）之间换当前头。"""
         owner = units.normalize(self.conn, owner)
         head, _cur, seg = self._head_full(owner)
         if int(head["version"]) != int(version):
@@ -536,7 +532,7 @@ class SpeechService:
         r = self.conn.execute("SELECT * FROM measure_run WHERE id=? AND owner_type=? AND owner_id=? AND kind=?", (run_id, OWNER, owner, KIND)).fetchone()
         if r is None or r["status"] != "ok":
             raise CoreError("speech-edit-invalid", reason="not-a-version")
-        if not units.content_matches(r, seg):
+        if not units.boundary_fit(r, seg):
             raise CoreError("speech-edit-invalid", reason="segment-changed")
         with transaction(self.conn):
             self.conn.execute("UPDATE measure_head SET run_id=?, version=version+1 WHERE owner_type=? AND owner_id=? AND kind=?", (run_id, OWNER, owner, KIND))
@@ -570,7 +566,7 @@ class SpeechService:
                 cs.add("measure", sid)
             self.on_change(cs)
 
-    def _strengths(self, asset_id: str, w0: float, w1: float, phones: list[tuple[str, float, float]]) -> list[float | None]:
+    def _strengths(self, profile: lang.LanguageProfile, asset_id: str, w0: float, w1: float, phones: list[tuple[str, float, float]]) -> list[float | None]:
         from ..media import decode as dec
 
         asset, ref, win, media = self._locate(asset_id, w0, w1, None)
@@ -578,7 +574,7 @@ class SpeechService:
         a, b = round(win.to_file(w0) * sr), round(win.to_file(w1) * sr)
         pcm = dec.decode_frames(ref, a, b, cache=self.ws.data / "Cache")
         t0 = win.to_local(a / sr)
-        return derive.onset_strengths(pcm, sr, [(lab, s - t0, e - t0) for lab, s, e in phones])
+        return profile.onset_strengths(pcm, sr, [(lab, s - t0, e - t0) for lab, s, e in phones])
 
     # ------------------------------------------------------------ F0（08 §8.1 第 4 项、10 §10.1：该声音没测过才测）
 
@@ -670,7 +666,7 @@ class SpeechService:
 
     def _head_row(self, owner: str) -> sqlite3.Row | None:
         return self.conn.execute(
-            "SELECT h.run_id, h.version, r.status, r.manual, r.inputs, r.seg_start, r.seg_end, r.seg_text FROM measure_head h JOIN measure_run r ON r.id=h.run_id"
+            "SELECT h.run_id, h.version, r.status, r.manual, r.inputs, r.seg_start, r.seg_end, r.seg_text, r.span_start, r.span_end FROM measure_head h JOIN measure_run r ON r.id=h.run_id"
             " WHERE h.owner_type=? AND h.owner_id=? AND h.kind=?",
             (OWNER, owner, KIND),
         ).fetchone()
@@ -687,7 +683,7 @@ class SpeechService:
         with transaction(self.conn):
             for r in rows:
                 it = items.get(r["idx"])
-                if it is None or it.get("ownerType") != OWNER or not str(it.get("owner", "")).startswith("seg:"):
+                if it is None or it.get("ownerType") != OWNER or not units.is_unit(str(it.get("owner", ""))):
                     continue  # 旧格式（归属采样 / 字幕行 / 手输单元）的任务：不再登记
                 owner = it["owner"]
                 if self.conn.execute("SELECT 1 FROM sound_asset WHERE id=?", (it["asset"],)).fetchone() is None:
@@ -721,9 +717,9 @@ class SpeechService:
                     continue  # 段已删或内容在任务期间变了：只进历史
                 head = self._head_row(owner)
                 if head is not None:
-                    if head["run_id"] != it.get("baseHead"):
+                    if head["run_id"] != it.get("baseHead") or head["version"] != it.get("baseVersion", head["version"]):
                         continue  # 已被更新：只进历史
-                    if head["manual"] and units.content_matches(head, cur):
+                    if head["manual"] and units.boundary_fit(head, cur):
                         continue  # 人工版本（且仍与段一致）：只进历史
                 try:
                     now = self.segment_unit(cur, it["asset"], memo)
@@ -764,6 +760,7 @@ class SpeechService:
     def _run_wire(self, r: sqlite3.Row, version: int, res: dict[str, Any] | None) -> dict[str, Any]:
         inp = loads(r["inputs"])
         return {
+            "language": (inp.get("versions") or {}).get("language", lang.JAPANESE),
             "runId": r["id"], "version": int(version), "status": r["status"], "manual": bool(r["manual"]), "createdAt": r["created_at"],
             "text": inp.get("text"), "textSource": inp.get("textSource"), "window": res.get("window") if res else None,
             "result": res,
@@ -781,7 +778,7 @@ class SpeechService:
         asset = self._asset(asset_id, memo)
         m = Mapping.of(asset["mapping"])
         uid = units.unit_id(seg["id"], units.base_of(asset))
-        runs = self._runs(uid)
+        runs = units.runs_for(self.conn, uid)
         head = self.conn.execute("SELECT run_id, version FROM measure_head WHERE owner_type=? AND owner_id=? AND kind=?", (OWNER, uid, KIND)).fetchone()
         use = units.pick_usable(runs, seg, head["run_id"] if head else None)
         state = "ok"
@@ -803,7 +800,7 @@ class SpeechService:
         return {
             "unitId": uid, "segmentId": seg["id"], "ordinal": ordinal, "name": (seg["text"] or "").replace("\n", " "), "text": seg["text"],
             "speakers": loads(seg["speakers"]), "target": list(target) if target else None, "state": state, "partial": bool(part and use is not None),
-            "head": usable_wire,
+            "head": usable_wire, "boundaryFit": units.boundary_fit(use, seg) if use is not None else None,
             "current": current_wire,
             "headVersion": int(head["version"]) if head else 0,
             "measuredOn": self._measured_on(use["asset_id"], memo) if use is not None else None,
@@ -812,7 +809,7 @@ class SpeechService:
                 {
                     "id": r["id"], "status": r["status"], "manual": bool(r["manual"]), "createdAt": r["created_at"],
                     "error": (loads(r["result"]) or {}).get("error") if r["status"] != "ok" and r["result"] else None, "text": loads(r["inputs"]).get("text"),
-                    "matches": units.content_matches(r, seg),
+                    "matches": units.boundary_fit(r, seg) is not None,
                 }
                 for r in runs
             ],
@@ -865,6 +862,7 @@ class SpeechService:
             return out
         hs = [v["head"] for v in views]
         out["head"] = {
+            "language": hs[0]["language"] if all(h["language"] == hs[0]["language"] for h in hs) else None,
             "runId": "+".join(h["runId"] for h in hs), "version": sum(int(v["headVersion"]) for v in views), "status": "ok",
             "manual": any(h["manual"] for h in hs), "createdAt": max(h["createdAt"] for h in hs),
             "text": text, "textSource": "segments", "window": [start, end], "result": merged,
@@ -906,7 +904,7 @@ class SpeechService:
                 continue
             out.append({
                 "unitId": uid, "segmentId": t["id"], "ordinal": ords.get(t["id"], 0), "name": (t["text"] or "").replace("\n", " "),
-                "runId": r["id"], "manual": bool(r["manual"]), "measuredOn": r["asset_id"],
+                "runId": r["id"], "manual": bool(r["manual"]), "measuredOn": r["asset_id"], "boundaryFit": units.boundary_fit(r, t),
                 "phones": [{"label": p["label"], "start": p["start"], "end": p["end"]} for p in phones],
             })
         return out
@@ -923,7 +921,7 @@ class SpeechService:
         out = []
         for r in rows:
             otype, pname = names.get(r["target"], (None, None))
-            is_seg = str(r["target"]).startswith("seg:")
+            is_seg = units.is_unit(str(r["target"]))
             out.append({"idx": r["idx"], "unitId": r["target"] if is_seg else None, "sampleId": None, "name": pname, "status": r["status"],
                         "error": loads(r["error"]) if r["error"] else None, "deleted": False})
         return out
@@ -941,7 +939,7 @@ class SpeechService:
             if self.usable_run(u["unitId"], seg) is not None:
                 done += 1
                 continue
-            runs = self._runs(u["unitId"])
+            runs = units.runs_for(self.conn, u["unitId"])
             last = runs[0] if runs else None
             if last is not None and last["status"] == "failed" and units.content_matches(last, seg):
                 err = (loads(last["result"]) or {}).get("error") or {} if last["result"] else {}

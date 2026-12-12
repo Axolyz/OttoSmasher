@@ -68,6 +68,7 @@ class EditOp(TypedDict):
     id: NotRequired[str | None]
     version: NotRequired[int | None]
     fields: NotRequired[dict[str, Any] | None]
+    alignmentVersions: NotRequired[dict[str, int]]
 
 
 class EditBatch(TypedDict):
@@ -85,12 +86,22 @@ class EditDiff(TypedDict):
     after: Any
 
 
+class AlignmentImpact(TypedDict):
+    unitId: str
+    runId: str
+    manual: bool
+    nextRunId: str | None
+    boundaryFit: Literal["exact", "trimmed", "extended"] | None
+
+
 class EditChange(TypedDict):
     index: int
     entity: str
     id: str
     op: str
     diffs: list[EditDiff]
+    alignmentImpacts: NotRequired[list[AlignmentImpact]]
+    alignmentVersions: NotRequired[dict[str, int]]
 
 
 class EditPreview(TypedDict):
@@ -2058,7 +2069,7 @@ class SeparationSubmitted(TypedDict):
 
 
 class SpeechPlanParams(TypedDict):
-    # 分析的是“文本层的段 + 具体那条资产”（所有者 2026-10-09）。source = 所选原片的段（不在 OP/ED 里）；segments = 这几段；
+    # 分析归属为台词段与原素材或回导成品。source = 所选原片的段（不在 OP/ED 里）；segments = 这几段；
     # samples = 各采样判定区间读到的段；units = 指定的分析单元（结果表里再发起失败项，在上次测它用的轨上）
     entry: Literal["source", "segments", "samples", "units"]
     ids: list[str]
@@ -2066,6 +2077,8 @@ class SpeechPlanParams(TypedDict):
     rerunFresh: NotRequired[bool]
     # source / segments：用哪条轨（当前查看的轨）；不给 = 默认人声轨（没有就是原混音）
     assetId: NotRequired[str | None]
+    # segments：未指定测量轨时，可按采样所在轨的选轨规则分析
+    readerAssetId: NotRequired[str]
 
 
 class SpeechBlocked(TypedDict):
@@ -2117,6 +2130,7 @@ class SpeechPhone(TypedDict):
     start: float
     end: float
     mora: int | None
+    syllable: NotRequired[int | None]
     word: int | None
     orig: NotRequired[str]
     eff: NotRequired[list[float]]
@@ -2134,10 +2148,17 @@ class SpeechWord(TypedDict):
     end: int | None
     reading: str
     mapped: bool
-    moraStart: int
+    moraStart: NotRequired[int]
+
+
+class SpeechSyllable(TypedDict):
+    label: str
+    tone: NotRequired[str]
+    stress: NotRequired[str]
 
 
 class SpeechResult(TypedDict):
+    syllables: NotRequired[list[SpeechSyllable]]
     phones: list[SpeechPhone]
     morae: list[str]
     words: list[SpeechWord]
@@ -2148,6 +2169,8 @@ class SpeechResult(TypedDict):
 
 
 class SpeechHead(TypedDict):
+    # 采用版本的分析语言，多段合成时不同语言为 null
+    language: str | None
     runId: str
     version: int
     status: str
@@ -2169,7 +2192,7 @@ class SpeechRun(TypedDict):
     createdAt: str
     error: ErrorWire | None
     text: str | None
-    # 这个版本对应的段内容与段现在一致（不一致 = 段改过，停用）
+    # 该版本的文字和发音跨度是否适用于当前段，可用于判断能否手动切换
     matches: NotRequired[bool]
 
 
@@ -2187,6 +2210,7 @@ class SpeechUnit(TypedDict):
     target: list[float] | None
     # ok 可用 / stale 段改过待重新分析 / failed 只有失败记录 / none 还没分析
     state: Literal["ok", "stale", "failed", "none"]
+    boundaryFit: Literal["exact", "trimmed", "extended"] | None
     # 采样只读到这段的一部分（◐）
     partial: bool
     # 可用的音素测在哪条轨上（只作记录）
@@ -2240,6 +2264,7 @@ class AlignedPhone(TypedDict):
 
 
 class AssetAlignment(TypedDict):
+    boundaryFit: Literal["exact", "trimmed", "extended"]
     unitId: str
     segmentId: str
     ordinal: int

@@ -100,6 +100,27 @@ def test_one_analysis_read_by_every_voiced_track(core):
     assert core.samples.get(on_re)["analysis"] == "none" and core.speech.for_asset(re, 0.0, 3.0) == []
 
 
+def test_retiming_checks_reimport_independently_in_source_seconds(core):
+    sid = add_segment(core, 9.5, 12.5, "かん")
+    orig, _ = add_analysis(core, 9.5, 12.5, PHONES, segment_id=sid)
+    other = track(core, "reimport", [[0, 9.5], [3, 12.5]], core.aid)
+    # 回导声音的首音位于原片 10 秒，原混音的首音在 9.6 秒
+    ph = [{"label": "a", "start": .5, "end": 2.5, "mora": 0, "word": 0}]
+    manual, _ = add_analysis(core, 0, 3, ph, asset_id=other, segment_id=sid, manual=True, snapshot={})
+    version = core.conn.execute("SELECT version FROM text_segment WHERE id=?", (sid,)).fetchone()[0]
+    op = {"entity": "segment", "id": sid, "version": version, "fields": {"start": 9.8}}
+    change = core.edits.preview({"ops": [op]})["changes"][0]
+    impacts = {i["runId"]: i["nextRunId"] for i in change["alignmentImpacts"]}
+    assert impacts == {orig: None, manual: manual}
+    op["alignmentVersions"] = change["alignmentVersions"]
+    assert core.edits.apply({"ops": [op]})["changes"] == [change]
+    assert not core.speech.for_asset(core.aid, 9, 13)
+    view = core.speech.for_asset(other, 0, 3)[0]
+    assert view["runId"] == manual and view["phones"][0]["start"] == .5
+    core.edits.undo()
+    assert core.speech.for_asset(core.aid, 9, 13)[0]["runId"] == orig
+
+
 def test_tracks_without_voice_do_not_read_phonemes(core):
     seg = add_segment(core, 9.5, 12.5, "かん")
     add_analysis(core, 9.5, 12.5, PHONES, segment_id=seg)

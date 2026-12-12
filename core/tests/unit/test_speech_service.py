@@ -2,7 +2,7 @@
 
 所有者 2026-10-09【基线变更】：分析属于“文本层的段 + 具体那条资产”；采样不拥有分析，只读与判定区间正长度交叠的所有段在它所在资产上的分析；
 任何一段不可用（没分析 / 段改过）→ 节奏不可用并写明；被采样范围裁掉一部分的非停顿音素标 ◐；两段音素重叠 → 冲突，不自动裁决。
-改了段的文本或边界 → 旧分析立即停用，撤销那次修改立即恢复；人工版本保护只对内容与段一致的头生效。
+只改边界且完整覆盖发音时沿用当前头。改字或切入发音后重算。
 """
 
 from __future__ import annotations
@@ -149,11 +149,104 @@ def test_reuse_adoption_and_stopping_after_edits(core):
     core.conn.execute("UPDATE measure_run SET manual=1 WHERE id=?", (head1,))
     _run(core, [s], rerun=True)
     assert heads(core, u)[0] == head1
-    # 段改过之后：人工保护不再生效，重跑成为新头
+    # 外扩保留人工头，切进发音才允许重算替换
     edit_seg(core, a, end=2.3)
+    _run(core, [s], rerun=True)
+    assert heads(core, u)[0] == head1
+    edit_seg(core, a, start=1.1)
     _run(core, [s])
     head2, _ = heads(core, u)
     assert head2 != head1 and core.samples.get(s)["analysis"] == "partial"  # 段变长到 2.3，被采样范围（到 2.1）裁掉一部分 → ◐
+
+
+def test_boundary_fit_across_readers_and_analysis_plan(core):
+    from ottosmasher.core import text_layer
+
+    a = seg(core, 1, 2)
+    s = sample(core, .5, 3)
+    u = unit(core, a)
+    phones = [{"label": "pau", "start": 1, "end": 1.1, "mora": None, "word": None},
+              {"label": "a", "start": 1.1, "end": 1.9, "mora": 0, "word": 0}]
+    _run(core, [s], phones=lambda _: phones)
+    orig = dict(units.runs_for(core.conn, u)[0])
+    rid = orig["id"]
+    for start, end, fit in [(1.1, 1.9, "trimmed"), (.9, 1.95, "extended"), (.9, 2.4, "extended")]:
+        changes = edit_seg(core, a, start=start, end=end)["changes"]
+        assert changes[0]["alignmentImpacts"] == [
+            {"unitId": u, "runId": rid, "manual": False, "nextRunId": rid, "boundaryFit": fit}]
+        view = core.speech.sample_view(s)["units"][0]
+        assert view["boundaryFit"] == fit and view["head"]["runId"] == rid
+        assert core.speech.for_asset(core.aid, 0, 4)[0]["boundaryFit"] == fit
+        assert core.samples.get(s)["analysis"] == "ok"
+        assert text_layer.list_for_source(core.conn, core.sid, core.aid)["segments"][0]["analysis"] == "ok"
+        sig = core.conn.execute(f"SELECT {units.reads_sql()} FROM sample s JOIN sound_asset a ON a.id=s.asset_id WHERE s.id=?", (s,)).fetchone()[0]
+        assert rid in sig
+        assert core.speech.preview("samples", [s], False)["fresh"] == 1
+        assert core.speech.preview("segments", [a], False, reader_asset_id=core.aid)["fresh"] == 1
+        assert core.speech.preview("units", [u], True)["run"] == 1
+        assert [dict(r) for r in units.runs_for(core.conn, u)] == [orig]
+    # 即使同文、同轴，跨语言不能当成同一测量。
+    assert view["head"]["language"] == "ja"
+    versions = core.speech._versions()
+    core.speech._versions = lambda: versions | {"language": "test"}
+    assert core.speech.preview("samples", [s], False)["run"] == 1
+    core.speech._versions = lambda: versions | {"tolerance": [.3, .4]}
+    assert core.speech.preview("samples", [s], False)["run"] == 1
+    edit_seg(core, a, end=1.89)
+    assert core.samples.get(s)["analysis"] == "stale"
+    assert core.speech.for_asset(core.aid, 0, 4) == []
+    assert text_layer.list_for_source(core.conn, core.sid, core.aid)["segments"][0]["analysis"] == "stale"
+    core.edits.undo()
+    assert core.speech.sample_view(s)["head"]["runId"] == rid
+
+
+def test_manual_retime_preview_versions_and_history(core):
+    a = seg(core, 1, 2)
+    s = sample(core, .5, 3)
+    u = unit(core, a)
+    _run(core, [s])
+    model = heads(core, u)[0]
+    edit_seg(core, a, end=2.2)
+    with pytest.raises(CoreError) as e:
+        core.speech.save_manual(u, 1, None, "1.2\t1.8\ta")
+    assert e.value.code == "speech-edit-conflict"
+    v = core.speech._head_row(u)["version"]
+    m = core.speech.save_manual(u, v, None, "1.2\t1.8\ta")
+    edit_seg(core, a, speakers=["A"])
+    assert core.speech._head_row(u)["version"] == m["version"]
+    assert core.speech.preview("samples", [s], False)["fresh"] == 1
+    edit_seg(core, a, start=1.15, end=1.95)
+    assert core.samples.get(s)["analysis"] == "manual"
+    ver = core.conn.execute("SELECT version FROM text_segment WHERE id=?", (a,)).fetchone()[0]
+    op = {"entity": "segment", "id": a, "version": ver, "fields": {"start": 1.25}}
+    pv = core.edits.preview({"ops": [op]})["changes"][0]
+    assert pv["alignmentImpacts"] == [{"unitId": u, "runId": m["runId"], "manual": True, "nextRunId": None, "boundaryFit": None}]
+    op["alignmentVersions"] = pv["alignmentVersions"]
+    core.speech.save_manual(u, pv["alignmentVersions"][u], None, "1.3\t1.8\ta")
+    with pytest.raises(CoreError) as e:
+        core.edits.apply({"ops": [op]})
+    assert e.value.code == "speech-edit-conflict"
+    edit_seg(core, a, start=.9, end=2.1)
+    core.speech.switch_head(u, model, core.speech._head_row(u)["version"])
+    assert core.samples.get(s)["analysis"] == "ok"
+    # 旧手修版能完整落入新区间，但不是当前头，不能因模型版失效就自动启用
+    edit_seg(core, a, start=1.1)
+    assert core.samples.get(s)["analysis"] == "stale"
+    assert core.speech.sample_view(s)["head"] is None
+    core.speech.switch_head(u, m["runId"], core.speech._head_row(u)["version"])
+    assert core.samples.get(s)["analysis"] == "manual"
+    edit_seg(core, a, start=2.2, end=2.8)
+    assert core.samples.get(s)["analysis"] == "stale"
+
+
+def test_missing_span_requires_exact_match(core):
+    a = seg(core, 1, 2)
+    s = sample(core, .5, 3)
+    _run(core, [s])
+    core.conn.execute("UPDATE measure_run SET span_start=NULL, span_end=NULL")
+    assert core.samples.get(s)["analysis"] == "ok"
+    edit_seg(core, a, start=.9)
+    assert core.samples.get(s)["analysis"] == "stale" and core.speech.sample_view(s)["head"] is None
 
 
 def test_reading_rules_partial_merge_missing_conflict(core):
@@ -225,7 +318,7 @@ def test_manual_edits_belong_to_the_segment_and_follow_samples(core):
     edit_seg(core, a, text="あい")
     with pytest.raises(CoreError) as e:
         core.speech.save_manual(u, sw["version"], None, ".1\t.5\ta\n.5\t.8\ta")
-    assert e.value.args_["reason"] == "segment-changed"
+    assert e.value.code == "speech-edit-conflict"
     # 删采样不删分析（P9）
     core.edits.undo()
     core.samples.delete([s1])

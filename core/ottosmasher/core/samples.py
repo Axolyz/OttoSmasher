@@ -112,11 +112,7 @@ class SampleService:
         for sid in segment_ids:
             seg = self.conn.execute('SELECT id, start, "end", text FROM text_segment WHERE id=?', (sid,)).fetchone()
             uid = units.unit_id(sid, base)
-            runs = self.conn.execute(
-                "SELECT * FROM measure_run WHERE owner_type=? AND owner_id=? AND kind='alignment' ORDER BY created_at DESC, rowid DESC", (units.OWNER, uid)
-            ).fetchall()
-            head = self.conn.execute("SELECT run_id FROM measure_head WHERE owner_type=? AND owner_id=? AND kind='alignment'", (units.OWNER, uid)).fetchone()
-            use = units.pick_usable(runs, seg, head[0] if head else None) if seg is not None else None
+            use = units.usable_run(self.conn, uid, seg) if seg is not None else None
             if use is None:
                 return None
             res = loads(use["result"]) or {}

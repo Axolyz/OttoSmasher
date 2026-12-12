@@ -435,6 +435,7 @@ _BOOL_COLUMNS = {"starred", "deleted", "user_edited", "independent", "bind_pictu
 SEGMENT_MAX = 120.0
 # 段内容（分析对应的东西）：改了这些 → 段改过，旧分析停用
 SEGMENT_CONTENT = ("text", "start", "end")
+ALIGNMENT_FIELDS = {*SEGMENT_CONTENT, "deleted"}
 
 
 # ---------------------------------------------------------------- 编辑服务
@@ -621,6 +622,14 @@ class EditService:
             plan.append(
                 {"index": i, "entity": entity, "id": entity_id, "op": "update", "version": version, "diffs": diffs}
             )
+            if entity == "segment" and not internal and ALIGNMENT_FIELDS.intersection(diffs):
+                from . import units
+
+                impact = units.edit_impact(self.conn, entity_id, new)
+                expected_heads = op.get("alignmentVersions")
+                if expected_heads is not None and expected_heads != impact["alignmentVersions"]:
+                    raise CoreError("speech-edit-conflict", expected=expected_heads, actual=impact["alignmentVersions"])
+                plan[-1]["impact"] = impact
         self._check_defaults_keep_roles(plan)
         return plan
 
@@ -807,6 +816,10 @@ class EditService:
             else:
                 before = {n: d[0] for n, d in p["diffs"].items()}
                 version_after = self._update(spec, p["id"], after, p["version"], ts)
+                if p["entity"] == "segment" and ALIGNMENT_FIELDS.intersection(after):
+                    from . import units
+
+                    units.invalidate_editors(self.conn, p["id"])
             self.conn.execute(
                 "INSERT INTO edit_change(edit_id, idx, entity, entity_id, op, before, after, version_before, version_after)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1102,6 +1115,7 @@ def facet_of(tag: str) -> str:
 
 def _wire(p: dict[str, Any]) -> dict[str, Any]:
     return {
+        **p.get("impact", {}),
         "index": p["index"],
         "entity": p["entity"],
         "id": p["id"],

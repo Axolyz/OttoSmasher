@@ -10,7 +10,7 @@
 
 1. 用带词时间的转写（例如 audio-mcp 的 `audio_transcribe`）或音量起止，粗定位语音，再结合整句与相邻对白核对边界。从导出文件得到的时间，按它的 `mapping` 换回原片（`otto guide export`）。
 2. 用 `speech.align` 给出的首尾音素时间辅助精修，它不会写入资料库。窗口前后可先各留 0.1–0.2 秒，并用分离后的人声，它比原混音稳定；最终边界再对照实际语音。
-3. 用 `edits.apply` 把段写回去（见 `otto describe edits.apply`）。很多段放进同一批，这样一次就能撤销。
+3. 用 `edits.preview` 检查 `alignmentImpacts`，尤其是会停用的手修版本。把每段的 `alignmentVersions` 和段版本一起交给 `edits.apply`。多段可以一次提交、一次撤销。库内校对不改外部文件。
 
 ## 窗口不对的迹象
 

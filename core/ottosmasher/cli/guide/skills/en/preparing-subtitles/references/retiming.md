@@ -10,7 +10,7 @@ Subtitles in another language can help estimate the overall offset; loudness, tr
 
 1. Roughly locate the speech with a transcript with word times (such as audio-mcp's `audio_transcribe`) or loudness on/offsets, then check boundaries against the full sentence and neighbouring dialogue. Times from an exported file map back through its `mapping` (`otto guide export`).
 2. Use the first and last phoneme times from `speech.align` to help refine the window; it stores nothing. Start with 0.1–0.2 s of margin on each side and use separated vocals, which are steadier than the original mix, then compare the final boundaries with the actual speech.
-3. Write the segments back with `edits.apply` (see `otto describe edits.apply`). Put many updates in one batch, so they make one undo.
+3. Use `edits.preview` to inspect `alignmentImpacts`, especially manual versions that would stop being used. Pass each segment's `alignmentVersions` and segment version to `edits.apply`. Batch related changes for one undo. Leave external files untouched during library review.
 
 ## Signs the window is wrong
 

@@ -34,6 +34,7 @@ otto call speech.submit  '{"entry": "samples", "ids": [...]}' --wait
 otto call speech.results '{"jobId": "<job>"}'
 ```
 分析属于段，不属于采样；删采样不删分析。已是最新的段会跳过（`rerunFresh: true` 强制重跑）。
+`speech.sample` 各段的 `boundaryFit` 为 `exact`（原区间）、`trimmed`（收边）、`extended`（扩边）或空（无可用结果）。同文且仍覆盖所有非停顿音素可沿用当前标注。扩边后检查漏音。`speech.preview` 和 `speech.submit` 的 `segments` 入口可传 `readerAssetId`，按采样所在轨选择测量轨。显式指定测量轨的 `assetId` 优先。
 分析完成后应用会在后台准备检索索引（事件 `search.coverage`）。
 
 ## 打标签

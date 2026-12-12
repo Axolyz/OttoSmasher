@@ -8,8 +8,7 @@
 - 只在盖住整句的音轨上测（对齐要整句），所以没有“半句分析”。
 - 不含人声的音轨不读音素（所有者 2026-10-12）：含人声 = 开着“人声”角色，或者一个角色都没开、又不是从分离声部来的（原混音以及从它截取 / 拉平 / 回导的）。
   按角色在读取时判断，不存。
-- 每个分析版本记下分析时的段内容（``seg_start / seg_end / seg_text``）。段的文本或区间改了 → 这些版本停用，直到重新分析；撤销那次修改 → 立即恢复。
-- **可用的音素**（一段在一个归属上）：内容与段现在一致的成功版本里，优先当前头，其次人工版本，再其次最新的。
+- 分析版本保留当时的段内容。当前头可沿用到同文且仍覆盖全部非停顿音素的新区间；其他版本只精确匹配，人工优先，其次最新。
 - 采样只读取：读与判定区间正长度交叠的所有段的音素；任何一段没有可用音素 → 节奏不可用并写明缺哪段；
   音素裁到采样范围，被裁掉一部分的非停顿音素标 ◐；两段的非停顿音素在采样范围内交叠 → 冲突（不自动裁决）。
 """
@@ -21,20 +20,32 @@ from collections.abc import Callable
 from typing import Any
 
 from ..domain.mapping import FULL_TRACK_TOLERANCE, Mapping
+from ..domain.phonemes import EPS, merge as merge, span_of as span_of
 from .edits import SEGMENT_MAX, loads
 from .errors import CoreError
 
 OWNER = "asset_text"
-EPS = 1e-6
 
 
 def unit_id(segment: str, base: str) -> str:
     return f"seg:{segment}@{base}"
 
 
+def unit_prefix(segment_id: str) -> tuple[str, str]:
+    """段下所有归属的索引范围。"""
+    return unit_id(segment_id, ""), f"seg:{segment_id}A"
+
+
+SEGMENT_OWNER_SQL = "r.owner_id >= 'seg:' || {t}.id || '@' AND r.owner_id < 'seg:' || {t}.id || 'A'"
+
+
+def is_unit(unit: str) -> bool:
+    return unit.startswith("seg:") and "@" in unit
+
+
 def parse(unit: str) -> tuple[str, str]:
     """``seg:<段>@<x>`` → (段, x)；x 是原素材、回导成品，或（界面按采样所在音轨拼的）某条音轨，用 ``normalize`` 换成归属。"""
-    if not unit.startswith("seg:") or "@" not in unit:
+    if not is_unit(unit):
         raise CoreError("speech-blocked", reason="not-a-unit")
     seg, rest = unit[len("seg:") :].split("@", 1)
     return seg, rest
@@ -115,21 +126,92 @@ def content_matches(run: Any, seg: Any) -> bool:
         run["seg_text"] is not None
         and run["seg_text"] == seg["text"]
         and run["seg_start"] is not None
+        and run["seg_end"] is not None
         and abs(float(run["seg_start"]) - float(seg["start"])) < EPS
         and abs(float(run["seg_end"]) - float(seg["end"])) < EPS
     )
 
 
-def pick_usable(runs: list[Any], seg: Any, head_run: str | None) -> Any | None:
-    """一段在一个归属上的可用版本：内容一致的成功版本里，当前头 > 人工 > 最新。``runs`` 按 created_at、rowid 降序。"""
-    ok = [r for r in runs if r["status"] == "ok" and content_matches(r, seg)]
-    if not ok:
+def boundary_fit(run: Any, seg: Any) -> str | None:
+    """可否沿用既有标注。只比较原片秒，不修改测量输入，也不表示新增范围已经过检查。"""
+    if content_matches(run, seg):
+        return "exact"
+    if run["seg_text"] is None or run["seg_text"] != seg["text"]:
         return None
-    for r in ok:
-        if r["id"] == head_run:
+    lo, hi = run["span_start"], run["span_end"]
+    if lo is None or hi is None or hi <= lo or lo + EPS < seg["start"] or hi > seg["end"] + EPS:
+        return None
+    if run["seg_start"] is None or run["seg_end"] is None:
+        return None
+    return "extended" if seg["start"] < run["seg_start"] - EPS or seg["end"] > run["seg_end"] + EPS else "trimmed"
+
+
+def pick_usable(runs: list[Any], seg: Any, head_run: str | None) -> Any | None:
+    """与 _pick_sql 一致。历史版本须精确匹配，避免扩大范围时意外启用旧标注。"""
+    fallback = None
+    for r in runs:  # created_at、rowid 降序
+        if r["status"] != "ok":
+            continue
+        if r["id"] == head_run and boundary_fit(r, seg):
             return r
-    manual = [r for r in ok if r["manual"]]
-    return manual[0] if manual else ok[0]
+        if content_matches(r, seg) and (fallback is None or (r["manual"] and not fallback["manual"])):
+            fallback = r
+    return fallback
+
+
+def edit_impact(conn: sqlite3.Connection, sid: str, fields: dict[str, Any]) -> dict[str, Any]:
+    """编辑前后各归属实际读取的版本，只取元数据。没有可用版本也返回头版本，供提交时检查。"""
+    groups: dict[str, list[sqlite3.Row]] = {}
+    versions: dict[str, int] = {}
+    for r in conn.execute(
+        "SELECT r.owner_id, r.id, r.status, r.manual, r.seg_text, r.seg_start, r.seg_end, r.span_start, r.span_end,"
+        " h.run_id, h.version FROM measure_run r LEFT JOIN measure_head h"
+        " ON h.owner_id=r.owner_id AND h.owner_type=r.owner_type AND h.kind=r.kind"
+        " WHERE r.owner_type=? AND r.kind='alignment' AND r.owner_id>=? AND r.owner_id<? AND r.status='ok'"
+        " ORDER BY r.created_at DESC, r.rowid DESC", (OWNER, *unit_prefix(sid)),
+    ):
+        groups.setdefault(r["owner_id"], []).append(r)
+        if r["version"] is not None:
+            versions[r["owner_id"]] = r["version"]
+    impacts = []
+    if groups:
+        before = dict(conn.execute('SELECT start, "end", text, deleted FROM text_segment WHERE id=?', (sid,)).fetchone())
+        after = before | fields
+        for uid, rows in groups.items():
+            head = rows[0]["run_id"]
+            old = None if before["deleted"] else pick_usable(rows, before, head)
+            if old is None:
+                continue
+            new = None if after["deleted"] else pick_usable(rows, after, head)
+            impacts.append({
+                "unitId": uid, "runId": old["id"], "manual": bool(old["manual"]),
+                "nextRunId": new["id"] if new else None, "boundaryFit": boundary_fit(new, after) if new else None,
+            })
+    return {"alignmentImpacts": impacts, "alignmentVersions": versions}
+
+
+def invalidate_editors(conn: sqlite3.Connection, sid: str) -> None:
+    """时间或文字变化使已打开的手修草稿过期。保留当前版本指向。"""
+    conn.execute(
+        "UPDATE measure_head SET version=version+1 WHERE owner_type=? AND kind='alignment' AND owner_id>=? AND owner_id<?",
+        (OWNER, *unit_prefix(sid)),
+    )
+
+
+def runs_for(conn: sqlite3.Connection, unit: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM measure_run WHERE owner_type=? AND owner_id=? AND kind='alignment' ORDER BY created_at DESC, rowid DESC",
+        (OWNER, unit),
+    ).fetchall()
+
+
+def head_id(conn: sqlite3.Connection, unit: str) -> str | None:
+    r = conn.execute("SELECT run_id FROM measure_head WHERE owner_type=? AND owner_id=? AND kind='alignment'", (OWNER, unit)).fetchone()
+    return r[0] if r else None
+
+
+def usable_run(conn: sqlite3.Connection, unit: str, seg: Any) -> sqlite3.Row | None:
+    return pick_usable(runs_for(conn, unit), seg, head_id(conn, unit))
 
 
 # ---------------------------------------------------------------- 时间换算：测量音轨局部秒 → 原素材秒（采纳时）；原素材秒 → 读取方本轨（读取时）
@@ -195,8 +277,19 @@ def _runs(a: str, extra: str = "") -> str:
     )
 
 
+_HEAD = "(SELECT h.run_id FROM measure_head h WHERE h.owner_type = 'asset_text' AND h.owner_id = r.owner_id AND h.kind = 'alignment')"
+
+
 def _usable(a: str) -> str:
-    return _runs(a, " AND r.status = 'ok' AND r.seg_text = t.text AND abs(r.seg_start - t.start) < 1e-6 AND abs(r.seg_end - t.\"end\") < 1e-6")
+    return _runs(a, f""" AND r.status = 'ok' AND r.seg_text = t.text AND (
+        (abs(r.seg_start - t.start) < {EPS} AND abs(r.seg_end - t."end") < {EPS})
+        OR (r.id = {_HEAD} AND r.seg_start IS NOT NULL AND r.seg_end IS NOT NULL
+            AND r.span_end > r.span_start AND r.span_start + {EPS} >= t.start AND r.span_end <= t."end" + {EPS}))""")
+
+
+def _pick_sql(a: str, field: str) -> str:
+    return (f"(SELECT {field} {_usable(a)} ORDER BY (r.id = {_HEAD}) DESC,"
+            " r.manual DESC, r.created_at DESC, r.rowid DESC LIMIT 1)")
 
 
 def state_sql(s: str = "s", a: str = "a") -> str:
@@ -207,7 +300,7 @@ def state_sql(s: str = "s", a: str = "a") -> str:
         f"SELECT EXISTS (SELECT 1 {_usable(a)}) AS u,"
         f" EXISTS (SELECT 1 {_runs(a, ' AND r.status = ' + chr(39) + 'ok' + chr(39))}) AS ok,"
         f" EXISTS (SELECT 1 {_runs(a, ' AND r.status = ' + chr(39) + 'failed' + chr(39))}) AS fl,"
-        f" EXISTS (SELECT 1 {_usable(a)} AND r.manual = 1) AS man,"
+        f" {_pick_sql(a, 'r.manual')} AS man,"
         f" ({s}.src_start > t.start + 1e-6 OR {s}.src_end < t.\"end\" - 1e-6) AS part"
         f" FROM text_segment t WHERE {_segs(s, a)}"
     )
@@ -224,94 +317,8 @@ def state_sql(s: str = "s", a: str = "a") -> str:
 def reads_sql(s: str = "s", a: str = "a", *, full_range: bool = False) -> str:
     """采样读到的段与各段用的音素版本的签名（检索索引的失效键、固定结果的“分析变了”判断）：
     段的编号、区间、文本、说话人 + 可用版本（没有 = '-'）。没有读到段、或采样所在的轨不含人声 → NULL。"""
-    pick = (
-        f"(SELECT r.id || ':' || r.manual {_usable(a)}"
-        " ORDER BY (r.id = (SELECT h.run_id FROM measure_head h WHERE h.owner_type = 'asset_text' AND h.owner_id = r.owner_id AND h.kind = 'alignment')) DESC,"
-        " r.manual DESC, r.created_at DESC, r.rowid DESC LIMIT 1)"
-    )
+    pick = _pick_sql(a, "r.id || ':' || r.manual")
     return (
         f"(CASE WHEN {voiced_sql(a)} THEN (SELECT group_concat(x, ',') FROM (SELECT t.id || '|' || t.start || '|' || t.\"end\" || '|' || t.text || '|' || t.speakers || '|' || COALESCE("
         f"{pick}, '-') AS x FROM text_segment t WHERE {_segs(s, a, full_range=full_range)} ORDER BY t.start, t.\"end\", t.id)) END)"
     )
-
-
-# ---------------------------------------------------------------- 合并：采样读到的几段 → 一个结果（裁到采样范围）
-
-
-def _span(phones: list[dict[str, Any]]) -> tuple[float, float] | None:
-    sp = [p for p in phones if p["label"] != "pau"]
-    return (float(sp[0]["start"]), float(sp[-1]["end"])) if sp else None
-
-
-def span_of(result: dict[str, Any] | None) -> tuple[float, float] | None:
-    """一次成功结果的音素跨度（首个到末个非停顿音素）。"""
-    return _span(result["phones"]) if result and result.get("phones") else None
-
-
-def clip(phones: list[dict[str, Any]], start: float, end: float) -> list[dict[str, Any]]:
-    """裁到 [start, end)；被裁掉一部分的非停顿音素标 ``clipped``（◐）。"""
-    out = []
-    for p in phones:
-        if not (p["end"] > start and p["start"] < end):
-            continue
-        a, b = max(float(p["start"]), start), min(float(p["end"]), end)
-        q = p | {"start": a, "end": b}
-        if p["label"] != "pau" and (a > float(p["start"]) + EPS or b < float(p["end"]) - EPS):
-            q["clipped"] = True
-        out.append(q)
-    return out
-
-
-def merge(units: list[dict[str, Any]], start: float, end: float) -> dict[str, Any]:
-    """几段（各自的可用分析：``result`` 里有 phones / morae / words）合成一个结果，音素裁到 [start, end)。
-
-    每个输入带 ``unitId``、``ordinal``（段在文本层里的序号）。按首个非停顿音素排序；两段的非停顿音素在范围内正长度交叠 →
-    ``{"conflict": {a, b, start, end, units}}``（a、b 是序号，start–end 是交叠区间的读取方本轨局部秒；不自动裁决）。
-    每段去掉首尾停顿，段间空隙补一个停顿；第一段前、最后一段后的停顿保留。mora、词的序号按段依次平移；每个音素记下来自第几个输入（``seg``）。
-    """
-    parts = []
-    for i, u in enumerate(units):
-        phones = list(u["result"]["phones"])
-        sp = _span(phones)
-        if sp is None:
-            continue
-        parts.append((sp, i, u, phones))
-    parts.sort(key=lambda x: (x[0][0], x[0][1]))
-    speech = [clip([p for p in ph if p["label"] != "pau"], start, end) for _, _, _, ph in parts]
-    for i in range(len(parts)):
-        for j in range(i + 1, len(parts)):
-            for x in speech[i]:
-                for y in speech[j]:
-                    a, b = max(x["start"], y["start"]), min(x["end"], y["end"])
-                    if b - a > EPS:
-                        ua, ub = parts[i][2], parts[j][2]
-                        oa, ob = sorted((ua.get("ordinal") or 0, ub.get("ordinal") or 0))
-                        return {"conflict": {"a": oa, "b": ob, "start": round(float(a), 6), "end": round(float(b), 6), "units": [ua["unitId"], ub["unitId"]]}}
-    phones: list[dict[str, Any]] = []
-    morae: list[str] = []
-    words: list[Any] = []
-    for k, (sp, idx, u, ph) in enumerate(parts):
-        res = u["result"]
-        mo, wo = len(morae), len(words)
-        lo = 0 if k == 0 else next(n for n, p in enumerate(ph) if p["label"] != "pau")
-        hi = len(ph) if k == len(parts) - 1 else max(n for n, p in enumerate(ph) if p["label"] != "pau") + 1
-        if k > 0 and phones and sp[0] > phones[-1]["end"] + EPS:
-            phones.append({"label": "pau", "start": phones[-1]["end"], "end": sp[0], "mora": None, "word": None, "seg": idx})
-        for p in ph[lo:hi]:
-            q = dict(p)
-            if q.get("mora") is not None:
-                q["mora"] = int(q["mora"]) + mo
-            if q.get("word") is not None:
-                q["word"] = int(q["word"]) + wo
-            q["seg"] = idx
-            phones.append(q)
-        morae += list(res.get("morae") or [])
-        words += [w | {"moraStart": int(w["moraStart"]) + mo} if w.get("moraStart") is not None else w for w in res.get("words") or []]
-    out_phones = clip(phones, start, end)
-    if len(parts) == 1:  # 只读到一段：其余字段（前端、对齐器信息）照搬
-        return parts[0][2]["result"] | {"phones": out_phones, "morae": morae, "words": words}
-    return {"phones": out_phones, "morae": morae, "words": words, "frontend": {}}
-
-
-def partial(span: tuple[float, float] | None, start: float, end: float) -> bool:
-    return span is not None and (span[0] < start - EPS or span[1] > end + EPS)

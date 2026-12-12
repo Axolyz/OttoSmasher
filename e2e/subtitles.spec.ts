@@ -84,7 +84,10 @@ test("导入到文本层：预览、部分导入、再导入、受保护跳过�
   await expect(confirm).toContainText("改过");
   await confirm.getByTestId("confirm-ok").click();
   await expect(rows.nth(0)).toContainText("强制替换 1 个已有");
+  // 确认框退场期间仍会接收 Escape，等它卸载后再关导入面板。
+  await expect(confirm).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
 
   // 撤销（撤销文本修改、再撤销导入）→ 全部回到新增
   await page.getByTestId("undo").click();

@@ -71,6 +71,7 @@ OP/ED 类型可在 `options` 中显式指定：`{"opedConfirm": [{"index": 0, "k
 - 默认人声 / 音效轨必须盖住整个原素材，局部声部不能当默认轨。但需要指定音轨的地方都能直接给它：
   `speech.preview` / `speech.submit` 加 `"assetId"` 就用那条轨分析（只分析落在它范围里的段），`samples.create`、`exports.wav`、原始能力也都收 `assetId`。
 - 一句台词的音素只有一份，属于原素材的时间线：不论用哪条轨分析，原混音、整轨人声、局部声部上都读同一份。
+- 库内改轴先用 `edits.preview`。每项 `alignmentImpacts` 给出原版本 `runId`、是否手修 `manual`、修改后可读的 `nextRunId`（空表示没有）。提交 `edits.apply` 时将对应项的 `alignmentVersions` 原样带回同一条操作，同时保留段的 `version`。发生冲突时重新读取再判断。编辑不写外部字幕。
 - 一个文件有多条音频流时，只有“分析音轨”参与（主题 `concepts`）。
 
 ## 任务与队列

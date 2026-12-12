@@ -25,7 +25,6 @@ from . import settings as settings_mod
 from .edits import SEGMENT_MAX, ChangeSet, EditService, loads
 from . import assets as assets_mod
 from . import units
-from .units import content_matches
 from .errors import CoreError
 
 SPEAKER_STATUS_MULTI = "speaker-status:\u591a\u4eba\u672a\u5206\u6bb5"
@@ -42,14 +41,9 @@ def speaker_tags(speakers: Iterable[str]) -> list[str]:
     return [*(f"participants:{n}" for n in names), SPEAKER_STATUS_MULTI]
 
 
-def unit_prefix(segment_id: str) -> tuple[str, str]:
-    """``seg:<段>@`` 开头的分析归属的区间（索引友好的前缀查询：'@' 之后是 'A'）。"""
-    return f"seg:{segment_id}@", f"seg:{segment_id}A"
-
-
 MANUAL_SQL = (
     "EXISTS (SELECT 1 FROM measure_run r WHERE r.owner_type = 'asset_text' AND r.kind = 'alignment'"
-    " AND r.owner_id >= 'seg:' || {t}.id || '@' AND r.owner_id < 'seg:' || {t}.id || 'A' AND r.manual = 1)"
+    f" AND {units.SEGMENT_OWNER_SQL} AND r.manual = 1)"
 )
 """段在任一条轨上有人工音素时间版本（受保护的第二个标记）。"""
 
@@ -81,14 +75,15 @@ def _analysis_states(conn: sqlite3.Connection, asset_id: str, segs: list[sqlite3
         return out
     base = units.base_of(a)
     for t in segs:
+        uid = units.unit_id(t["id"], base)
         rows = conn.execute(
-            "SELECT status, seg_start, seg_end, seg_text FROM measure_run WHERE owner_type='asset_text' AND kind='alignment' AND owner_id=?",
-            (units.unit_id(t["id"], base),),
+            "SELECT id, status, manual, seg_start, seg_end, seg_text, span_start, span_end FROM measure_run"
+            " WHERE owner_type='asset_text' AND kind='alignment' AND owner_id=? ORDER BY created_at DESC, rowid DESC",
+            (uid,),
         ).fetchall()
-        oks = [r for r in rows if r["status"] == "ok"]
-        if any(content_matches(r, t) for r in oks):
+        if units.pick_usable(rows, t, units.head_id(conn, uid) if rows else None) is not None:
             out[t["id"]] = "ok"
-        elif oks:
+        elif any(r["status"] == "ok" for r in rows):
             out[t["id"]] = "stale"
         elif rows:
             out[t["id"]] = "failed"

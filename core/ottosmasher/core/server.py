@@ -135,14 +135,14 @@ class Core:
           lambda p: {"active": self.jobs.active_count(include_background=False)})
         r("app.quit", "app", T.QuitParams, T.Quit, "Cancel jobs and stop Core.", self._quit)
         # ---- 编辑通道、任务
-        r("edits.preview", "read", T.EditBatchParams, T.EditPreview, "Validate an edit batch and show its changes without writing.", lambda p: self.edits.preview(p["batch"]))
+        r("edits.preview", "read", T.EditBatchParams, T.EditPreview, "Validate an edit batch and show changes, including affected alignment versions, without writing.", lambda p: self.edits.preview(p["batch"]))
         r("edits.history", "read", T.EditHistoryParams, list[T.EditHistoryItem],
           "Edit records, newest first; filter by actor kind or by command-line session.",
           lambda p: self.edits.history(p.get("session"), p.get("actorKind"), int(p.get("limit", 50))))
         r("edits.undoSession", "write", T.SessionParams, T.SessionUndone,
           "Undo everything one command-line session changed, newest first; stops at the first edit changed again afterwards and reports it.",
           lambda p: self.edits.undo_session(str(p["session"])))
-        r("edits.apply", "write", T.EditBatchParams, T.EditApplied, "Apply an edit batch atomically (undoable). Remove a segment with fields {\"deleted\": true}. Changing a segment's text or bounds retires its old analysis; it is re-analysed automatically only if the setting analysis.auto_rerun_segments is on.", lambda p: self.edits.apply(p["batch"]))
+        r("edits.apply", "write", T.EditBatchParams, T.EditApplied, "Apply an edit batch atomically (undoable). Remove a segment with fields {\"deleted\": true}. Retiming keeps the current alignment if all non-pause phones still fit. Changing text or cutting speech can require re-analysis (analysis.auto_rerun_segments).", lambda p: self.edits.apply(p["batch"]))
         r("edits.undo", "write", T.NoParams, T.EditUndone, "Undo the latest edit that can be undone safely.", lambda p: self.edits.undo())
         r("edits.undoOne", "write", T.EditIdParams, T.EditUndone,
           "Undo one specific edit from the history, if nothing it changed was edited again afterwards (edits.history marks it undoable).",
@@ -385,9 +385,9 @@ class Core:
         # ---- 语音分析（08 §8.4）
         r("speech.preview", "read", T.SpeechPlanParams, T.SpeechPreview,
           "What a speech analysis would do: M segments to analyze (each on a track covering the whole segment), N up to date (skipped), K blocked with reasons.",
-          lambda p: self.speech.preview(p["entry"], list(p["ids"]), bool(p.get("rerunFresh", False)), p.get("assetId")))
+          lambda p: self.speech.preview(p["entry"], list(p["ids"]), bool(p.get("rerunFresh", False)), p.get("assetId"), reader_asset_id=p.get("readerAssetId")))
         r("speech.submit", "job", T.SpeechPlanParams, T.JobSummary, "Queue a speech analysis job; read per-item results with speech.results.",
-          lambda p: self.speech.submit(p["entry"], list(p["ids"]), bool(p.get("rerunFresh", False)), p.get("assetId")))
+          lambda p: self.speech.submit(p["entry"], list(p["ids"]), bool(p.get("rerunFresh", False)), p.get("assetId"), reader_asset_id=p.get("readerAssetId")))
         r("speech.saveManual", "write", T.SpeechManualParams, T.SpeechHeadRef,
           "Save edited phoneme times of a segment (as seen on a track) as a new manual version of its one shared analysis (times only; labels/order fixed; rejected if the version changed).",
           lambda p: self.speech.save_manual(p["unitId"], int(p["version"]), p.get("phones"), p.get("text"), p.get("assetId")))

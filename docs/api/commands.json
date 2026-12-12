@@ -258,7 +258,7 @@
    "name": "edits.apply",
    "effect": "write",
    "layer": "library",
-   "summary": "Apply an edit batch atomically (undoable). Remove a segment with fields {\"deleted\": true}. Changing a segment's text or bounds retires its old analysis; it is re-analysed automatically only if the setting analysis.auto_rerun_segments is on.",
+   "summary": "Apply an edit batch atomically (undoable). Remove a segment with fields {\"deleted\": true}. Retiming keeps the current alignment if all non-pause phones still fit. Changing text or cutting speech can require re-analysis (analysis.auto_rerun_segments).",
    "params": {
     "$ref": "#/$defs/EditBatchParams"
    },
@@ -304,7 +304,7 @@
    "name": "edits.preview",
    "effect": "read",
    "layer": "library",
-   "summary": "Validate an edit batch and show its changes without writing.",
+   "summary": "Validate an edit batch and show changes, including affected alignment versions, without writing.",
    "params": {
     "$ref": "#/$defs/EditBatchParams"
    },
@@ -5102,10 +5102,63 @@
     "start"
    ]
   },
+  "AlignmentImpact": {
+   "title": "AlignmentImpact",
+   "type": "object",
+   "properties": {
+    "boundaryFit": {
+     "anyOf": [
+      {
+       "enum": [
+        "exact",
+        "extended",
+        "trimmed"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "manual": {
+     "type": "boolean"
+    },
+    "nextRunId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "runId": {
+     "type": "string"
+    },
+    "unitId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "boundaryFit",
+    "manual",
+    "nextRunId",
+    "runId",
+    "unitId"
+   ]
+  },
   "AssetAlignment": {
    "title": "AssetAlignment",
    "type": "object",
    "properties": {
+    "boundaryFit": {
+     "enum": [
+      "exact",
+      "extended",
+      "trimmed"
+     ]
+    },
     "manual": {
      "type": "boolean"
     },
@@ -5135,6 +5188,7 @@
     }
    },
    "required": [
+    "boundaryFit",
     "manual",
     "measuredOn",
     "name",
@@ -6196,6 +6250,18 @@
    "title": "EditChange",
    "type": "object",
    "properties": {
+    "alignmentImpacts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/AlignmentImpact"
+     }
+    },
+    "alignmentVersions": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
     "diffs": {
      "type": "array",
      "items": {
@@ -6387,6 +6453,12 @@
    "description": "一条编辑：``op`` 缺省为 update（要 ``id`` 与 ``version``）；create 只要 ``fields``。字段与取值由编辑通道逐条校验。",
    "type": "object",
    "properties": {
+    "alignmentVersions": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
     "entity": {
      "type": "string"
     },
@@ -15525,6 +15597,16 @@
     "createdAt": {
      "type": "string"
     },
+    "language": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "manual": {
      "type": "boolean"
     },
@@ -15592,6 +15674,7 @@
    },
    "required": [
     "createdAt",
+    "language",
     "manual",
     "result",
     "runId",
@@ -15712,6 +15795,16 @@
     "strength": {
      "type": "number"
     },
+    "syllable": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "word": {
      "anyOf": [
       {
@@ -15758,6 +15851,9 @@
      "items": {
       "type": "string"
      }
+    },
+    "readerAssetId": {
+     "type": "string"
     },
     "rerunFresh": {
      "type": "boolean"
@@ -15988,6 +16084,12 @@
      "type": "array",
      "items": {
       "$ref": "#/$defs/SpeechPhone"
+     }
+    },
+    "syllables": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SpeechSyllable"
      }
     },
     "window": {
@@ -16266,11 +16368,43 @@
     "version"
    ]
   },
+  "SpeechSyllable": {
+   "title": "SpeechSyllable",
+   "type": "object",
+   "properties": {
+    "label": {
+     "type": "string"
+    },
+    "stress": {
+     "type": "string"
+    },
+    "tone": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "label"
+   ]
+  },
   "SpeechUnit": {
    "title": "SpeechUnit",
    "description": "采样读到的一段的音素（原素材时间线上一份、回导来的另一份），换到采样所在的轨上。人工修正改的是这句的那一份，所有读到它的采样同时生效。",
    "type": "object",
    "properties": {
+    "boundaryFit": {
+     "anyOf": [
+      {
+       "enum": [
+        "exact",
+        "extended",
+        "trimmed"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "current": {
      "anyOf": [
       {
@@ -16370,6 +16504,7 @@
     }
    },
    "required": [
+    "boundaryFit",
     "current",
     "head",
     "headVersion",
@@ -16427,7 +16562,6 @@
    "required": [
     "end",
     "mapped",
-    "moraStart",
     "reading",
     "start",
     "text"

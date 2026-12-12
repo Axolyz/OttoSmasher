@@ -47,7 +47,7 @@ export function SpeechDialog() {
       return;
     }
     let live = true;
-    void call("speech.preview", { entry: req.entry, ids: req.ids, rerunFresh: rerun, assetId: assetId() }).then(
+    void call("speech.preview", { entry: req.entry, ids: req.ids, rerunFresh: rerun, assetId: assetId(), ...(req.readerAssetId ? { readerAssetId: req.readerAssetId } : {}) }).then(
       (r) => live && (setPv(r), setError(null)),
       (e) => live && setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)),
     );
@@ -64,7 +64,7 @@ export function SpeechDialog() {
     if (!req || !pv || busy) return;
     setBusy(true);
     try {
-      await call("speech.submit", { entry: req.entry, ids: req.ids, rerunFresh: rerun, assetId: assetId() });
+      await call("speech.submit", { entry: req.entry, ids: req.ids, rerunFresh: rerun, assetId: assetId(), ...(req.readerAssetId ? { readerAssetId: req.readerAssetId } : {}) });
       toast({ text: t("speech.queued", { n: pv.run }), action: { label: t("speech.openTasks"), run: () => setTasksOpen(true) } });
       close(null);
     } catch (e) {

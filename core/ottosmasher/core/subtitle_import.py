@@ -30,6 +30,7 @@ from .clock import now_iso
 from .edits import SEGMENT_MAX, ChangeSet, EditService, dumps, loads
 from .errors import CoreError
 from .text_layer import MANUAL_SQL, USED_BY_SQL
+from .units import SEGMENT_OWNER_SQL
 
 DURATION_EPS = 1e-6
 SAME_EPS = 5e-4  # “区间到毫秒相同”
@@ -68,7 +69,7 @@ class SubtitleImporter:
             for r in self.conn.execute(
                 f'SELECT t.id, t.version, t.start, t."end", t.text, t.edited, t.origin, t.provenance, t.speakers, t.speaker_edited, t.speakers_withheld, {MANUAL_SQL.format(t="t")} AS manual, {USED_BY_SQL.format(t="t")} AS used_by,'
                 " EXISTS (SELECT 1 FROM measure_run r WHERE r.owner_type = 'asset_text' AND r.kind = 'alignment' AND r.status = 'ok'"
-                "   AND r.owner_id >= 'seg:' || t.id || '@' AND r.owner_id < 'seg:' || t.id || 'A') AS analyzed"
+                f"   AND {SEGMENT_OWNER_SQL.format(t='t')}) AS analyzed"
                 " FROM text_segment t WHERE t.source_id=? AND t.deleted=0 ORDER BY t.start, t.\"end\", t.id",
                 (source_id,),
             )
@@ -364,7 +365,7 @@ class SubtitleImporter:
             for r in self.conn.execute(
                 f'SELECT t.id, t.version, t.edited, {MANUAL_SQL.format(t="t")} AS manual, {USED_BY_SQL.format(t="t")} AS used_by,'
                 " EXISTS (SELECT 1 FROM measure_run r WHERE r.owner_type = 'asset_text' AND r.kind = 'alignment' AND r.status = 'ok'"
-                "   AND r.owner_id >= 'seg:' || t.id || '@' AND r.owner_id < 'seg:' || t.id || 'A') AS analyzed"
+                f"   AND {SEGMENT_OWNER_SQL.format(t='t')}) AS analyzed"
                 f" FROM text_segment t WHERE t.source_id IN ({q}) AND t.deleted=0 AND t.origin='subtitle'",
                 source_ids,
             )

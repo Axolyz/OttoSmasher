@@ -32,6 +32,7 @@ export interface SourceJump {
 
 /** 语音分析确认框的请求（规格 08 §8.4：不同入口只是默认范围不同） */
 export interface SpeechRequest {
+  readerAssetId?: string;
   /** 音素属于原素材时间线（所有者 2026-10-12）：source = 所选原片的段；segments = 这几段；samples = 采样判定区间读到的段；units = 指定的分析单元 */
   entry: "source" | "segments" | "samples" | "units";
   ids: string[];

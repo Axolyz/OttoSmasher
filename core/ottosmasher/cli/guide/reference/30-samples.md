@@ -34,6 +34,7 @@ otto call speech.submit  '{"entry": "samples", "ids": [...]}' --wait
 otto call speech.results '{"jobId": "<job>"}'
 ```
 Analysis belongs to segments, not samples; deleting a sample keeps it. Up-to-date segments are skipped (`rerunFresh: true` forces).
+Each unit in `speech.sample` has `boundaryFit` set to `exact`, `trimmed`, `extended` or null (no usable result). Unchanged text and full coverage of non-pause phones keep the current alignment. Check added audio for missed speech. The `segments` entry of `speech.preview` and `speech.submit` accepts `readerAssetId` to select a measurement track as for a sample on that track. An explicit `assetId` takes precedence.
 After analysis the app prepares search indexes in the background (event `search.coverage`).
 
 ## Tag

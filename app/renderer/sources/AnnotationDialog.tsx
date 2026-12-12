@@ -13,6 +13,7 @@ import { TextArea, TextField, TimeField } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
 import { clock } from "../format";
 import { errorText, t } from "../i18n";
+import { useAlignmentImpact } from "./useAlignmentImpact";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import s from "./Sources.module.css";
@@ -97,7 +98,7 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
   const run = async (batch: EditBatch, done: string) => {
     setBusy(true);
     try {
-      await call("edits.apply", { batch });
+      await call("edits.apply", { batch: { ...batch, ops: await impact.guarded(batch.ops) } });
       toast({ text: done, action: { label: t("common.undo"), run: () => void undo() } });
       props.onClose();
     } catch (e) {
@@ -204,6 +205,10 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
   const split = mode === "split-segment" && tg?.mode === "split-segment" ? tg.seg : null;
   const canSave = !busy && (split ? at > split.start && at < split.end && !!text.trim() && !!right.trim() : range.b > range.a) && (!isTag || tags.length > 0 || !!draft.trim()) && (isTag || !!text.trim());
   const seg = tg?.mode === "edit-segment" ? tg.seg : null;
+  const impact = useAlignmentImpact(seg && range.b > range.a && !!text.trim() &&
+    (text.trim() !== seg.text || range.a !== seg.start || range.b !== seg.end)
+    ? [{ entity: "segment", id: seg.id, version: seg.version, fields: { start: range.a, end: range.b, text: text.trim() === seg.text ? seg.text : text } }]
+    : []);
   const title = !tg
     ? ""
     : t(
@@ -242,6 +247,7 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
         </>
       }
     >
+      {impact.notice ? <Callout tone="warn" testId="seg-impact">{impact.notice}</Callout> : null}
       <Callout>{t(isTag ? "ann.note" : isSeg || split ? "seg.note" : "hint.note")}</Callout>
       {seg ? (
         <div className={s.muted} data-testid="seg-usage">
