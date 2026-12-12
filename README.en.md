@@ -88,7 +88,9 @@ Keep samples in one library and see the synchronized picture where available. No
 
 ### Speech analysis
 
-Align Japanese dialogue at the phoneme level. See where each consonant and vowel lands, along with pitch and relative loudness. It powers the block and rhythm searches below. Correct a boundary once and samples of the same line on different tracks share the correction.
+Align Japanese dialogue at the phoneme level. See where each consonant and vowel lands, along with pitch and relative loudness. It powers the block and rhythm searches below. Boundary corrections apply to the original mix and vocals separated from it.
+
+Phonemes stay on the source timeline when you split or merge captions. For an uncaptioned utterance, select its audio and enter Japanese text to align it directly. Users and agents can inspect the history, choose a version and record a review.
 
 ### Search for a single sound block
 
@@ -208,7 +210,7 @@ But many advanced features depend on clean vocals and phoneme alignment, and the
 | Situation | What is affected |
 |---|---|
 | No separated vocals | Speech analysis can run on the original mix, but with background music or effects the phoneme alignment error rate rises sharply and the results are largely unusable. Beat-fit, rhythm search and REAPER stretch markers are built on the alignment, so they go wrong with it. Pitch measurement is also easily disturbed by accompaniment, which affects pitch search and automatic target pitch. Agent retiming, splitting multi-speaker subtitles and voiceprint grouping need clean vocals too. Material that is already dry, such as game voices, does not need separating. |
-| No subtitles | Without lines, you cannot create samples from lines, search lines or filter by person, and speech analysis is not possible. That rules out beat-fit, rhythm search, REAPER stretch markers and flattening only the vowels. You can enter lines manually or use a separate speech recognition tool and import the resulting SRT. See [working without subtitles](docs/user/how-to.md#处理没有字幕的视频) (in Chinese). |
+| No subtitles | You can annotate individual Japanese utterances directly in a selection. Creating samples in bulk from lines, searching lines and filtering by caption speaker require dialogue entries. You can enter lines manually or use a separate speech recognition tool and import the resulting SRT. See [working without subtitles](docs/user/how-to.md#处理没有字幕的视频) (in Chinese). |
 | Not in Japanese | Subtitles can be imported, searched by text and used to create samples in bulk. But speech analysis only supports Japanese for now, so beat-fit, rhythm search, REAPER stretch markers and flattening only the vowels are not available. Agents cannot use the app's alignment and reading analysis either. |
 
 ## Known issues

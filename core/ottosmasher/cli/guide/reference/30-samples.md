@@ -40,11 +40,17 @@ Create, inspect, deactivate and restore an independent group. Use the returned `
 ```sh
 otto call speech.annotate '{"assetId":"<track>","start":1.1,"end":1.6,"text":"えっ"}' --wait
 otto call speech.groups '{"assetId":"<track>","start":1.1,"end":1.6}'
-otto call speech.archive '{"unitId":"<group>","version":1}'
-otto call speech.switchHead '{"unitId":"<group>","runId":"<run>","version":2}'
+otto call speech.assess '{"unitId":"<group>","runId":"<run>","version":1,"verdict":"confirmed"}'
+otto call speech.archive '{"unitId":"<group>","version":2}'
+otto call speech.switchHead '{"unitId":"<group>","runId":"<run>","version":3}'
 ```
 
 `speech.annotate` uses track-local seconds and Japanese text. Success activates a new group without creating a caption. `speech.groups` finds speech spans or original targets overlapping the selection and returns source seconds. Remeasuring a manual or mismatched version adds a candidate. Review it and adopt with `speech.switchHead`. For `speech.saveManual` supply the reader `assetId` and its local times. Deactivate duplicates to resolve conflicts. Reload on version conflict.
+
+`originSegmentId` identifies the original caption. `segmentIds` lists current links. `segmentId` is non-null only for a single link. After a split or merge, `review=linked` indicates inherited annotations. Remeasurement of a caption already using another group adds a candidate. `active` indicates adoption. `assessments` lists decisions on that run, newest first.
+
+Use `speech.assess` on the active run with the latest `unitId`, `runId` and `version`, plus an optional `note`. Both `confirmed` and `needsWork` prevent automatic replacement. Use `unreviewed` to withdraw a decision while preserving history. Each write advances the group version. Example numbers assume version 1 initially and no intervening writes.
+
 After analysis the app prepares search indexes in the background (event `search.coverage`).
 
 ## Tag

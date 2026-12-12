@@ -542,12 +542,30 @@ class VoiceLibrary:
                 "runId": None, "indexKey": None, "name": (sample or {}).get("name", asset["stem_name"] or asset_id),
                 "midi": None, "spread": None, "effectiveMs": (end-start)*1000, "evidence": "manual"}
 
-    def _validate_raw(self, raw, analysis=False, *, media=False):
+    def _take_key(self, raw, *, check_media=False):
+        """已保留录音依赖实测声音和该次发音，原采样只用于追溯。"""
+        asset = asset_store.get(self.conn, raw["assetId"])
+        _, win, media = asset_store.locate(self.conn, self.ws.root, asset, raw["start"], raw["end"])
+        if check_media:
+            asset_store.check_media(media)
+        if raw.get("runId") and not self.conn.execute(
+            "SELECT 1 FROM phoneme_current WHERE enabled=1 AND id=? AND content_id=?",
+            (raw["runId"], asset["content_id"]),
+        ).fetchone():
+            raise CoreError("voice-library-stale", id=raw["id"])
+        return _digest(asset["id"], asset["mapping"], asset_store.measured_as(media, win))
+
+    def _validate_raw(self, raw, analysis=False, *, media=False, retained=False):
         asset = self.conn.execute("SELECT version,duration FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()
-        if not asset or asset["version"] != raw["assetVersion"]:
+        if not asset or (not (retained and raw.get("soundKey")) and asset["version"] != raw["assetVersion"]):
             raise CoreError("voice-library-stale", id=raw["id"])
         if not 0 <= raw["start"] <= raw["onset"] <= raw["fixed"] < raw["end"] <= asset["duration"]:
             raise invalid("markers")
+        if retained:
+            key = self._take_key(raw, check_media=media)
+            if raw.get("soundKey", key) != key:
+                raise CoreError("voice-library-stale", id=raw["id"])
+            return
         if media:
             track = asset_store.get(self.conn, raw["assetId"])
             _, _, file = asset_store.locate(self.conn, self.ws.root, track, raw["start"], raw["end"])
@@ -565,17 +583,17 @@ class VoiceLibrary:
     def _stale(self, take):
         try:
             if take["raw"]:
-                self._validate_raw(take["raw"], analysis=True)
+                self._validate_raw(take["raw"], retained=True)
             else:
                 for part in take["parts"]:
-                    self._validate_raw(part["raw"], analysis=True)
+                    self._validate_raw(part["raw"], retained=True)
             return False
         except CoreError:
             return True
 
     def _marks(self, raw, marks, *, analysis=True, media=False):
         updated = raw | marks
-        self._validate_raw(updated, analysis=analysis, media=media)
+        self._validate_raw(updated, media=media, retained=analysis)
         mapping = Mapping.of(loads(self.conn.execute("SELECT mapping FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()[0]))
         updated.update(sourceStart=mapping.to_source(updated["start"]), sourceEnd=mapping.to_source(updated["end"]))
         return updated
@@ -685,6 +703,7 @@ class VoiceLibrary:
         parts = self._parts(role_id, p.get("parts", [])) if op == "assemble" else []
         if raw:
             raw = self._recut(key, raw, p.get("marks", {}))
+            raw["soundKey"] = self._take_key(raw)
             if any(x["id"] == raw["id"] for x in state["excluded"]):
                 raise invalid("excluded")
             existing = next((t for t in shared["takes"] if t["raw"] and t["raw"]["id"] == raw["id"]), None)
@@ -783,7 +802,7 @@ class VoiceLibrary:
         decoded = []
         for p in parts:
             raw = p["raw"]
-            self._validate_raw(raw, media=True)
+            self._validate_raw(raw, media=True, retained=bool(raw.get("soundKey")))
             pcm, sr, media = self.rhythm._audio(raw["assetId"], raw["start"], raw["end"]) if not path.is_file() else (None, rate, None)
             if media:
                 asset_store.check_media(media)

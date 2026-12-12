@@ -303,22 +303,21 @@ class VoicebankService:
         return " ".join((text or "").strip() for text in texts).strip()
 
     def _groups(self, base, lo, hi, linked=None):
-        rows = units.current(self.conn, base, lo, hi)
-        if linked:
+        seg = self.speech._segment(linked) if linked else None
+        for run in units.current(self.conn, base, lo, hi):
+            rows = units.linked_segments(self.conn, run["uid"])
+            ids = [t["id"] for t in rows]
             # 单句语料忽略补边中的邻句。独立标注仍可填补本句。
-            seg = self.speech._segment(linked)
-            if seg and not seg["deleted"]:
-                rows = [r for r in rows if r["segment_id"] == linked or
-                        (r["lo"] < seg["end"] and r["hi"] > seg["start"] and r["segment_id"] is None)]
-        for run in rows:
-            t = self.speech._segment(run["segment_id"]) if run["segment_id"] else None
-            yield dict(run) | {"speakers": t["speakers"] if t and not t["deleted"] else "[]"}
+            if seg and not seg["deleted"] and linked not in ids:
+                if ids or run["lo"] >= seg["end"] or run["hi"] <= seg["start"]:
+                    continue
+            yield dict(run) | {"speakers": dumps(units.speakers(rows)), "segments": ids}
 
     def verify_item(self, item: Dict, memo: Dict | None = None) -> tuple:
         asset, a, b, ref, window, media = self._sound(item["assetId"], item["start"], item["end"], memo)
         binding = self._sound_fields(asset, a, b, window, media)
         sample_id = item["sampleId"]
-        if sample_id and self.conn.execute(
+        if sample_id and "original" not in item and self.conn.execute(
             "SELECT 1 FROM sample WHERE id=? AND asset_id=? AND candidate_state<>2", (sample_id, item["assetId"])
         ).fetchone() is None:
             raise CoreError("voicebank-stale", id=item["id"])
@@ -625,7 +624,7 @@ class VoicebankService:
         represented = set()
         groups = list(self._groups(base, *binding["sourceRange"], linked["id"] if linked is not None else None))
         for run in groups:
-            represented.add(run["segment_id"])
+            represented.update(run["segments"])
             people.update(loads(run["speakers"]) or [])
             versions[run["uid"]] = _digest([run["id"], run["speakers"]])
             for p in units.to_reader(loads(run["result"])["phones"], m):
@@ -688,9 +687,13 @@ class VoicebankService:
         start, end = original["start"], original["end"]
         people = []
         if clip["sampleId"]:
-            sample = self.samples.get(clip["sampleId"])
-            start, end = sample["start"], sample["end"]
-            people = sample["people"]
+            # 字幕候选刷新后可能不再存在。沿用已经收集的区间，不能猜测替换的采样。
+            sample = self.samples.rows_by_id([clip["sampleId"]]).get(clip["sampleId"])
+            if sample and sample["asset_id"] == clip["assetId"]:
+                start, end = sample["start"], sample["end"]
+                people = sample["people"]
+            elif original["speaker"] and segment is None:
+                people = [original["speaker"]]
         elif segment is not None:
             m = Mapping.of(assets.get(self.conn, clip["assetId"])["mapping"])
             start = m.to_local(max(segment["start"], m.source_start))

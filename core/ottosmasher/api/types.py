@@ -2203,6 +2203,7 @@ class SpeechUnit(TypedDict):
 
     unitId: str
     segmentId: str | None
+    segmentIds: list[str]
     review: str
     # 关联台词的序号，独立标注按读取顺序编号。
     ordinal: int
@@ -2268,9 +2269,11 @@ class AlignedPhone(TypedDict):
 
 
 class AssetAlignment(TypedDict):
+    speakers: list[str]
     boundaryFit: Literal["exact", "trimmed", "extended"] | None
     unitId: str
     segmentId: str | None
+    segmentIds: list[str]
     review: str
     ordinal: int
     name: str
@@ -2290,7 +2293,26 @@ class SpeechArchiveParams(TypedDict):
     version: int
 
 
+class SpeechAssessment(TypedDict):
+    verdict: Literal["confirmed", "needsWork", "unreviewed"]
+    note: str
+    actor: str
+    session: str | None
+    createdAt: str
+
+
+class SpeechAssessParams(SpeechArchiveParams):
+    runId: str
+    verdict: Literal["confirmed", "needsWork", "unreviewed"]
+    note: NotRequired[str]
+
+
 class PhonemeVersion(TypedDict):
+    assessments: list[SpeechAssessment]
+    originSegmentId: str | None
+    speakers: list[str]
+    createdBy: str
+    createdSession: str | None
     measuredOn: str
     unitId: str
     runId: str
@@ -2298,6 +2320,7 @@ class PhonemeVersion(TypedDict):
     active: bool
     manual: bool
     segmentId: str | None
+    segmentIds: list[str]
     review: str
     text: str
     # 原片秒
@@ -3839,6 +3862,7 @@ class VoiceLibraryTransition(TypedDict):
 
 
 class VoiceLibraryRaw(TypedDict):
+    soundKey: NotRequired[str]
     id: str
     sampleId: str | None
     sampleVersion: int | None

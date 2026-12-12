@@ -136,7 +136,7 @@ class AutoPrepare:
                 continue
             # 拆分、合并的新台词没有原标注，不能自动制造一份与原有标注重叠的结果。
             unit_ids.extend(r[0] for r in self.conn.execute(
-                "SELECT id FROM phoneme_group WHERE segment_id=? AND enabled=1", (sid,)) if r[0] not in busy)
+                "SELECT id FROM phoneme_group WHERE seed_segment_id=? AND enabled=1", (sid,)) if r[0] not in busy)
         if not unit_ids:
             return
         try:

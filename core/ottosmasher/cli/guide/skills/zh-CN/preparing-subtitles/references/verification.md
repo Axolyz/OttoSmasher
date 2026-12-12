@@ -16,6 +16,6 @@
 
 ## 写回并检查结果
 
-库内校对按版本用 `edits.apply` 写回。检查 `review` 为 `text` 或 `timing` 的项目，按需补算。在 `speech.groups` 查版本，用 `speech.switchHead` 采用经核实的结果。`boundaryFit` 为 `extended` 时核对新增范围是否漏音。若单独在导入前准备字幕，用 `subtitles.parse` 核对最终说话人、问题、OP/ED 配对，再检查重叠、覆盖和姓名一致性。
+库内校对按版本用 `edits.apply` 写回。检查 `review` 为 `text` 或 `timing` 的项目，按需补算。在 `speech.groups` 查版本，用 `speech.switchHead` 采用经核实的结果。遇到 `linked` 时对照 `segmentIds` 中的所有台词，避免把沿用的发音当成漏句。核对整版后才用 `speech.assess` 记录判断，重新读取组版本。`boundaryFit` 为 `extended` 时核对新增范围是否漏音。若单独在导入前准备字幕，用 `subtitles.parse` 核对最终说话人、问题、OP/ED 配对，再检查重叠、覆盖和姓名一致性。
 
 查看逐项分析结果，刷新受修订影响的部分。输入或编排有变化时一起更新相关记录。收尾汇报实际检查的范围、保存的结果和仍待确认的条目。

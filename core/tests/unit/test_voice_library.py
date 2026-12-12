@@ -424,3 +424,46 @@ def test_matrix_lists_rare_and_custom_combinations_without_duplicate_cells(core)
     assert layout["extras"] == ["N", "cl"]
     job = call(core, "search", roleId=rid)
     assert "cl" not in loads_job(core, job["id"])["keys"]
+
+
+def test_candidate_refresh_does_not_retire_kept_sound_or_collected_clip(core):
+    from test_subtitle_candidates import change, set_default
+    from test_voicebanks import rpc
+
+    seg = add_segment(core, 1, 1.65, speakers=["One"])
+    add_analysis(core, 1, 1.65, [{"label": "a", "start": 1.05, "end": 1.45}], segment_id=seg)
+    set_default(core.conn, core.edits, core.sid, "vocal", core.aid)
+    change(core.conn, core.edits, "source", "source", core.sid, subtitle_candidates=True)
+    sid = core.samples.list(sourceId=core.sid)["rows"][0]["id"]
+    key, _ = speech_keys(core.conn, [sid])[sid]
+    wire = {"id": sid, "pauses": [], "b": {"onset": [1.05], "vowel": ["a"], "sustain": [1.45],
+                                          "midi": [57], "spread": [10], "coverage": [.9]}}
+    core.conn.execute("INSERT INTO speech_index(sample_id,input_key,status,data,built_at) VALUES (?,?,'ok',?,?)",
+                      (sid, key, msgspec.msgpack.encode(wire), now_iso()))
+    rid = role(core, [sid])
+    jid = search(core, rid, keys=["a"])
+    item = results(core, rid, jid, "a")["groups"][0]["items"][0]
+    edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": item["id"]})
+    project = rpc(core, "create", name="Test", kind="corpus")
+    pid = project["id"]
+    rpc(core, "collect", id=pid, version=project["version"], sampleIds=[sid])
+
+    def stale():
+        return get(core, rid, "a")["takes"][0]["stale"], rpc(core, "get", id=pid)["clips"][0]["stale"]
+
+    assert stale() == (False, False)
+    group, = core.speech.groups(core.aid, 1, 2)
+    core.speech.assess(group["unitId"], group["runId"], group["version"], "confirmed", "")
+    assert stale() == (False, False)
+    change(core.conn, core.edits, "segment", "text_segment", seg, end=1.70)
+    assert not core.samples.rows_by_id([sid]) and stale() == (False, False)
+    core.edits.undo()
+    assert stale() == (False, False)
+    clip = rpc(core, "get", id=pid)["clips"][0]
+    rpc(core, "update", id=pid, version=rpc(core, "get", id=pid)["version"], clip={"id": clip["id"], "refresh": True})
+    assert stale() == (False, False)
+    change(core.conn, core.edits, "segment", "text_segment", seg, text="あ")
+    assert stale() == (False, True)
+    group, = core.speech.groups(core.aid, 1, 2)
+    core.speech.archive(group["unitId"], group["version"])
+    assert stale() == (True, True)

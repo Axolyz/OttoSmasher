@@ -13,6 +13,8 @@
 | 编辑 | 调 `voiceLibrary.edit` 时传格子的当前版本、操作和对应参数。返回值包含录音、修订、分界和排除记录。用 `voiceLibrary.components` 找同角色的原声组件，拼合时指定组件格子、录音 ID 和修订，先试听接缝。用 `anchor` 指定 MIDI 锚点或通用主选，用 `boundary` 调整高区的第一个半音。 |
 | 撤销 | 用 `voiceLibrary.undo` 并带当前格子版本。编辑也进入统一编辑历史，可按会话撤回。版本冲突或撤销后重新读取该格。 |
 
+字幕候选退场后，重新搜索再做新的选择。已保留的录音和已收集的训练片段保留原区间。`sampleId` 可用于追溯，可能已查不到。核对 `stale`，不要自行绑定到附近的新候选。音源、所用音素版本改变后要复查，训练片段还要核对转写和说话人。
+
 `otto call voiceLibrary.search '{"roleId":"ROLE_ID","keys":["k.a","i>k.a"],"options":{"minMs":100}}' --wait` 在同一次任务里搜索两格。分别按格子和任务 ID 读取结果。 用 `voiceLibrary.updateRole` 的 `colorEdit` 新建或重命名音色。搜索、读格、采用和锚点命令用 `color` 选择音色，省略时使用默认音色。用 `share` 和 `targetColor` 共享录音。过渡证据在 `transition` 与 `issues`，有辅音起点建议时用试听模式 `seam`。
 
 预搜完成后，用 `voiceLibrary.recommend` 读音区和缺项。传 `roleId`，可选 `color`、`mode` 和 `priorities`（音素键和 MIDI 音高）。审核数量按不同台词计。缺项带 `candidate` 时可直接试听，或将候选 ID 作为 `focus` 传给 `voiceLibrary.results`。缺候选时可用返回的音域准备单格检索。继续传同一份 `cuts` 可对比同一组分界的进度，传 `recalculate: true` 可重算分界。采用时用 `voiceLibrary.updateRole` 传当前角色版本，以及含 `color`、`mode` 和 `cuts` 的 `presearchBands`。每个分界值是较高浏览组的首个 MIDI 音高。播放音区依照各格主选。

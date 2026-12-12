@@ -401,6 +401,9 @@ class Core:
         r("speech.annotate", "job", T.SpeechAnnotateParams, T.JobSummary,
           "Align Japanese text in an asset-local range as a new independent phoneme group without creating a caption.",
           lambda p: self.speech.annotate(p["assetId"], float(p["start"]), float(p["end"]), p["text"]))
+        r("speech.assess", "write", T.SpeechAssessParams, T.SpeechHeadRef,
+          "Record an assessment of the active version without changing phonemes. Use speech.groups for version, current links and assessment history.",
+          lambda p: self.speech.assess(p["unitId"], p["runId"], int(p["version"]), p["verdict"], p.get("note", "")))
         r("speech.archive", "write", T.SpeechArchiveParams, T.SpeechHeadRef,
           "Deactivate a phoneme group without deleting versions. Restore with speech.switchHead.",
           lambda p: self.speech.archive(p["unitId"], int(p["version"])))

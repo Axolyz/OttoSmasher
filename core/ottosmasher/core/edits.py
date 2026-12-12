@@ -831,6 +831,10 @@ class EditService:
                     version_after,
                 ),
             )
+        if label.get("code") in ("segment-split", "segment-merge") and undo_of is None:
+            from . import units
+
+            units.inherit_links(self.conn, plan)
         if undo_of is not None:
             self.conn.execute("UPDATE edit SET undone_by=? WHERE id=?", (edit_id, undo_of))
         # 有效标签索引在同一事务里跟着改（ARCHITECTURE §4、R8.8）

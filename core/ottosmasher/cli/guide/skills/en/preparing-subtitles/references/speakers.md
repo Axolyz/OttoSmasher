@@ -42,7 +42,7 @@ Two rules matter here:
 If the subtitles are not imported yet, write the names into the subtitle file (see the order in `SKILL.md`). For segments already in the library, set `speakers` with `edits.apply` (entity `segment`, field `speakers`). It is recorded as a speaker edit, and `segments.regenerateSpeakers` skips it.
 
 - Do not overwrite segments the subtitles already label. List predictions that contradict a label for the user.
-- For sequential turns, use `segments.split` or split before import, keeping known names on their own turns. Use multiple names for simultaneous speech.
+- For sequential turns, use `segments.split` or split before import, keeping known names on their own turns. Use multiple names for simultaneous speech. A shared group lists speakers from all linked captions after a split. Check the audio before attributing individual phones.
 - Keep unknown names pending and known names on their respective turns. Report how many are pending and in which episodes.
 - Spot-check similar-sounding main characters first, where mistakes concentrate.
 
