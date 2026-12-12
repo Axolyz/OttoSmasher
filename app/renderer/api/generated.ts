@@ -1181,7 +1181,6 @@ export interface PeaksParams {
 
 export interface PhonemeVersion {
   active: boolean;
-  assessments: SpeechAssessment[];
   createdAt: string;
   createdBy: string;
   createdSession: string | null;
@@ -2316,22 +2315,6 @@ export interface SpeechAnnotateParams {
 export interface SpeechArchiveParams {
   unitId: string;
   version: number;
-}
-
-export interface SpeechAssessParams {
-  note?: string;
-  runId: string;
-  unitId: string;
-  verdict: "confirmed" | "needsWork" | "unreviewed";
-  version: number;
-}
-
-export interface SpeechAssessment {
-  actor: string;
-  createdAt: string;
-  note: string;
-  session: string | null;
-  verdict: "confirmed" | "needsWork" | "unreviewed";
 }
 
 /** 语音检索的一个音块条件（09 §9.6.3）；留空 = 不限。节奏策略下 note 必填。 */
@@ -4266,8 +4249,6 @@ export interface Commands {
   "speech.annotate": { params: SpeechAnnotateParams; result: JobSummary; effect: "job" };
   /** Deactivate a phoneme group without deleting versions. Restore with speech.switchHead. */
   "speech.archive": { params: SpeechArchiveParams; result: SpeechHeadRef; effect: "write" };
-  /** Record an assessment of the active version without changing phonemes. Use speech.groups for version, current links and assessment history. */
-  "speech.assess": { params: SpeechAssessParams; result: SpeechHeadRef; effect: "write" };
   /** Adopted phoneme groups on an asset range, in that track's time (none on tracks without voice). */
   "speech.forAsset": { params: AssetRangeParams; result: AssetAlignment[]; effect: "read" };
   /** Find successful phoneme versions by speech span or original target intersecting an asset-local range, including archived ones. Output times in source seconds. */

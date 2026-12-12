@@ -2293,22 +2293,7 @@ class SpeechArchiveParams(TypedDict):
     version: int
 
 
-class SpeechAssessment(TypedDict):
-    verdict: Literal["confirmed", "needsWork", "unreviewed"]
-    note: str
-    actor: str
-    session: str | None
-    createdAt: str
-
-
-class SpeechAssessParams(SpeechArchiveParams):
-    runId: str
-    verdict: Literal["confirmed", "needsWork", "unreviewed"]
-    note: NotRequired[str]
-
-
 class PhonemeVersion(TypedDict):
-    assessments: list[SpeechAssessment]
     originSegmentId: str | None
     speakers: list[str]
     createdBy: str

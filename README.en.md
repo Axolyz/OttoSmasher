@@ -90,7 +90,7 @@ Keep samples in one library and see the synchronized picture where available. No
 
 Align Japanese dialogue at the phoneme level. See where each consonant and vowel lands, along with pitch and relative loudness. It powers the block and rhythm searches below. Boundary corrections apply to the original mix and vocals separated from it.
 
-Phonemes stay on the source timeline when you split or merge captions. For an uncaptioned utterance, select its audio and enter Japanese text to align it directly. Users and agents can inspect the history, choose a version and record a review.
+Phonemes stay on the source timeline when you split or merge captions. For an uncaptioned utterance, select its audio and enter Japanese text to align it directly. Users and agents can inspect the history, switch versions and deactivate a group.
 
 ### Search for a single sound block
 
