@@ -195,8 +195,7 @@ export function AssemblyEditor({ roleId, cell, color, page, take, disabled, edit
               const a = next.start ?? raw.start;
               const b = next.end ?? raw.end;
               if (b - a < 0.002) return;
-              next.onset = Math.max(a, Math.min(b - 0.002, raw.onset));
-              next.fixed = Math.max(next.onset, Math.min(b - 0.001, raw.fixed));
+              next.onset = Math.max(a, Math.min(b - 0.001, raw.onset));
               change(i, { marks: next });
             }} /></label>)}
           <label>{t("voices.gain")}<NumberField value={part.gainDb ?? 0} minValue={-24} maxValue={24} step={0.5}

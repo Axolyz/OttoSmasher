@@ -229,7 +229,6 @@ def _scan(conn, speech, batch, queries, character, scope, options, coverage, res
                         end = min(end, stop)
                 if end <= onset:
                     continue
-                fixed = min(onset + 0.025, (onset + end) / 2)
                 duration = 1000 * (end - onset if voiced_target else end - first)
                 transition = None
                 if front:
@@ -274,7 +273,7 @@ def _scan(conn, speech, batch, queries, character, scope, options, coverage, res
                     "assetId": asset, "assetVersion": s["asset_version"], "sourceId": s["source_id"],
                     "segmentId": segment["segmentId"], "runId": segment["runId"], "indexKey": known[0], "midi": midi, "spread": spread,
                     "effectiveMs": duration, "evidence": "indexed" if ix is not None else "alignment",
-                    "start": first, "end": end, "onset": onset, "fixed": fixed,
+                    "start": first, "end": end, "onset": onset, "fixed": onset,
                     "contextStart": s["start"], "contextEnd": s["end"],
                     "sourceStart": mapping.to_source(first), "sourceEnd": mapping.to_source(end),
                 }
