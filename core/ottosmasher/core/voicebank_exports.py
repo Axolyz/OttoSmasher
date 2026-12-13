@@ -1,4 +1,4 @@
-"""Plan, freeze and publish a voicebank export from a reviewed project snapshot."""
+"""Plan, freeze and publish a voicebank export from a versioned project snapshot."""
 
 from __future__ import annotations
 
@@ -51,12 +51,11 @@ class VoicebankExportService:
             for clip in project["clips"]:
                 if clip["excluded"]:
                     skipped.append({"id": clip["id"], "reason": "excluded"})
-                elif clip["stale"] and clip["approvals"].get(target) is not None:
-                    blockers.append({"id": clip["id"], "reason": "stale-item"})
-                elif clip["approvals"].get(target) is None:
-                    skipped.append({"id": clip["id"], "reason": "not-approved"})
                 else:
-                    items.append(clip)
+                    # A changed transcript must not invalidate an audio-only preview.
+                    item = {**clip, "checkText": target in ("wav-text", "gpt-sovits")}
+                    item.pop("stale", None)
+                    items.append(item)
         frozen = []
         for item in items:
             try:
@@ -73,12 +72,14 @@ class VoicebankExportService:
         }
         if frozen or not blockers:
             blockers.extend({"id": exc.args_["id"], "reason": exc.args_["reason"]} for exc in export_issues(payload))
+        invalid = {issue["id"] for issue in blockers}
+        ready = [item for item in frozen if item["id"] not in invalid]
         token = hashlib.sha256(dumps(payload).encode("utf-8")).hexdigest()
         return {
             "id": project["id"], "version": project["version"], "target": target, "token": token,
-            "count": len(frozen), "blockers": blockers, "skipped": skipped,
+            "count": len(ready), "blockers": blockers, "skipped": skipped,
             "items": [{"id": item["id"], "speaker": item["speaker"], "start": item["start"], "end": item["end"],
-                       "alias": item.get("alias")} for item in frozen],
+                       "alias": item.get("alias")} for item in ready],
         }, payload
 
     def preview(self, params: dict[str, Any]) -> dict[str, Any]:

@@ -6,7 +6,6 @@ import hashlib
 import math
 import re
 import unicodedata
-from collections import defaultdict
 from copy import deepcopy
 from importlib.resources import files
 from typing import Any
@@ -23,12 +22,9 @@ from .voicebank_search import (
     aligned_vowel_end, source_interval_key, vowel_duration_ms,
 )
 
-TARGETS = ("gpt-sovits", "so-vits-svc", "diffsinger")
 DEFAULT_BAND = {"id": "main", "name": "A3", "captureMidi": 57, "captureMinMidi": 54,
                 "captureMaxMidi": 60, "minMidi": 0, "maxMidi": 127}
-DATA_FIELDS = ("start", "end", "text", "speaker", "phones")
 MAX_SLOTS = 1536
-_PAUSES = {"pau", "sil", "sp", "AP", "SP"}
 
 Dict = dict[str, Any]
 
@@ -129,35 +125,21 @@ def _check_oto(oto: Dict, item: Dict) -> None:
         raise _invalid("oto-time")
 
 
-def _check_phones(phones: list[Dict], start: float, end: float) -> None:
-    prev = start
-    for p in phones:
-        if (not p["label"].strip() or any(ch.isspace() for ch in p["label"])
-                or not prev - 1e-6 <= p["start"] < p["end"] <= end + 1e-6):
-            raise _invalid("phone-time")
-        prev = p["end"]
-
-
-def _spot_check(clips: list[Dict]) -> None:
-    groups: dict[tuple[str, str], list[Dict]] = defaultdict(list)
-    for c in clips:
-        c["spotCheck"] = False
-        if not c["excluded"]:
-            groups[c["speaker"], c["sourceId"]].append(c)
-    for rows in groups.values():
-        rows.sort(key=lambda c: _digest([c["sourceId"], c["sampleId"], c["original"]["start"], c["original"]["end"]]))
-        for c in rows[:(len(rows) + 9) // 10]:
-            c["spotCheck"] = True
+def public_clip(clip):
+    # Legacy review data remains in project history and storage, never in new exports.
+    keys = ("start", "end", "sourceRange", "speaker", "text")
+    public = {k: clip[k] for k in (*keys, "id", "sampleId", "assetId", "sourceId", "segmentId", "excluded", "stale", "fingerprint") if k in clip}
+    public["original"] = {k: clip["original"][k] for k in keys}
+    return public
 
 
 class VoicebankService:
-    def __init__(self, conn, ws, jobs, samples, speech, primitives, edits, emit) -> None:
+    def __init__(self, conn, ws, jobs, samples, speech, edits, emit) -> None:
         self.conn = conn
         self.ws = ws
         self.jobs = jobs
         self.samples = samples
         self.speech = speech
-        self.primitives = primitives
         self.edits = edits
         self.emit = emit
         jobs.adopters[JOB_KIND] = self._adopt_search
@@ -183,11 +165,13 @@ class VoicebankService:
 
     def get(self, project_id: str, version: int | None = None) -> Dict:
         row, state = self._load(project_id, version)
-        state.setdefault("collectionCoverage", None)
+        if state.setdefault("collectionCoverage", None) is not None:
+            state["collectionCoverage"].pop("noAnalysis", None)
         state.setdefault("searchOptions", dict(DEFAULT_SEARCH_OPTIONS))
         checks = {}
         for slot in state["slots"]:
             slot["stale"] = bool(slot["selected"] and self._stale(slot["selected"], checks))
+        state["clips"] = [public_clip(c) for c in state["clips"]]
         for clip in state["clips"]:
             clip["stale"] = self._stale(clip, checks)
         edit = self.edits.latest_for_entity("voicebank_project", project_id)
@@ -289,18 +273,13 @@ class VoicebankService:
         base = units.base_of(asset)
         linked = item.get("segmentId")
         groups = list(self._groups(base, lo, hi, linked))
-        if "original" in item and "text" in item["original"]:
-            segs = self.speech.read_segments(item["sourceId"], lo, hi)
-            if linked:
-                segs = [t for t in segs if t["id"] == linked]
-            if self._transcript(segs, groups) != item["original"]["text"]:
-                raise CoreError("voicebank-stale", id=item["id"])
         return {r["uid"]: _digest([r["id"], r["speakers"]]) for r in groups}
 
-    @staticmethod
-    def _transcript(segments, groups):
-        texts = [s["text"] for s in segments] if segments else [r["seg_text"] for r in groups]
-        return " ".join((text or "").strip() for text in texts).strip()
+    def _clip_text(self, item):
+        segments = self.speech.read_segments(item["sourceId"], *item["original"]["sourceRange"])
+        if item.get("segmentId"):
+            segments = [s for s in segments if s["id"] == item["segmentId"]]
+        return " ".join((s["text"] or "").strip() for s in segments).strip()
 
     def _groups(self, base, lo, hi, linked=None):
         seg = self.speech._segment(linked) if linked else None
@@ -322,7 +301,10 @@ class VoicebankService:
         ).fetchone() is None:
             raise CoreError("voicebank-stale", id=item["id"])
         if (binding["fingerprint"] != item["fingerprint"] or binding["sourceRange"] != item["sourceRange"]
-                or self._segment_versions(item, asset) != item["analysisVersions"]):
+                or "original" not in item and self._segment_versions(item, asset) != item["analysisVersions"]):
+            raise CoreError("voicebank-stale", id=item["id"])
+        if ("original" in item and item.get("checkText", True) and item["text"] == item["original"]["text"]
+                and self._clip_text(item) != item["original"]["text"]):
             raise CoreError("voicebank-stale", id=item["id"])
         return asset, ref, window, media
 
@@ -532,16 +514,11 @@ class VoicebankService:
             self._update_slot(state, p["slot"])
         edits = [*p.get("clips", []), *([p["clip"]] if "clip" in p else [])]
         for edit in edits:
-            self._update_clip(row["id"], _item(state["clips"], edit["id"]), edit)
+            self._update_clip(_item(state["clips"], edit["id"]), edit)
         if p.get("refresh"):
             for slot in state["slots"]:
                 if slot["selected"] and self._stale(slot["selected"]):
                     slot.update(approved=False, reviewer=None)
-            for clip in state["clips"]:
-                if self._stale(clip):
-                    clip["approvals"] = dict.fromkeys(TARGETS)
-        if edits:
-            _spot_check(state["clips"])
         return row, state, self._name(p["name"]) if "name" in p else None
 
     def _source_seeds(self, source_id: str):
@@ -573,7 +550,7 @@ class VoicebankService:
             seeds = (rows[i] for i in ids if i in rows)
         seen = {(x["assetId"], x["original"]["start"], x["original"]["end"]) for x in state["clips"]}
         positions = {}
-        coverage = {"attempted": 0, "added": 0, "duplicates": 0, "noAnalysis": 0, "unavailable": 0}
+        coverage = {"attempted": 0, "added": 0, "duplicates": 0, "unavailable": 0}
         for seed in seeds:
             coverage["attempted"] += 1
             try:
@@ -583,9 +560,6 @@ class VoicebankService:
                     raise
                 coverage["unavailable"] += 1
                 continue
-            if clip is None:
-                coverage["noAnalysis"] += 1
-                continue
             key = (clip["assetId"], clip["start"], clip["end"])
             if key in seen:
                 coverage["duplicates"] += 1
@@ -594,17 +568,12 @@ class VoicebankService:
             state["clips"].append(clip)
             coverage["added"] += 1
         state["collectionCoverage"] = coverage
-        _spot_check(state["clips"])
         return self._save(row, state)
 
-    def _make_clip(self, seed: Dict, memo: Dict | None = None) -> Dict | None:
+    def _make_clip(self, seed: Dict, memo: Dict | None = None) -> Dict:
         asset_id, start, end = seed["asset_id"], seed["start"], seed["end"]
         asset, start, end, _ref, window, media = self._sound(asset_id, start, end, memo)
-        if not units.voiced(asset):
-            return None
         binding = self._sound_fields(asset, start, end, window, media)
-        m = Mapping.of(asset["mapping"])
-        base = units.base_of(asset)
         segment = seed.get("_segment")
         linked = segment
         if linked is None and seed["id"]:
@@ -617,197 +586,29 @@ class VoicebankService:
                         and src_start < subtitle["end"] and subtitle["start"] < src_end):
                     linked = subtitle
         segments = [linked] if linked is not None else self.speech.read_segments(seed["source_id"], *binding["sourceRange"])
-        versions = {}
-        people = {p["name"] if isinstance(p, dict) else p for p in seed.get("people", [])}
-        phones = []
-        partial = False
-        represented = set()
-        groups = list(self._groups(base, *binding["sourceRange"], linked["id"] if linked is not None else None))
-        for run in groups:
-            represented.update(run["segments"])
-            people.update(loads(run["speakers"]) or [])
-            versions[run["uid"]] = _digest([run["id"], run["speakers"]])
-            for p in units.to_reader(loads(run["result"])["phones"], m):
-                a, b = max(start, p["start"]), min(end, p["end"])
-                if b - a <= 1e-6:
-                    continue
-                if p["label"] not in _PAUSES and (p.get("clipped") or a > p["start"] + 1e-6 or b < p["end"] - 1e-6):
-                    partial = True
-                phones.append({"label": p["label"], "start": a, "end": b})
-        if not versions:
-            return None
-        issues = []
-        if any(seg["id"] not in represented for seg in segments):
-            issues.append("missing-alignment")
-        if partial:
-            issues.append("clipped-phones")
-        phones.sort(key=lambda p: (p["start"], p["end"], p["label"]))
-        if any(a["end"] > b["start"] + 1e-6 for a, b in zip(phones, phones[1:])):
-            # Preserve the untouched auto analysis separately so it can be compared after repair.
-            issues.append("overlapping-phones")
+        people = set(units.speakers(segments))
+        if linked is None or not people:
+            people.update(p["name"] if isinstance(p, dict) else p for p in seed.get("people", []))
         original = {"start": start, "end": end, "sourceRange": binding["sourceRange"],
-                    "text": self._transcript(segments, groups),
-                    "phones": phones, "speaker": next(iter(people)) if len(people) == 1 else ""}
-        item = {
-            **binding, **original, "id": _digest([asset_id, start, end])[:24], "sampleId": seed["id"], "assetId": asset_id,
-            "sourceId": seed["source_id"], "original": deepcopy(original), "analysisVersions": versions,
-            "approvals": dict.fromkeys(TARGETS), "excluded": False, "stale": False,
-            "spotCheck": False, "issues": issues, "validation": None,
-        }
+                    "text": " ".join((s["text"] or "").strip() for s in segments).strip(),
+                    "speaker": next(iter(people)) if len(people) == 1 else ""}
+        item = {**binding, **original, "id": _digest([asset_id, start, end])[:24], "sampleId": seed["id"],
+                "assetId": asset_id, "sourceId": seed["source_id"], "original": original,
+                "excluded": False, "stale": False}
         if linked is not None:
             item["segmentId"] = linked["id"]
-        self._quality(item)
         return item
 
-    @staticmethod
-    def _quality(clip: Dict) -> None:
-        current = {"short-clip", "long-clip", "missing-text", "missing-speaker", "missing-phones", "edge-alignment"}
-        issues = [issue for issue in clip["issues"] if issue not in current]
-        duration = clip["end"] - clip["start"]
-        if duration < 1:
-            issues.append("short-clip")
-        elif duration > 15:
-            issues.append("long-clip")
-        if not clip["text"].strip():
-            issues.append("missing-text")
-        if not clip["speaker"].strip():
-            issues.append("missing-speaker")
-        voiced = [p for p in clip["phones"] if p["label"] not in _PAUSES]
-        if not voiced:
-            issues.append("missing-phones")
-        elif voiced[0]["start"] - clip["start"] < 0.02 or clip["end"] - voiced[-1]["end"] < 0.02:
-            issues.append("edge-alignment")
-        clip["issues"] = issues
-
-    def _refresh_clip(self, clip: Dict) -> None:
-        original = clip["original"]
-        segment = self.speech._segment(clip["segmentId"]) if "segmentId" in clip else None
-        if "segmentId" in clip and (segment is None or segment["deleted"]):
-            raise CoreError("voicebank-stale", id=clip["id"])
-        start, end = original["start"], original["end"]
-        people = []
-        if clip["sampleId"]:
-            # 字幕候选刷新后可能不再存在。沿用已经收集的区间，不能猜测替换的采样。
-            sample = self.samples.rows_by_id([clip["sampleId"]]).get(clip["sampleId"])
-            if sample and sample["asset_id"] == clip["assetId"]:
-                start, end = sample["start"], sample["end"]
-                people = sample["people"]
-            elif original["speaker"] and segment is None:
-                people = [original["speaker"]]
-        elif segment is not None:
-            m = Mapping.of(assets.get(self.conn, clip["assetId"])["mapping"])
-            start = m.to_local(max(segment["start"], m.source_start))
-            end = m.to_local(min(segment["end"], m.source_end))
-        seed = {"id": clip["sampleId"], "asset_id": clip["assetId"], "source_id": clip["sourceId"],
-                "start": start, "end": end, "people": people, "_segment": segment}
-        updated = self._make_clip(seed)
-        if updated is None:
-            raise _invalid("no-analyzed-speech")
-        clip.update(updated, id=clip["id"], excluded=clip["excluded"], validation=clip.get("validation"))
-
-    def _update_clip(self, project_id: str, clip: Dict, edit: Dict) -> None:
+    def _update_clip(self, clip: Dict, edit: Dict) -> None:
         if edit.get("refresh"):
-            self._refresh_clip(clip)
-        previous = {k: clip[k] for k in DATA_FIELDS}
-        if "start" in edit or "end" in edit:
-            self.verify_item(clip)
-            clip.update(self._bind(clip["assetId"], edit.get("start", clip["start"]), edit.get("end", clip["end"])))
-            clip["phones"] = [
-                {**p, "start": max(clip["start"], p["start"]), "end": min(clip["end"], p["end"])}
-                for p in clip["phones"] if min(clip["end"], p["end"]) > max(clip["start"], p["start"])
-            ]
-            if clip["phones"] != previous["phones"]:
-                clip["issues"] = list(dict.fromkeys([*clip["issues"], "clipped-phones"]))
-        for key in ("text", "speaker"):
+            # Explicitly refresh the transcript only. Keep the selected interval and sound identity.
+            clip["text"] = clip["original"]["text"] = self._clip_text(clip)
+        for key in ("speaker", "text"):
             if key in edit:
                 clip[key] = edit[key].strip()
         if len(clip["speaker"]) > 120 or any(c in clip["speaker"] for c in "/\\|\r\n\x00"):
             raise _invalid("speaker")
         if len(clip["text"]) > 16000 or "\x00" in clip["text"]:
             raise _invalid("text")
-        if "phones" in edit and "alignmentJobId" in edit:
-            raise _invalid("ambiguous-alignment")
-        if "phones" in edit or "alignmentJobId" in edit:
-            if "alignmentJobId" in edit:
-                proposal = self.realign_results(project_id, edit["alignmentJobId"])
-                if proposal["clipId"] != clip["id"] or proposal["stale"]:
-                    raise _invalid("stale-alignment")
-                phones = proposal["phones"]
-                meta = self._alignment_meta(edit["alignmentJobId"], project_id)
-                if meta["input"] != self._align_key(clip):
-                    raise _invalid("stale-alignment")
-            else:
-                phones = edit["phones"]
-            _check_phones(phones, clip["start"], clip["end"])
-            clip["phones"] = phones
-            clip["issues"] = [s for s in clip["issues"] if s not in {"missing-alignment", "clipped-phones", "overlapping-phones"}]
-        if edit.get("excluded", clip["excluded"]) != clip["excluded"]:
+        if "excluded" in edit:
             clip["excluded"] = edit["excluded"]
-            clip["approvals"] = dict.fromkeys(TARGETS)
-        if "validation" in edit:
-            clip["validation"] = edit["validation"]
-        if any(clip[k] != previous[k] for k in ("start", "end", "speaker")):
-            clip["approvals"] = dict.fromkeys(TARGETS)
-        if clip["text"] != previous["text"]:
-            clip["approvals"].update({"gpt-sovits": None, "diffsinger": None})
-        if clip["phones"] != previous["phones"]:
-            clip["approvals"]["diffsinger"] = None
-        if "approve" in edit:
-            target = edit.get("target")
-            if target not in TARGETS:
-                raise _invalid("approval-target")
-            if edit["approve"]:
-                self.verify_item(clip)
-                if clip["excluded"] or not clip["speaker"] or (target != "so-vits-svc" and not clip["text"]):
-                    raise _invalid("clip-incomplete")
-                if target == "gpt-sovits" and any(char in clip["text"] for char in "|\n\r"):
-                    raise _invalid("gpt-text")
-                if target == "so-vits-svc" and clip["end"] - clip["start"] < 0.3:
-                    raise _invalid("svc-too-short")
-                if target == "diffsinger":
-                    if not any(p["label"] not in _PAUSES for p in clip["phones"]):
-                        raise _invalid("clip-incomplete")
-                    if any("/" in p["label"] or any(char.isspace() for char in p["label"]) for p in clip["phones"]):
-                        raise _invalid("phoneme-label")
-                    _check_phones(clip["phones"], clip["start"], clip["end"])
-            clip["approvals"][target] = self._reviewer() if edit["approve"] else None
-        self._quality(clip)
-
-    @staticmethod
-    def _align_key(clip: Dict) -> str:
-        return _digest([clip["assetId"], clip["start"], clip["end"], clip["text"], clip["fingerprint"],
-                        clip["analysisVersions"], clip["phones"]])
-
-    def realign(self, project_id: str, version: int, clip_id: str) -> Dict:
-        _row, state = self._load(project_id, version, writable=True)
-        clip = _item(state["clips"], clip_id)
-        self.verify_item(clip)
-        if not clip["text"].strip():
-            raise _invalid("missing-text")
-        ref = {k: clip[k] for k in ("assetId", "start", "end")}
-        item = {"idx": 0, "text": clip["text"], **self.primitives.audio(ref)}
-        extra = self.primitives._model_params()
-        extra["voicebank"] = {"id": project_id, "clipId": clip_id, "input": self._align_key(clip)}
-        return self.primitives._submit("speech.align", [item], extra)
-
-    def _alignment_meta(self, job_id: str, project_id: str) -> Dict:
-        job = self.conn.execute("SELECT kind,params FROM job WHERE id=?", (job_id,)).fetchone()
-        if job is None:
-            raise CoreError("job-not-found", id=job_id)
-        meta = loads(job["params"]).get("voicebank") or {}
-        if job["kind"] != "speech.align" or meta.get("id") != project_id:
-            raise _invalid("alignment-job")
-        return meta
-
-    def realign_results(self, project_id: str, job_id: str) -> Dict:
-        meta = self._alignment_meta(job_id, project_id)
-        _row, state = self._load(project_id)
-        clip = _item(state["clips"], meta["clipId"])
-        result = self.primitives.results(job_id, "speech.align", limit=1)
-        if not result or "result" not in result[0]:
-            raise _invalid("alignment-result-unavailable")
-        phones = [
-            {"label": p["label"], "start": p["start"], "end": p["end"]}
-            for p in result[0]["result"]["phones"] if p["end"] > p["start"]
-        ]
-        return {"clipId": clip["id"], "phones": phones, "stale": self._stale(clip) or self._align_key(clip) != meta["input"]}

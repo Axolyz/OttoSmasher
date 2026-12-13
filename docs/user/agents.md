@@ -53,9 +53,9 @@ Agent 可以从 `otto status` 的 `context` 读到顶栏的当前项目、完整
 
 ## 让 agent 帮忙制作日语声库
 
-运行 `otto guide voicebanks` 查看角色声库和训练语料流程。用 `otto commands --grep voiceLibrary` 查角色声库命令，用 `otto commands --grep voicebanks` 查训练语料命令。给 agent 说明要用的角色或项目、采样范围，以及可由它审核的条目。
+运行 `otto guide voicebanks` 查看角色声库和训练语料流程。用 `otto commands --grep voiceLibrary` 查声库操作，用 `otto commands --grep voicebanks` 查语料操作。
 
-比如，请它为指定采样搜索五个元音的候选，比较每格的第一与第二候选，按你的要求定稿，然后生成试听包。对训练语料，可以请它预览疑点和抽查，确认合适的整句，保留仍需听辨的条目。桌面会显示来自 agent 的审核结果，也可继续由你复查。见[操作指南](how-to.md#制作日语声库)。
+比如，请它在指定角色内搜 `d a k a r a`，从命中中收藏合适的 `k a`，再把同一格的几个备选交给 HiFiShifter。准备训练语料时，可指定采样范围和排除条件，请它预览带文字导出缺少哪些转写。见[操作指南](how-to.md#制作日语声库)。
 
 ## 只做音频计算
 

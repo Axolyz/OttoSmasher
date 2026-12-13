@@ -1,6 +1,5 @@
 """Exercise all four handoffs using synthetic audio and the real job worker."""
 
-import csv
 import json
 import shutil
 from pathlib import Path
@@ -116,75 +115,6 @@ def test_svc_dataset_raw_pcm_and_dynamics(params, tmp_path):
     assert not list((out / "dataset_raw").rglob("*.json"))
 
 
-def test_diffsinger_alignment_covers_wave_and_holds_out_whole_episode(params, tmp_path):
-    params["items"][2]["sourceId"] = params["items"][1]["sourceId"]
-    out = _run(params, tmp_path, "diffsinger")
-    spec = json.loads((out / "datasets.yaml").read_text())
-    [dataset] = spec["datasets"]
-    assert dataset["language"] == "ja"
-    assert dataset["test_prefixes"] == ["clip_000001"]
-    assert (out / spec["dictionaries"]["ja"]).read_text() == "a\ta\nk\tk\n"
-    data_folder = out / dataset["raw_data_dir"]
-    with (data_folder / "transcriptions.csv").open() as handle:
-        rows = list(csv.DictReader(handle))
-    assert len(rows) == 3
-    for row in rows:
-        rate, pcm = wavfile.read(data_folder / "wavs" / (row["name"] + ".wav"))
-        assert row["ph_seq"] == "SP k a AP SP"
-        assert sum(map(float, row["ph_dur"].split())) == pytest.approx(len(pcm) / rate, abs=1e-8)
-        lab = (data_folder / "wavs" / (row["name"] + ".lab")).read_text().splitlines()
-        assert int(lab[-1].split()[1]) == round(len(pcm) * 10_000_000 / rate)
-    manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["projectId"] == "demo" and manifest["projectVersion"] == 1
-    assert manifest["scope"] == {"sourceId": "test-source"}
-    assert [clip["split"] for clip in manifest["items"]] == ["validation", "train", "train"]
-    assert manifest["items"][0]["mapping"][-1] == [len(pcm) / rate, 1.8]
-    assert manifest["phonemeCoverage"][dataset["speaker"]] == {
-        "splitPolicy": "source", "trainClips": 2, "validationClips": 1,
-        "trainingPhones": {"SP": 4, "k": 2, "a": 2, "AP": 2},
-        "validationPhones": {"SP": 2, "k": 1, "a": 1, "AP": 1}, "missingFromTraining": [],
-    }
-
-
-def test_diffsinger_manual_split_checks_both_splits_across_roles(params, tmp_path):
-    first, second, third = params["items"]
-    first["validation"] = False
-    second["validation"] = None
-    third.update(speaker="京子", validation=True)
-    out = _run(params, tmp_path, "diffsinger")
-    datasets = json.loads((out / "datasets.yaml").read_text())["datasets"]
-    assert [d["test_prefixes"] for d in datasets] == [["clip_000003"], []]
-    manifest = json.loads((out / "manifest.json").read_text())
-    assert [clip["split"] for clip in manifest["items"]] == ["train", "train", "validation"]
-    coverage = list(manifest["phonemeCoverage"].values())
-    assert [x["splitPolicy"] for x in coverage] == ["manual", "manual"]
-    assert [(x["trainClips"], x["validationClips"]) for x in coverage] == [(0, 1), (2, 0)]
-
-
-def test_diffsinger_automatic_clips_follow_explicit_held_out_source(params, tmp_path):
-    first, second, third = params["items"]
-    first["validation"] = True
-    second.update(sourceId=first["sourceId"], speaker="京子")
-    third["validation"] = False
-    out = _run(params, tmp_path, "diffsinger")
-    manifest = json.loads((out / "manifest.json").read_text())
-    assert [clip["split"] for clip in manifest["items"]] == ["validation", "validation", "train"]
-
-
-@pytest.mark.parametrize(("validation", "reason"), [
-    (True, "diffsinger-training-required"),
-    (False, "diffsinger-validation-required"),
-])
-def test_diffsinger_blocks_an_empty_split(params, tmp_path, validation, reason):
-    for item in params["items"]:
-        item["validation"] = validation
-    ctx = SimpleNamespace(job_dir=tmp_path / "job", progress=lambda *_: None)
-    with pytest.raises(CoreError) as exc:
-        run_job({**params, "target": "diffsinger"}, ctx)
-    assert exc.value.args_["reason"] == reason
-    assert not ctx.job_dir.exists()
-
-
 def test_invalid_metadata_does_not_leave_a_package(params, tmp_path):
     params["items"][0]["text"] = "a|b"
     ctx = SimpleNamespace(job_dir=tmp_path / "job", progress=lambda *_: None)
@@ -201,28 +131,7 @@ def test_export_preflight_identifies_each_item_with_invalid_metadata(params):
     assert [issue.args_ for issue in export_issues({**params, "target": "gpt-sovits"})] == [
         {"id": "item-1", "reason": "gpt-text"},
         {"id": "item-2", "reason": "gpt-text"},
-        {"id": "item-3", "reason": "speaker-required"},
     ]
-
-
-@pytest.mark.parametrize(("missing_sp", "missing_ap", "reason"), [
-    (True, True, "diffsinger-silence-and-breath-required"),
-    (True, False, "diffsinger-silence-required"),
-    (False, True, "diffsinger-breath-required"),
-])
-def test_diffsinger_requires_breath_and_silence_for_native_binarization(params, tmp_path, missing_sp, missing_ap, reason):
-    for item in params["items"]:
-        phones = item["phones"]
-        if missing_ap:
-            phones.pop()
-        if missing_sp:
-            phones[0]["start"] = item["start"]
-            phones[-1]["end"] = item["end"]
-    ctx = SimpleNamespace(job_dir=tmp_path / "job", progress=lambda *_: None)
-    with pytest.raises(CoreError) as exc:
-        run_job({**params, "target": "diffsinger"}, ctx)
-    assert exc.value.args_["reason"] == reason
-    assert not ctx.job_dir.exists()
 
 
 def test_cancelled_worker_never_publishes_staged_package(params, db, ws):
@@ -245,7 +154,7 @@ def test_cancelled_worker_never_publishes_staged_package(params, db, ws):
         harness.cleanup()
 
 
-def test_retry_keeps_frozen_review_when_project_changes(params, db, ws, monkeypatch):
+def test_retry_keeps_frozen_selection_when_project_changes(params, db, ws, monkeypatch):
     from test_scheduler import Harness
 
     source = params["items"][0]["audio"]["ref"]["path"]

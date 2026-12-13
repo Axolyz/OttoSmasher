@@ -1,4 +1,4 @@
-"""Page corpus evidence and freeze the exact draft used for a project edit."""
+"""Freeze the selection used for a versioned project edit."""
 
 from __future__ import annotations
 
@@ -7,32 +7,10 @@ from typing import TYPE_CHECKING, Any
 
 from .edits import dumps, loads
 from .errors import CoreError
+from .voicebanks import public_clip
 
 if TYPE_CHECKING:
     from .voicebanks import VoicebankService
-
-
-def page(projects: VoicebankService, params: dict[str, Any]) -> dict[str, Any]:
-    row, state = projects._load(params["id"], params.get("version"))
-    if row["kind"] != "corpus":
-        raise CoreError("voicebank-invalid", reason="corpus-only")
-    offset = max(0, params.get("offset", 0))
-    limit = min(200, max(1, params.get("limit", 40)))
-    view = params.get("view", "all")
-    clips = state["clips"]
-    memo: dict = {}
-
-    def mark_stale(clip: dict[str, Any]) -> dict[str, Any]:
-        return {**clip, "stale": projects._stale(clip, memo)}
-
-    if view == "issues":
-        clips = [clip for clip in map(mark_stale, clips) if clip["issues"] or clip["stale"]]
-        items = clips[offset: offset + limit]
-    else:
-        if view == "spot-check":
-            clips = [clip for clip in clips if clip["spotCheck"]]
-        items = list(map(mark_stale, clips[offset: offset + limit]))
-    return {"id": row["id"], "version": row["version"], "offset": offset, "total": len(clips), "items": items}
 
 
 def _changes(before: list[dict], after: list[dict]) -> list[dict[str, Any]]:
@@ -50,7 +28,7 @@ def _preview(row: Any, state: dict[str, Any], name: str | None) -> dict[str, Any
     final_name = row["name"] if name is None else name
     token = sha256(dumps([row["id"], row["version"], final_name, state]).encode("utf-8")).hexdigest()
     slots = _changes(before["slots"], state["slots"])
-    clips = _changes(before["clips"], state["clips"])
+    clips = _changes([public_clip(x) for x in before["clips"]], [public_clip(x) for x in state["clips"]])
     return {
         "id": row["id"],
         "version": row["version"],

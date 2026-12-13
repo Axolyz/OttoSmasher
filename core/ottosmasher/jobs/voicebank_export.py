@@ -1,14 +1,13 @@
-"""Render approved voicebank clips in the job directory before Core publishes the package."""
+"""Render selected voicebank clips in the job directory before Core publishes the package."""
 
 from __future__ import annotations
 
-import csv
 import json
 import math
 import os
 import re
 import sqlite3
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -29,9 +28,8 @@ if TYPE_CHECKING:
 
 JOB_KIND = "voicebank.export"
 RATE = 44_100
-TARGETS = ("utau", "gpt-sovits", "so-vits-svc", "diffsinger")
+TARGETS = ("utau", "wav", "wav-text", "gpt-sovits", "so-vits-svc")
 _NOTES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-_SILENCE = {"pau": "SP", "sil": "SP", "sp": "SP", "br": "AP"}
 _NO_ALIASES = re.compile(r"[,=\r\n\t]")
 _COMPONENT = re.compile(r"[^a-zA-Z0-9_]+")
 
@@ -57,17 +55,9 @@ def _write_json(path: Path, value: Any) -> None:
     _write_text(path, json.dumps(value, ensure_ascii=False, indent=2) + "\n")
 
 
-def _write_csv(path: Path, fields: list[str], rows: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def _named_roles(items: list[dict[str, Any]]) -> dict[str, str]:
     names = sorted({item["speaker"].strip() for item in items})
-    return {name: f"speaker_{index:03d}_{path_component(name)}" for index, name in enumerate(names, start=1)}
+    return {name: f"speaker_{index:03d}_{path_component(name)}" if name else "unassigned" for index, name in enumerate(names, start=1)}
 
 
 def freeze_audio(conn: sqlite3.Connection, ws: Workspace, item: dict[str, Any]) -> dict[str, Any]:
@@ -111,37 +101,6 @@ def _write_audio(path: Path, item: dict[str, Any], cache: Path) -> int:
     wavfile.write(path, RATE, np.rint(np.clip(mono[:size] * 32768.0, -32768, 32767)).astype("<i2"))
     # PCM16, mono, no peak normalization or cropping of quiet material.
     return size
-
-
-def _span(phones: list[dict[str, Any]], audio: dict[str, Any], size: int,
-          item: dict[str, Any]) -> list[tuple[str, int, int]]:
-    """Approved asset times -> rendered WAV samples. Gaps in the approved alignment are spaces."""
-    start = audio["assetStart"]
-    result = []
-    current = 0
-    has_phone = False
-    for phone in phones:
-        label = _SILENCE.get(phone["label"], phone["label"])
-        if not label or any(char.isspace() for char in label) or "/" in label:
-            raise _invalid("phoneme-label", item)
-        a = max(0, min(size, round((phone["start"] - start) * RATE)))
-        b = max(0, min(size, round((phone["end"] - start) * RATE)))
-        if a < current or b < a:
-            raise _invalid("phoneme-order", item)
-        if b == a:
-            if label == "SP":
-                continue
-            raise _invalid("phoneme-duration", item)
-        if a > current:
-            result.append(("SP", current, a))
-        result.append((label, a, b))
-        current = b
-        has_phone |= label not in ("SP", "AP")
-    if not has_phone:
-        raise _invalid("phoneme-required", item)
-    if current < size:
-        result.append(("SP", current, size))
-    return result
 
 
 def _oto_values(item: dict[str, Any], frames: int) -> list[float]:
@@ -200,43 +159,13 @@ def export_issues(params: dict[str, Any]) -> list[CoreError]:
             except CoreError as exc:
                 issues.append(exc)
         return issues
-    counts = Counter(item["speaker"].strip() for item in items)
-    phonemes: set[str] = set()
     for item in items:
-        try:
-            speaker = item["speaker"].strip()
-            if not speaker:
-                raise _invalid("speaker-required", item)
-            frames = _output_frames(item["audio"])
-            if frames <= 0:
-                raise _invalid("wav-duration", item)
-            if target == "gpt-sovits":
-                text = item["text"].strip()
-                if not text or any(char in text for char in "|\n\r"):
-                    raise _invalid("gpt-text", item)
-            elif target == "so-vits-svc":
-                if frames < round(RATE * .3):
-                    raise _invalid("svc-too-short", item)
-                if counts[speaker] < 3:
-                    raise _invalid("svc-speaker-needs-three", item)
-            else:
-                phonemes.update(label for label, _, _ in _span(item.get("phones", []), item["audio"], frames, item))
-        except CoreError as exc:
-            issues.append(exc)
-    if target == "diffsinger" and not issues:
-        # DiffSinger's acoustic binarizer always checks that both reserved phones occur in the corpus.
-        missing = {"SP", "AP"} - phonemes
-        if missing == {"SP", "AP"}:
-            issues.append(_invalid("diffsinger-silence-and-breath-required"))
-        elif "SP" in missing:
-            issues.append(_invalid("diffsinger-silence-required"))
-        elif "AP" in missing:
-            issues.append(_invalid("diffsinger-breath-required"))
-        validation_count = len(_validation_ids(items)[0])
-        if not validation_count:
-            issues.append(_invalid("diffsinger-validation-required"))
-        elif validation_count == len(items):
-            issues.append(_invalid("diffsinger-training-required"))
+        if _output_frames(item["audio"]) <= 0:
+            issues.append(_invalid("wav-duration", item))
+        if target in ("gpt-sovits", "wav-text"):
+            text = item["text"].strip()
+            if not text or target == "gpt-sovits" and any(c in text for c in "|\n\r"):
+                issues.append(_invalid("gpt-text" if target == "gpt-sovits" else "missing-text", item))
     return issues
 
 
@@ -279,71 +208,6 @@ def _write_gpt(package: Path, rendered: list[dict[str, Any]]) -> None:
         _write_text(package / role / "annotation.list", "\n".join(lines) + "\n")
 
 
-def _validation_ids(items: list[dict[str, Any]]) -> tuple[set[str], str]:
-    """Hold out a complete source unless clips in it were explicitly placed in both splits."""
-    explicit = [item for item in items if item.get("validation") is not None]
-    validation_sources = {item["sourceId"] for item in explicit if item["validation"]}
-    train_sources = {item["sourceId"] for item in explicit if not item["validation"]}
-    if validation_sources:
-        validation = {item["id"] for item in items if item.get("validation") is True
-                      or (item.get("validation") is None and item["sourceId"] in validation_sources - train_sources)}
-        return validation, "manual"
-    sources = Counter(item["sourceId"] for item in items)
-    eligible = sources.keys() - train_sources
-    if len(sources) > 1 and eligible:
-        test_source = min(eligible, key=lambda source: (sources[source], source))
-        return {item["id"] for item in items if item["sourceId"] == test_source}, "manual" if explicit else "source"
-    last_auto = next((item["id"] for item in reversed(items) if item.get("validation") is None), None)
-    validation = {last_auto} if len(items) > 1 and last_auto is not None else set()
-    return validation, "manual" if explicit else "clip"
-
-
-def _write_diffsinger(package: Path, rendered: list[dict[str, Any]]) -> dict[str, Any]:
-    rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    recordings: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    phonemes = set()
-    for item in rendered:
-        spans = _span(item.get("phones", []), item["audio"], item["frames"], item)
-        labels = [label for label, _, _ in spans]
-        phonemes.update(labels)
-        wave = Path(item["file"])
-        rows[item["role"]].append({
-            "name": wave.stem, "ph_seq": " ".join(labels),
-            "ph_dur": " ".join(f"{(b - a) / RATE:.9f}" for _, a, b in spans),
-        })
-        recordings[item["role"]].append(item)
-        _write_text(
-            package / wave.with_suffix(".lab"),
-            "".join(f"{round(a * 10_000_000 / RATE)} {round(b * 10_000_000 / RATE)} {label}\n" for label, a, b in spans),
-        )
-    # Minimal training vocabulary built from the actual corpus. A lyric dictionary is a separate inference asset.
-    _write_text(package / "dictionaries" / "ja.txt", "".join(f"{p}\t{p}\n" for p in sorted(phonemes - {"AP", "SP"})))
-    datasets = []
-    coverage: dict[str, Any] = {}
-    validation_ids, split_policy = _validation_ids(rendered)
-    for speaker_id, (role, role_items) in enumerate(sorted(recordings.items())):
-        _write_csv(package / "dataset" / role / "transcriptions.csv", ["name", "ph_seq", "ph_dur"], rows[role])
-        validation = [Path(item["file"]).stem for item in role_items if item["id"] in validation_ids]
-        for item in role_items:
-            item["split"] = "validation" if item["id"] in validation_ids else "train"
-        datasets.append({"speaker": role, "spk_id": speaker_id, "language": "ja",
-                         "raw_data_dir": f"dataset/{role}", "test_prefixes": validation})
-        train_counts: Counter[str] = Counter()
-        validation_counts: Counter[str] = Counter()
-        for row in rows[role]:
-            counts = validation_counts if row["name"] in validation else train_counts
-            counts.update(row["ph_seq"].split())
-        coverage[role] = {"splitPolicy": split_policy, "trainClips": len(role_items) - len(validation),
-                          "validationClips": len(validation),
-                          "trainingPhones": dict(train_counts), "validationPhones": dict(validation_counts),
-                          "missingFromTraining": sorted(set(validation_counts) - set(train_counts))}
-    _write_json(package / "datasets.yaml", {
-        "num_spk": len(datasets), "num_lang": 1, "use_spk_id": len(datasets) > 1,
-        "dictionaries": {"ja": "dictionaries/ja.txt"}, "datasets": datasets,
-    })
-    return coverage
-
-
 def _destination(target: str, item: dict[str, Any], name: str, role: str,
                  registers: dict[str, dict[str, Any]]) -> Path:
     wav = f"{name}.wav"
@@ -353,7 +217,7 @@ def _destination(target: str, item: dict[str, Any], name: str, role: str,
         return Path(role) / "wavs" / wav
     if target == "so-vits-svc":
         return Path("dataset_raw") / role / wav
-    return Path("dataset") / role / "wavs" / wav
+    return Path(wav)
 
 
 def run_job(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
@@ -392,8 +256,9 @@ def run_job(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
         metadata = {"registers": params["registers"], "partial": params["partial"]}
     elif target == "gpt-sovits":
         _write_gpt(package, rendered)
-    elif target == "diffsinger":
-        metadata = {"phonemeCoverage": _write_diffsinger(package, rendered)}
+    elif target == "wav-text":
+        for item in rendered:
+            _write_text((package / item["file"]).with_suffix(".txt"), item["text"].strip() + "\n")
     for item in rendered:
         audio = item["audio"]
         try:
@@ -405,7 +270,7 @@ def run_job(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
         "projectId": params["projectId"], "projectVersion": params["version"], "scope": params["scope"],
         **metadata,
         "items": [
-            {key: value for key, value in item.items() if key not in {"audio", "phones"}}
+            {key: value for key, value in item.items() if key not in {"audio", "phones", "original", "checkText", "approvals", "analysisVersions", "issues", "spotCheck", "validation"}}
             | {"mapping": _rendered_mapping(item)}
             for item in rendered
         ],
