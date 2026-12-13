@@ -62,7 +62,7 @@ otto call subtitleQuality.listened '{"sourceId":"SOURCE","tokens":["TOKEN"],"lis
 - 分别报告本档已听句数 `selectedListened/selected`、全集疑点句数 `flagged` 和其中未听句数 `remaining`。只把实际听过的行的非空 token 交给 `subtitleQuality.listened`，传 false 取消。依据过期则整批拒绝，刷新后复查。已听不会消除疑点。修改用 `edits.preview` 和 `edits.apply`，写后重查本句与邻句。外部字幕保持原样。
 
 - 整句处于同一个片头片尾区间时，行的 `oped` 为 OP 或 ED，默认不进 `selected`，跨界句照常筛选。要听完整一集，给 `subtitleQuality.scan` 同时传 `level: "all"` 和 `includeOped: true`。展开不影响检测覆盖和全集疑点。
-- 遇到 `shared` 时，先听清邻句和背景声。它只说明间隔不足 40 毫秒且边界两侧各有至少 20 毫秒连续有声，不能确定声音归属。 补句先用 `segments.checkAdd` 查重叠。确认同时发声时，给 `segments.add` 传 `resolve: "keep"` 保留原段。可用 `speakers` 字符串数组一并写入说话人。只有明确要删旧段或缩短旧段时才用 `replace` 或 `cut`。
+- 遇到 `shared` 时，先听清邻句和背景声。它只说明间隔不足 40 毫秒且边界两侧各有至少 20 毫秒连续有声，不能确定声音归属。间隔非负时直接进高度可疑，连听前后两句，确认是否有尾音被划给下一句。真实重叠另行分档。补句先用 `segments.checkAdd` 查重叠。确认同时发声时，给 `segments.add` 传 `resolve: "keep"` 保留原段。可用 `speakers` 字符串数组一并写入说话人。只有明确要删旧段或缩短旧段时才用 `replace` 或 `cut`。
 
 ## 准备清单
 
