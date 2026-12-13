@@ -23,6 +23,8 @@
 
 用 `voiceLibrary.retained` 按 `roleId`、`key` 查收藏，`filter` 选实测条件，`targetMidi` 按音高距离排序。用 `voiceLibrary.handoff` 传同一格的版本和 `takes`，每条含 `takeId`、`revision`，可传 `adjustMs` 临时调整拍点。仅 macOS 开放多选。原始切片 `original` 的拍点为 `savedBeat`，交接文件 `file` 的 `beat`、`phones` 含前导静音，均用文件秒。无可用来源标注时音素为空。返回清单路径和 REAPERMedia 字符串，命令本身不写剪贴板。
 
+`search.pronunciation` 传 `roleId` 可在角色范围检索，同源发音只显示一次。用 `search.pronunciationResults` 选一个带 `key` 的单音或过渡。用该键读格子，调 `voiceLibrary.edit` 时传 `op: "adopt"` 和 `pronunciation` 对象（`jobId`、`hitId`、`cut`）。整串可取音，新增收藏只收一个演唱目标。
+
 ## 训练语料
 
 用 `voicebanks.list`、`voicebanks.create` 的 `corpus` 类型和 `voicebanks.get` 打开「工具」页的训练语料项目。用 `voicebanks.collect` 冻结采样。用 `voicebanks.reviewPage` 按 `issues`、`spot-check` 或 `all` 分页阅读，继续翻页时带上项目版本。目标为 `gpt-sovits`、`so-vits-svc` 和 `diffsinger`。

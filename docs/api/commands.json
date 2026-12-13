@@ -20871,6 +20871,9 @@
       "$ref": "#/$defs/VoiceLibraryPartRef"
      }
     },
+    "pronunciation": {
+     "$ref": "#/$defs/PronunciationRef"
+    },
     "roleId": {
      "type": "string"
     },

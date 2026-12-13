@@ -3041,5 +3041,7 @@
   "pron.block": "完整音块",
   "pron.sound": "单音",
   "pron.transition": "过渡",
-  "pron.drag": "拖出 WAV"
+  "pron.drag": "拖出 WAV",
+  "pron.saveHint": "在当前角色范围内检索。选择单音或过渡后可保留，整串可直接试听或拖出。",
+  "pron.saved": "已保留到 {key}"
 }

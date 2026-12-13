@@ -23,6 +23,8 @@ Pass a `filter` to `voiceLibrary.results` to adjust `minMs`, `minConsonantMs`, `
 
 Use `voiceLibrary.retained` with `roleId`, `key`, optional `filter` and `targetMidi` for nearest pitch. Pass the cell version to `voiceLibrary.handoff` with `takes` containing `takeId`, `revision` and optional temporary beat shift `adjustMs`. Multiple takes are enabled on macOS only. `savedBeat` is relative to `original`. Both `beat` and `phones` include leading padding in `file`, in seconds. Unavailable annotations yield empty phones. The command returns a manifest path and REAPERMedia string without writing the clipboard.
 
+Pass `roleId` to `search.pronunciation` to deduplicate occurrences in the role scope. Pick a sound or transition with a `key` in `search.pronunciationResults`. Read that cell and call `voiceLibrary.edit` with `op: "adopt"` and a `pronunciation` object containing `jobId`, `hitId` and `cut`. Save only a single singing target. Full sequences remain available for playback and export.
+
 ## Training corpora
 
 Use `voicebanks.list`, `voicebanks.create` with kind `corpus`, and `voicebanks.get` for projects on the Tools page. Freeze samples with `voicebanks.collect`. Page through `voicebanks.reviewPage` with `view` set to `issues`, `spot-check` or `all`, and pass its project version on subsequent pages. Targets are `gpt-sovits`, `so-vits-svc` and `diffsinger`.
