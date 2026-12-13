@@ -453,7 +453,7 @@ class VoiceLibrary:
         if (changed or raw["evidence"] == "manual") and (is_voiced or front):
             midi, spread = Frames(self.speech, raw["assetId"], updated["start"], updated["end"]).pitch(start, end)
             updated.update(midi=midi, spread=spread)
-        if changed:
+        if changed or raw["evidence"] == "manual":
             duration_start = updated["onset"] if front and not is_voiced else start
             updated["effectiveMs"] = (updated["end"] - duration_start) * 1000
         return updated
@@ -634,14 +634,10 @@ class VoiceLibrary:
             raw = p["raw"]
             self._validate_raw(raw, media=True, retained=True)
             pcm, sr, media = self.rhythm._audio(raw["assetId"], raw["start"], raw["end"])
-            if media:
-                asset_store.check_media(media)
-            if pcm is not None:
-                mono = np.asarray(pcm, dtype=np.float32)
-                if mono.ndim > 1:
-                    mono = mono.mean(axis=1)
-                divisor = math.gcd(sr, rate)
-                decoded.append(resample_poly(mono, rate // divisor, sr // divisor) * 10 ** (p.get("gainDb", 0) / 20))
+            asset_store.check_media(media)
+            mono = np.asarray(pcm, dtype=np.float32).mean(axis=1)
+            divisor = math.gcd(sr, rate)
+            decoded.append(resample_poly(mono, rate // divisor, sr // divisor) * 10 ** (p.get("gainDb", 0) / 20))
         offsets = [0]
         out, first_join = decoded[0], len(decoded[0])
         for pcm, p in zip(decoded[1:], parts[1:]):

@@ -12,7 +12,7 @@ from .errors import CoreError
 from .search_index import block_people
 from .voice_library_phones import PAUSE, VOWELS, normalize
 from .voice_library_search import Frames, _block, occurrence
-from .voice_library_transitions import evidence
+from .voice_library_transitions import evidence, possible_pause
 
 SONORANT = (*VOWELS, "N")
 
@@ -175,8 +175,7 @@ def scan(conn, speech, sample, segments, blocks, pauses, index_key, q, character
             if order is None:
                 continue
             issues = [] if speaker else ["speaker-uncertain"]
-            if (any(b["start"]-a["end"] > .03000001 for a, b in zip(parts, parts[1:]))
-                    or any(p.start < parts[-1]["end"] and p.end > parts[0]["start"] for p in pauses)):
+            if possible_pause(parts, pauses, parts[0]["start"], parts[-1]["end"]):
                 issues.append("possible-pause")
             cuts, spans = _cuts(phones, i, j, lo, hi)
             if not cuts or cuts[0]["kind"] != "whole":

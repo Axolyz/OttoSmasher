@@ -24,7 +24,7 @@ from .errors import CoreError
 from .search_index import block_people, read_wires, speech_keys
 from .speech import SpeechService
 from .voice_library_phones import PAUSE, VOWELS, normalize, split
-from .voice_library_transitions import alignment_issues, evidence as transition_evidence
+from .voice_library_transitions import alignment_issues, evidence as transition_evidence, possible_pause
 
 KIND = "voiceLibrary.search"
 RESULT_DB = "suggestions.sqlite3"
@@ -237,6 +237,8 @@ def _scan(conn, speech, batch, queries, character, scope, options, coverage, res
                     continue
                 duration = 1000 * (end - onset if voiced_target else end - first)
                 transition = None
+                if not front and possible_pause(parts, pauses, first, parts[-1]["end"]):
+                    issues.append("possible-pause")
                 if front:
                     detail = transition_evidence(parts, first, voiced_target, pauses, frames)
                     issues.extend(detail.issues)

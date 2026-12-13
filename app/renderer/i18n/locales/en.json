@@ -2575,7 +2575,7 @@
   "voicebank.archived": "Archived",
   "voicebank.blocked": "Blocked",
   "voicebank.blockedHint": "Resolve the blocking items below, then refresh the preview.",
-  "voicebank.changed": "The project changed. Cancel the draft and reopen the clip.",
+  "voicebank.changed": "The project changed. Cancel or reset the draft before editing.",
   "voicebank.clipTable": "Training clips",
   "voicebank.collect": "Collect clips",
   "voicebank.corpusIntro": "Select recordings and export WAV, paired transcripts or training data.",

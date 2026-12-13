@@ -2575,7 +2575,7 @@
   "voicebank.archived": "已归档",
   "voicebank.blocked": "阻止导出",
   "voicebank.blockedHint": "请先处理下表中的阻止项，再刷新预览。",
-  "voicebank.changed": "项目已更新，请取消草稿后重新打开片段。",
+  "voicebank.changed": "项目已更新。请取消或重置草稿后再编辑。",
   "voicebank.clipTable": "训练片段",
   "voicebank.collect": "收集片段",
   "voicebank.corpusIntro": "按素材范围挑选片段，导出 WAV、文字配对或训练数据。",

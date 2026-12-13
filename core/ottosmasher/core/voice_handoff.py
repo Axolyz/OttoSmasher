@@ -35,7 +35,8 @@ def _read(library, take):
                     if a < b:
                         phones.append(dict(label=phone["label"], start=offset + (a-start), end=offset + (b-start)))
     # The final component carries the target sound in an assembly.
-    return pcm, rate, offset + (source["onset"] - source["start"]), phones
+    target, offset = parts[-1]
+    return pcm, rate, offset + (target["onset"] - target["start"]), phones
 
 
 def export(library, role, key, chosen):

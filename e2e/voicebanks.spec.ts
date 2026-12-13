@@ -169,6 +169,24 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await page.getByTestId("voice-transfer").getByRole("button", { name: "交给 HiFiShifter" }).click();
     await page.getByTestId("voice-pick").first().click();
     await expect(page.getByTestId("voice-copy")).toBeEnabled();
+    // Exercise the actual IPC handler and binary round trip without changing the system clipboard.
+    await app.evaluate(({ clipboard }) => {
+      let items: Awaited<ReturnType<typeof clipboard.read>> = [];
+      Object.assign(clipboard, {
+        write: async (payload: typeof items) => { items = payload; },
+        read: async () => items,
+      });
+    });
+    await page.getByTestId("voice-copy").click();
+    await expect(page.getByText(/已复制 1 条。在 HiFiShifter/)).toBeVisible();
+    const payload = await app.evaluate(async ({ clipboard }) => {
+      const [item] = await clipboard.read();
+      return (await item!.getType('electron application/osclipboard;format="REAPERMedia"')).text();
+    });
+    expect(payload).toContain("SNAPOFFS");
+    expect(payload).toContain("01.wav");
+    expect(payload.endsWith("\0\0")).toBe(true);
+    expect(payload).not.toContain("\0SM ");
     await expect(page.getByText("本次落拍微调（ms）", { exact: true })).toBeVisible();
     await page.getByTestId("voice-transfer").getByRole("button", { name: "交给 HiFiShifter" }).click();
     await expect(page.getByText("管理音色", { exact: true })).toHaveCount(0);
