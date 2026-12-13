@@ -959,7 +959,7 @@ export function LibraryPage() {
     }
     const g = t("nav.library");
     const items: PaletteCommand[] = [
-      ...(["speech", "pitch", "timbre", "transient"] as const).map((k) => ({
+      ...(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({
         key: `library/search-${k}`, label: t("cmd.search", { kind: t(`search.kind.${k}`) }), group: g, run: () => setComposer(k),
       })),
       ...PURPOSES.map((x) => ({
@@ -1085,7 +1085,7 @@ export function LibraryPage() {
           ) : null}
           <Menu
             head={t("search.kindMenu")}
-            items={(["speech", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), run: () => setComposer(k) }))}
+            items={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), run: () => setComposer(k) }))}
             placement="bottom end"
             trigger={<Button size="sm" variant={composer ? "primary" : "secondary"} icon={<ChevronDown />} aria-label={t("search.kindMenu")} data-testid="hunt" />}
           />

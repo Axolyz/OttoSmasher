@@ -22,6 +22,7 @@ KINDS: dict[str, str] = {
     "export.video": "light",
     "voicebank.export": "light",
     "voicebank.search": "light",
+    "search.pronunciation": "light",
     "voiceLibrary.search": "light",
     "samples.independ": "light",
     # 原始能力（只算、不登记）

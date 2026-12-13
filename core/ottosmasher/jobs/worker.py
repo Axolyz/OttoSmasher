@@ -491,6 +491,7 @@ HANDLERS: dict[str, Callable[[dict[str, Any], Ctx], dict[str, Any]]] = {
     "export.video": _export_video,
     "voicebank.export": _voicebank_export,
     "voicebank.search": _voicebank_search,
+    "search.pronunciation": _voice_library_search,
     "voiceLibrary.search": _voice_library_search,
     "samples.independ": _samples_independ,
     "acoustic.measure": _acoustic_measure,

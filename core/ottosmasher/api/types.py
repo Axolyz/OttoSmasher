@@ -4075,6 +4075,68 @@ class VoiceLibraryCoverage(TypedDict):
     changed: int
 
 
+class PronunciationCondition(TypedDict):
+    minMs: NotRequired[float]
+    maxMs: NotRequired[float]
+    maxSpread: NotRequired[float]
+    targetMidi: NotRequired[float]
+
+
+class PronunciationParams(TypedDict):
+    phones: str
+    conditions: NotRequired[list[PronunciationCondition]]
+    rank: NotRequired[Literal["duration", "pitch", "stable"]]
+    character: NotRequired[str]
+    scope: NotRequired[VoiceLibraryScope]
+    roleId: NotRequired[str]
+
+
+class PronunciationPageParams(JobIdParams):
+    offset: NotRequired[int]
+    limit: NotRequired[int]
+
+
+class PronunciationRef(JobIdParams):
+    hitId: str
+    cut: int
+
+
+class PronunciationMeasure(AlignedPhone):
+    effectiveMs: float | None
+    midi: float | None
+    spread: float | None
+
+
+class PronunciationCut(TypedDict):
+    kind: Literal["whole", "block", "sound", "transition", "context"]
+    key: str | None
+    start: float
+    onset: float
+    end: float
+    index: int
+
+
+class PronunciationHit(TypedDict):
+    id: str
+    sampleId: str
+    assetId: str
+    name: str
+    speaker: str | None
+    issues: list[str]
+    sounds: list[PronunciationMeasure]
+    cuts: list[PronunciationCut]
+
+
+class PronunciationRow(TypedDict):
+    hits: list[PronunciationHit]
+
+
+class PronunciationPage(TypedDict):
+    count: int
+    rows: list[PronunciationRow]
+    coverage: VoiceLibraryCoverage
+
+
 class VoiceLibraryResults(TypedDict):
     count: int
     items: list[VoiceLibraryRaw]

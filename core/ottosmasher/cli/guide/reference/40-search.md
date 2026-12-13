@@ -49,3 +49,9 @@ A hit can be rendered or exported: `hits.export`, `hits.video`, `hits.render` (w
 a sample with `samples.create` (`via: "hit"`). Close a result you no longer need: `results.close`.
 
 A speech hit’s stretched handoff can use `wholePlan: true` to include the complete sentence or phrase used by the chosen scheme.
+
+## Pronunciation search
+
+`otto call search.pronunciation '{"phones":"d a k a r a","conditions":[{},{},{},{},{},{"minMs":200}]}' --wait` matches within one active group. Narrow by `filters` in `scope`, `sampleIds` in `scope` or `character` such as `character:One`. The zero-consonant marker `-` does not consume a condition. Use `minMs`, `maxMs`, `maxSpread` (cents) and `targetMidi` per phone. Set one overall `rank` of `duration`, `pitch` or `stable`.
+
+Page `search.pronunciationResults` by `jobId`, `offset`, `limit`. Inspect each row's `hits`, `sounds`, `issues` and `cuts`. Validate a cut with `search.pronunciationClip` using `jobId`, `hitId` and zero-based `cut`. Pass the returned `assetId`, `start` and `end` to `exports.range` in asset-local seconds.

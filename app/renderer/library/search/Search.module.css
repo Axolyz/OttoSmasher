@@ -63,3 +63,10 @@
 .assetRow { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 4px 0; }
 .hunt { display: inline-flex; gap: 1px; }
 .kbd { font: inherit; font-size: var(--fs-xs); opacity: 0.75; margin-left: 4px; }
+
+.pron { display: grid; gap: var(--sp-2); min-height: 0; overflow: auto; padding: 4px; font-size: var(--fs-sm); }
+.pron small { color: var(--muted); }
+.pron section { min-width: 0; }
+.pronHit { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
+.pronPhone { background: var(--s2); padding: 4px 6px; border-radius: 5px; font-variant-numeric: tabular-nums; }
+.pronPhone b { color: var(--accent); }

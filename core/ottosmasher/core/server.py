@@ -536,6 +536,12 @@ class Core:
         r("metrics.prepare", "job", T.MetricsPrepareParams, T.JobSummary,
           "Queue a job that measures missing F0 and computes the single-sound metrics for a scope.",
           lambda p: self.acoustic.prepare(p.get("scope")))
+        r("search.pronunciation", "job", T.PronunciationParams, T.JobSummary, "Find contiguous phones in one active group per sample, with per-phone constraints.",
+          lambda p: self.voice_library.pronunciation(p))
+        r("search.pronunciationResults", "read", T.PronunciationPageParams, T.PronunciationPage, "Read ranked pronunciation hits grouped by sample or deduplicated for a role.",
+          lambda p: self.voice_library.pronunciation_results(p))
+        r("search.pronunciationClip", "read", T.PronunciationRef, T.VoiceLibraryRaw, "Validate a hit and resolve its selected cut in asset seconds.",
+          lambda p: self.voice_library.pronunciation_clip(p))
         r("search.speech", "write", T.SearchSpeechParams, T.SearchStarted,
           "Start a speech/rhythm search on a scope; finishes with event search.finished and a fixed result (all hits kept).",
           lambda p: self.search.run_speech(p["query"], p.get("scope"), bpm_override=p))

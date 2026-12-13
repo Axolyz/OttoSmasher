@@ -307,7 +307,12 @@ def test_unrestricted_role_reads_multiple_speakers_and_filters_the_actual_match(
     matches = results(core, role_id, jid, "i>k.a")["items"]
     assert {m["speaker"] for m in matches} == {"One", "Two", None}
     assert any(m["speaker"] is None and "speaker-uncertain" in m["issues"] for m in matches)
-    assert group not in {m["sampleId"] for m in matches}
+    assert group in {m["sampleId"] for m in matches}
+    scoped = {"sampleIds": [one, two, unknown, group, wide], "filters": {"tags": {
+        "facets": [{"facet": "person", "values": ["One"], "single": True}]}}}
+    selected = pronounce(core, "i k a", scope=scoped)[1]
+    assert {row["hits"][0]["sampleId"] for row in selected} == {one, wide, group}
+    assert any("speaker-uncertain" in row["hits"][0]["issues"] for row in selected)
     core.conn.execute("INSERT OR IGNORE INTO sample_effective_tag(sample_id,tag) VALUES (?,?)", (wide, "character:One"))
     narrowed = search(core, role_id, keys=["k.a"], scope={"sampleIds": [wide], "filters": {"expr": "character:One"}})
     picks = results(core, role_id, narrowed, "k.a")["items"]
@@ -450,3 +455,53 @@ def test_hifi_clip_and_native_takes(core, monkeypatch):
         np.testing.assert_array_equal(a, b[clip["padFrames"]:clip["padFrames"] + len(a)])
     assert get(core, rid, key) == entry
     assert not core.dispatch({"id": 1, "m": "voiceLibrary.handoff", "p": dict(p, takes=refs, version=0)})["ok"]
+
+
+def pronounce(core, phones, **opts):
+    def invoke(name, **params):
+        r = core.dispatch({"id": 1, "m": "search.pronunciation"+name, "p": params})
+        assert r["ok"], r
+        return r["r"]
+    job = invoke("", phones=phones, **opts)["id"]
+    params = json.loads(core.conn.execute("SELECT params FROM job WHERE id=?", (job,)).fetchone()[0])
+    path = core.jobs.jobs_dir / job
+    path.mkdir(parents=True, exist_ok=True)
+    result = run(params, SimpleNamespace(job_dir=path, progress=lambda *args: None))
+    core.conn.execute("UPDATE job SET status='succeeded',result=? WHERE id=?", (json.dumps(result), job))
+    return job, invoke("Results", jobId=job)["rows"]
+
+
+def test_pronunciation_interior_zero_long_multiple_and_cut(core):
+    seq = [(label, i*.08, (i+1)*.08) for i, label in enumerate("sakanaka")]
+    sid = seed(core, 1., seq, pitch=60)
+    scope = dict(sampleIds=[sid])
+    job, rows = pronounce(core, "a k a", scope=scope)
+    assert len(rows) == 1 and len(rows[0]["hits"]) == 2
+    hit = rows[0]["hits"][0]
+    assert hit["cuts"][0]["start"] == pytest.approx(1.08)
+    assert hit["cuts"][1]["start"] == 1
+    idx = next(i for i, c in enumerate(hit["cuts"]) if c["key"] == "a>k.a")
+    ref = dict(jobId=job, hitId=hit["id"], cut=idx)
+    clip = core.dispatch({"id":1,"m":"search.pronunciationClip","p":ref})
+    assert clip["ok"] and clip["r"]["transition"]["kind"] == "vcv"
+    assert pronounce(core, "- a", scope=scope)[1] == []
+    assert pronounce(core, "s a k a n a k a", scope=scope)[1]
+    assert not pronounce(core, "s a k a n a k a", conditions=[{}]*7+[{"minMs":81}], scope=scope)[1]
+    assert pronounce(core, "s a k a n a k a", conditions=[{}]*7+[{"minMs":80}], scope=scope)[1]
+    second = seed(core, 2, [("i",0,.05),("a",.05,.15),("pau",.15,.2),("k",.2,.25),("a",.25,.4)])
+    assert len(pronounce(core, "- a", scope={"sampleIds":[second]})[1][0]["hits"]) == 1
+    assert not pronounce(core, "a k a", scope={"sampleIds":[second]})[1]
+    core.samples.create(core.aid, 1, 1.7, name="Same sound", nature="speech")
+    assert len(pronounce(core, "s a k a")[1]) == 2
+
+
+def test_pronunciation_rank_missing_and_role(core):
+    a = seed(core, 1., [("a",0,.1),("k",.16,.23),("a",.23,.47)], pitch=68)
+    b = seed(core, 2., [("a",0,.2),("k",.2,.24),("a",.24,.45)], pitch=57)
+    seed(core, 3., [("a",0,.3)], speaker="")
+    assert pronounce(core, "a k a")[1][0]["hits"][0]["sampleId"] == b
+    _, rows = pronounce(core, "a k a", rank="pitch", conditions=[{"targetMidi":68},{},{"targetMidi":67}])
+    assert rows[0]["hits"][0]["sampleId"] == a
+    assert "possible-pause" in rows[0]["hits"][0]["issues"]
+    assert not pronounce(core, "a", character="character:Two")[1]
+    assert not pronounce(core, "a", conditions=[{"maxSpread":5}])[1]
