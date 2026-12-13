@@ -1,5 +1,5 @@
 import { Archive, ArrowLeft, Plus, Search, UsersRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
 import type { JobSummary, VoiceLibraryCount, VoiceLibraryGridRow, VoiceLibraryOverview, VoiceLibraryRole, VoiceLibraryScope } from "../api/types";
 import { Button } from "../components/Button";
@@ -11,7 +11,6 @@ import { useApp } from "../state/store";
 import type { CandidateSettings } from "./CandidateFilters";
 import { PeopleField, ScopeFields } from "./ScopeFields";
 import { VoiceCell } from "./VoiceCell";
-import { PresearchRecommendations, type ReviewJump } from "./PresearchRecommendations";
 import { label, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
@@ -81,9 +80,6 @@ export function VoiceLibraryPage({ active }: { active: boolean }) {
 function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const [overview, setOverview] = useState<VoiceLibraryOverview | null>(null);
   const [view, setView] = useState<View>("pronunciations");
-  const [color, setColor] = useState("main");
-  const [colorName, setColorName] = useState("");
-  const [renameColor, setRenameColor] = useState(false);
   const [scopePersonCleared, setScopePersonCleared] = useState(false);
   const [pronunciation, setPronunciation] = useState("a");
   const [transition, setTransition] = useState("i>k");
@@ -91,25 +87,23 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const [draftScope, setDraftScope] = useState<VoiceLibraryScope | null>(null);
   const [add, setAdd] = useState("");
   const [job, setJob] = useState<JobSummary | null>(null);
-  const [showPlan, setShowPlan] = useState(false);
-  const [review, setReview] = useState<ReviewJump | null>(null);
   const [filters, setFilters] = useState<Record<string, CandidateSettings>>({});
   const next = useGeneration();
   const transitionVowel = transition.split(">")[0] ?? "i";
   const key = view === "pronunciations" ? pronunciation : transition;
   const role = overview?.role;
   const rolePage = `voiceLibrary.${id}`;
-  const filterScope = `${color}:${view}`;
+  const filterScope = `main:${view}`;
   const settings = filters[filterScope] ?? emptySettings;
   const changeFilters = (value: CandidateSettings) => setFilters((previous) => ({ ...previous, [filterScope]: value }));
   const refresh = () => {
     const current = next();
-    void call("voiceLibrary.overview", { id, color, ...settings }).then((v) => { if (current()) setOverview(v); }, report);
+    void call("voiceLibrary.overview", { id, ...settings }).then((v) => { if (current()) setOverview(v); }, report);
   };
   useEffect(() => {
     const timer = setTimeout(refresh, 120);
     return () => clearTimeout(timer);
-  }, [id, color, settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, settings]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let current = true;
     void call("ui.get", { page: rolePage }).then((state) => {
@@ -117,7 +111,6 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
       if (state.view === "transitions") setView("transitions");
       if (typeof state.pronunciation === "string") setPronunciation(state.pronunciation);
       if (typeof state.transition === "string") setTransition(state.transition);
-      if (typeof state.color === "string") setColor(state.color);
       if (state.candidateFilters && typeof state.candidateFilters === "object" && !Array.isArray(state.candidateFilters)) {
         setFilters(state.candidateFilters as Record<string, CandidateSettings>);
       }
@@ -129,8 +122,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     void call("ui.set", { page: rolePage, key: "view", value: view }).catch(report);
     void call("ui.set", { page: rolePage, key: "pronunciation", value: pronunciation }).catch(report);
     void call("ui.set", { page: rolePage, key: "transition", value: transition }).catch(report);
-    void call("ui.set", { page: rolePage, key: "color", value: color }).catch(report);
-  }, [restore, rolePage, view, pronunciation, transition, color]);
+  }, [restore, rolePage, view, pronunciation, transition]);
   useEffect(() => {
     if (restore) void call("ui.set", { page: rolePage, key: "candidateFilters", value: filters }).catch(report);
   }, [restore, rolePage, filters]);
@@ -149,19 +141,17 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const listed = (v: string) => {
     if (!phoneKey.test(v.trim())) return;
     const cell = view === "pronunciations" ? v.trim() : `${transitionVowel}>${v.trim()}`;
-    void call("voiceLibrary.entry", { roleId: id, key: cell, color }).then((entry) =>
-      call("voiceLibrary.edit", { roleId: id, key: cell, color, version: entry.version, op: "list" })).then(() => {
+    void call("voiceLibrary.entry", { roleId: id, key: cell }).then((entry) =>
+      call("voiceLibrary.edit", { roleId: id, key: cell, version: entry.version, op: "list" })).then(() => {
       (view === "pronunciations" ? setPronunciation : setTransition)(cell);
       setAdd("");
       refresh();
     }, report);
   };
   const presearch = () => {
-    setShowPlan(true);
-    void call("voiceLibrary.search", { roleId: id, color, mode: view }).then(setJob, report);
+    void call("voiceLibrary.search", { roleId: id, mode: view }).then(setJob, report);
   };
   const selectCell = (key: string) => {
-    setReview(null);
     (view === "pronunciations" ? setPronunciation : setTransition)(key);
   };
   const gridKeys = new Set([...overview.grid.vowels, ...[...overview.grid.rows, ...overview.grid.extendedRows].flatMap((row) => [row.head, ...row.cells])]);
@@ -169,42 +159,15 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     onPress={() => selectCell(key_)} />;
   const rows = (items: VoiceLibraryGridRow[]) => items.map((row) => <tr key={row.head}><th scope="row">{cell(row.head)}</th>
     {row.cells.map((key, i) => <td key={i}>{key ? cell(key) : null}</td>)}</tr>);
-  const saveColor = () => {
-    if (!colorName.trim()) return;
-    void call("voiceLibrary.updateRole", { id, version: role.version, colorEdit: renameColor ? { id: color, name: colorName } : { name: colorName } }).then((updated) => {
-      const active = renameColor ? color : updated.colors.at(-1)?.id ?? "main";
-      setColor(active);
-      setJob(null);
-      setColorName("");
-      setRenameColor(false);
-      if (active === color) refresh();
-    }, report);
-  };
   return <div className={s.workbench}>
     <header className={s.toolbar}>
       <div className={s.actions}><Button variant="flat" icon={<ArrowLeft />} onPress={close}>{t("voices.back")}</Button><h2 data-user-data>{role.name}</h2></div>
-      <Segmented<View> value={view} onChange={(value) => { setReview(null); setView(value); }} label={t("voices.views")} options={[
+      <Segmented<View> value={view} onChange={setView} label={t("voices.views")} options={[
         { id: "pronunciations", label: t("voices.pronunciations") }, { id: "transitions", label: t("voices.transitions") },
       ]} testId="voice-library-views" />
     </header>
     <div className={s.layout}>
       <aside className={s.navigator}>
-        {role.colors.length > 1 && <Select label={t("voices.color")} value={color} onChange={(next) => {
-          setColor(next); setReview(null); setJob(null); setRenameColor(false); setColorName("");
-        }} options={role.colors.map((c) => ({ id: c.id, label: c.id === "main" ? t("voices.mainColor") : c.name }))} testId="voice-library-color" />}
-        <Disclosure title={t("voices.manageColors")}>
-          <div className={s.actions}>
-            {color !== "main" && <Button size="sm" variant="flat" onPress={() => {
-              setColorName(role.colors.find((c) => c.id === color)?.name ?? "");
-              setRenameColor(true);
-            }}>{t("voices.renameColor")}</Button>}
-            <TextField label={t("voices.colorName")} placeholder={t("voices.colorName")} value={colorName}
-              onChange={setColorName} onSubmit={saveColor} testId="voice-library-color-name" />
-            <Button size="sm" isDisabled={role.archived || !colorName.trim()} onPress={saveColor} data-testid="voice-library-save-color">
-              {t(renameColor ? "voices.renameColor" : "voices.addColor")}
-            </Button>
-          </div>
-        </Disclosure>
         {view === "pronunciations" ? <>
           <table className={s.grid} aria-label={t("voices.pronunciations")}>
             <thead><tr><td />{overview.grid.vowels.map((v) => <th scope="col" key={v}>{cell(v)}</th>)}</tr></thead>
@@ -250,24 +213,8 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
         </Disclosure>
       </aside>
       <div className={s.detail}>
-        <div className={s.actions}>
-          <Button variant="flat" size="sm" aria-expanded={showPlan} onPress={() => setShowPlan((open) => !open)}
-            data-testid="voice-library-plan-toggle">{t("voices.plan.title")}</Button>
-        </div>
-        <PresearchRecommendations key={filterScope} role={role} color={color} mode={view} open={showPlan}
-          settings={settings} changeFilters={changeFilters}
-          rescan={async (jobId) => {
-            const started = await call("voiceLibrary.search", { roleId: id, color, fromJobId: jobId });
-            setJob(started);
-            return started;
-          }}
-          jump={(value) => {
-          selectCell(value.key);
-          setReview(value);
-          setShowPlan(false);
-        }} />
-        <VoiceCell key={`${color}:${key}`} role={role} cell={key} color={color} refresh={refresh}
-          settings={settings} changeFilters={changeFilters} jump={review?.key === key ? review : null} />
+        <VoiceCell key={key} role={role} cell={key} refresh={refresh}
+          settings={settings} changeFilters={changeFilters} />
       </div>
     </div>
   </div>;

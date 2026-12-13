@@ -2577,22 +2577,10 @@
    }
   },
   {
-   "name": "voiceLibrary.recommend",
-   "effect": "read",
-   "layer": "library",
-   "summary": "Recommend presearch pitch bands and review gaps from completed searches and retained recordings.",
-   "params": {
-    "$ref": "#/$defs/VoiceLibraryRecommend"
-   },
-   "result": {
-    "$ref": "#/$defs/VoiceLibraryRecommendation"
-   }
-  },
-  {
    "name": "voiceLibrary.results",
    "effect": "read",
    "layer": "library",
-   "summary": "Page one cell's suggestions by measured pitch group.",
+   "summary": "Page ranked suggestions for one pronunciation or transition.",
    "params": {
     "$ref": "#/$defs/VoiceLibraryResultParams"
    },
@@ -2643,7 +2631,7 @@
    "name": "voiceLibrary.updateRole",
    "effect": "write",
    "layer": "library",
-   "summary": "Versioned update to role settings, colors, or presearch bands.",
+   "summary": "Versioned update to role settings.",
    "params": {
     "$ref": "#/$defs/VoiceLibraryUpdateRole"
    },
@@ -20207,9 +20195,6 @@
     "candidate": {
      "$ref": "#/$defs/VoiceLibraryCandidate"
     },
-    "color": {
-     "type": "string"
-    },
     "key": {
      "type": "string"
     },
@@ -20245,54 +20230,6 @@
     "roleId"
    ]
   },
-  "VoiceLibraryBand": {
-   "title": "VoiceLibraryBand",
-   "type": "object",
-   "properties": {
-    "end": {
-     "type": "integer"
-    },
-    "high": {
-     "type": "integer"
-    },
-    "low": {
-     "type": "integer"
-    },
-    "matching": {
-     "type": "integer"
-    },
-    "missing": {
-     "type": "integer"
-    },
-    "reserved": {
-     "type": "integer"
-    },
-    "reviewed": {
-     "type": "integer"
-    },
-    "start": {
-     "type": "integer"
-    },
-    "target": {
-     "type": "integer"
-    },
-    "total": {
-     "type": "integer"
-    }
-   },
-   "required": [
-    "end",
-    "high",
-    "low",
-    "matching",
-    "missing",
-    "reserved",
-    "reviewed",
-    "start",
-    "target",
-    "total"
-   ]
-  },
   "VoiceLibraryCandidate": {
    "title": "VoiceLibraryCandidate",
    "type": "object",
@@ -20313,9 +20250,6 @@
    "title": "VoiceLibraryCell",
    "type": "object",
    "properties": {
-    "color": {
-     "type": "string"
-    },
     "key": {
      "type": "string"
     },
@@ -20344,37 +20278,6 @@
    },
    "required": [
     "id"
-   ]
-  },
-  "VoiceLibraryColor": {
-   "title": "VoiceLibraryColor",
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "name": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "id",
-    "name"
-   ]
-  },
-  "VoiceLibraryColorEdit": {
-   "title": "VoiceLibraryColorEdit",
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "name": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "name"
    ]
   },
   "VoiceLibraryComponent": {
@@ -20477,16 +20380,10 @@
     "candidate": {
      "$ref": "#/$defs/VoiceLibraryCandidate"
     },
-    "color": {
-     "type": "string"
-    },
     "excludedId": {
      "type": "string"
     },
     "key": {
-     "type": "string"
-    },
-    "leftId": {
      "type": "string"
     },
     "listed": {
@@ -20498,29 +20395,16 @@
     "marks": {
      "$ref": "#/$defs/VoiceLibraryMarks"
     },
-    "midi": {
-     "anyOf": [
-      {
-       "type": "integer"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "op": {
      "enum": [
       "add",
       "adopt",
-      "anchor",
       "assemble",
-      "boundary",
       "exclude",
       "list",
       "remove",
       "restore",
-      "revise",
-      "share"
+      "revise"
      ]
     },
     "parts": {
@@ -20529,20 +20413,11 @@
       "$ref": "#/$defs/VoiceLibraryPartRef"
      }
     },
-    "rightId": {
-     "type": "string"
-    },
     "roleId": {
      "type": "string"
     },
     "takeId": {
      "type": "string"
-    },
-    "targetColor": {
-     "type": "string"
-    },
-    "universal": {
-     "type": "boolean"
     },
     "version": {
      "type": "integer"
@@ -20559,12 +20434,6 @@
    "title": "VoiceLibraryEntry",
    "type": "object",
    "properties": {
-    "boundaries": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "integer"
-     }
-    },
     "excluded": {
      "type": "array",
      "items": {
@@ -20600,12 +20469,6 @@
       }
      ]
     },
-    "regions": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceLibraryRegion"
-     }
-    },
     "takes": {
      "type": "array",
      "items": {
@@ -20617,14 +20480,12 @@
     }
    },
    "required": [
-    "boundaries",
     "excluded",
     "id",
     "key",
     "listed",
     "local",
     "presearch",
-    "regions",
     "takes",
     "version"
    ]
@@ -20694,72 +20555,6 @@
    },
    "required": []
   },
-  "VoiceLibraryGap": {
-   "title": "VoiceLibraryGap",
-   "type": "object",
-   "properties": {
-    "available": {
-     "type": "integer"
-    },
-    "band": {
-     "type": "integer"
-    },
-    "candidate": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/VoiceLibraryCandidate"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "filter": {
-     "$ref": "#/$defs/VoiceLibraryFilter"
-    },
-    "high": {
-     "type": "integer"
-    },
-    "kept": {
-     "type": "integer"
-    },
-    "key": {
-     "type": "string"
-    },
-    "low": {
-     "type": "integer"
-    },
-    "outside": {
-     "type": "boolean"
-    },
-    "priority": {
-     "type": "boolean"
-    },
-    "reviewed": {
-     "type": "integer"
-    },
-    "strong": {
-     "type": "integer"
-    },
-    "target": {
-     "type": "integer"
-    }
-   },
-   "required": [
-    "available",
-    "band",
-    "candidate",
-    "high",
-    "kept",
-    "key",
-    "low",
-    "outside",
-    "priority",
-    "reviewed",
-    "strong",
-    "target"
-   ]
-  },
   "VoiceLibraryGrid": {
    "title": "VoiceLibraryGrid",
    "type": "object",
@@ -20820,35 +20615,6 @@
    "required": [
     "cells",
     "head"
-   ]
-  },
-  "VoiceLibraryGroup": {
-   "title": "VoiceLibraryGroup",
-   "type": "object",
-   "properties": {
-    "count": {
-     "type": "integer"
-    },
-    "high": {
-     "type": "integer"
-    },
-    "id": {
-     "type": "string"
-    },
-    "items": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceLibraryRaw"
-     }
-    },
-    "low": {
-     "type": "integer"
-    }
-   },
-   "required": [
-    "count",
-    "id",
-    "items"
    ]
   },
   "VoiceLibraryJob": {
@@ -20945,9 +20711,6 @@
     "next": {
      "type": "string"
     },
-    "octaveSize": {
-     "type": "integer"
-    },
     "previous": {
      "type": "string"
     },
@@ -20995,9 +20758,6 @@
      "additionalProperties": {
       "$ref": "#/$defs/VoiceLibraryFilter"
      }
-    },
-    "color": {
-     "type": "string"
     },
     "filter": {
      "$ref": "#/$defs/VoiceLibraryFilter"
@@ -21070,54 +20830,6 @@
     "key",
     "revision",
     "takeId"
-   ]
-  },
-  "VoiceLibraryPresearchBands": {
-   "title": "VoiceLibraryPresearchBands",
-   "type": "object",
-   "properties": {
-    "color": {
-     "type": "string"
-    },
-    "cuts": {
-     "type": "array",
-     "items": {
-      "type": "integer"
-     }
-    },
-    "mode": {
-     "enum": [
-      "pronunciations",
-      "transitions"
-     ]
-    }
-   },
-   "required": [
-    "color",
-    "cuts",
-    "mode"
-   ]
-  },
-  "VoiceLibraryPriority": {
-   "title": "VoiceLibraryPriority",
-   "type": "object",
-   "properties": {
-    "key": {
-     "type": "string"
-    },
-    "midi": {
-     "type": "integer"
-    },
-    "minMs": {
-     "type": "number"
-    },
-    "previousMidi": {
-     "type": "integer"
-    }
-   },
-   "required": [
-    "key",
-    "midi"
    ]
   },
   "VoiceLibraryRaw": {
@@ -21297,114 +21009,6 @@
     "start"
    ]
   },
-  "VoiceLibraryRecommend": {
-   "title": "VoiceLibraryRecommend",
-   "type": "object",
-   "properties": {
-    "cellFilters": {
-     "type": "object",
-     "additionalProperties": {
-      "$ref": "#/$defs/VoiceLibraryFilter"
-     }
-    },
-    "color": {
-     "type": "string"
-    },
-    "cuts": {
-     "type": "array",
-     "items": {
-      "type": "integer"
-     }
-    },
-    "filter": {
-     "$ref": "#/$defs/VoiceLibraryFilter"
-    },
-    "mode": {
-     "enum": [
-      "pronunciations",
-      "transitions"
-     ]
-    },
-    "priorities": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceLibraryPriority"
-     }
-    },
-    "recalculate": {
-     "type": "boolean"
-    },
-    "roleId": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "roleId"
-   ]
-  },
-  "VoiceLibraryRecommendation": {
-   "title": "VoiceLibraryRecommendation",
-   "type": "object",
-   "properties": {
-    "bands": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceLibraryBand"
-     }
-    },
-    "cuts": {
-     "type": "array",
-     "items": {
-      "type": "integer"
-     }
-    },
-    "gaps": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceLibraryGap"
-     }
-    },
-    "jobId": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "rescanJobId": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "bands",
-    "cuts",
-    "gaps",
-    "jobId"
-   ]
-  },
-  "VoiceLibraryRegion": {
-   "title": "VoiceLibraryRegion",
-   "type": "object",
-   "properties": {
-    "high": {
-     "type": "integer"
-    },
-    "low": {
-     "type": "integer"
-    },
-    "takeId": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "high",
-    "low",
-    "takeId"
-   ]
-  },
   "VoiceLibraryRender": {
    "title": "VoiceLibraryRender",
    "type": "object",
@@ -21425,17 +21029,8 @@
    "title": "VoiceLibraryResultParams",
    "type": "object",
    "properties": {
-    "color": {
-     "type": "string"
-    },
     "filter": {
      "$ref": "#/$defs/VoiceLibraryFilter"
-    },
-    "focus": {
-     "type": "string"
-    },
-    "group": {
-     "type": "string"
     },
     "jobId": {
      "type": "string"
@@ -21469,16 +21064,19 @@
    "title": "VoiceLibraryResults",
    "type": "object",
    "properties": {
+    "count": {
+     "type": "integer"
+    },
     "coverage": {
      "$ref": "#/$defs/VoiceLibraryCoverage"
     },
     "filtered": {
      "type": "integer"
     },
-    "groups": {
+    "items": {
      "type": "array",
      "items": {
-      "$ref": "#/$defs/VoiceLibraryGroup"
+      "$ref": "#/$defs/VoiceLibraryRaw"
      }
     },
     "needsRescan": {
@@ -21508,9 +21106,10 @@
     }
    },
    "required": [
+    "count",
     "coverage",
     "filtered",
-    "groups"
+    "items"
    ]
   },
   "VoiceLibraryRole": {
@@ -21530,23 +21129,11 @@
       }
      ]
     },
-    "colors": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceLibraryColor"
-     }
-    },
     "id": {
      "type": "string"
     },
     "name": {
      "type": "string"
-    },
-    "presearchBands": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceLibraryPresearchBands"
-     }
     },
     "scope": {
      "$ref": "#/$defs/VoiceLibraryScope"
@@ -21557,7 +21144,6 @@
    },
    "required": [
     "archived",
-    "colors",
     "id",
     "name",
     "version"
@@ -21583,9 +21169,6 @@
    "title": "VoiceLibrarySearch",
    "type": "object",
    "properties": {
-    "color": {
-     "type": "string"
-    },
     "fromJobId": {
      "type": "string"
     },
@@ -21622,22 +21205,6 @@
    "properties": {
     "actor": {
      "type": "string"
-    },
-    "anchor": {
-     "anyOf": [
-      {
-       "type": "integer"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "colors": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     }
     },
     "id": {
      "type": "string"
@@ -21679,23 +21246,17 @@
     },
     "stale": {
      "type": "boolean"
-    },
-    "universal": {
-     "type": "boolean"
     }
    },
    "required": [
     "actor",
-    "anchor",
-    "colors",
     "id",
     "kind",
     "parts",
     "raw",
     "revision",
     "session",
-    "stale",
-    "universal"
+    "stale"
    ]
   },
   "VoiceLibraryTransition": {
@@ -21816,14 +21377,8 @@
       }
      ]
     },
-    "colorEdit": {
-     "$ref": "#/$defs/VoiceLibraryColorEdit"
-    },
     "id": {
      "type": "string"
-    },
-    "presearchBands": {
-     "$ref": "#/$defs/VoiceLibraryPresearchBands"
     },
     "scope": {
      "$ref": "#/$defs/VoiceLibraryScope"
@@ -21841,9 +21396,6 @@
    "title": "VoiceLibraryVersion",
    "type": "object",
    "properties": {
-    "color": {
-     "type": "string"
-    },
     "key": {
      "type": "string"
     },

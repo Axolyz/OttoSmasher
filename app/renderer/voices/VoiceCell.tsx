@@ -7,24 +7,25 @@ import type {
 } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Disclosure, EmptyState, Segmented } from "../components/Controls";
-import { OptionalNumber, Select, TextField } from "../components/Fields";
+import { OptionalNumber, TextField } from "../components/Fields";
 import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { CellCandidateFilters, type CandidateSettings } from "./CandidateFilters";
 import { AssemblyEditor, ManualRecording } from "./VoiceEditors";
-import type { ReviewJump } from "./PresearchRecommendations";
 import { ScopeFields } from "./ScopeFields";
 import { playVoice, RecordingWave } from "./VoiceRecordingWave";
 import { label, notes, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
+
+const PAGE_SIZE = 5;
 
 type Filter = "all" | "raw" | "assembled";
 type Choice = { id: string; take: VoiceLibraryTake } | { id: string; raw: VoiceLibraryRaw; jobId: string };
 type Edit = Omit<VoiceLibraryEdit, "roleId" | "key" | "version">;
 type JobView = "local" | "presearch";
 
-export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFilters }: {
-  role: VoiceLibraryRole; cell: string; color: string; refresh: () => void; jump: ReviewJump | null;
+export function VoiceCell({ role, cell, refresh, settings, changeFilters }: {
+  role: VoiceLibraryRole; cell: string; refresh: () => void;
   settings: CandidateSettings; changeFilters: (value: CandidateSettings) => void;
 }) {
   const [entry, setEntry] = useState<VoiceLibraryEntry | null>(null);
@@ -34,20 +35,16 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
   const [snapshot, setSnapshot] = useState<{
     jobId: string; view: JobView; result: VoiceLibraryResults; criteria: VoiceLibraryFilter; previousFilter?: VoiceLibraryFilter;
   } | null>(null);
-  const [page, setPage] = useState<{ group: string; index: number } | null>(null);
-  const [pages, setPages] = useState<Record<string, { index: number; items: VoiceLibraryRaw[]; newlyVisible?: string[] }>>({});
+  const [page, setPage] = useState(0);
   const [editor, setEditor] = useState<"manual" | "assembly" | null>(null);
   const [busy, setBusy] = useState(false);
   const [rescanJob, setRescanJob] = useState<string | null>(null);
-  const [songFilter, setSongFilter] = useState<VoiceLibraryFilter | undefined>(jump?.filter);
   const displayed = useRef<string | undefined>(undefined);
-  const criteria = useMemo(() => ({ ...settings.filter, ...settings.cellFilters?.[cell], ...songFilter }), [settings, cell, songFilter]);
+  const criteria = useMemo(() => ({ ...settings.filter, ...settings.cellFilters?.[cell] }), [settings, cell]);
   const next = useGeneration();
-  const savedSelection = useRef(Boolean(jump?.candidate));
-  const [focus, setFocus] = useState(jump?.candidate);
-  const [searchPreset, setSearchPreset] = useState(0);
-  const ref = { roleId: role.id, key: cell, color };
-  const draftPage = color === "main" ? `voiceLibrary.${role.id}.${cell}` : `voiceLibrary.${role.id}.${color}.${cell}`;
+  const savedSelection = useRef(false);
+  const ref = { roleId: role.id, key: cell };
+  const draftPage = `voiceLibrary.${role.id}.${cell}`;
   const reload = () => {
     const current = next();
     void call("voiceLibrary.entry", ref).then((value) => {
@@ -68,15 +65,6 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
     setEditor(null);
     void call("ui.set", { page: draftPage, key: "selection", value: id }).catch(report);
   };
-  useEffect(() => {
-    setFocus(jump?.candidate);
-    setSongFilter(jump?.filter);
-    if (jump?.candidate) {
-      setFilter("all");
-      select(jump.candidate.candidateId);
-    }
-    if (jump?.range) setSearchPreset((preset) => preset + 1);
-  }, [jump]); // eslint-disable-line react-hooks/exhaustive-deps
   useCoreEvent("voiceLibrary.changed", (data) => {
     const e = data as { id: string; key?: string };
     if (e.id === role.id && (!e.key || e.key === cell)) reload();
@@ -86,46 +74,29 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
     if (job.finished_at && job.id === rescanJob) setRescanJob(null);
     if (job.kind === "voiceLibrary.search" && job.affects.voiceLibrary?.includes(role.id) && job.finished_at) reload();
   });
-  const shown = focus ? entry?.local?.id === focus.jobId ? "local" : "presearch"
-    : jobView ?? (entry?.local ? "local" : "presearch");
+  const shown = jobView ?? (entry?.local ? "local" : "presearch");
   const job = entry?.[shown];
   const pending = job?.status === "running" || job?.status === "queued";
-  const jobId = focus?.jobId ?? (job?.status === "succeeded" ? job.id : pending && snapshot?.view === shown ? snapshot.jobId : null);
+  const jobId = (job?.status === "succeeded" ? job.id : pending && snapshot?.view === shown ? snapshot.jobId : null);
   const result = snapshot?.jobId === jobId ? snapshot.result : null;
-  const bandMode = cell.includes(">") ? "transitions" : "pronunciations";
-  const appliedCuts = shown === "presearch" ? role.presearchBands?.find((b) => b.color === color && b.mode === bandMode)?.cuts.join() : undefined;
-  const focusId = focus?.candidateId;
+  useEffect(() => { setPage(0); }, [jobId, entry?.version, criteria]);
   useEffect(() => {
+    if (!jobId) return;
     let current = true;
-    if (!jobId) { setPage(null); setPages({}); }
     const timer = setTimeout(() => {
-      const selected = focusId === selection ? focusId : displayed.current ?? selection;
+      const selected = displayed.current ?? selection;
       const previousFilter = snapshot?.jobId === jobId
         ? snapshot.criteria !== criteria ? snapshot.criteria : snapshot.previousFilter : undefined;
-      if (jobId) void call("voiceLibrary.results", {
-        ...ref, jobId, filter: criteria, ...(previousFilter ? { previousFilter } : {}),
-        ...(focusId ? { focus: focusId } : {}), ...(selected ? { selected } : {}),
+      void call("voiceLibrary.results", {
+        ...ref, jobId, filter: criteria, offset: page * PAGE_SIZE, limit: PAGE_SIZE, ...(previousFilter ? { previousFilter } : {}),
+        ...(selected ? { selected } : {}),
       }).then((value) => {
         if (!current) return;
         setSnapshot({ jobId, view: shown, result: value, criteria, previousFilter });
-        setPage(null);
-        setPages({});
       }, report);
     }, 90);
     return () => { current = false; clearTimeout(timer); };
-  }, [jobId, entry?.version, appliedCuts, focusId, criteria]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    let current = true;
-    if (page && jobId) void call("voiceLibrary.results", {
-      ...ref, jobId, filter: criteria, group: page.group, offset: page.index * 5,
-      ...(focusId ? { focus: focusId } : {}),
-      ...(snapshot?.previousFilter ? { previousFilter: snapshot.previousFilter } : {}),
-    }).then((v) => {
-      const group = v.groups.find((g) => g.id === page.group);
-      if (current && group) setPages((old) => ({ ...old, [page.group]: { index: page.index, items: group.items, newlyVisible: v.newlyVisible } }));
-    }, report);
-    return () => { current = false; };
-  }, [page, jobId, focusId, appliedCuts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [jobId, entry?.version, criteria, page]); // eslint-disable-line react-hooks/exhaustive-deps
   const edit = async (change: Edit) => {
     if (!entry || busy || role.archived) return false;
     setBusy(true);
@@ -150,8 +121,8 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
   if (!entry) return <section className={s.panel}><h3>{label(cell)}</h3></section>;
 
   const savedChoices: Choice[] = entry.takes.filter((take) => filter === "all" || filter === take.kind).map((take) => ({ id: take.id, take }));
-  const groups = filter !== "assembled" ? result?.groups ?? [] : [];
-  const matches: Choice[] = jobId ? groups.flatMap((g) => (pages[g.id]?.items ?? g.items).map((raw) => ({ id: raw.id, raw, jobId }))) : [];
+  const matches: Choice[] = jobId && filter !== "assembled"
+    ? (result?.items ?? []).map((raw) => ({ id: raw.id, raw, jobId })) : [];
   const choices = [...savedChoices, ...matches];
   const selected = selection ?? displayed.current;
   const pinned: Choice | undefined = jobId && result?.selected && (result.selected.id === selected || result.selected.id === displayed.current)
@@ -194,9 +165,9 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
     </div>
     {cell === "cl" && <Callout>{t("voices.clTiming")}</Callout>}
     {role.archived && <Callout>{t("voices.archived")}</Callout>}
-    <CellSearch key={searchPreset} role={role} cell={cell} color={color} local={entry.local} range={jump?.range}
-      onSearch={() => { setFocus(undefined); setJobView("local"); reload(); }} />
-    <CellCandidateFilters cell={cell} settings={settings} change={changeFilters} song={songFilter} onSongReset={() => setSongFilter(undefined)} />
+    <CellSearch role={role} cell={cell} local={entry.local}
+      onSearch={() => { setJobView("local"); reload(); }} />
+    <CellCandidateFilters cell={cell} settings={settings} change={changeFilters} />
     <div className={s.review}>
       <div className={s.candidates} data-testid="voice-library-candidates" onKeyDown={keyboard} aria-label={t("voices.candidates")}>
         <Segmented<Filter> value={filter} onChange={setFilter} label={t("voices.candidates")} wrap options={[
@@ -210,7 +181,7 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
           {savedChoices.map((c) => {
             if (!("take" in c)) return null;
             const row = c.take;
-            const pitch = row.universal ? t("voices.universal") : row.anchor == null ? "" : notes(row.anchor);
+            const pitch = row.raw?.midi == null ? "" : notes(row.raw.midi);
             const detail = [t(`voices.${row.kind}`), pitch, row.stale ? t("voices.stale") : "", row.actor === "agent" ? t("voices.agent") : "", row.raw?.speaker ?? ""].filter(Boolean).join(" · ");
             return button(c.id, row.raw?.name ?? t("voices.assembled"), detail, choice?.id === c.id,
               () => void playVoice({ ...ref, takeId: row.id }, row.raw?.id ?? row.id, row.raw?.name ?? label(cell)));
@@ -218,7 +189,7 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
         </section>
         {filter !== "assembled" && <section>
           <h3>{t("voices.suggestions")}</h3>
-          <Segmented<JobView> value={shown} onChange={(value) => { setFocus(undefined); setJobView(value); }} label={t("voices.resultsView")} options={[
+          <Segmented<JobView> value={shown} onChange={(value) => { setJobView(value); }} label={t("voices.resultsView")} options={[
             { id: "local", label: t("voices.local"), isDisabled: !entry.local }, { id: "presearch", label: t("voices.presearch"), isDisabled: !entry.presearch },
           ]} />
           {job && (job.status === "queued" || job.status === "running") && <div className={s.actions}>
@@ -235,40 +206,27 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
             <small>{t("voices.candidateFilter.legacy")}</small>
             <Button size="sm" isDisabled={disabled || !!rescanJob || pending} onPress={() => {
               setRescanJob(jobId);
-              void call("voiceLibrary.search", { roleId: role.id, color, fromJobId: jobId }).then((started) => {
+              void call("voiceLibrary.search", { roleId: role.id, fromJobId: jobId }).then((started) => {
                 setRescanJob(started.finished_at ? null : started.id);
-                setFocus(undefined);
                 setJobView(shown);
                 reload();
               }, (error) => { setRescanJob(null); report(error); });
             }}>{t("voices.candidateFilter.rescan")}</Button>
           </div>}
-          {result && !groups.length && <small>{t(result.filtered ? "voices.filtered" : result.coverage.unavailable && result.coverage.unavailable === result.coverage.included ? "voices.noUsable" : "voices.noMatch")}</small>}
+          {result && !result.count && <small>{t(result.filtered ? "voices.filtered" : result.coverage.unavailable && result.coverage.unavailable === result.coverage.included ? "voices.noUsable" : "voices.noMatch")}</small>}
           {!job && <small>{t("voices.noSearch")}</small>}
-          {groups.map((group) => {
-            const index = pages[group.id]?.index ?? 0;
-            const size = job?.options.octaveSize ?? 12;
-            const groupLabel = group.id === "unknown" ? t("voices.unknownPitch")
-              : group.low === 0 && group.high === 127 ? t("voices.plan.allBands")
-              : group.low === 0 && group.high != null ? `≤ ${notes(group.high)}`
-              : group.high === 127 && group.low != null ? `≥ ${notes(group.low)}`
-              : `${notes(group.low ?? Number(group.id))}–${notes(group.high ?? Math.min(127, Number(group.id) + size - 1))}`;
-            return <div className={s.group} key={group.id}>
-              <div className={s.groupTitle}><b>{groupLabel}</b><span className="num">{group.count}</span></div>
-              {(pages[group.id]?.items ?? group.items).map((row) => {
-                const newlyVisible = (pages[group.id]?.newlyVisible ?? result?.newlyVisible)?.includes(row.id);
-                const detail = [row.midi == null ? t("voices.unknownPitch") : notes(row.midi), candidateDuration(row), row.speaker,
-                  row.issues?.length ? t("voices.pending") : "", newlyVisible ? t("voices.candidateFilter.new") : ""].filter(Boolean).join(" · ");
-                return button(row.id, row.name, detail, choice?.id === row.id,
-                  () => jobId && void playVoice({ ...ref, candidate: { jobId, candidateId: row.id } }, row.id, row.name));
-              })}
-              {group.count > 5 && <div className={s.actions}>
-                <Button variant="flat" size="sm" aria-label={t("voices.prev")} icon={<ChevronLeft />} isDisabled={index === 0} onPress={() => setPage({ group: group.id, index: index - 1 })} />
-                <small className="num">{index + 1} / {Math.ceil(group.count / 5)}</small>
-                <Button variant="flat" size="sm" aria-label={t("voices.nextPage")} icon={<ChevronRight />} isDisabled={(index + 1) * 5 >= group.count} onPress={() => setPage({ group: group.id, index: index + 1 })} />
-              </div>}
-            </div>;
+          {result?.items.map((row) => {
+            const newlyVisible = result.newlyVisible?.includes(row.id);
+            const detail = [row.midi == null ? t("voices.unknownPitch") : notes(row.midi), candidateDuration(row), row.speaker,
+              row.issues?.length ? t("voices.pending") : "", newlyVisible ? t("voices.candidateFilter.new") : ""].filter(Boolean).join(" · ");
+            return button(row.id, row.name, detail, choice?.id === row.id,
+              () => jobId && void playVoice({ ...ref, candidate: { jobId, candidateId: row.id } }, row.id, row.name));
           })}
+          {result && result.count > PAGE_SIZE && <div className={s.actions}>
+            <Button variant="flat" size="sm" aria-label={t("voices.prev")} icon={<ChevronLeft />} isDisabled={page === 0} onPress={() => setPage(page - 1)} />
+            <small className="num">{page + 1} / {Math.ceil(result.count / PAGE_SIZE)}</small>
+            <Button variant="flat" size="sm" aria-label={t("voices.nextPage")} icon={<ChevronRight />} isDisabled={(page + 1) * PAGE_SIZE >= result.count} onPress={() => setPage(page + 1)} />
+          </div>}
           {entry.excluded.length > 0 && <Disclosure title={t("voices.excluded", { n: entry.excluded.length })}>
             {entry.excluded.map((item) => <div key={item.id} className={s.actions}>
               <small data-user-data>{item.name} · {item.sourceStart.toFixed(3)}s</small>
@@ -281,7 +239,7 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
         {pinned?.id === choice?.id && result?.outsideFilter && <Callout tone="warn">{t("voices.candidateFilter.outside")}</Callout>}
         {editor === "manual" ? <ManualRecording key={draftPage} roleId={role.id} cell={cell} page={draftPage} scope={role.scope ?? {}} disabled={disabled} edit={edit} />
           : editor === "assembly" || take?.kind === "assembled" ? <AssemblyEditor key={`${draftPage}.${editor === "assembly" ? "new" : `${take?.id}:${take?.revision}`}`}
-            roleId={role.id} cell={cell} color={color} page={draftPage} take={editor === "assembly" ? null : take} disabled={disabled} edit={edit} />
+            roleId={role.id} cell={cell} page={draftPage} take={editor === "assembly" ? null : take} disabled={disabled} edit={edit} />
           : raw ? <RecordingWave key={`${choice?.id}:${take?.revision ?? 0}`} raw={raw} request={{ ...ref, ...(take ? { takeId: take.id } : { candidate }) }}
             draftKey={`${draftPage}.recording.${raw.id}`} revision={String(take?.revision ?? raw.runId)} disabled={disabled || (take?.stale ?? false)}
             action={t(take ? "voices.saveRecording" : "voices.retain")}
@@ -292,10 +250,6 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
           {take && <Button size="sm" variant="flat" isDisabled={disabled} onPress={() => void edit({ op: "remove", takeId: take.id })}>{t("voices.remove")}</Button>}
           {take?.stale && <Callout tone="warn">{t("voices.stale")}</Callout>}
         </div>}
-        {!editor && take && role.colors.length > 1 && <Select label={t("voices.shareColor")} testId="voice-library-share-color" value="" onChange={(targetColor) => {
-          if (targetColor) void edit({ op: "share", takeId: take.id, targetColor });
-        }} options={[{ id: "", label: t("voices.shareColor") }, ...role.colors.filter((c) => !take.colors.includes(c.id))
-          .map((c) => ({ id: c.id, label: c.id === "main" ? t("voices.mainColor") : c.name }))]} isDisabled={disabled} />}
         {!editor && raw && <div className={s.summary}>
           <span>{t(`voices.evidence.${raw.evidence}`)}</span>
           {raw.transition && <span>{t("voices.transitionPitch", {
@@ -311,8 +265,6 @@ export function VoiceCell({ role, cell, color, refresh, jump, settings, changeFi
           </>}
           {raw.issues?.map((issue) => <span key={issue} className={s.issue}>{t(`voices.transitionIssue.${issue}`)}</span>)}
         </div>}
-        {!editor && take && <AnchorEditor key={take.id} take={take} entry={entry} disabled={disabled || take.stale} edit={edit} />}
-        {!editor && entry.regions.length > 0 && <Regions entry={entry} edit={edit} disabled={disabled} />}
       </div>
     </div>
   </section>;
@@ -327,32 +279,32 @@ function candidateDuration(raw: VoiceLibraryRaw) {
     : t("voices.duration", { ms: Math.round(raw.effectiveMs) });
 }
 
-function CellSearch({ role, cell, color, local, range, onSearch }: {
-  role: VoiceLibraryRole; cell: string; color: string; local: VoiceLibraryJob | null; range: ReviewJump["range"]; onSearch: () => void;
+function CellSearch({ role, cell, local, onSearch }: {
+  role: VoiceLibraryRole; cell: string; local: VoiceLibraryJob | null; onSearch: () => void;
 }) {
   const [options, setOptions] = useState<VoiceLibraryOptions | null>(null);
   const [scope, setScope] = useState<VoiceLibraryScope | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const current = options ?? { ...local?.options, ...range };
+  const current = options ?? { ...local?.options };
   const scopeValue = scope ?? local?.scope ?? role.scope ?? {};
-  const number = (key: "minMs" | "minConsonantMs" | "minMidi" | "maxMidi" | "targetMidi" | "octaveSize", def: number | null, max: number) =>
+  const number = (key: "minMs" | "minConsonantMs" | "minMidi" | "maxMidi" | "targetMidi", def: number | null, max: number) =>
     <label key={key}>{t(`voices.settings.${key}`)}<OptionalNumber value={current[key] ?? def} min={0} max={max}
       label={t(`voices.settings.${key}`)} onChange={(v) => {
         const next = { ...current };
         if (v == null) delete next[key];
-        else next[key] = key === "octaveSize" ? Math.max(1, Math.round(v)) : v;
+        else next[key] = v;
         setOptions(next);
       }} /></label>;
   const submit = () => {
     setSubmitting(true);
-    void call("voiceLibrary.search", { roleId: role.id, color, keys: [cell], options: current, scope: scopeValue }).then(onSearch, report).finally(() => setSubmitting(false));
+    void call("voiceLibrary.search", { roleId: role.id, keys: [cell], options: current, scope: scopeValue }).then(onSearch, report).finally(() => setSubmitting(false));
   };
   return <div className={s.search}>
     <Button size="sm" icon={<Search />} variant="primary" isDisabled={role.archived || submitting} onPress={submit} data-testid="voice-library-search">{t("voices.searchCell")}</Button>
-    <Disclosure title={t("voices.searchSettings")} defaultOpen={!!range}>
+    <Disclosure title={t("voices.searchSettings")}>
       <div className={s.fields}>
         {number("minMs", 80, 5000)}{number("minConsonantMs", 15, 5000)}
-        {number("minMidi", null, 127)}{number("maxMidi", null, 127)}{number("targetMidi", null, 127)}{number("octaveSize", 12, 24)}
+        {number("minMidi", null, 127)}{number("maxMidi", null, 127)}{number("targetMidi", null, 127)}
         <label>{t("voices.previous")}<TextField label={t("voices.previous")} value={current.previous ?? ""} onChange={(previous) => setOptions({ ...current, previous })} /></label>
         <label>{t("voices.following")}<TextField label={t("voices.following")} value={current.next ?? ""} onChange={(next) => setOptions({ ...current, next })} /></label>
       </div>
@@ -363,41 +315,4 @@ function CellSearch({ role, cell, color, local, range, onSearch }: {
       <Button size="sm" variant="flat" onPress={() => { setScope(role.scope ?? {}); setOptions({}); }}>{t("voices.defaults")}</Button>
     </Disclosure>
   </div>;
-}
-
-function AnchorEditor({ take, entry, disabled, edit }: { take: VoiceLibraryTake; entry: VoiceLibraryEntry; disabled: boolean; edit: (p: Edit) => Promise<boolean> }) {
-  const [pitch, setPitch] = useState<number | null>(take.anchor ?? (take.raw?.midi == null ? null : Math.round(take.raw.midi)));
-  return <div className={s.actions}>
-    <OptionalNumber value={pitch} label={t("voices.anchorPitch")} placeholder={t("voices.anchorPitch")} min={0} max={127} onChange={setPitch} width={124} />
-    <Button size="sm" isDisabled={disabled || pitch == null} onPress={() => void edit({ op: "anchor", takeId: take.id, midi: Math.round(pitch!) })}>{t("voices.anchor")}</Button>
-    {take.raw?.midi == null && /^[A-Za-z]+$/u.test(entry.key) && !["a", "i", "u", "e", "o", "N"].includes(entry.key) && <Button size="sm" isDisabled={disabled}
-      onPress={() => void edit({ op: "anchor", takeId: take.id, universal: true })}>{t("voices.universal")}</Button>}
-    {(take.anchor != null || take.universal) && <Button size="sm" variant="flat" isDisabled={disabled}
-      onPress={() => void edit({ op: "anchor", takeId: take.id, midi: null })}>{t("voices.clearAnchor")}</Button>}
-  </div>;
-}
-
-function Regions({ entry, edit, disabled }: { entry: VoiceLibraryEntry; edit: (p: Edit) => Promise<boolean>; disabled: boolean }) {
-  return <Disclosure title={t("voices.regions")} defaultOpen>
-    {entry.regions.map((region, i) => {
-      const next = entry.regions[i + 1];
-      const take = entry.takes.find((t) => t.id === region.takeId);
-      return <div className={s.actions} key={region.takeId}>
-        <span className="num">{notes(region.low)}–{notes(region.high)}</span>
-        <span data-user-data>{take?.raw?.name ?? t("voices.assembled")}</span>
-        {next && <Boundary key={`${region.takeId}:${next.takeId}:${next.low}`} value={next.low} disabled={disabled} save={(midi) => {
-          void edit({ op: "boundary", leftId: region.takeId, rightId: next.takeId, midi });
-        }} />}
-      </div>;
-    })}
-  </Disclosure>;
-}
-
-function Boundary({ value, save, disabled }: { value: number; save: (v: number | null) => void; disabled: boolean }) {
-  const [midi, setMidi] = useState<number | null>(value);
-  return <>
-    <OptionalNumber value={midi} onChange={setMidi} label={t("voices.boundary")} min={1} max={127} width={70} />
-    <Button size="sm" isDisabled={disabled || midi == null || midi === value} onPress={() => save(Math.round(midi!))}>{t("voices.boundary")}</Button>
-    <Button size="sm" variant="flat" isDisabled={disabled} onPress={() => save(null)}>{t("voices.midpoint")}</Button>
-  </>;
 }

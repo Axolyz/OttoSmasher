@@ -430,21 +430,18 @@ class Core:
           lambda p: self.voice_library.roles())
         r("voiceLibrary.create", "write", T.VoiceLibraryCreate, T.VoiceLibraryRole, "Create an empty role library.",
           lambda p: self.voice_library.create(p))
-        r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to role settings, colors, or presearch bands.",
+        r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to role settings.",
           lambda p: self.voice_library.update_role(p))
         r("voiceLibrary.overview", "read", T.VoiceLibraryOverviewParams, T.VoiceLibraryOverview, "Read the Japanese grid and role coverage.",
-          lambda p: self.voice_library.overview(p["id"], p.get("color", "main"), p))
+          lambda p: self.voice_library.overview(p["id"], p))
         r("voiceLibrary.entry", "read", T.VoiceLibraryCell, T.VoiceLibraryEntry, "Read a cell, independent recordings and current search references.",
-          lambda p: self.voice_library.entry(p["roleId"], p["key"], p.get("color", "main")))
+          lambda p: self.voice_library.entry(p["roleId"], p["key"]))
         r("voiceLibrary.components", "read", T.IdParams, list[T.VoiceLibraryComponent], "List raw recordings available for same-role assembly.",
           lambda p: self.voice_library.components(p["id"]))
         r("voiceLibrary.search", "job", T.VoiceLibrarySearch, T.JobSummary, "Search one or more cells using a frozen sample scope and analysis identity.",
           lambda p: self.voice_library.search(p))
-        r("voiceLibrary.results", "read", T.VoiceLibraryResultParams, T.VoiceLibraryResults, "Page one cell's suggestions by measured pitch group.",
+        r("voiceLibrary.results", "read", T.VoiceLibraryResultParams, T.VoiceLibraryResults, "Page ranked suggestions for one pronunciation or transition.",
           lambda p: self.voice_library.results(p))
-        r("voiceLibrary.recommend", "read", T.VoiceLibraryRecommend, T.VoiceLibraryRecommendation,
-          "Recommend presearch pitch bands and review gaps from completed searches and retained recordings.",
-          lambda p: self.voice_library.recommend(p))
         r("voiceLibrary.edit", "write", T.VoiceLibraryEdit, T.VoiceLibraryEntry, "Apply an explicit, versioned recording or cell edit.",
           lambda p: self.voice_library.edit(p))
         r("voiceLibrary.undo", "write", T.VoiceLibraryVersion, T.VoiceLibraryEntry, "Undo the last saved edit to this cell.",

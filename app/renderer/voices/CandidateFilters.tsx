@@ -43,9 +43,8 @@ export function CandidateFilterFields({ value, inherited, change, kind }: {
   </>;
 }
 
-export function CellCandidateFilters({ cell, settings, change, onSongReset, song }: {
+export function CellCandidateFilters({ cell, settings, change }: {
   cell: string; settings: CandidateSettings; change: (settings: CandidateSettings) => void;
-  song?: VoiceLibraryFilter; onSongReset: () => void;
 }) {
   const [scope, setScope] = useState<"cell" | "view">("cell");
   const transition = cell.includes(">");
@@ -67,11 +66,6 @@ export function CellCandidateFilters({ cell, settings, change, onSongReset, song
           else delete cellFilters[cell];
           change({ ...settings, cellFilters });
         }
-        if (song) onSongReset();
       }} />
-    {song && <div className={s.actions}>
-      <small>{t("voices.candidateFilter.songOverride", { ms: song.minMs ?? song.minTailMs ?? 0 })}</small>
-      <Button size="sm" variant="flat" onPress={onSongReset}>{t("voices.candidateFilter.useCell")}</Button>
-    </div>}
   </Disclosure>;
 }
