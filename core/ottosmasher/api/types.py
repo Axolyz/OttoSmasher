@@ -3840,28 +3840,10 @@ class VoiceLibraryCreate(TypedDict):
     scope: NotRequired[VoiceLibraryScope]
 
 
-class VoiceLibraryColor(TypedDict):
-    id: str
-    name: str
-
-
-class VoiceLibraryColorEdit(TypedDict):
-    id: NotRequired[str]
-    name: str
-
-
-class VoiceLibraryPresearchBands(TypedDict):
-    color: str
-    mode: Literal["pronunciations", "transitions"]
-    cuts: list[int]
-
-
 class VoiceLibraryRole(VoiceLibraryCreate):
     id: str
     version: int
     archived: bool
-    colors: list[VoiceLibraryColor]
-    presearchBands: NotRequired[list[VoiceLibraryPresearchBands]]
 
 
 class VoiceLibraryUpdateRole(TypedDict):
@@ -3870,8 +3852,6 @@ class VoiceLibraryUpdateRole(TypedDict):
     scope: NotRequired[VoiceLibraryScope]
     archived: NotRequired[bool]
     character: NotRequired[str | None]
-    colorEdit: NotRequired[VoiceLibraryColorEdit]
-    presearchBands: NotRequired[VoiceLibraryPresearchBands]
 
 
 class VoiceLibraryFilter(TypedDict):
@@ -3883,7 +3863,6 @@ class VoiceLibraryFilter(TypedDict):
 
 
 class VoiceLibraryOverviewParams(IdParams):
-    color: NotRequired[str]
     filter: NotRequired[VoiceLibraryFilter]
     cellFilters: NotRequired[dict[str, VoiceLibraryFilter]]
 
@@ -3891,7 +3870,6 @@ class VoiceLibraryOverviewParams(IdParams):
 class VoiceLibraryCell(TypedDict):
     roleId: str
     key: str
-    color: NotRequired[str]
 
 
 class VoiceLibraryVersion(VoiceLibraryCell):
@@ -3991,23 +3969,14 @@ class VoiceLibraryTake(TypedDict):
     kind: Literal["raw", "assembled"]
     raw: VoiceLibraryRaw | None
     parts: list[VoiceLibraryPart]
-    anchor: int | None
-    universal: bool
     actor: str
     session: str | None
     stale: bool
-    colors: list[str]
 
 
 class VoiceLibraryComponent(TypedDict):
     key: str
     take: VoiceLibraryTake
-
-
-class VoiceLibraryRegion(TypedDict):
-    takeId: str
-    low: int
-    high: int
 
 
 class VoiceLibraryOptions(TypedDict):
@@ -4019,12 +3988,10 @@ class VoiceLibraryOptions(TypedDict):
     ranking: NotRequired[Literal["duration", "stable"]]
     previous: NotRequired[str]
     next: NotRequired[str]
-    octaveSize: NotRequired[int]
 
 
 class VoiceLibrarySearch(TypedDict):
     roleId: str
-    color: NotRequired[str]
     fromJobId: NotRequired[str]
     mode: NotRequired[Literal["local", "pronunciations", "transitions"]]
     keys: NotRequired[list[str]]
@@ -4056,29 +4023,17 @@ class VoiceLibraryEntry(TypedDict):
     listed: bool
     takes: list[VoiceLibraryTake]
     excluded: list[VoiceLibraryExclusion]
-    regions: list[VoiceLibraryRegion]
-    boundaries: dict[str, int]
     local: VoiceLibraryJob | None
     presearch: VoiceLibraryJob | None
 
 
 class VoiceLibraryResultParams(VoiceLibraryCell):
     jobId: str
-    group: NotRequired[str]
     offset: NotRequired[int]
     limit: NotRequired[int]
-    focus: NotRequired[str]
     selected: NotRequired[str]
     filter: NotRequired[VoiceLibraryFilter]
     previousFilter: NotRequired[VoiceLibraryFilter]
-
-
-class VoiceLibraryGroup(TypedDict):
-    id: str
-    count: int
-    items: list[VoiceLibraryRaw]
-    low: NotRequired[int]
-    high: NotRequired[int]
 
 
 class VoiceLibraryCoverage(TypedDict):
@@ -4089,7 +4044,8 @@ class VoiceLibraryCoverage(TypedDict):
 
 
 class VoiceLibraryResults(TypedDict):
-    groups: list[VoiceLibraryGroup]
+    count: int
+    items: list[VoiceLibraryRaw]
     filtered: int
     coverage: VoiceLibraryCoverage
     needsRescan: NotRequired[bool]
@@ -4104,61 +4060,6 @@ class VoiceLibraryCandidate(TypedDict):
     candidateId: str
 
 
-class VoiceLibraryPriority(TypedDict):
-    key: str
-    midi: int
-    minMs: NotRequired[float]
-    previousMidi: NotRequired[int]
-
-
-class VoiceLibraryRecommend(TypedDict):
-    roleId: str
-    color: NotRequired[str]
-    mode: NotRequired[Literal["pronunciations", "transitions"]]
-    recalculate: NotRequired[bool]
-    cuts: NotRequired[list[int]]
-    priorities: NotRequired[list[VoiceLibraryPriority]]
-    filter: NotRequired[VoiceLibraryFilter]
-    cellFilters: NotRequired[dict[str, VoiceLibraryFilter]]
-
-
-class VoiceLibraryBand(TypedDict):
-    low: int
-    high: int
-    start: int
-    end: int
-    target: int
-    total: int
-    reviewed: int
-    matching: int
-    reserved: int
-    missing: int
-
-
-class VoiceLibraryGap(TypedDict):
-    key: str
-    band: int
-    target: int
-    low: int
-    high: int
-    reviewed: int
-    kept: int
-    strong: int
-    available: int
-    priority: bool
-    outside: bool
-    candidate: VoiceLibraryCandidate | None
-    filter: NotRequired[VoiceLibraryFilter]
-
-
-class VoiceLibraryRecommendation(TypedDict):
-    jobId: str | None
-    cuts: list[int]
-    bands: list[VoiceLibraryBand]
-    gaps: list[VoiceLibraryGap]
-    rescanJobId: NotRequired[str]
-
-
 class VoiceLibraryManual(TypedDict):
     sampleId: NotRequired[str]
     assetId: NotRequired[str]
@@ -4170,19 +4071,14 @@ class VoiceLibraryManual(TypedDict):
 
 
 class VoiceLibraryEdit(VoiceLibraryVersion):
-    op: Literal["list", "adopt", "add", "assemble", "exclude", "restore", "remove", "revise", "anchor", "boundary", "share"]
+    op: Literal["list", "adopt", "add", "assemble", "exclude", "restore", "remove", "revise"]
     listed: NotRequired[bool]
     takeId: NotRequired[str]
     candidate: NotRequired[VoiceLibraryCandidate]
     manual: NotRequired[VoiceLibraryManual]
     parts: NotRequired[list[VoiceLibraryPartRef]]
     marks: NotRequired[VoiceLibraryMarks]
-    midi: NotRequired[int | None]
-    universal: NotRequired[bool]
-    leftId: NotRequired[str]
-    rightId: NotRequired[str]
     excludedId: NotRequired[str]
-    targetColor: NotRequired[str]
 
 
 class VoiceLibraryAudition(VoiceLibraryCell):

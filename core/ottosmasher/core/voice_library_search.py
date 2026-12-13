@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import math
 import sqlite3
 from bisect import bisect_left
 from collections import defaultdict
@@ -29,7 +28,7 @@ from .voice_library_transitions import alignment_issues, evidence as transition_
 
 KIND = "voiceLibrary.search"
 RESULT_DB = "suggestions.sqlite3"
-DEFAULTS = {"minMs": 80, "ranking": "duration", "octaveSize": 12}
+DEFAULTS = {"minMs": 80, "ranking": "duration"}
 
 
 def occurrence(asset: str, phones: list[dict]) -> str:
@@ -137,9 +136,9 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
     result = sqlite3.connect(ctx.job_dir / RESULT_DB)
     try:
         result.executescript("""
-            CREATE TABLE candidate(entry TEXT, group_id TEXT, id TEXT, rank TEXT, data TEXT, PRIMARY KEY(entry,id));
+            CREATE TABLE candidate(entry TEXT, id TEXT, rank TEXT, data TEXT, PRIMARY KEY(entry,id));
             CREATE TABLE filtered(entry TEXT PRIMARY KEY, count INTEGER NOT NULL);
-            CREATE INDEX candidate_page ON candidate(entry,group_id,rank);
+            CREATE INDEX candidate_page ON candidate(entry,rank,id);
         """)
         batch_size = 128
         items = list(params["samples"].items())
@@ -280,8 +279,6 @@ def _scan(conn, speech, batch, queries, character, scope, options, coverage, res
                 ranking = _rank(candidate, options)
                 # Fixed-width lexicographic numeric fields keep pagination on disk.
                 sort_key = ":".join(f"{metric + 1e7:018.7f}" for metric in ranking[:-2]) + ":" + ":".join(ranking[-2:])
-                size = options["octaveSize"]
-                group = str(math.floor((midi + 1e-8) / size) * size) if midi is not None else "unknown"
-                result.execute("""INSERT INTO candidate VALUES (?,?,?,?,?)
-                    ON CONFLICT(entry,id) DO UPDATE SET group_id=excluded.group_id,rank=excluded.rank,data=excluded.data
-                    WHERE excluded.rank<candidate.rank""", (key, group, identity, sort_key, dumps(candidate)))
+                result.execute("""INSERT INTO candidate VALUES (?,?,?,?)
+                    ON CONFLICT(entry,id) DO UPDATE SET rank=excluded.rank,data=excluded.data
+                    WHERE excluded.rank<candidate.rank""", (key, identity, sort_key, dumps(candidate)))

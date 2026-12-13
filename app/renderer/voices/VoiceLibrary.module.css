@@ -89,8 +89,6 @@
 .candidates { max-height: calc(100vh - 255px); overflow: auto; scrollbar-width: thin; padding-right: 4px; }
 .candidates section { display: grid; gap: 5px; }
 .candidates small { color: var(--muted); }
-.group { padding: 6px 0; border-top: 1px solid var(--line); }
-.groupTitle { display: flex; justify-content: space-between; font-size: 12px; padding: 0 5px; }
 .choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .choice > button:first-child { min-width: 0; overflow: hidden; justify-content: flex-start; text-align: left; flex-wrap: wrap; gap: 4px; }
 .takeName { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -114,11 +112,4 @@
 .issue { color: var(--warn); }
 .grid .gridHeading { padding: 9px 2px 3px; text-align: left; font-size: 11px; color: var(--muted); }
 
-.detail, .priority { display: grid; min-width: 0; gap: 6px; }
-.priority { justify-items: start; }
-.priority > :nth-child(2) { width: 100%; }
-.bandList { display: flex; flex-wrap: wrap; gap: 6px; }
-.band { display: grid; flex: 1 1 150px; gap: 3px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 11px; }
-.band span { color: var(--muted); }
-.gap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; border-top: 1px solid var(--line); padding-top: 4px; }
-.gap > :first-child { flex: 1 1 160px; }
+.detail { display: grid; min-width: 0; gap: 6px; }

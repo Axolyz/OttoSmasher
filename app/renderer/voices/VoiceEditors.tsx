@@ -127,8 +127,8 @@ function refOf(part: VoiceLibraryPartRef): VoiceLibraryPartRef {
   return { key: part.key, takeId: part.takeId, revision: part.revision, gainDb: part.gainDb, joinMs: part.joinMs, marks: part.marks };
 }
 
-export function AssemblyEditor({ roleId, cell, color, page, take, disabled, edit }: {
-  roleId: string; cell: string; color: string; page: string; take: VoiceLibraryTake | null; disabled: boolean;
+export function AssemblyEditor({ roleId, cell, page, take, disabled, edit }: {
+  roleId: string; cell: string; page: string; take: VoiceLibraryTake | null; disabled: boolean;
   edit: (p: Edit) => Promise<boolean>;
 }) {
   const draft = useDraft<{ parts: VoiceLibraryPartRef[] }>(`${page}.assembly.${take?.id ?? "new"}`, String(take?.revision ?? 0), {
@@ -140,7 +140,7 @@ export function AssemblyEditor({ roleId, cell, color, page, take, disabled, edit
   const [listened, setListened] = useState(false);
   useEffect(() => { void call("voiceLibrary.components", { id: roleId }).then(setComponents, report); }, [roleId, take?.revision]);
   const current = components.find((c) => c.take.id === selected);
-  const ref = { roleId, key: cell, color };
+  const ref = { roleId, key: cell };
   const name = label(cell);
   const update = (next: VoiceLibraryPartRef[]) => {
     setListened(false);
@@ -149,7 +149,7 @@ export function AssemblyEditor({ roleId, cell, color, page, take, disabled, edit
   const change = (index: number, patch: Partial<VoiceLibraryPartRef>) => update(parts.map((part, i) => i === index ? { ...part, ...patch } : part));
   const withKey = (k: string) => {
     const available = components.filter((c) => c.key === k && !c.take.stale && c.take.raw);
-    return available.find((c) => c.take.colors.includes(color)) ?? available.find((c) => c.take.colors.includes("main"));
+    return available[0];
   };
   const [front, target] = cell.includes(">") ? cell.split(">") as [string, string] : ["", cell];
   const phones = target.split(".");

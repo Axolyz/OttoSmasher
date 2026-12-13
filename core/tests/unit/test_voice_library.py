@@ -87,8 +87,8 @@ def edit(c, rid, key, op, **patch):
     return call(c, "edit", roleId=rid, key=key, version=entry["version"], op=op, **patch)
 
 
-def test_same_engine_groups_and_pages_with_independent_local_results(core):
-    ids = [seed(core, i + 1.0, [("a", 0.05, 0.5 - i * 0.02)], pitch=52 if i < 6 else 56) for i in range(7)]
+def test_same_engine_pages_with_independent_local_results(core):
+    ids = [seed(core, i + 1.0, [("a", 0.05, 0.5 - i * 0.02)], pitch=40 if i < 6 else 56) for i in range(7)]
     rid = role(core, ids)
     local = search(core, rid, keys=["a"])
     same = search(core, rid, keys=["a", "k.a"], mode="pronunciations")
@@ -96,71 +96,18 @@ def test_same_engine_groups_and_pages_with_independent_local_results(core):
     assert get(core, rid, "a")["presearch"]["id"] == same
     original = results(core, rid, local, "a")
     assert original == results(core, rid, same, "a")
-    group = original["groups"][0]
-    assert group["id"] == "48" and group["count"] == 7 and len(group["items"]) == 5
-    assert results(core, rid, local, "a", group="48", offset=5)["groups"][0]["items"][-1]["sampleId"] == ids[-1]
+    assert original["count"] == 7 and len(original["items"]) == 5
+    assert results(core, rid, local, "a", offset=5)["items"][-1]["sampleId"] == ids[-1]
     narrow = search(core, rid, keys=["a"], options={"minMidi": 55, "maxMidi": 57})
-    assert results(core, rid, narrow, "a")["groups"][0]["items"][0]["sampleId"] == ids[-1]
+    assert results(core, rid, narrow, "a")["items"][0]["sampleId"] == ids[-1]
 
-    candidate = {"jobId": same, "candidateId": group["items"][1]["id"]}
+    candidate = {"jobId": same, "candidateId": original["items"][1]["id"]}
     edit(core, rid, "a", "exclude", candidate=candidate)
     fresh = search(core, rid, keys=["a"])
-    assert results(core, rid, fresh, "a")["groups"][0]["count"] == 6
-    adopted = edit(core, rid, "a", "adopt", candidate={"jobId": same, "candidateId": group["items"][0]["id"]})
+    assert results(core, rid, fresh, "a")["count"] == 6
+    adopted = edit(core, rid, "a", "adopt", candidate={"jobId": same, "candidateId": original["items"][0]["id"]})
     assert adopted["takes"][0]["raw"]["sampleId"] == ids[0]
-    assert results(core, rid, fresh, "a")["groups"][0]["count"] == 5
-
-
-def test_presearch_recommendation_updates_after_review_without_moving_applied_bands(core):
-    phones = [("a", 0.05, 0.21), ("i", 0.21, 0.36), ("a", 0.36, 0.53)]
-    ids = [seed(core, i + 1.0, phones, pitch=pitch) for i, pitch in enumerate([57, 58, 63, 64, 65])]
-    rid = role(core, ids)
-    jid = search(core, rid, mode="pronunciations", keys=["a", "i"])
-    base = call(core, "recommend", roleId=rid)
-    assert base["jobId"] == jid
-    assert len(base["cuts"]) == 1
-    assert [b["reserved"] for b in base["bands"]] == [2, 2]
-    role_row = call(core, "roles")[0]
-    spec = {"mode": "pronunciations", "color": "main", "cuts": [62]}
-    updated = call(core, "updateRole", id=rid, version=role_row["version"], presearchBands=spec)
-    assert updated["presearchBands"] == [spec]
-
-    low, high = results(core, rid, jid, "a")["groups"]
-    assert (low["count"], high["count"], high["low"]) == (4, 6, 62)
-    chosen = high["items"][0]
-    focused = high["items"][-1]
-    assert results(core, rid, jid, "a", focus=focused["id"], limit=1)["groups"][1]["items"] == [focused]
-    kept = edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": chosen["id"]})
-    assert kept["regions"] == []
-    for item in results(core, rid, jid, "a", limit=100)["groups"][1]["items"]:
-        if item["runId"] != chosen["runId"]:
-            edit(core, rid, "a", "exclude", candidate={"jobId": jid, "candidateId": item["id"]})
-    latest = call(core, "recommend", roleId=rid, priorities=[{"key": "a", "midi": 66}])
-    assert latest["cuts"] == [62]
-    assert latest["gaps"][0]["priority"] and latest["gaps"][0]["target"] == 66
-    gap = next(item for item in latest["gaps"] if item["key"] == "a" and not item["priority"])
-    assert (gap["reviewed"], gap["strong"], gap["available"]) == (1, 1, 1)
-    # The other occurrence in the retained utterance is not a new reserve.
-    assert gap["candidate"]["jobId"] == jid
-    local = search(core, rid, keys=["a"], options={"minMidi": 55, "maxMidi": 59})
-    assert results(core, rid, local, "a")["groups"][0]["id"] == "48"
-    current = call(core, "recommend", roleId=rid, recalculate=True)
-    assert current["cuts"] != latest["cuts"]
-    assert call(core, "roles")[0]["presearchBands"] == [spec]
-
-
-def test_presearch_suggests_neighbor_audition_and_skips_invalidated_source(core):
-    good = seed(core, 1., [("a", 0.05, 0.4)], pitch=61)
-    high = seed(core, 2., [("i", 0.05, 0.4)], pitch=65)
-    rid = role(core, [good, high])
-    jid = search(core, rid, mode="pronunciations", keys=["a", "i"])
-    recommendation = call(core, "recommend", roleId=rid, cuts=[63])
-    gap = next(row for row in recommendation["gaps"] if row["key"] == "a" and row["band"] == 63)
-    assert gap["outside"] and gap["available"] == 0 and gap["candidate"]["jobId"] == jid
-    core.conn.execute("UPDATE sample SET version=version+1 WHERE id=?", (good,))
-    updated = call(core, "recommend", roleId=rid, cuts=[63])
-    gap = next(row for row in updated["gaps"] if row["key"] == "a" and row["band"] == 63)
-    assert gap["candidate"] is None and gap["available"] == 0
+    assert results(core, rid, fresh, "a")["count"] == 5
 
 
 def test_short_candidates_reappear_without_search_and_keep_review_decisions(core):
@@ -168,35 +115,29 @@ def test_short_candidates_reappear_without_search_and_keep_review_decisions(core
     long = seed(core, 2.0, [("a", 0.1, 0.29)], pitch=57)
     rid = role(core, [short, long])
     jid = search(core, rid, mode="pronunciations", keys=["a"])
-    assert [r["sampleId"] for r in results(core, rid, jid, "a")["groups"][0]["items"]] == [long]
+    assert [r["sampleId"] for r in results(core, rid, jid, "a")["items"]] == [long]
     low = {"minMs": 50}
     loose = results(core, rid, jid, "a", filter=low, previousFilter={})
-    first, second = loose["groups"][0]["items"]
+    first, second = loose["items"]
     assert first["sampleId"] == long and second["sampleId"] == short
     assert loose["newlyVisible"] == [second["id"]] and not loose.get("needsRescan")
     strict = results(core, rid, jid, "a", filter={"minMs": 100}, selected=second["id"])
     assert strict["outsideFilter"] and strict["selected"] == second
     overview = call(core, "overview", id=rid, cellFilters={"a": low})
     assert overview["entries"][0]["suggestions"] == 2
-    base = call(core, "recommend", roleId=rid, filter={"minMs": 100}, priorities=[{"key": "a", "midi": 57, "minMs": 50}])
-    assert base["gaps"][0]["priority"] and base["gaps"][0]["strong"] == 2
-    assert base["gaps"][0]["filter"] == low and base["gaps"][1]["strong"] == 1
-    assert call(core, "recommend", roleId=rid, filter={"minMs": 100}, cellFilters={"a": low})["bands"][0]["reserved"] == 1
     edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": second["id"]}, marks={"fixed": second["onset"] + 0.012})
     assert results(core, rid, jid, "a", filter={"minMs": 100})["retainedMatching"] == 0
     assert results(core, rid, jid, "a", filter=low)["retainedMatching"] == 1
     unrelated = edit(core, rid, "a", "exclude", candidate={"jobId": jid, "candidateId": first["id"]})
     assert unrelated["takes"][0]["raw"]["fixed"] == pytest.approx(second["onset"] + 0.012)
-    assert not results(core, rid, jid, "a", filter=low)["groups"]
-    after = call(core, "recommend", roleId=rid, filter={"minMs": 100})
-    assert after["gaps"][0]["kept"] == 1 and after["gaps"][0]["reviewed"] == 0
+    assert not results(core, rid, jid, "a", filter=low)["items"]
 
 
 def test_kept_recording_survives_a_star_caption_retiming_and_retired_alignment(core):
     sid = seed(core, 1.0, [("a", 0.05, 0.4)], pitch=57)
     rid = role(core, [sid])
     jid = search(core, rid, keys=["a"])
-    item = results(core, rid, jid, "a")["groups"][0]["items"][0]
+    item = results(core, rid, jid, "a")["items"][0]
     edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": item["id"]})
     core.edits.apply({"ops": [{"entity": "sample", "id": sid, "version": item["sampleVersion"], "fields": {"starred": True}}]})
     assert not get(core, rid, "a")["takes"][0]["stale"]
@@ -224,7 +165,7 @@ def test_retained_assembly_survives_alignment_retirement_but_checks_audio(core):
     sid = seed(core, 1.0, [("a", 0.05, 0.4)], pitch=57)
     rid = role(core, [sid])
     jid = search(core, rid, keys=["a"])
-    candidate = results(core, rid, jid, "a")["groups"][0]["items"][0]
+    candidate = results(core, rid, jid, "a")["items"][0]
     a = edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": candidate["id"]})["takes"][0]
     k = edit(core, rid, "k", "add", manual={"assetId": core.aid, "sourceVersion": 1, "start": 2, "end": 2.1})["takes"][0]
     parts = [{"key": key, "takeId": take["id"], "revision": take["revision"]} for key, take in (("k", k), ("a", a))]
@@ -251,14 +192,13 @@ def test_legacy_job_can_rescan_its_own_scope_and_keep_reviews(core):
         db.execute("DELETE FROM candidate WHERE json_extract(data,'$.sampleId')=?", (short,))
         db.commit()
     core.conn.execute("UPDATE job SET result=json_remove(result,'$.candidatePool') WHERE id=?", (jid,))
-    baseline = results(core, rid, jid, "a")["groups"][0]["items"][0]
+    baseline = results(core, rid, jid, "a")["items"][0]
     edit(core, rid, "a", "exclude", candidate={"jobId": jid, "candidateId": baseline["id"]})
     low = {"minMs": 50}
     assert results(core, rid, jid, "a", filter=low)["needsRescan"]
-    assert call(core, "recommend", roleId=rid, filter=low)["rescanJobId"] == jid
     redo = search(core, rid, fromJobId=jid)
     assert loads_job(core, redo)["keys"] == ["a"]
-    assert [r["sampleId"] for r in results(core, rid, redo, "a", filter=low)["groups"][0]["items"]] == [short]
+    assert [r["sampleId"] for r in results(core, rid, redo, "a", filter=low)["items"]] == [short]
 
 
 def test_continuous_vv_vc_vcv_require_exact_phones_and_one_character(core):
@@ -274,46 +214,40 @@ def test_continuous_vv_vc_vcv_require_exact_phones_and_one_character(core):
     rid = role(core, [good, gap, overlap, paused, other, adjacent, spans_both])
     jid = search(core, rid, keys=keys, mode="transitions")
     for key in keys[:3]:
-        group = results(core, rid, jid, key)["groups"][0]
-        assert group["id"] == "unknown"
+        group = results(core, rid, jid, key)
+        assert all(row["midi"] is None for row in group["items"])
         assert {r["sampleId"] for r in group["items"]} == ({good, overlap} if key.startswith("i>") else {good})
         for candidate in group["items"]:
             assert ("boundary-overlap" in candidate["issues"]) == (candidate["sampleId"] == overlap)
-    original = next(r for r in results(core, rid, jid, "i>k")["groups"][0]["items"] if r["sampleId"] == good)
+    original = next(r for r in results(core, rid, jid, "i>k")["items"] if r["sampleId"] == good)
     assert original["start"] == pytest.approx(1.11)
     assert original["effectiveMs"] == pytest.approx(30)
     assert original["transition"]["kind"] == "vc"
     assert original["transition"]["alignedConsonantMs"] == pytest.approx(30)
     assert original["transition"]["consonantMs"] is None
-    assert not results(core, rid, jid, "i>k", filter={"minConsonantMs": 5})["groups"]
-    assert results(core, rid, jid, "i>k", filter={"minConsonantMs": 0})["groups"]
-    assert not results(core, rid, jid, "i>k.a", filter={"minMs": 401})["groups"]
-    assert results(core, rid, jid, "i>k.a", filter={"minMs": 150})["groups"]
-    assert not results(core, rid, jid, "i>k.a", filter={"minTailMs": 30})["groups"]
-    assert not results(core, rid, jid, keys[-1])["groups"]
+    assert not results(core, rid, jid, "i>k", filter={"minConsonantMs": 5})["items"]
+    assert results(core, rid, jid, "i>k", filter={"minConsonantMs": 0})["items"]
+    assert not results(core, rid, jid, "i>k.a", filter={"minMs": 401})["items"]
+    assert results(core, rid, jid, "i>k.a", filter={"minMs": 150})["items"]
+    assert not results(core, rid, jid, "i>k.a", filter={"minTailMs": 30})["items"]
+    assert not results(core, rid, jid, keys[-1])["items"]
     assert edit(core, rid, keys[-1], "list")["listed"]
 
 
-def test_independent_versioned_markers_anchors_assembly_and_undo(core):
+def test_independent_versioned_markers_assembly_and_undo(core):
     rid = role(core)
     def manual(key, start, end):
         return edit(core, rid, key, "add", manual={"assetId": core.aid, "sourceVersion": 1, "start": start, "end": end})["takes"][-1]
     low, high, extra = manual("a", 1, 1.5), manual("a", 2, 2.5), manual("a", 3, 3.5)
-    edit(core, rid, "a", "anchor", takeId=low["id"], midi=48)
-    a = edit(core, rid, "a", "anchor", takeId=high["id"], midi=72)
-    assert [(p["low"], p["high"]) for p in a["regions"]] == [(0, 59), (60, 127)]
-    changed = edit(core, rid, "a", "boundary", leftId=low["id"], rightId=high["id"], midi=58)
-    assert changed["regions"][1]["low"] == 58
+    changed = get(core, rid, "a")
     modifier = {"kind": "agent", "session": "fixture"}
     touched = call(core, "edit", actor=modifier, roleId=rid, key="a", op="revise", version=changed["version"],
                    takeId=extra["id"], marks={"end": 3.4})
-    assert touched["regions"][1]["low"] == 58
+    assert touched["takes"][-1]["raw"]["end"] == 3.4
     other = manual("ts", 4, 4.2)
     response = core.dispatch({"id": 2, "m": "voiceLibrary.edit", "p": {"roleId": rid, "key": "a",
                              "version": changed["version"], "op": "remove", "takeId": low["id"]}})
     assert response["e"]["code"] == "voice-library-changed"
-    anchored = edit(core, rid, "a", "anchor", takeId=extra["id"], midi=67)
-    assert [(p["low"], p["high"]) for p in anchored["regions"]] == [(0,57),(58,69),(70,127)]
     pair = [{"key": "ts", "takeId": other["id"], "revision": 1}, {"key": "a", "takeId": low["id"], "revision": 1, "joinMs": 10}]
     a = edit(core, rid, "ts.a", "assemble", parts=pair)
     render = call(core, "audition", roleId=rid, key="ts.a", takeId=a["takes"][0]["id"])["render"]
@@ -333,7 +267,7 @@ def test_freezes_full_alignment_and_keeps_edits_when_search_is_cancelled(core):
     core.conn.execute("UPDATE sample SET tag_judge_start=1.0,tag_judge_end=1.6 WHERE id=?", (wide,))
     rid = role(core, [first, wide])
     initial = search(core, rid, keys=["i"])
-    candidate = results(core, rid, initial, "i")["groups"][0]["items"][0]
+    candidate = results(core, rid, initial, "i")["items"][0]
     assert candidate["sampleId"] == wide
     job = call(core, "search", roleId=rid, keys=["i"])
     frozen = loads_job(core, job["id"])
@@ -370,43 +304,41 @@ def test_unrestricted_role_reads_multiple_speakers_and_filters_the_actual_match(
     wide = core.samples.create(core.aid, 1.0, 3.65, name="Three segments", nature="speech")["id"]
     role_id = call(core, "create", name="Mixed library", scope={"sampleIds": [one, two, unknown, group, wide]})["id"]
     jid = search(core, role_id, keys=["i>k.a"])
-    matches = results(core, role_id, jid, "i>k.a")["groups"][0]["items"]
+    matches = results(core, role_id, jid, "i>k.a")["items"]
     assert {m["speaker"] for m in matches} == {"One", "Two", None}
     assert any(m["speaker"] is None and "speaker-uncertain" in m["issues"] for m in matches)
     assert group not in {m["sampleId"] for m in matches}
     core.conn.execute("INSERT OR IGNORE INTO sample_effective_tag(sample_id,tag) VALUES (?,?)", (wide, "character:One"))
     narrowed = search(core, role_id, keys=["k.a"], scope={"sampleIds": [wide], "filters": {"expr": "character:One"}})
-    picks = results(core, role_id, narrowed, "k.a")["groups"][0]["items"]
+    picks = results(core, role_id, narrowed, "k.a")["items"]
     assert "One" in {m["speaker"] for m in picks} and "Two" not in {m["speaker"] for m in picks}
 
 
-def test_color_search_and_anchors_keep_shared_takes_and_legacy_main(core):
-    sample = seed(core, 1.0, [("a", 0.05, 0.5)], pitch=57)
-    rid = role(core, [sample])
-    current = call(core, "roles")[0]
-    soft = call(core, "updateRole", id=rid, version=current["version"], colorEdit={"name": "Soft"})["colors"][-1]["id"]
-    main_job = search(core, rid, keys=["a"])
-    soft_job = search(core, rid, color=soft, keys=["a"])
-    assert get(core, rid, "a")["local"]["id"] == main_job
-    assert call(core, "entry", roleId=rid, key="a", color=soft)["local"]["id"] == soft_job
-    candidate = results(core, rid, main_job, "a")["groups"][0]["items"][0]
-    retained = edit(core, rid, "a", "adopt", candidate={"jobId": main_job, "candidateId": candidate["id"]})
-    take = retained["takes"][0]["id"]
-    edit(core, rid, "a", "anchor", takeId=take, midi=48)
-    shared = edit(core, rid, "a", "share", takeId=take, targetColor=soft)
-    colored = call(core, "edit", roleId=rid, key="a", color=soft, version=shared["version"], op="anchor", takeId=take, midi=72)
-    assert colored["takes"][0]["anchor"] == 72
-    assert get(core, rid, "a")["takes"][0]["anchor"] == 48
-    revised = call(core, "edit", roleId=rid, key="a", color=soft, version=colored["version"], op="revise", takeId=take, marks={"end": 1.45})
-    assert get(core, rid, "a")["takes"][0]["raw"]["end"] == pytest.approx(1.45)
-    disconnected = call(core, "edit", roleId=rid, key="a", color=soft, version=revised["version"], op="remove", takeId=take)
-    assert not disconnected["takes"] and get(core, rid, "a")["takes"][0]["id"] == take
-    old = core.conn.execute("SELECT state FROM voice_library_entry WHERE id=?", (revised["id"],)).fetchone()
-    legacy = json.loads(old[0])
-    legacy_take = legacy["takes"][0]
-    legacy_take.update(legacy_take.pop("memberships")["main"])
-    core.conn.execute("UPDATE voice_library_entry SET state=? WHERE id=?", (json.dumps(legacy), revised["id"]))
-    assert get(core, rid, "a")["takes"][0]["anchor"] == 48
+def test_old_color_only_and_shared_takes_survive_flatten_edit_and_undo(core):
+    rid = role(core)
+    for start in [1, 2, 3]:
+        edit(core, rid, "a", "add", manual={"assetId": core.aid, "sourceVersion": 1,
+             "start": start, "onset": start + .1, "end": start + .4})
+    cell = get(core, rid, "a")
+    state = json.loads(core.conn.execute("SELECT state FROM voice_library_entry WHERE id=?", (cell["id"],)).fetchone()[0])
+    ids = [t["id"] for t in state["takes"]]
+    anchor = {"anchor": 54, "universal": False}
+    state["takes"][0].update(anchor)
+    state["takes"][1]["memberships"] = {"main": anchor, "soft": anchor}
+    state["takes"][2]["memberships"] = {"soft": anchor}
+    state["layouts"] = {"soft": {"listed": True, "excluded": [{"id": "old"}], "boundaries": {}}}
+    core.conn.execute("UPDATE voice_library_entry SET state=? WHERE id=?", (json.dumps(state), cell["id"]))
+    assert [t["id"] for t in get(core, rid, "a")["takes"]] == ids
+    assert len(call(core, "components", id=rid)) == 3
+    updated = edit(core, rid, "a", "revise", takeId=ids[-1], marks={"onset": 3.25})
+    assert updated["takes"][-1]["raw"]["onset"] == 3.25
+    assert updated["excluded"] == []
+    after = json.loads(core.conn.execute("SELECT state FROM voice_library_entry WHERE id=?", (cell["id"],)).fetchone()[0])
+    assert after["layouts"] == state["layouts"]
+    assert after["takes"][1]["memberships"] == state["takes"][1]["memberships"]
+    restored = call(core, "undo", roleId=rid, key="a", version=updated["version"])
+    assert [t["id"] for t in restored["takes"]] == ids
+    assert restored["takes"][-1]["raw"]["onset"] == 3.1
 
 
 def test_transition_evidence_preserves_stop_closure_and_measures_consonant_tail():
@@ -431,19 +363,6 @@ def test_transition_evidence_preserves_stop_closure_and_measures_consonant_tail(
     assert not passes(raw, "o>k", {"minConsonantMs": 40}, {})
     assert passes(raw, "o>k", {"minConsonantMs": 30, "minTailMs": 75}, {})
     assert not passes(raw, "o>k", {"minConsonantMs": 30, "minTailMs": 85}, {})
-
-
-def test_song_transition_prefers_observed_interval_when_coverage_is_similar():
-    from ottosmasher.core.voice_library_recommendation import Evidence, recommend
-
-    items = [
-        Evidence(("line1",), 67, 1, "job", "first", True, -2),
-        Evidence(("line2",), 67, 1, "job", "second", True, 2),
-    ]
-    for previous, expected in [(65, "second"), (69, "first")]:
-        priority = {"key": "i>k.a", "midi": 67, "previousMidi": previous}
-        _, _, gaps = recommend({"i>k.a": items}, ["i>k.a"], [], [(priority, items, {})])
-        assert gaps[0]["candidate"]["candidateId"] == expected
 
 
 def test_matrix_lists_rare_and_custom_combinations_without_duplicate_cells(core):
@@ -476,7 +395,7 @@ def test_candidate_refresh_does_not_retire_kept_sound_or_collected_clip(core):
                       (sid, key, msgspec.msgpack.encode(wire), now_iso()))
     rid = role(core, [sid])
     jid = search(core, rid, keys=["a"])
-    item = results(core, rid, jid, "a")["groups"][0]["items"][0]
+    item = results(core, rid, jid, "a")["items"][0]
     edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": item["id"]})
     project = rpc(core, "create", name="Test", kind="corpus")
     pid = project["id"]
