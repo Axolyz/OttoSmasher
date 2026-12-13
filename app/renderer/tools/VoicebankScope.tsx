@@ -11,7 +11,7 @@ import s from "./Tools.module.css";
 
 const ALL = "*";
 
-export function VoicebankScope({ project, busy, update }: WorkbenchProps) {
+export function VoicebankScope({ project, busy, update, collect }: WorkbenchProps) {
   const [scope, setScope] = useState(project.scope);
   const [picking, setPicking] = useState(false);
   const [base, setBase] = useState(() => JSON.stringify(project.scope));
@@ -72,6 +72,7 @@ export function VoicebankScope({ project, busy, update }: WorkbenchProps) {
             }
           });
         }} data-testid="voicebank-scope-save">{t("voicebank.saveScope")}</Button>
+        <Button size="sm" isDisabled={busy || changed || dirty} onPress={collect} data-testid="voicebank-collect">{t("voicebank.collect")}</Button>
         <Button size="sm" isDisabled={busy || !Object.keys(scope).length} onPress={() => setScope({})}>{t("voicebank.scopeAll")}</Button>
         {dirty || changed ? <Button size="sm" variant="flat" onPress={() => {
           setBase(JSON.stringify(project.scope));

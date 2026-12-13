@@ -3529,8 +3529,7 @@ class F0TrackRow(TypedDict):
 
 
 VoicebankKind = Literal["utau", "corpus"]
-VoicebankTarget = Literal["utau", "gpt-sovits", "so-vits-svc", "diffsinger"]
-VoicebankCorpusTarget = Literal["gpt-sovits", "so-vits-svc", "diffsinger"]
+VoicebankTarget = Literal["utau", "wav", "wav-text", "gpt-sovits", "so-vits-svc"]
 
 
 class VoicebankAlias(TypedDict):
@@ -3608,13 +3607,12 @@ class VoicebankSlot(TypedDict):
 
 
 class VoicebankOriginal(TypedDict):
-    """Draft or original clip in asset seconds, with sourceRange in original-source seconds."""
+    """Frozen selection in asset seconds, with sourceRange in original-source seconds."""
 
     start: float
     end: float
     text: str
     speaker: str
-    phones: list[AlignedPhone]
     sourceRange: list[float]
 
 
@@ -3625,14 +3623,9 @@ class VoicebankClip(VoicebankOriginal):
     sourceId: str
     segmentId: NotRequired[str]
     original: VoicebankOriginal
-    approvals: dict[str, VoicebankApproval | None]
     excluded: bool
     stale: bool
-    issues: list[str]
-    spotCheck: bool
-    validation: NotRequired[bool | None]
     fingerprint: str
-    analysisVersions: dict[str, str]
 
 
 class VoicebankSummary(TypedDict):
@@ -3655,7 +3648,6 @@ class VoicebankCollectionCoverage(TypedDict):
     attempted: int
     added: int
     duplicates: int
-    noAnalysis: int
     unavailable: int
 
 
@@ -3702,17 +3694,10 @@ class VoicebankSlotEdit(TypedDict):
 
 class VoicebankClipEdit(TypedDict):
     id: str
-    start: NotRequired[float]
-    end: NotRequired[float]
     text: NotRequired[str]
     speaker: NotRequired[str]
-    phones: NotRequired[list[AlignedPhone]]
     excluded: NotRequired[bool]
-    approve: NotRequired[bool]
-    target: NotRequired[VoicebankCorpusTarget]
     refresh: NotRequired[bool]
-    alignmentJobId: NotRequired[str]
-    validation: NotRequired[bool | None]
 
 
 class VoicebankUpdateParams(VoicebankVersionParams):
@@ -3751,39 +3736,8 @@ class VoicebankUpdatePreview(TypedDict):
     clips: list[VoicebankClipChange]
 
 
-class VoicebankReviewPageParams(TypedDict):
-    id: str
-    version: NotRequired[int]
-    view: NotRequired[Literal["issues", "spot-check", "all"]]
-    offset: NotRequired[int]
-    limit: NotRequired[int]
-
-
-class VoicebankReviewPage(TypedDict):
-    id: str
-    version: int
-    offset: int
-    total: int
-    items: list[VoicebankClip]
-
-
 class VoicebankCollectParams(VoicebankVersionParams):
     sampleIds: NotRequired[list[str]]
-
-
-class VoicebankRealignParams(VoicebankVersionParams):
-    clipId: str
-
-
-class VoicebankRealignResultsParams(TypedDict):
-    id: str
-    jobId: str
-
-
-class VoicebankAlignmentProposal(TypedDict):
-    clipId: str
-    phones: list[AlignedPhone]
-    stale: bool
 
 
 class VoicebankPresets(TypedDict):

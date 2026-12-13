@@ -13,7 +13,7 @@
 | 编辑 | 调 `voiceLibrary.edit` 时传格子的当前版本、操作和对应参数。返回值包含录音、修订和排除记录。用 `voiceLibrary.components` 找同角色的原声组件，拼合时指定组件格子、录音 ID 和修订，先试听接缝。 |
 | 撤销 | 用 `voiceLibrary.undo` 并带当前格子版本。编辑也进入统一编辑历史，可按会话撤回。版本冲突或撤销后重新读取该格。 |
 
-字幕候选退场后，重新搜索再做新的选择。已保留的录音和已收集的训练片段保留原区间。`sampleId` 可用于追溯，可能已查不到。核对 `stale`，不要自行绑定到附近的新候选。重算或停用音素不影响已保留录音。检查实际音源，切入、拍点和切出均用资产秒，旧固定区不再限制拍点。训练片段仍需核对所用音素版本、转写和说话人。
+字幕候选退场后，重新搜索再做新的选择。已保留的录音和已收集的训练片段保留原区间。`sampleId` 可用于追溯，可能已查不到。核对 `stale`，不要自行绑定到附近的新候选。重算或停用音素不影响已保留录音。检查实际音源，切入、拍点和切出均用资产秒，旧固定区不再限制拍点。
 
 `otto call voiceLibrary.search '{"roleId":"ROLE_ID","keys":["k.a","i>k.a"],"options":{"minMs":100}}' --wait` 在同一次任务里搜索两格。分别按格子和任务 ID 读取结果。过渡证据在 `transition` 与 `issues`，有辅音起点建议时用试听模式 `seam`。
 
@@ -27,10 +27,10 @@
 
 ## 训练语料
 
-用 `voicebanks.list`、`voicebanks.create` 的 `corpus` 类型和 `voicebanks.get` 打开「工具」页的训练语料项目。用 `voicebanks.collect` 冻结采样。用 `voicebanks.reviewPage` 按 `issues`、`spot-check` 或 `all` 分页阅读，继续翻页时带上项目版本。目标为 `gpt-sovits`、`so-vits-svc` 和 `diffsinger`。
+用 `voicebanks.list` 找项目，或用 `voicebanks.create` 建立 `corpus` 项目。用 `voicebanks.get` 读取版本。通过 `voicebanks.collect` 按项目范围或指定的 `sampleIds` 收集片段，固定音源和区间。无需音素或逐条审批。
 
-按条目或原句的资产局部秒试听，基频和音素分别查看。用 `voicebanks.previewUpdate` 检查项目稿，再用 `voicebanks.update` 带版本和预览令牌写入。需要重对齐时，用 `voicebanks.realign --wait` 和 `voicebanks.realignResults` 读建议，对照和试听后采纳。用 `voicebanks.undo` 或统一历史恢复。
+用 `voicebanks.previewUpdate` 预览 `clip` 或 `clips` 修改，再将同一份修改、版本和 `previewToken` 交给 `voicebanks.update`。按片段 id 设置 `excluded`、`text` 或 `speaker`。用 `refresh` 从字幕重新读入转写。用 `voicebanks.undo` 或统一历史撤销。
 
-导出前通过 `voicebanks.exportPreview` 看入选条目和阻挡原因。用 `voicebanks.export --wait` 按预览的版本、目标导出，以 `voicebanks.exportResults` 查看逐项结果。重试复用冻结的范围并重新核对来源。从包内清单找回原文件和原片坐标。
+用 `voicebanks.exportPreview` 核对未排除条目和阻挡原因。纯音频目标为 `wav` 和 `so-vits-svc`。后者写入 `dataset_raw/`。带文字的 `wav-text` 生成同名 UTF-8 文本，`gpt-sovits` 生成日语 annotation.list，转写不能含竖线或换行。带文字时先处理缺失或过期的转写。没有角色时按 `unassigned` 分组。
 
-历史 UTAU 项目仍在 `voicebanks.list`。已有 CLI 命令可以读取及导出这些项目。
+用 `voicebanks.export --wait` 提交预览对应的项目 id、版本、目标和 `token`，用 `voicebanks.exportResults` 读逐项结果。重试沿用冻结的选区并复验来源。包内清单记录素材坐标。旧 UTAU 项目仍可通过 CLI 读取和导出。

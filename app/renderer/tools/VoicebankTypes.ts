@@ -11,7 +11,7 @@ export type VoicebankSlot = VoicebankProject["slots"][number];
 export type VoicebankCandidate = VoicebankSlot["candidates"][number];
 export type UtauSearchOptions = VoicebankProject["searchOptions"];
 export type TrainingClip = VoicebankProject["clips"][number];
-export const TARGETS = ["gpt-sovits", "so-vits-svc", "diffsinger"] as const;
+export const TARGETS = ["wav", "wav-text", "gpt-sovits", "so-vits-svc"] as const;
 export type TrainingTarget = typeof TARGETS[number];
 
 export interface WorkbenchProps {

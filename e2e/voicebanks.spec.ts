@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import type { CommandName, Commands } from "../app/renderer/api/generated";
@@ -9,14 +9,6 @@ import { launch, type Launched } from "./helpers";
 
 const run = promisify(execFile);
 const python = resolve(process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python");
-const modelDir = resolve("dev-workspace", "Models");
-const alignmentFiles = [
-  "pydomino/phoneme_transition_model.onnx",
-  "tsqyomi/model.onnx",
-  "tsqyomi/tokenizer.json",
-  "tsqyomi/metadata.json",
-];
-
 // 音频与分析都是合成的。索引与实际语音分析使用同样的数据结构，避免本测试依赖模型文件。
 const seed = `
 import sys
@@ -101,7 +93,7 @@ async function stage(page: Page, label: string) {
   await page.getByTestId("voicebank-steps").getByText(label, { exact: true }).click();
 }
 
-test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练语料仍能续审", async () => {
+test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四种输出", async () => {
   const workspace = reviewWorkspace(true);
   const launched = await launch({ workspace });
   const { app, page } = launched;
@@ -275,25 +267,20 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     await page.getByTestId("nav-tools").click();
     await create(page, "corpus", "Japanese corpus");
     await pinFixtureSample(page);
-    await stage(page, "复查");
+    await expect(page.getByTestId("voicebank-steps")).not.toContainText("复查");
     await page.getByTestId("voicebank-collect").click();
-    await page.getByTestId("voicebank-clip").getByText("か").click();
-    await page.getByRole("button", { name: "音素 2，a" }).click();
-    await page.getByTestId("voicebank-phone-split").click();
-    await expect(page.getByRole("button", { name: "音素 3，a" })).toBeVisible();
-    await page.getByTestId("voicebank-phone-merge").click();
-    await expect(page.getByRole("button", { name: "音素 3，a" })).toHaveCount(0);
-    await page.getByTestId("voicebank-clip-approve").click();
-    await expect(page.getByTestId("voicebank-clip")).toHaveCount(0);
-    await page.getByText("GPT-SoVITS", { exact: true }).click();
-    await expect(page.getByTestId("voicebank-clip")).toHaveCount(1);
-    await page.getByTestId("voicebank-clip-approve").click();
-    await expect(page.getByTestId("voicebank-clip")).toHaveCount(0);
-    await page.getByText("so-vits-svc", { exact: true }).click();
-    await expect(page.getByTestId("voicebank-clip")).toHaveCount(1);
-    await page.getByTestId("voicebank-clip-approve").click();
-    await expect(page.getByTestId("voicebank-clip")).toHaveCount(0);
-
+    await expect(page.getByTestId("voicebank-clip")).toHaveText("か");
+    await page.getByTestId("voicebank-toggle").click();
+    await expect(page.getByTestId("voicebank-toggle")).toHaveText("恢复片段");
+    await page.getByTestId("voicebank-toggle").click();
+    await expect(page.getByTestId("voicebank-toggle")).toHaveText("排除片段");
+    await stage(page, "导出");
+    await expect(page.getByTestId("page-tools")).not.toContainText("DiffSinger");
+    for (const name of ["WAV", "WAV + 文字", "GPT-SoVITS", "so-vits-svc"]) {
+      await page.getByText(name, { exact: true }).first().click();
+      await page.getByTestId("voicebank-preview").click();
+      await expect(page.getByTestId("voicebank-export-submit")).toBeEnabled();
+    }
   } finally {
     await app.close();
   }
@@ -330,105 +317,23 @@ function cli({ workspace, registry }: Launched) {
   };
 }
 
-async function openCorpus(page: Page, name: string) {
-  await page.getByTestId("nav-tools").click();
-  await create(page, "corpus", name);
-  await stage(page, "复查");
-  await page.getByTestId("voicebank-collect").click();
-  await page.getByTestId("voicebank-clip").getByText("か").click();
-  await expect(page.getByTestId("voicebank-clip-text")).toHaveValue("か");
-}
-
-test("声库工作台：agent 更新同一条时，桌面旧草稿不能覆盖", async () => {
+test("语料只编辑导出元数据，Agent 修改后旧稿不能覆盖", async () => {
   const workspace = reviewWorkspace();
-  const desktop = await launch({ workspace });
-  const { app, page } = desktop;
-  const otto = cli(desktop);
-  const name = "Concurrent review";
+  const launched = await launch({ workspace });
+  const { page, app } = launched;
   try {
-    await openCorpus(page, name);
-    const project = (await otto("voicebanks.list")).find((row) => row.name === name)!;
-    const before = await otto("voicebanks.get", { id: project.id });
-    const clip = before.clips[0]!;
-    const text = page.getByTestId("voicebank-clip-text");
-    const save = page.getByTestId("voicebank-clip-save");
-    const approve = page.getByTestId("voicebank-clip-approve");
-
-    await text.fill("かき");
-    await expect(save).toBeEnabled();
-    await stage(page, "导出");
-    await stage(page, "复查");
-    await page.getByTestId("voicebank-clip").getByText("か").click();
-    await expect(text).toHaveValue("かき");
-    expect((await otto("voicebanks.get", { id: project.id })).version).toBe(before.version);
-    const newer = await otto("voicebanks.update", {
-      id: project.id, version: before.version,
-      clip: { id: clip.id, text: "かー", target: "diffsinger", approve: true },
-    });
-    expect(newer.clips[0]?.approvals.diffsinger).toEqual({ actor: "agent", session: "e2e-voicebank-review" });
-    await expect(page.getByText("工作区记录已更新。重新载入草稿后可以继续编辑。")).toBeVisible();
-    await expect(save).toBeDisabled();
-    await expect(approve).toBeDisabled();
-    await expect(text).toHaveCount(0);
-    await expect(page.getByText("由 agent 会话 e2e-voicebank-review 确认")).toBeVisible();
-    await expect(otto("voicebanks.update", {
-      id: project.id, version: before.version, clip: { id: clip.id, text: "かき" },
-    })).rejects.toMatchObject({ stdout: expect.stringContaining("voicebank-changed") });
-    const saved = await otto("voicebanks.get", { id: project.id });
-    expect(saved).toMatchObject({ version: newer.version, clips: [{ text: "かー", approvals: { diffsinger: newer.clips[0]?.approvals.diffsinger } }] });
-
-    await page.getByRole("button", { name: "重新载入草稿", exact: true }).click();
-    await expect(text).toHaveValue("かー");
-    await text.fill("かあ");
-    await save.click();
-    await expect.poll(() => otto("voicebanks.get", { id: project.id })).toMatchObject({
-      version: newer.version + 1, clips: [{ text: "かあ", approvals: { diffsinger: null } }],
-    });
-  } finally {
-    await app.close();
-  }
-});
-
-test("声库工作台：pydomino 建议先在轨道对照，采纳后才写入", async () => {
-  test.skip(alignmentFiles.some((path) => !existsSync(join(modelDir, path))), "dev pydomino or tsqyomi model files missing");
-  const workspace = reviewWorkspace();
-  for (const path of alignmentFiles) {
-    const file = join(workspace, "Models", path);
-    mkdirSync(dirname(file), { recursive: true });
-    copyFileSync(join(modelDir, path), file);
-  }
-  const desktop = await launch({ workspace });
-  const { app, page } = desktop;
-  const otto = cli(desktop);
-  const name = "Alignment proposal";
-  try {
-    await openCorpus(page, name);
-    const project = (await otto("voicebanks.list")).find((row) => row.name === name)!;
-    const before = await otto("voicebanks.get", { id: project.id });
-    const timeline = page.getByTestId("voicebank-wave").getByTestId("timeline");
-    await expect(timeline).toBeVisible();
-    const baselineHeight = await timeline.evaluate((element) => element.getBoundingClientRect().height);
-
-    await page.getByTestId("voicebank-realign").click();
-    const apply = page.getByTestId("voicebank-apply-proposal");
-    await expect(apply).toBeEnabled({ timeout: 35_000 });
-    await expect(page.getByText("对照两条音素轨道后，可以将建议设为当前对齐。复查确认单独保存。")).toBeVisible();
-    await expect.poll(() => timeline.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThan(baselineHeight);
-    const job = (await otto("jobs.list")).find((row) => row.kind === "speech.align" && row.status === "succeeded")!;
-    const proposal = await otto("voicebanks.realignResults", { id: project.id, jobId: job.id });
-    expect(proposal).toMatchObject({ clipId: before.clips[0]?.id, stale: false });
-    expect(proposal.phones.length).toBeGreaterThan(0);
-    expect(proposal.phones).not.toEqual(before.clips[0]?.phones);
-    expect(await otto("voicebanks.get", { id: project.id })).toEqual(before);
-
-    await apply.click();
-    await expect(apply).toHaveCount(0);
-    const adopted = await otto("voicebanks.get", { id: project.id });
-    expect(adopted).toMatchObject({
-      version: before.version + 1,
-      clips: [{ phones: proposal.phones, original: before.clips[0]?.original, approvals: { diffsinger: null } }],
-    });
-    await expect.poll(() => timeline.evaluate((element) => element.getBoundingClientRect().height)).toBe(baselineHeight);
+    await page.getByTestId("nav-tools").click();
+    await create(page, "corpus", "Clips");
+    await pinFixtureSample(page);
+    await page.getByTestId("voicebank-collect").click();
+    await page.getByTestId("voicebank-clip").first().click();
+    await page.getByTestId("voicebank-clip-text").fill("draft");
+    const otto = cli(launched);
+    const project = (await otto("voicebanks.list")).find((p) => p.kind === "corpus")!;
+    const read = await otto("voicebanks.get", { id: project.id });
+    await otto("voicebanks.update", { id: project.id, version: read.version, clip: { id: read.clips[0]!.id, text: "agent" } });
+    await expect(page.getByTestId("voicebank-clip-save")).toBeDisabled();
+    await expect(page.getByTestId("voicebank-clip-text")).toHaveValue("draft");
   } finally {
     await app.close();
   }

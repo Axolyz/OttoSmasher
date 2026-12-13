@@ -80,32 +80,67 @@ def test_voicebank_edit_uses_shared_history_without_exposing_raw_state_writes(co
     assert saved["version"] > update["version"] and saved["name"] == "Bank" and not saved["canUndo"]
 
 
-def test_corpus_original_preserves_source_and_approvals_are_per_target(core):
-    seg = add_segment(core, 1.0, 2.3, speakers=["Speaker 1"])
-    phones = [{"label": "k", "start": 1.06, "end": 1.2}, {"label": "a", "start": 1.2, "end": 2.24}]
-    add_analysis(core, 1.0, 2.3, phones, segment_id=seg)
+@pytest.mark.parametrize("target", ["wav", "wav-text", "gpt-sovits", "so-vits-svc"])
+def test_unaligned_corpus_selection_preview_and_package(core, target):
+    from ottosmasher.jobs.voicebank_export import run_job
+    seg = add_segment(core, 1., 2., text="First line", speakers=[])
+    ids = [core.samples.create(core.aid, a, a+.6, name="Unaligned", nature="speech")["id"] for a in (1., 4.)]
     p = rpc(core, "create", name="Corpus", kind="corpus")
-    p = edit(core, p, scope={"sourceId": core.sid})
-    p = rpc(core, "collect", id=p["id"], version=p["version"])
-    assert p["collectionCoverage"] == {"attempted": 1, "added": 1, "duplicates": 0, "noAnalysis": 0, "unavailable": 0}
-    clip = p["clips"][0]
-    assert not clip["stale"]
-    assert clip["speaker"] == "Speaker 1"
-    assert clip["spotCheck"] and clip["original"]["phones"] == phones
-    p = rpc(core, "update", id=p["id"], version=p["version"], actor={"kind": "agent", "session": "fixture"}, clips=[
-        {"id": clip["id"], "target": target, "approve": True} for target in ("gpt-sovits", "so-vits-svc", "diffsinger")
-    ])
-    assert set(tuple(a.values()) for a in p["clips"][0]["approvals"].values()) == {("agent", "fixture")}
-    p = edit(core, p, clip={"id": clip["id"], "validation": True})
-    assert p["clips"][0]["validation"] and all(p["clips"][0]["approvals"].values())
-    p = edit(core, p, clip={"id": clip["id"], "text": "Edited"})
-    updated = p["clips"][0]
-    assert updated["approvals"]["so-vits-svc"] == {"actor": "agent", "session": "fixture"}
-    assert updated["approvals"]["gpt-sovits"] is None and updated["approvals"]["diffsinger"] is None
-    assert updated["original"] == clip["original"]
-    assert not updated["stale"]
-    core.conn.execute("UPDATE text_segment SET text=? WHERE id=?", ("Changed outside project", seg))
-    assert rpc(core, "get", id=p["id"])["clips"][0]["stale"]
+    p = rpc(core, "collect", id=p["id"], version=p["version"], sampleIds=ids)
+    assert len(p["clips"]) == 2
+    clip = next(c for c in p["clips"] if c["sampleId"] == ids[0])
+    other = next(c for c in p["clips"] if c != clip)
+    assert clip["text"] == "First line" and not other["text"]
+    assert "phones" not in clip and "approvals" not in clip
+    def preview(project):
+        return rpc(core, "exportPreview", id=p["id"], version=project["version"], target=target)
+    paired = target in ("wav-text", "gpt-sovits")
+    assert bool(preview(p)["blockers"]) == paired
+    assert preview(p)["count"] == (1 if paired else 2)
+    p = edit(core, p, clip={"id": other["id"], "excluded": True})
+    first = preview(p)
+    assert not first["blockers"] and first["count"] == 1
+    assert first["skipped"] == [{"id":other["id"],"reason":"excluded"}]
+    assert first["items"][0]["start"] == 1 and first["items"][0]["end"] == 1.6
+    core.conn.execute("UPDATE text_segment SET text='Other' WHERE id=?", (seg,))
+    assert bool(preview(p)["blockers"]) == paired
+    if not paired:
+        assert preview(p)["token"] == first["token"]
+    p = edit(core, p, clip={"id": clip["id"], "refresh": True})
+    pre = preview(p)
+    assert not pre["blockers"]
+    job = rpc(core, "export", id=p["id"], version=p["version"], target=target, token=pre["token"])
+    params = json.loads(core.conn.execute("SELECT params FROM job WHERE id=?", (job["id"],)).fetchone()[0])
+    path = core.ws.jobs / job["id"]
+    path.mkdir(exist_ok=True)
+    result = run_job(params, SimpleNamespace(job_dir=path, progress=lambda *args:None, emit=lambda *_:None))
+    core.voicebank_exports._adopt({"id":job["id"], "params":json.dumps(params)}, result)
+    root = core.ws.library / "Exports" / "Voicebanks"
+    wav, = root.rglob("*.wav")
+    assert wavfile.info(wav)[3] == 26460
+    if target == "wav-text":
+        assert wav.with_suffix(".txt").read_text().strip() == "Other"
+    if target == "gpt-sovits":
+        assert "|ja|Other" in next(root.rglob("annotation.list")).read_text()
+    if target == "so-vits-svc":
+        assert "dataset_raw" in wav.parts
+    assert json.loads(next(root.rglob("manifest.json")).read_text())["items"][0]["id"] == clip["id"]
+
+
+def test_old_corpus_exclusions_and_selection_survive_metadata_edits(core):
+    sid = core.samples.create(core.aid, .5, 1.2, name="Old", nature="speech")["id"]
+    p = rpc(core, "create", name="Old", kind="corpus")
+    p = rpc(core, "collect", id=p["id"], version=p["version"], sampleIds=[sid])
+    state = json.loads(core.conn.execute("SELECT state FROM voicebank_project WHERE id=?", (p["id"],)).fetchone()[0])
+    old = state["clips"][0]
+    old.update(excluded=True, approvals={"diffsinger":None}, phones=[], spotCheck=True, issues=["missing-phones"])
+    old["original"]["phones"] = []
+    core.conn.execute("UPDATE voicebank_project SET state=? WHERE id=?", (json.dumps(state),p["id"]))
+    p = edit(core,p,clip={"id":old["id"],"text":"metadata"})
+    assert p["clips"][0]["excluded"] and "spotCheck" not in p["clips"][0]
+    stored = json.loads(core.conn.execute("SELECT state FROM voicebank_project WHERE id=?", (p["id"],)).fetchone()[0])
+    assert stored["clips"][0]["approvals"] == old["approvals"]
+    assert stored["clips"][0]["original"] == old["original"]
 
 
 def test_linked_corpus_sample_does_not_collect_the_neighbor_in_its_padding(core):
@@ -122,8 +157,8 @@ def test_linked_corpus_sample_does_not_collect_the_neighbor_in_its_padding(core)
     clip = project["clips"][0]
     assert clip["speaker"] == "Speaker 1"
     assert clip["text"] == "First line"
-    assert clip["phones"] == phones and [clip["start"], clip["end"]] == [0.9, 2.1]
-    assert not clip["stale"] and "clipped-phones" not in clip["issues"]
+    assert [clip["start"], clip["end"]] == [0.9, 2.1]
+    assert not clip["stale"] and "phones" not in clip
     project = edit(core, project, clip={"id": clip["id"], "refresh": True})
     assert project["clips"][0]["original"] == clip["original"]
 

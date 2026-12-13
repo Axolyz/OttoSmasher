@@ -127,7 +127,7 @@ Use OttoSmasher as a material library and toolkit for LLM-assisted otoMAD. The h
 
 ### Japanese voicebank workbenches
 
-In the development build, open Voice libraries to find Japanese recordings by sound, transition, and pitch. Listen in context, adjust cuts and beat markers, and keep multiple takes of a sound. UTAU export is not yet available for these libraries. Open Tools to review whole lines and phrases and export training data for GPT‑SoVITS, so‑vits‑svc, or DiffSinger. See the [user guide](docs/user/how-to.md#制作日语声库).
+In the development build, search Japanese phone sequences in both the sample and voice libraries. Save individual sounds and transitions, adjust cuts and beat markers, and send takes to HiFiShifter. UTAU export is deferred for these libraries. In Tools, select clips and export WAV, WAV with text, GPT‑SoVITS or so‑vits‑svc datasets. See the [user guide](docs/user/how-to.md#制作日语声库).
 
 ## Using LLM agents with the OttoSmasher harness
 

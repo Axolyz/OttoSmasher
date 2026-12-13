@@ -2718,7 +2718,7 @@
    "name": "voicebanks.collect",
    "effect": "write",
    "layer": "library",
-   "summary": "Collect existing Japanese subtitle audio and phone timing into a corpus draft.",
+   "summary": "Collect sample or caption ranges with available text and speaker metadata.",
    "params": {
     "$ref": "#/$defs/VoicebankCollectParams"
    },
@@ -2781,7 +2781,7 @@
    "name": "voicebanks.get",
    "effect": "read",
    "layer": "library",
-   "summary": "Read a voicebank project with selections, drafts, and per-target approvals.",
+   "summary": "Read a voicebank project with its selected recordings and export metadata.",
    "params": {
     "$ref": "#/$defs/IdParams"
    },
@@ -2826,42 +2826,6 @@
    },
    "result": {
     "$ref": "#/$defs/VoicebankUpdatePreview"
-   }
-  },
-  {
-   "name": "voicebanks.realign",
-   "effect": "job",
-   "layer": "library",
-   "summary": "Run pydomino for a corpus clip without changing its current project alignment.",
-   "params": {
-    "$ref": "#/$defs/VoicebankRealignParams"
-   },
-   "result": {
-    "$ref": "#/$defs/JobSummary"
-   }
-  },
-  {
-   "name": "voicebanks.realignResults",
-   "effect": "read",
-   "layer": "library",
-   "summary": "Read a project-local pydomino alignment proposal and whether it is still current.",
-   "params": {
-    "$ref": "#/$defs/VoicebankRealignResultsParams"
-   },
-   "result": {
-    "$ref": "#/$defs/VoicebankAlignmentProposal"
-   }
-  },
-  {
-   "name": "voicebanks.reviewPage",
-   "effect": "read",
-   "layer": "library",
-   "summary": "Page corpus clips with draft, baseline, issues, and review evidence.",
-   "params": {
-    "$ref": "#/$defs/VoicebankReviewPageParams"
-   },
-   "result": {
-    "$ref": "#/$defs/VoicebankReviewPage"
    }
   },
   {
@@ -21933,29 +21897,6 @@
     "phones"
    ]
   },
-  "VoicebankAlignmentProposal": {
-   "title": "VoicebankAlignmentProposal",
-   "type": "object",
-   "properties": {
-    "clipId": {
-     "type": "string"
-    },
-    "phones": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/AlignedPhone"
-     }
-    },
-    "stale": {
-     "type": "boolean"
-    }
-   },
-   "required": [
-    "clipId",
-    "phones",
-    "stale"
-   ]
-  },
   "VoicebankApproval": {
    "title": "VoicebankApproval",
    "type": "object",
@@ -22104,25 +22045,6 @@
    "title": "VoicebankClip",
    "type": "object",
    "properties": {
-    "analysisVersions": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
-    },
-    "approvals": {
-     "type": "object",
-     "additionalProperties": {
-      "anyOf": [
-       {
-        "$ref": "#/$defs/VoicebankApproval"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     }
-    },
     "assetId": {
      "type": "string"
     },
@@ -22138,20 +22060,8 @@
     "id": {
      "type": "string"
     },
-    "issues": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     }
-    },
     "original": {
      "$ref": "#/$defs/VoicebankOriginal"
-    },
-    "phones": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/AlignedPhone"
-     }
     },
     "sampleId": {
      "type": "string"
@@ -22171,9 +22081,6 @@
     "speaker": {
      "type": "string"
     },
-    "spotCheck": {
-     "type": "boolean"
-    },
     "stale": {
      "type": "boolean"
     },
@@ -22182,34 +22089,19 @@
     },
     "text": {
      "type": "string"
-    },
-    "validation": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ]
     }
    },
    "required": [
-    "analysisVersions",
-    "approvals",
     "assetId",
     "end",
     "excluded",
     "fingerprint",
     "id",
-    "issues",
     "original",
-    "phones",
     "sampleId",
     "sourceId",
     "sourceRange",
     "speaker",
-    "spotCheck",
     "stale",
     "start",
     "text"
@@ -22253,26 +22145,11 @@
    "title": "VoicebankClipEdit",
    "type": "object",
    "properties": {
-    "alignmentJobId": {
-     "type": "string"
-    },
-    "approve": {
-     "type": "boolean"
-    },
-    "end": {
-     "type": "number"
-    },
     "excluded": {
      "type": "boolean"
     },
     "id": {
      "type": "string"
-    },
-    "phones": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/AlignedPhone"
-     }
     },
     "refresh": {
      "type": "boolean"
@@ -22280,28 +22157,8 @@
     "speaker": {
      "type": "string"
     },
-    "start": {
-     "type": "number"
-    },
-    "target": {
-     "enum": [
-      "diffsinger",
-      "gpt-sovits",
-      "so-vits-svc"
-     ]
-    },
     "text": {
      "type": "string"
-    },
-    "validation": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ]
     }
    },
    "required": [
@@ -22343,9 +22200,6 @@
     "duplicates": {
      "type": "integer"
     },
-    "noAnalysis": {
-     "type": "integer"
-    },
     "unavailable": {
      "type": "integer"
     }
@@ -22354,7 +22208,6 @@
     "added",
     "attempted",
     "duplicates",
-    "noAnalysis",
     "unavailable"
    ]
   },
@@ -22440,10 +22293,11 @@
     },
     "target": {
      "enum": [
-      "diffsinger",
       "gpt-sovits",
       "so-vits-svc",
-      "utau"
+      "utau",
+      "wav",
+      "wav-text"
      ]
     },
     "token": {
@@ -22490,10 +22344,11 @@
     },
     "target": {
      "enum": [
-      "diffsinger",
       "gpt-sovits",
       "so-vits-svc",
-      "utau"
+      "utau",
+      "wav",
+      "wav-text"
      ]
     },
     "token": {
@@ -22526,10 +22381,11 @@
     },
     "target": {
      "enum": [
-      "diffsinger",
       "gpt-sovits",
       "so-vits-svc",
-      "utau"
+      "utau",
+      "wav",
+      "wav-text"
      ]
     },
     "version": {
@@ -22579,17 +22435,11 @@
   },
   "VoicebankOriginal": {
    "title": "VoicebankOriginal",
-   "description": "Draft or original clip in asset seconds, with sourceRange in original-source seconds.",
+   "description": "Frozen selection in asset seconds, with sourceRange in original-source seconds.",
    "type": "object",
    "properties": {
     "end": {
      "type": "number"
-    },
-    "phones": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/AlignedPhone"
-     }
     },
     "sourceRange": {
      "type": "array",
@@ -22609,7 +22459,6 @@
    },
    "required": [
     "end",
-    "phones",
     "sourceRange",
     "speaker",
     "start",
@@ -22764,42 +22613,6 @@
     "version"
    ]
   },
-  "VoicebankRealignParams": {
-   "title": "VoicebankRealignParams",
-   "type": "object",
-   "properties": {
-    "clipId": {
-     "type": "string"
-    },
-    "id": {
-     "type": "string"
-    },
-    "version": {
-     "type": "integer"
-    }
-   },
-   "required": [
-    "clipId",
-    "id",
-    "version"
-   ]
-  },
-  "VoicebankRealignResultsParams": {
-   "title": "VoicebankRealignResultsParams",
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "jobId": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "id",
-    "jobId"
-   ]
-  },
   "VoicebankRegister": {
    "title": "VoicebankRegister",
    "description": "Capture MIDI bounds filter source candidates. minMidi and maxMidi select the bank for score notes.",
@@ -22835,65 +22648,6 @@
     "maxMidi",
     "minMidi",
     "name"
-   ]
-  },
-  "VoicebankReviewPage": {
-   "title": "VoicebankReviewPage",
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "items": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankClip"
-     }
-    },
-    "offset": {
-     "type": "integer"
-    },
-    "total": {
-     "type": "integer"
-    },
-    "version": {
-     "type": "integer"
-    }
-   },
-   "required": [
-    "id",
-    "items",
-    "offset",
-    "total",
-    "version"
-   ]
-  },
-  "VoicebankReviewPageParams": {
-   "title": "VoicebankReviewPageParams",
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "limit": {
-     "type": "integer"
-    },
-    "offset": {
-     "type": "integer"
-    },
-    "version": {
-     "type": "integer"
-    },
-    "view": {
-     "enum": [
-      "all",
-      "issues",
-      "spot-check"
-     ]
-    }
-   },
-   "required": [
-    "id"
    ]
   },
   "VoicebankScope": {

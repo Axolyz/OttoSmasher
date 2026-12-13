@@ -7,15 +7,14 @@ import { TextField } from "../components/Fields";
 import { PagedTable } from "../components/PagedTable";
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
-import { CorpusCoverage, CorpusWorkbench } from "./CorpusWorkbench";
+import { CorpusWorkbench } from "./CorpusWorkbench";
 import { ProbePanel } from "./ProbePanel";
 import { Specimen } from "./Specimen";
 import { VoicebankExport } from "./VoicebankExport";
-import { VoicebankScope } from "./VoicebankScope";
-import { reportError, type ProjectPatch, type ProjectSummary, type TrainingTarget, type VoicebankProject } from "./VoicebankTypes";
+import { reportError, type ProjectSummary, type TrainingTarget, type VoicebankProject } from "./VoicebankTypes";
 import s from "./Tools.module.css";
 
-type Stage = "setup" | "review" | "export";
+type Stage = "setup" | "export";
 
 export function ToolsPage({ active }: { active: boolean }) {
   const dev = useApp((state) => state.hello?.dev ?? false);
@@ -23,7 +22,7 @@ export function ToolsPage({ active }: { active: boolean }) {
   const [list, setList] = useState<ProjectSummary[] | null>(null);
   const [project, setProject] = useState<VoicebankProject | null>(null);
   const [stage, setStage] = useState<Stage>("setup");
-  const [target, setTarget] = useState<TrainingTarget>("diffsinger");
+  const [target, setTarget] = useState<TrainingTarget>("wav");
   const [busy, setBusy] = useState(false);
   const [archived, showArchived] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -69,7 +68,7 @@ export function ToolsPage({ active }: { active: boolean }) {
     restored.current = true;
     void call("ui.get", { page: "tools" }).then(({ voicebank }) => {
       const saved = voicebank as { id?: unknown; stage?: unknown } | undefined;
-      if (typeof saved?.id === "string" && !currentId.current) void open(saved.id, saved.stage === "review" || saved.stage === "export" ? saved.stage : "setup");
+      if (typeof saved?.id === "string" && !currentId.current) void open(saved.id, saved.stage === "export" ? saved.stage : "setup");
     }, reportError);
   }, [active, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useCoreEvent("voicebanks.changed", (data) => {
@@ -98,7 +97,7 @@ export function ToolsPage({ active }: { active: boolean }) {
       const next = await call("voicebanks.create", { name: name.trim(), kind: "corpus" });
       currentId.current = next.id;
       setStage("setup");
-      setTarget("diffsinger");
+      setTarget("wav");
       setName("");
       setCreating(false);
       remember(next.id, "setup");
@@ -125,12 +124,12 @@ export function ToolsPage({ active }: { active: boolean }) {
       </div>
       <div>
         <Segmented<Stage> value={stage} label={t("voicebank.stages")} onChange={(next) => { setStage(next); remember(project.id, next); }} testId="voicebank-steps" options={[
-          { id: "setup", label: t("voicebank.setup") }, { id: "review", label: t("voicebank.review") }, { id: "export", label: t("voicebank.export") },
+          { id: "setup", label: t("voicebank.setup") }, { id: "export", label: t("voicebank.export") },
         ]} />
       </div>
       {project.archived ? <Callout>{t("voicebank.projectArchived")}</Callout> : null}
       {stage === "export" ? <VoicebankExport project={project} target={target} onTarget={setTarget} disabled={busy || project.archived} /> : (
-        <Workbench project={project} stage={stage} target={target} onTarget={setTarget}
+        <CorpusWorkbench project={project}
           busy={busy || project.archived}
           update={(patch, version = project.version) => mutate(() => call("voicebanks.update", { id: project.id, version, ...patch }))}
           collect={() => void mutate(() => call("voicebanks.collect", { id: project.id, version: project.version }))} />
@@ -165,15 +164,6 @@ export function ToolsPage({ active }: { active: boolean }) {
       {dev ? <DeveloperTools /> : null}
     </>}
   </div>;
-}
-
-function Workbench(props: {
-  project: VoicebankProject; stage: Stage; target: TrainingTarget; onTarget: (target: TrainingTarget) => void;
-  busy: boolean; update: (patch: ProjectPatch, version?: number) => Promise<VoicebankProject | null>;
-  collect: () => void;
-}) {
-  if (props.stage === "review") return <CorpusWorkbench {...props} />;
-  return <><VoicebankScope {...props} /><CorpusCoverage project={props.project} /></>;
 }
 
 function DeveloperTools() {

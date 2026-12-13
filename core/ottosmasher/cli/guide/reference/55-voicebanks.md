@@ -13,7 +13,7 @@ The Voice Libraries tab and `otto call voiceLibrary.*` use the same saved data. 
 | Edit | Call `voiceLibrary.edit` with the current cell version, an explicit operation, and its operands. The result includes all takes, their revisions and exclusion records. Use `voiceLibrary.components` to discover same-role raw components. Assemble with the component's cell, take ID and revision, after listening to the join. |
 | Undo | Use `voiceLibrary.undo` at the current cell version. Edits also appear in shared history and support session undo. Re-read the cell after a conflict or undo. |
 
-Search again before choosing a retired subtitle candidate. Kept recordings and collected training clips retain their ranges. The original `sampleId` may no longer resolve. Check `stale` and avoid rebinding to a nearby candidate. Check source audio for changes. Kept takes survive new or retired alignments. Use start, onset and end in asset seconds. The legacy fixed marker no longer constrains the onset. Training clips still depend on their alignment, transcript and speakers.
+Search again before choosing a retired subtitle candidate. Kept recordings and collected training clips retain their ranges. The original `sampleId` may no longer resolve. Check `stale` and avoid rebinding to a nearby candidate. Check source audio for changes. Kept takes survive new or retired alignments. Use start, onset and end in asset seconds. The legacy fixed marker no longer constrains the onset.
 
 `otto call voiceLibrary.search '{"roleId":"ROLE_ID","keys":["k.a","i>k.a"],"options":{"minMs":100}}' --wait` submits one job for two cells. Read each result with that job's ID. Read transition evidence in `transition` and `issues`. Use audition mode `seam` when there is an estimated consonant onset.
 
@@ -27,10 +27,10 @@ Pass `roleId` to `search.pronunciation` to deduplicate occurrences in the role s
 
 ## Training corpora
 
-Use `voicebanks.list`, `voicebanks.create` with kind `corpus`, and `voicebanks.get` for projects on the Tools page. Freeze samples with `voicebanks.collect`. Page through `voicebanks.reviewPage` with `view` set to `issues`, `spot-check` or `all`, and pass its project version on subsequent pages. Targets are `gpt-sovits`, `so-vits-svc` and `diffsinger`.
+Find projects with `voicebanks.list` or create a `corpus` with `voicebanks.create`. Read the version with `voicebanks.get`. Freeze the source and range with `voicebanks.collect` using the project scope or explicit `sampleIds`. No alignment or per-clip approval is required.
 
-Listen at the asset-local bounds of the clip or its original context. Read F0 separately from phoneme alignment. Use `voicebanks.previewUpdate` to review proposed changes, then send the draft with its version and preview token to `voicebanks.update`. Use `voicebanks.realign --wait` and `voicebanks.realignResults` for an alignment suggestion. Compare and listen before applying it. Use `voicebanks.undo` or shared history to undo an edit.
+Preview a `clip` or `clips` edit with `voicebanks.previewUpdate`, then pass the same draft, version and `previewToken` to `voicebanks.update`. Set `excluded`, `text` or `speaker` by clip id. Use `refresh` to reload the transcript from subtitles. Undo via `voicebanks.undo` or shared history.
 
-Before export, use `voicebanks.exportPreview` to review included items and blockers. Run `voicebanks.export --wait` with the previewed version and target. Check each item with `voicebanks.exportResults`. Retries use the frozen selection and validate the source again. Use the package manifest to recover original-media and source coordinates.
+Check included items and blockers with `voicebanks.exportPreview`. Audio-only targets are `wav` and `so-vits-svc`. The latter writes to `dataset_raw/`. For paired formats, fix missing or stale transcripts first. Use `wav-text` for matching UTF-8 text files or `gpt-sovits` for a Japanese annotation.list without pipes or line breaks in the transcript. Unnamed speakers are grouped under `unassigned`.
 
-Historical UTAU projects remain in `voicebanks.list`. Their existing CLI commands continue to read and export those projects.
+Run `voicebanks.export --wait` with the previewed project id, version, target and `token`. Read per-item results with `voicebanks.exportResults`. Retries use the frozen selection and recheck sources. The manifest records source coordinates. Legacy UTAU projects remain readable and exportable via CLI.
