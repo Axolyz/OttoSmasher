@@ -1,8 +1,4 @@
-"""Transition review rules specific to the voice library.
-
-Inputs are aligned phone times and existing measurement frames. These rules never
-write to the speech index or influence the main library's search.
-"""
+"""Acoustic hints shared by pronunciation search and voice library candidates."""
 
 from __future__ import annotations
 
@@ -20,11 +16,17 @@ class TransitionEvidence:
     leading_quiet_ms: float | None = None
 
 
+def possible_pause(phones, pauses, start, end):
+    """A gap in alignment or energy can be a stop closure. Explicit pauses break matching upstream."""
+    return (any(b["start"] - a["end"] > 0.03000001 for a, b in zip(phones, phones[1:]))
+            or any(p.start < end and p.end > start for p in pauses))
+
+
 def alignment_issues(phones: list[dict], *, transition: bool) -> tuple[str, ...] | None:
-    """Small alignment discrepancies are review hints; avoid bridging missing audio."""
+    """Reject inverted boundaries and retain short transition overlaps for review."""
     gaps = [b["start"] - a["end"] for a, b in zip(phones, phones[1:])]
     overlap = 0.010 if transition else 1e-8
-    if any(p["end"] <= p["start"] for p in phones) or any(g < -overlap - 1e-8 or g > 0.03000001 for g in gaps):
+    if any(p["end"] <= p["start"] for p in phones) or any(g < -overlap - 1e-8 for g in gaps):
         return None
     return ("boundary-overlap",) if min(gaps, default=0) < -1e-7 else ()
 
@@ -43,7 +45,7 @@ def evidence(phones: list[dict], first: float, target_vowel: bool, pauses, frame
     c_stop = tail["start"] if target_vowel else tail["end"]
     issues = list(alignment_issues(phones, transition=True) or ())
     # The main index's pauses are hints here: a /k/ closure may also appear as a pause.
-    if any(p.start < c_stop and p.end > first for p in pauses):
+    if possible_pause(phones, pauses, first, tail["end"]):
         issues.append("possible-pause")
     if not frames.measured.any():
         return TransitionEvidence(tuple([*issues, "missing-acoustic-evidence"]), None, None)

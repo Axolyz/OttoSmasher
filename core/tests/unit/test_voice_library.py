@@ -216,8 +216,9 @@ def test_continuous_vv_vc_vcv_require_exact_phones_and_one_character(core):
     for key in keys[:3]:
         group = results(core, rid, jid, key)
         assert all(row["midi"] is None for row in group["items"])
-        assert {r["sampleId"] for r in group["items"]} == ({good, overlap} if key.startswith("i>") else {good})
+        assert {r["sampleId"] for r in group["items"]} == ({good, gap, overlap} if key.startswith("i>") else {good})
         for candidate in group["items"]:
+            assert ("possible-pause" in candidate["issues"]) == (candidate["sampleId"] == gap)
             assert ("boundary-overlap" in candidate["issues"]) == (candidate["sampleId"] == overlap)
     original = next(r for r in results(core, rid, jid, "i>k")["items"] if r["sampleId"] == good)
     assert original["start"] == pytest.approx(1.11)
@@ -436,6 +437,8 @@ def test_hifi_clip_and_native_takes(core, monkeypatch):
     refs = [{"takeId": t["id"], "revision": t["revision"]} for t in entry["takes"]]
     p = dict(roleId=rid, key=key, version=entry["version"])
     assert len(call(core, "retained", roleId=rid, key=key, filter={"minMs": 250})) == 2
+    # Left-side material is not part of the target vowel.
+    assert not call(core, "retained", roleId=rid, key=key, filter={"minMs": 350})
     one = call(core, "handoff", **p, takes=[refs[0]])
     assert one["clips"][0]["beat"] == pytest.approx(.13)
     assert one["clips"][0]["phones"][2]["start"] == pytest.approx(.13)
@@ -493,6 +496,10 @@ def test_pronunciation_interior_zero_long_multiple_and_cut(core):
     assert not pronounce(core, "a k a", scope={"sampleIds":[second]})[1]
     core.samples.create(core.aid, 1, 1.7, name="Same sound", nature="speech")
     assert len(pronounce(core, "s a k a")[1]) == 2
+    group = core.speech.groups(core.aid, 1, 1.5)[0]
+    core.speech.archive(group["unitId"], group["version"])
+    stale = core.dispatch({"id": 2, "m": "search.pronunciationClip", "p": ref})
+    assert stale["e"]["code"] == "voice-library-stale"
 
 
 def test_pronunciation_rank_missing_and_role(core):

@@ -91,8 +91,7 @@ def speech_keys(conn: sqlite3.Connection, sample_ids: Sequence[str], *, full_ran
 
 
 def block_people(conn: sqlite3.Connection, sample_id: str, blocks: Sequence[rh.Block], block_units: Sequence[str | None] = ()) -> list[set[str]]:
-    """块区间上的单一角色（09 §9.6.3）：采样本地的 ``character:`` 标签 + 产生这一块的那一段的说话人（一人才算；资产要带人声角色）
-    + 与块区间交叠的区段标签里的 ``character:``（作用域规则同有效标签）；恰好一个才算，否则未知。"""
+    """收集块区间的角色线索。多人台词保留参与者，单人判定由 block_characters 处理。"""
     s = conn.execute(
         "SELECT s.asset_id, a.mapping, a.source_id FROM sample s JOIN sound_asset a ON a.id = s.asset_id WHERE s.id = ?",
         (sample_id,),
@@ -112,7 +111,7 @@ def block_people(conn: sqlite3.Connection, sample_id: str, blocks: Sequence[rh.B
     speakers: dict[str, list[str]] = {}
     for u in {x for x in block_units if x}:
         speakers[u] = units.speakers(units.linked_segments(conn, u))
-    out: list[str | None] = []
+    out: list[set[str]] = []
     for i, b in enumerate(blocks):
         found = set(local)
         u = block_units[i] if i < len(block_units) else None
