@@ -2553,6 +2553,18 @@
    }
   },
   {
+   "name": "voiceLibrary.handoff",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Write original-speed WAVs, beat and phone metadata and one HiFiShifter clipboard item.",
+   "params": {
+    "$ref": "#/$defs/VoiceHandoffParams"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceHandoff"
+   }
+  },
+  {
    "name": "voiceLibrary.manual",
    "effect": "read",
    "layer": "library",
@@ -2586,6 +2598,21 @@
    },
    "result": {
     "$ref": "#/$defs/VoiceLibraryResults"
+   }
+  },
+  {
+   "name": "voiceLibrary.retained",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Filter retained recordings and optionally order them by pitch distance.",
+   "params": {
+    "$ref": "#/$defs/VoiceRetainedParams"
+   },
+   "result": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/VoiceLibraryTake"
+    }
    }
   },
   {
@@ -20158,6 +20185,118 @@
     "bindingId"
    ]
   },
+  "VoiceExportClip": {
+   "title": "VoiceExportClip",
+   "type": "object",
+   "properties": {
+    "beat": {
+     "type": "number"
+    },
+    "file": {
+     "type": "string"
+    },
+    "frames": {
+     "type": "integer"
+    },
+    "original": {
+     "type": "string"
+    },
+    "padFrames": {
+     "type": "integer"
+    },
+    "phones": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/AlignedPhone"
+     }
+    },
+    "rate": {
+     "type": "integer"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "savedBeat": {
+     "type": "number"
+    },
+    "takeId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "beat",
+    "file",
+    "frames",
+    "original",
+    "padFrames",
+    "phones",
+    "rate",
+    "revision",
+    "savedBeat",
+    "takeId"
+   ]
+  },
+  "VoiceHandoff": {
+   "title": "VoiceHandoff",
+   "type": "object",
+   "properties": {
+    "clipboard": {
+     "type": "string"
+    },
+    "clips": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceExportClip"
+     }
+    },
+    "count": {
+     "type": "integer"
+    },
+    "files": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "manifest": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "clipboard",
+    "clips",
+    "count",
+    "files",
+    "manifest"
+   ]
+  },
+  "VoiceHandoffParams": {
+   "title": "VoiceHandoffParams",
+   "type": "object",
+   "properties": {
+    "key": {
+     "type": "string"
+    },
+    "roleId": {
+     "type": "string"
+    },
+    "takes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoiceSelection"
+     }
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "roleId",
+    "takes",
+    "version"
+   ]
+  },
   "VoiceLibraryAudio": {
    "title": "VoiceLibraryAudio",
    "type": "object",
@@ -21410,6 +21549,47 @@
     "key",
     "roleId",
     "version"
+   ]
+  },
+  "VoiceRetainedParams": {
+   "title": "VoiceRetainedParams",
+   "type": "object",
+   "properties": {
+    "filter": {
+     "$ref": "#/$defs/VoiceLibraryFilter"
+    },
+    "key": {
+     "type": "string"
+    },
+    "roleId": {
+     "type": "string"
+    },
+    "targetMidi": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "key",
+    "roleId"
+   ]
+  },
+  "VoiceSelection": {
+   "title": "VoiceSelection",
+   "type": "object",
+   "properties": {
+    "adjustMs": {
+     "type": "number"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "takeId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "revision",
+    "takeId"
    ]
   },
   "VoicebankAlias": {

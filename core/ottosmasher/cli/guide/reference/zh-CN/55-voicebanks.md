@@ -21,6 +21,8 @@
 
 用 `voiceLibrary.results`的 `filter` 调整快照的 `minMs`、`minConsonantMs`、`minTailMs`、`maxSpread` 和 `includeIssues`。概览还支持按音素键指定 `cellFilters`。用 `selected` 传当前候选 ID 可在筛选时继续编辑它。传 `previousFilter` 可查刚进入列表的 ID。旧快照返回 `needsRescan` 时，用 `voiceLibrary.search` 传 `fromJobId` 并加 `--wait` 补扫原范围和条件。
 
+用 `voiceLibrary.retained` 按 `roleId`、`key` 查收藏，`filter` 选实测条件，`targetMidi` 按音高距离排序。用 `voiceLibrary.handoff` 传同一格的版本和 `takes`，每条含 `takeId`、`revision`，可传 `adjustMs` 临时调整拍点。仅 macOS 开放多选。原始切片 `original` 的拍点为 `savedBeat`，交接文件 `file` 的 `beat`、`phones` 含前导静音，均用文件秒。无可用来源标注时音素为空。返回清单路径和 REAPERMedia 字符串，命令本身不写剪贴板。
+
 ## 训练语料
 
 用 `voicebanks.list`、`voicebanks.create` 的 `corpus` 类型和 `voicebanks.get` 打开「工具」页的训练语料项目。用 `voicebanks.collect` 冻结采样。用 `voicebanks.reviewPage` 按 `issues`、`spot-check` 或 `all` 分页阅读，继续翻页时带上项目版本。目标为 `gpt-sovits`、`so-vits-svc` 和 `diffsinger`。

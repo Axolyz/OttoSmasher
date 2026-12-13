@@ -94,9 +94,25 @@ def item_lines(it: Item, guid: Callable[[], str] | None = None) -> list[str]:
     ]
 
 
+def take_clipboard(items: Sequence[Item]) -> str:
+    """One HiFiShifter item. SM splits the item and drops inactive takes (S0)."""
+    lines = []
+    for index, item in enumerate(items):
+        block = item_lines(item)
+        if index:
+            lines.append("TAKE")
+            block = block[next(i for i, line in enumerate(block) if line.startswith("NAME ")):]
+        lines.extend(line for line in block[:-1] if not line.startswith("SM "))
+    return _encoded([*lines, ">"])
+
+
 def clipboard(items: Sequence[Item], guid: Callable[[], str] | None = None) -> str:
     """剪贴板内容（字符串，各行 NUL 分隔、末尾两个 NUL）；超过约 2 MB 拒绝。"""
     lines = [ln for it in items for ln in item_lines(it, guid)]
+    return _encoded(lines)
+
+
+def _encoded(lines: list[str]) -> str:
     text = "\0".join(lines) + "\0\0"
     if len(text.encode("utf-8")) > MAX_CLIPBOARD_BYTES:
         raise CoreError("reaper-too-large", bytes=len(text.encode("utf-8")), max=MAX_CLIPBOARD_BYTES)

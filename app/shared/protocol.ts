@@ -116,6 +116,7 @@ export interface OttoApi {
   };
   reaper: {
     /** 复制 REAPER 交接（规格 12 §12.3）：主进程向 Core 要条目文本（Core 命令 reaper.handoff），写入剪贴板类型 REAPERMedia 并回读校验 */
+    copyVoice(params: Record<string, unknown>): Promise<CoreResult<{ files: string[]; manifest: string; count: number }>>;
     copy(params: Record<string, unknown>): Promise<CoreResult<{ files: string[]; manifest: string; count: number }>>;
   };
 }

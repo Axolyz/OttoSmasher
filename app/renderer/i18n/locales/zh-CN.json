@@ -3014,5 +3014,14 @@
   "voices.transitionIssue.uncertain-consonant-start": "对齐的辅音起点可能偏早",
   "voices.transitionIssue.speaker-uncertain": "人物待确认",
   "voices.clTiming": "促音通常由谱面时值处理。这里可以保留闭塞等参考片段，预搜会跳过独立促音。",
-  "voices.loopConsonant": "循环听辅音建议点"
+  "voices.loopConsonant": "循环听辅音建议点",
+  "voices.transfer": "交给 HiFiShifter",
+  "voices.pick": "选用",
+  "voices.adjust": "本次落拍微调（ms）",
+  "voices.snap": "已复制 {n} 条。在 HiFiShifter 粘贴后拖动吸附到目标拍。",
+  "voices.copy": "复制所选（{n}）",
+  "voices.snapHint": "粘贴从片段开头开始。落拍默认跟随元音拍点，拼合取末段拍点。微调只用于本次交接。",
+  "voices.retainedFilter": "筛选收藏",
+  "voices.singleOnly": "此平台暂只支持单条交接。",
+  "voices.sortPitch": "按接近 MIDI 排序"
 }

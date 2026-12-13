@@ -3295,6 +3295,34 @@ export interface VisualPrepared {
   bindingId: string;
 }
 
+export interface VoiceExportClip {
+  beat: number;
+  file: string;
+  frames: number;
+  original: string;
+  padFrames: number;
+  phones: AlignedPhone[];
+  rate: number;
+  revision: number;
+  savedBeat: number;
+  takeId: string;
+}
+
+export interface VoiceHandoff {
+  clipboard: string;
+  clips: VoiceExportClip[];
+  count: number;
+  files: string[];
+  manifest: string;
+}
+
+export interface VoiceHandoffParams {
+  key: string;
+  roleId: string;
+  takes: VoiceSelection[];
+  version: number;
+}
+
 export interface VoiceLibraryAudio {
   audio: AssetRangeParams | null;
   render: VoiceLibraryRender | null;
@@ -3589,6 +3617,19 @@ export interface VoiceLibraryVersion {
   key: string;
   roleId: string;
   version: number;
+}
+
+export interface VoiceRetainedParams {
+  filter?: VoiceLibraryFilter;
+  key: string;
+  roleId: string;
+  targetMidi?: number;
+}
+
+export interface VoiceSelection {
+  adjustMs?: number;
+  revision: number;
+  takeId: string;
 }
 
 export interface VoicebankAlias {
@@ -4354,12 +4395,16 @@ export interface Commands {
   "voiceLibrary.edit": { params: VoiceLibraryEdit; result: VoiceLibraryEntry; effect: "write" };
   /** Read a cell, independent recordings and current search references. */
   "voiceLibrary.entry": { params: VoiceLibraryCell; result: VoiceLibraryEntry; effect: "read" };
+  /** Write original-speed WAVs, beat and phone metadata and one HiFiShifter clipboard item. */
+  "voiceLibrary.handoff": { params: VoiceHandoffParams; result: VoiceHandoff; effect: "write" };
   /** Resolve a manually selected range and verify its source version. */
   "voiceLibrary.manual": { params: VoiceLibraryManual; result: VoiceLibraryRaw; effect: "read" };
   /** Read the Japanese grid and role coverage. */
   "voiceLibrary.overview": { params: VoiceLibraryOverviewParams; result: VoiceLibraryOverview; effect: "read" };
   /** Page ranked suggestions for one pronunciation or transition. */
   "voiceLibrary.results": { params: VoiceLibraryResultParams; result: VoiceLibraryResults; effect: "read" };
+  /** Filter retained recordings and optionally order them by pitch distance. */
+  "voiceLibrary.retained": { params: VoiceRetainedParams; result: VoiceLibraryTake[]; effect: "read" };
   /** List role libraries and their default sample scopes. */
   "voiceLibrary.roles": { params: NoParams; result: VoiceLibraryRole[]; effect: "read" };
   /** Search one or more cells using a frozen sample scope and analysis identity. */

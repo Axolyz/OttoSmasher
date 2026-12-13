@@ -21,6 +21,8 @@ Older libraries list each unique or shared recording once under its original ID.
 
 Pass a `filter` to `voiceLibrary.results` to adjust `minMs`, `minConsonantMs`, `minTailMs`, `maxSpread` or `includeIssues` for the existing snapshot. The overview accepts `cellFilters` keyed by phone. Pass a candidate ID as `selected` to keep it available while filtering. Pass `previousFilter` to identify newly visible results. If the snapshot reports `needsRescan`, run `voiceLibrary.search` with `fromJobId` and `--wait` to refresh its original scope and options.
 
+Use `voiceLibrary.retained` with `roleId`, `key`, optional `filter` and `targetMidi` for nearest pitch. Pass the cell version to `voiceLibrary.handoff` with `takes` containing `takeId`, `revision` and optional temporary beat shift `adjustMs`. Multiple takes are enabled on macOS only. `savedBeat` is relative to `original`. Both `beat` and `phones` include leading padding in `file`, in seconds. Unavailable annotations yield empty phones. The command returns a manifest path and REAPERMedia string without writing the clipboard.
+
 ## Training corpora
 
 Use `voicebanks.list`, `voicebanks.create` with kind `corpus`, and `voicebanks.get` for projects on the Tools page. Freeze samples with `voicebanks.collect`. Page through `voicebanks.reviewPage` with `view` set to `issues`, `spot-check` or `all`, and pass its project version on subsequent pages. Targets are `gpt-sovits`, `so-vits-svc` and `diffsinger`.
