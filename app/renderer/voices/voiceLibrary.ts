@@ -17,7 +17,7 @@ export function notes(midi: number) {
 }
 
 export function marks(raw: VoiceLibraryRaw) {
-  return { start: raw.start, end: raw.end, onset: raw.onset, fixed: raw.fixed };
+  return { start: raw.start, end: raw.end, onset: raw.onset };
 }
 
 export function useDraft<T extends object>(page: string, base: string, initial: T) {

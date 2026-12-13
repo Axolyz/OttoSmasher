@@ -57,6 +57,7 @@ export interface TimelineHandle {
   fit(): void;
   zoomTo(a: number, b: number): void;
   view(): [number, number];
+  secondsPerPixel(): number;
 }
 
 const MIN_SPAN = 0.05;
@@ -257,6 +258,7 @@ export const Timeline = forwardRef<
         setView(clampView(a - pad, b + pad));
       },
       view: () => viewRef.current,
+      secondsPerPixel: () => (viewRef.current[1] - viewRef.current[0]) / Math.max(1, wrap.current?.clientWidth ?? 0),
     }),
     [clampView, lo, hi],
   );

@@ -536,31 +536,27 @@ class VoiceLibrary:
         mapping = Mapping.of(loads(asset["mapping"]))
         return {"id": _digest(asset_id, start, end), "assetId": asset_id, "assetVersion": asset["version"],
                 "sampleId": sample_id, "sampleVersion": sample["version"] if sample else None,
-                "start": start, "end": end, "onset": p.get("onset", start), "fixed": p.get("fixed", start),
+                "start": start, "end": end, "onset": p.get("onset", start), "fixed": p.get("fixed", p.get("onset", start)),
                 "contextStart": lo if sample else max(0, start - 0.5), "contextEnd": hi if sample else min(hi, end + 0.5),
                 "sourceId": asset["source_id"], "sourceStart": mapping.to_source(start), "sourceEnd": mapping.to_source(end),
                 "runId": None, "indexKey": None, "name": (sample or {}).get("name", asset["stem_name"] or asset_id),
                 "midi": None, "spread": None, "effectiveMs": (end-start)*1000, "evidence": "manual"}
 
     def _take_key(self, raw, *, check_media=False):
-        """已保留录音依赖实测声音和该次发音，原采样只用于追溯。"""
+        """收藏只绑定实际声音和映射，原采样与标注版本保留作出处（DECISIONS §13）。"""
         asset = asset_store.get(self.conn, raw["assetId"])
         _, win, media = asset_store.locate(self.conn, self.ws.root, asset, raw["start"], raw["end"])
         if check_media:
             asset_store.check_media(media)
-        if raw.get("runId") and not self.conn.execute(
-            "SELECT 1 FROM phoneme_current WHERE enabled=1 AND id=? AND content_id=?",
-            (raw["runId"], asset["content_id"]),
-        ).fetchone():
-            raise CoreError("voice-library-stale", id=raw["id"])
         return _digest(asset["id"], asset["mapping"], asset_store.measured_as(media, win))
 
     def _validate_raw(self, raw, analysis=False, *, media=False, retained=False):
-        asset = self.conn.execute("SELECT version,duration FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()
+        asset = self.conn.execute("SELECT version,duration,content_id FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()
         if not asset or (not (retained and raw.get("soundKey")) and asset["version"] != raw["assetVersion"]):
             raise CoreError("voice-library-stale", id=raw["id"])
-        if not 0 <= raw["start"] <= raw["onset"] <= raw["fixed"] < raw["end"] <= asset["duration"]:
+        if not 0 <= raw["start"] <= raw["onset"] < raw["end"] <= asset["duration"]:
             raise invalid("markers")
+        # fixed is historical metadata only. It must never limit a new beat marker.
         if retained:
             key = self._take_key(raw, check_media=media)
             if raw.get("soundKey", key) != key:
@@ -570,6 +566,11 @@ class VoiceLibrary:
             track = asset_store.get(self.conn, raw["assetId"])
             _, _, file = asset_store.locate(self.conn, self.ws.root, track, raw["start"], raw["end"])
             asset_store.check_media(file)
+        if analysis and raw.get("runId") and not self.conn.execute(
+            "SELECT 1 FROM phoneme_current WHERE enabled=1 AND id=? AND content_id=?",
+            (raw["runId"], asset["content_id"]),
+        ).fetchone():
+            raise CoreError("voice-library-stale", id=raw["id"])
         if analysis and raw["sampleId"]:
             sample = self.samples.rows_by_id([raw["sampleId"]]).get(raw["sampleId"])
             # 已索引的录音按声音、范围和标注版本检查。星标等整理动作不改变这些输入。
@@ -591,9 +592,9 @@ class VoiceLibrary:
         except CoreError:
             return True
 
-    def _marks(self, raw, marks, *, analysis=True, media=False):
+    def _marks(self, raw, marks, *, retained=True, media=False):
         updated = raw | marks
-        self._validate_raw(updated, media=media, retained=analysis)
+        self._validate_raw(updated, media=media, retained=retained)
         mapping = Mapping.of(loads(self.conn.execute("SELECT mapping FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()[0]))
         updated.update(sourceStart=mapping.to_source(updated["start"]), sourceEnd=mapping.to_source(updated["end"]))
         return updated
@@ -781,7 +782,7 @@ class VoiceLibrary:
             raise invalid("recording")
         mode = p.get("mode", "cut")
         if raw:
-            raw = self._marks(raw, p.get("marks", {}), analysis=False)
+            raw = self._marks(raw, p.get("marks", {}), retained=bool(p.get("takeId")), media=True)
             start, end = raw["start"], raw["end"]
             if mode == "context":
                 start, end = raw["contextStart"], raw["contextEnd"]

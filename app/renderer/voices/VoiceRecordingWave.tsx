@@ -39,7 +39,8 @@ export function RecordingWave({ raw, request, draftKey, revision, action, disabl
   save: (values: ReturnType<typeof marks>) => Promise<boolean>;
 }) {
   const draft = useDraft(draftKey, revision, marks(raw));
-  const v = draft.value;
+  const { start, onset, end } = draft.value;
+  const v = { start, onset, end };
   const [media, setMedia] = useState<{ duration: number; curve: Curve | null; layer: Layer | null } | null>(null);
   const [spectrum, setSpectrum] = useState<"log" | "linear" | "mel" | null>(null);
   const [cursor, setCursor] = useState(raw.start);
@@ -77,23 +78,13 @@ export function RecordingWave({ raw, request, draftKey, revision, action, disabl
   const duration = media?.duration ?? raw.end;
   const bound: [number, number] = [Math.max(0, raw.start - 0.6), Math.min(duration, raw.end + 0.6)];
   const marker = (key: keyof typeof v, time: number) => {
-    if (key === "start") {
-      const start = Math.max(0, Math.min(time, v.end - MARK_STEP));
-      const onset = Math.max(v.onset, start);
-      draft.save({ ...v, start, onset, fixed: Math.max(v.fixed, onset) });
-      return;
-    }
-    if (key === "end") {
-      const end = Math.min(duration, Math.max(v.start + MARK_STEP, time));
-      const fixed = Math.min(v.fixed, Math.max(v.start, end - MARK_STEP));
-      draft.save({ ...v, end, fixed, onset: Math.min(v.onset, fixed) });
-      return;
-    }
-    const [lo, hi] = key === "onset" ? [v.start, v.fixed] : [v.onset, Math.max(v.onset, v.end - MARK_STEP)];
-    draft.save({ ...v, [key]: Math.min(hi, Math.max(lo, time)) });
+    const a = key === "start" ? Math.max(0, Math.min(time, end - MARK_STEP)) : start;
+    const b = key === "end" ? Math.min(duration, Math.max(start + MARK_STEP, time)) : end;
+    const beat = key === "onset" ? time : onset;
+    draft.save({ start: a, end: b, onset: Math.max(a, Math.min(b - MARK_STEP, beat)) });
   };
   const play = (mode: VoiceLibraryAudition["mode"]) => void playVoice({ ...request, mode, marks: v }, raw.id, raw.name);
-  const names = ["start", "onset", "fixed", "end"] as const;
+  const names = ["start", "onset", "end"] as const;
   return <WaveCard testId="voice-library-wave" title={<WaveTitle><span data-user-data>{raw.name}</span></WaveTitle>}
     fitLabel={t("voices.fit")} onFit={() => wave.current?.fit()} onZoomSel={() => wave.current?.zoomTo(v.start, v.end)} zoomSelDisabled={!media}
     spectrum={spectrum} onSpectrum={setSpectrum} spectrumTestId="voice-library-spectrum"
@@ -104,7 +95,11 @@ export function RecordingWave({ raw, request, draftKey, revision, action, disabl
         return playing && pos != null && detail != null ? pos + detail : cursor;
       }} playing={playing} selection={{ a: v.start, b: v.end }}
       curve={media?.curve} overlay={media?.layer} spectrum={spectrum} onSeek={setCursor} onPlayFrom={() => play("cut")}
-      onSelection={(range) => { if (range && range.a <= v.onset && range.b > v.fixed) draft.save({ ...v, start: range.a, end: range.b }); }}
+      onSelection={(range) => {
+        // Dragging left from the beat line can round its x coordinate just past the beat.
+        const margin = Math.max(MARK_STEP, wave.current?.secondsPerPixel() ?? 0);
+        if (range && range.a <= onset && range.b >= onset + margin) draft.save({ ...v, start: range.a, end: range.b });
+      }}
       markers={names.map((id) => ({ id, time: v[id], label: t(`voices.mark.${id}`), selectionEdge: id === "start" || id === "end" }))}
       onMoveMarker={(id, time) => marker(id as keyof typeof v, time)} />}
     play={<>

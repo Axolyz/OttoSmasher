@@ -192,7 +192,7 @@ def test_short_candidates_reappear_without_search_and_keep_review_decisions(core
     assert after["gaps"][0]["kept"] == 1 and after["gaps"][0]["reviewed"] == 0
 
 
-def test_kept_recording_survives_a_star_and_caption_retiming_but_not_a_new_alignment(core):
+def test_kept_recording_survives_a_star_caption_retiming_and_retired_alignment(core):
     sid = seed(core, 1.0, [("a", 0.05, 0.4)], pitch=57)
     rid = role(core, [sid])
     jid = search(core, rid, keys=["a"])
@@ -204,7 +204,41 @@ def test_kept_recording_survives_a_star_and_caption_retiming_but_not_a_new_align
     assert not get(core, rid, "a")["takes"][0]["stale"]
     group = core.speech.groups(core.aid, 1, 1.5)[0]
     core.speech.archive(group["unitId"], group["version"])
-    assert get(core, rid, "a")["takes"][0]["stale"]
+    take = get(core, rid, "a")["takes"][0]
+    assert not take["stale"]
+    assert take["raw"]["runId"] == item["runId"]
+    audition = dict(roleId=rid, key="a", takeId=take["id"])
+    assert call(core, "audition", **audition)["audio"]["start"] == item["start"]
+    revised = edit(core, rid, "a", "revise", takeId=take["id"], marks={"end": 1.35})
+    assert revised["takes"][0]["raw"]["end"] == 1.35
+    assert not revised["takes"][0]["stale"]
+    call(core, "undo", roleId=rid, key="a", version=revised["version"])
+    assert get(core, rid, "a")["takes"][0]["raw"]["end"] == item["end"]
+    # An unadopted match from the old run must still be rejected.
+    request = {"roleId": rid, "key": "a", "candidate": {"jobId": jid, "candidateId": item["id"]}}
+    response = core.dispatch({"id": 2, "m": "voiceLibrary.audition", "p": request})
+    assert response["e"]["code"] == "voice-library-stale"
+
+
+def test_retained_assembly_survives_alignment_retirement_but_checks_audio(core):
+    sid = seed(core, 1.0, [("a", 0.05, 0.4)], pitch=57)
+    rid = role(core, [sid])
+    jid = search(core, rid, keys=["a"])
+    candidate = results(core, rid, jid, "a")["groups"][0]["items"][0]
+    a = edit(core, rid, "a", "adopt", candidate={"jobId": jid, "candidateId": candidate["id"]})["takes"][0]
+    k = edit(core, rid, "k", "add", manual={"assetId": core.aid, "sourceVersion": 1, "start": 2, "end": 2.1})["takes"][0]
+    parts = [{"key": key, "takeId": take["id"], "revision": take["revision"]} for key, take in (("k", k), ("a", a))]
+    clip = edit(core, rid, "k.a", "assemble", parts=parts)["takes"][0]
+    group, = core.speech.groups(core.aid, 1, 1.5)
+    core.speech.archive(group["unitId"], group["version"])
+    assert not get(core, rid, "k.a")["takes"][0]["stale"]
+    assert call(core, "audition", roleId=rid, key="k.a", takeId=clip["id"])["render"]["duration"] > 0
+    core.conn.execute("UPDATE sound_asset SET mapping='[[0,0],[10,11]]' WHERE id=?", (core.aid,))
+    for key, take in (("a", a), ("k.a", clip)):
+        assert get(core, rid, key)["takes"][0]["stale"]
+        response = core.dispatch({"id": 3, "m": "voiceLibrary.audition",
+                                  "p": {"roleId": rid, "key": key, "takeId": take["id"]}})
+        assert response["e"]["code"] == "voice-library-stale"
 
 
 def test_legacy_job_can_rescan_its_own_scope_and_keep_reviews(core):
@@ -463,4 +497,4 @@ def test_candidate_refresh_does_not_retire_kept_sound_or_collected_clip(core):
     assert stale() == (False, True)
     group, = core.speech.groups(core.aid, 1, 2)
     core.speech.archive(group["unitId"], group["version"])
-    assert stale() == (True, True)
+    assert stale() == (False, True)

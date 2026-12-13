@@ -143,10 +143,10 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     const axis = (await timeline.getAttribute("data-view"))!.split(",").map(Number);
     const plot = (await timeline.boundingBox())!;
     const markerX = (time: number) => plot.x + (time - axis[0]!) / (axis[1]! - axis[0]!) * plot.width;
-    const fixedY = plot.y + 20 + 11 + 2 * 17;
-    await page.mouse.move(markerX(1.175), fixedY);
+    const onsetY = plot.y + 20 + 11 + 17;
+    await page.mouse.move(markerX(1.15), onsetY);
     await page.mouse.down();
-    await page.mouse.move(markerX(1.26), fixedY, { steps: 6 });
+    await page.mouse.move(markerX(1.26), onsetY, { steps: 6 });
     await page.mouse.up();
     const before = await wave.boundingBox();
     const row = await page.getByTestId("voice-library-candidates").boundingBox();
@@ -157,7 +157,7 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     const otto = cli(launched);
     const role = (await otto("voiceLibrary.roles"))[0]!;
     const cell = await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" });
-    expect(cell.takes[0]!.raw!.fixed).toBeCloseTo(1.26, 1);
+    expect(cell.takes[0]!.raw!.onset).toBeCloseTo(1.26, 1);
     await otto("voiceLibrary.edit", { roleId: role.id, key: "k.a", version: cell.version, op: "anchor", takeId: cell.takes[0]!.id, midi: 57 });
     await expect(page.getByTestId("voice-library-take").first()).toContainText("A3");
     await page.getByText("管理音色", { exact: true }).click();
@@ -198,11 +198,10 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     await wave.getByRole("button", { name: "精确调整（资产秒）" }).click();
     const cutIn = wave.getByRole("textbox", { name: "切入", exact: true });
     const vowelOnset = wave.getByRole("textbox", { name: "元音拍点", exact: true });
-    const fixedEnd = wave.getByRole("textbox", { name: "固定区末端", exact: true });
+    await expect(wave.getByRole("textbox", { name: "固定区末端", exact: true })).toHaveCount(0);
     const cutOut = wave.getByRole("textbox", { name: "切出", exact: true });
     await expect(cutIn).toHaveValue("1.15");
     await expect(vowelOnset).toHaveValue("1.15");
-    await expect(fixedEnd).toHaveValue("1.175");
     await expect(timeline).toHaveAttribute("data-peaks", "ready");
     await timeline.scrollIntoViewIfNeeded();
     const [viewStart, viewEnd] = (await timeline.getAttribute("data-view"))!.split(",").map(Number) as [number, number];
@@ -218,12 +217,6 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     const dragLabel = (time: number, row: number, pixels: number) =>
       dragAt(xAt(time) + 18, vowelPlot.y + 20 + 11 + row * 17, pixels);
     const waveY = vowelPlot.y + 108;
-    await dragAt(xAt(1.175), waveY, 18);
-    await expect(fixedEnd).toHaveValue("1.175");
-    await dragLabel(1.175, 2, 18);
-    const expectedFixedEnd = 1.175 + 18 * secondsPerPixel;
-    await expect.poll(async () => Number(await fixedEnd.inputValue())).toBeCloseTo(expectedFixedEnd, 2);
-    await expect(vowelOnset).toHaveValue("1.15");
     await dragLabel(1.15, 0, -10);
     const expectedCutIn = 1.15 - 10 * secondsPerPixel;
     await expect.poll(async () => Number(await cutIn.inputValue())).toBeCloseTo(expectedCutIn, 2);
@@ -234,7 +227,6 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     await dragAt(xAt(expectedOnset), waveY, -10);
     expect(Number(await vowelOnset.inputValue())).toBeCloseTo(expectedOnset, 2);
     expect(Number(await cutIn.inputValue())).toBeCloseTo(expectedCutIn, 2);
-    expect(Number(await fixedEnd.inputValue())).toBeCloseTo(expectedFixedEnd, 2);
     await dragAt(xAt(2.3), waveY, 12);
     await expect.poll(async () => Number(await cutOut.inputValue())).toBeCloseTo(2.3 + 12 * secondsPerPixel, 2);
     const dragEdgeTo = async (field: typeof cutIn, time: number, row?: number) => {
@@ -245,21 +237,17 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     };
     await dragEdgeTo(cutIn, 1.22);
     await expect.poll(async () => Number(await vowelOnset.inputValue())).toBeCloseTo(1.22, 2);
-    expect(Number(await fixedEnd.inputValue())).toBeCloseTo(expectedFixedEnd, 2);
     await dragEdgeTo(cutIn, 1.4, 0);
-    await expect.poll(async () => Number(await fixedEnd.inputValue())).toBeCloseTo(1.4, 2);
+    await expect.poll(async () => Number(await vowelOnset.inputValue())).toBeCloseTo(1.4, 2);
     await dragEdgeTo(cutIn, 1.06);
     expect(Number(await vowelOnset.inputValue())).toBeCloseTo(1.4, 2);
-    await dragEdgeTo(fixedEnd, 1.6, 2);
+    await dragEdgeTo(vowelOnset, 1.6, 1);
     await dragEdgeTo(cutOut, 1.5);
-    await expect.poll(async () => Number(await fixedEnd.inputValue())).toBeCloseTo(1.499, 2);
-    expect(Number(await vowelOnset.inputValue())).toBeCloseTo(1.4, 2);
-    await dragEdgeTo(cutOut, 1.28, 3);
+    await expect.poll(async () => Number(await vowelOnset.inputValue())).toBeCloseTo(1.499, 2);
+    await dragEdgeTo(cutOut, 1.28, 2);
     await expect.poll(async () => Number(await vowelOnset.inputValue())).toBeCloseTo(1.279, 2);
-    await expect(fixedEnd).toHaveValue(await vowelOnset.inputValue());
     await dragEdgeTo(cutOut, 0.98);
     await expect(vowelOnset).toHaveValue(await cutIn.inputValue());
-    await expect(fixedEnd).toHaveValue(await cutIn.inputValue());
     expect(Number(await cutOut.inputValue()) - Number(await cutIn.inputValue())).toBeCloseTo(0.001, 3);
     await page.getByRole("button", { name: "排除此候选", exact: true }).click();
     await planToggle.click();
