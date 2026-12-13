@@ -1348,6 +1348,73 @@ export interface PromoteParams {
   tags: string[];
 }
 
+export interface PronunciationCondition {
+  maxMs?: number;
+  maxSpread?: number;
+  minMs?: number;
+  targetMidi?: number;
+}
+
+export interface PronunciationCut {
+  end: number;
+  index: number;
+  key: string | null;
+  kind: "block" | "context" | "sound" | "transition" | "whole";
+  onset: number;
+  start: number;
+}
+
+export interface PronunciationHit {
+  assetId: string;
+  cuts: PronunciationCut[];
+  id: string;
+  issues: string[];
+  name: string;
+  sampleId: string;
+  sounds: PronunciationMeasure[];
+  speaker: string | null;
+}
+
+export interface PronunciationMeasure {
+  effectiveMs: number | null;
+  end: number;
+  label: string;
+  midi: number | null;
+  spread: number | null;
+  start: number;
+}
+
+export interface PronunciationPage {
+  count: number;
+  coverage: VoiceLibraryCoverage;
+  rows: PronunciationRow[];
+}
+
+export interface PronunciationPageParams {
+  jobId: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface PronunciationParams {
+  character?: string;
+  conditions?: PronunciationCondition[];
+  phones: string;
+  rank?: "duration" | "pitch" | "stable";
+  roleId?: string;
+  scope?: VoiceLibraryScope;
+}
+
+export interface PronunciationRef {
+  cut: number;
+  hitId: string;
+  jobId: string;
+}
+
+export interface PronunciationRow {
+  hits: PronunciationHit[];
+}
+
 export interface Quit {
   cancelled: number;
 }
@@ -4221,6 +4288,12 @@ export interface Commands {
   "search.pitchCheck": { params: PitchCheckParams; result: PitchChecked; effect: "read" };
   /** Queue a job that prepares the search index for a scope (speech: rhythm index; pitch: F0). Does not search. */
   "search.prepare": { params: SearchCoverageParams; result: JobSummary; effect: "job" };
+  /** Find contiguous phones in one active group per sample, with per-phone constraints. */
+  "search.pronunciation": { params: PronunciationParams; result: JobSummary; effect: "job" };
+  /** Validate a hit and resolve its selected cut in asset seconds. */
+  "search.pronunciationClip": { params: PronunciationRef; result: VoiceLibraryRaw; effect: "read" };
+  /** Read ranked pronunciation hits grouped by sample or deduplicated for a role. */
+  "search.pronunciationResults": { params: PronunciationPageParams; result: PronunciationPage; effect: "read" };
   /** Start a speech/rhythm search on a scope; finishes with event search.finished and a fixed result (all hits kept). */
   "search.speech": { params: SearchSpeechParams; result: SearchStarted; effect: "write" };
   /** State of a search started in this session. */

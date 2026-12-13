@@ -48,3 +48,9 @@ otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 `samples.create`（`via: "hit"`）存成采样。不再需要的结果：`results.close`。
 
 语音命中的卡拍交接可以传 `wholePlan: true`，取该方案计算时使用的完整采样或完整语段。
+
+## 发音检索
+
+`otto call search.pronunciation '{"phones":"d a k a r a","conditions":[{},{},{},{},{},{"minMs":200}]}' --wait` 在同组内找连读。可用 `scope` 中的 `filters` 或 `sampleIds` 限定范围，`character` 形如 `character:One`。逐音条件不计零辅音占位符 `-`。可设 `minMs`、`maxMs`、`maxSpread`（音分）、`targetMidi`。用 `rank` 选择 `duration`、`pitch` 或 `stable`。全段只用一种排序。
+
+用 `search.pronunciationResults` 按 `jobId`、`offset`、`limit` 翻页，逐行查看 `hits`、`sounds`、`issues` 和 `cuts`。用 `search.pronunciationClip` 传 `jobId`、`hitId` 与从零开始的 `cut` 下标核验选区。用返回的 `assetId`、`start`、`end` 调用 `exports.range`。时间为资产局部秒。

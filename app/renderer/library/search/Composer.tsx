@@ -7,12 +7,13 @@ import { Button } from "../../components/Button";
 import { Segmented } from "../../components/Controls";
 import { errorText, t } from "../../i18n";
 import { useApp } from "../../state/store";
+import { Pronunciation } from "./Pronunciation";
 import { MetricsBody, type MetricsDraft } from "./MetricsComposer";
 import { PitchCanvas, type PitchDraft, PitchFooter, PitchHeader, PitchInspector, usePitchCheck } from "./PitchComposer";
 import s from "./Search.module.css";
 import { SpeechCanvas, type SpeechDraft, SpeechFooter, SpeechHeader, SpeechInspector, SpeechSettings, speechProblem } from "./SpeechComposer";
 
-export type ComposerMode = "speech" | "pitch" | "timbre" | "transient";
+export type ComposerMode = "pronunciation" | "speech" | "pitch" | "timbre" | "transient";
 
 export function Composer(props: {
   mode: ComposerMode;
@@ -82,7 +83,7 @@ export function Composer(props: {
           onChange={props.setMode}
           label={t("search.kind")}
           size="sm"
-          options={(["speech", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), data: { "data-testid": `composer-${k}` } }))}
+          options={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), data: { "data-testid": `composer-${k}` } }))}
         />
         {mode === "speech" ? <SpeechHeader d={props.speech} set={props.setSpeech} bpm={props.bpm} /> : null}
         {mode === "pitch" ? <PitchHeader d={props.pitch} set={props.setPitch} /> : null}
@@ -135,6 +136,7 @@ export function Composer(props: {
           <PitchFooter d={props.pitch} set={props.setPitch} check={check} />
         </>
       ) : null}
+      {mode === "pronunciation" && <Pronunciation scope={props.scope} />}
       {mode === "timbre" || mode === "transient" ? (
         <MetricsBody d={{ ...props.metrics, mode }} set={(d) => props.setMetrics({ ...d, mode })} scope={props.scope} />
       ) : null}

@@ -211,6 +211,61 @@ class VoiceLibrary:
                 "takes": [self._record(t) for t in state["takes"]], "excluded": state["excluded"],
                 "local": local, "presearch": presearch}
 
+    def _pronunciation_ids(self, scope):
+        # Resolve the person on the occurrence itself. A multi-speaker or
+        # wide sample may not have a single sample-level character tag.
+        filters = scope.get("filters") or {}
+        tags = filters.get("tags") or {}
+        facets = tags.get("facets", [])
+        if any(f["facet"] == "person" for f in facets):
+            other = [f for f in facets if f["facet"] != "person"]
+            filters = filters | {"tags": tags | {"facets": other}}
+        return self._scope(scope | {"filters": filters})
+
+    def pronunciation(self, p):
+        from .pronunciation import query
+        role = self._role(p["roleId"]) if "roleId" in p else {}
+        scope = p.get("scope", role.get("scope", {}))
+        character = role.get("character") or _character(p.get("character"))
+        sequence = query(p)
+        ids = self._pronunciation_ids(scope)
+        frozen = {sid: key[0] for sid, key in speech_keys(self.conn, ids, full_range=True).items()}
+        return self.jobs.submit("search.pronunciation", {
+            "roleId": role.get("id"), "character": character, "scope": scope, "samples": frozen,
+            "keys": [], "options": {"sequence": sequence}, "db": str(self.ws.db_path),
+            "supportDir": str(self.speech.support_dir),
+        }, affects={})
+
+    def _pronunciation_job(self, job_id):
+        row = self.conn.execute("SELECT params,result FROM job WHERE id=? AND kind='search.pronunciation' AND status='succeeded'", (job_id,)).fetchone()
+        path = self.jobs.jobs_dir / job_id / RESULT_DB
+        if not row or not path.is_file():
+            raise invalid("search-result")
+        return row, closing(connect(path, readonly=True))
+
+    def pronunciation_results(self, p):
+        offset, limit = p.get("offset", 0), p.get("limit", 20)
+        if offset < 0 or not 1 <= limit <= 100:
+            raise invalid("page")
+        job, result = self._pronunciation_job(p["jobId"])
+        with result as db:
+            count = db.execute("SELECT count(DISTINCT bucket) FROM hit").fetchone()[0]
+            buckets = db.execute("SELECT bucket FROM hit GROUP BY bucket ORDER BY min(rank),bucket LIMIT ? OFFSET ?", (limit, offset))
+            rows = [{"hits": [loads(row[0])["hit"] for row in db.execute(
+                "SELECT data FROM hit WHERE bucket=? ORDER BY rank,id", (b[0],))]} for b in buckets]
+        return {"rows": rows, "count": count, "coverage": loads(job["result"])["coverage"]}
+
+    def pronunciation_clip(self, p, *, role_id=None, key=None):
+        from .pronunciation import resolve
+        job, result = self._pronunciation_job(p["jobId"])
+        with result as db:
+            data = db.execute("SELECT data FROM hit WHERE id=?", (p["hitId"],)).fetchone()
+        if not data or role_id and loads(job["params"])["roleId"] != role_id:
+            raise invalid("search-result")
+        raw = resolve(loads(data[0]), p["cut"], key)
+        self._validate_raw(raw, analysis=True, media=True)
+        return raw
+
     def search(self, p):
         role = self._role(p["roleId"], writable=True)
         if job_id := p.get("fromJobId"):
@@ -239,7 +294,7 @@ class VoiceLibrary:
         if "targetMidi" in options and not 0 <= options["targetMidi"] <= 127:
             raise invalid("search-options")
         scope = p.get("scope", role["scope"])
-        ids = self._scope(scope)
+        ids = self._pronunciation_ids(scope)
         frozen = {sid: key[0] for sid, key in speech_keys(self.conn, ids, full_range=True).items()}
         return self.jobs.submit(KIND, {
             "roleId": role["id"], "character": role["character"], "scope": scope, "samples": frozen, "mode": mode, "keys": keys,

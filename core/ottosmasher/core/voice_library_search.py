@@ -21,7 +21,7 @@ from ..store.db import connect
 from ..store.workspace import Workspace
 from .edits import dumps, loads
 from .errors import CoreError
-from .search_index import block_characters, read_wires, speech_keys
+from .search_index import block_people, read_wires, speech_keys
 from .speech import SpeechService
 from .voice_library_phones import PAUSE, VOWELS, normalize, split
 from .voice_library_transitions import alignment_issues, evidence as transition_evidence
@@ -140,6 +140,11 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
             CREATE TABLE filtered(entry TEXT PRIMARY KEY, count INTEGER NOT NULL);
             CREATE INDEX candidate_page ON candidate(entry,rank,id);
         """)
+        if "sequence" in options:
+            result.executescript("""
+                CREATE TABLE hit(id TEXT PRIMARY KEY, bucket TEXT, rank TEXT, data TEXT);
+                CREATE INDEX hit_bucket ON hit(bucket,rank,id);
+            """)
         batch_size = 128
         items = list(params["samples"].items())
         for pos in range(0, len(items), batch_size):
@@ -191,26 +196,28 @@ def _scan(conn, speech, batch, queries, character, scope, options, coverage, res
         mapping = Mapping.of(loads(s["mapping"]))
         effective_tags = {row[0] for row in conn.execute("SELECT tag FROM sample_effective_tag WHERE sample_id=?", (sid,))
                           if not row[0].startswith(("character:", "participants:"))} if expressions else set()
+        if "sequence" in options:
+            from .pronunciation import scan
+            scan(conn, speech, s, segments, blocks, pauses, known[0], options["sequence"], character,
+                 people, expressions, effective_tags, result)
+            continue
         pitch_cache = {}
         frames = None
         for segment in segments:
             items = list(matches(segment, queries, s["start"], s["end"]))
             if not items:
                 continue
-            chars = block_characters(conn, sid, [
+            chars = block_people(conn, sid, [
                 rh.Block(first, parts[-1]["end"], None, (), None) for _, parts, first, _, _ in items
             ], [segment["unitId"]] * len(items))
-            speakers = segment["speakers"]
-            for (key, parts, first, prev, nxt), who in zip(items, chars):
+            for (key, parts, first, prev, nxt), found in zip(items, chars):
                 target, front = split(key)
-                if who is not None:
-                    if character and who != character or any(who.removeprefix("character:") not in allowed for allowed in people):
-                        continue
-                    if any(not tagexpr.matches(expr, effective_tags | {who, "participants:" + who.removeprefix("character:")}) for expr in expressions):
-                        continue
-                elif character and speakers and character.removeprefix("character:") not in speakers:
+                names = {tag.split(":", 1)[1] for tag in found}
+                who = next(iter(found)) if len(found) == 1 and next(iter(found)).startswith("character:") else None
+                if character and character.removeprefix("character:") not in names or any(not allowed & names for allowed in people):
                     continue
-                if front and len(set(speakers)) > 1:
+                local_tags = effective_tags | {f"{kind}:{name}" for name in names for kind in ("character", "participants")}
+                if any(not tagexpr.matches(expr, local_tags) for expr in expressions):
                     continue
                 issues = ["speaker-uncertain"] if who is None else []
                 voiced_target = target[-1] in (*VOWELS, "N")

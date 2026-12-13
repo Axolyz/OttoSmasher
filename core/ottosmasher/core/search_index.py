@@ -90,7 +90,7 @@ def speech_keys(conn: sqlite3.Connection, sample_ids: Sequence[str], *, full_ran
 # ---------------------------------------------------------------- 语音检索索引：构建一行（任务进程里，只读）
 
 
-def block_characters(conn: sqlite3.Connection, sample_id: str, blocks: Sequence[rh.Block], block_units: Sequence[str | None] = ()) -> list[str | None]:
+def block_people(conn: sqlite3.Connection, sample_id: str, blocks: Sequence[rh.Block], block_units: Sequence[str | None] = ()) -> list[set[str]]:
     """块区间上的单一角色（09 §9.6.3）：采样本地的 ``character:`` 标签 + 产生这一块的那一段的说话人（一人才算；资产要带人声角色）
     + 与块区间交叠的区段标签里的 ``character:``（作用域规则同有效标签）；恰好一个才算，否则未知。"""
     s = conn.execute(
@@ -98,7 +98,7 @@ def block_characters(conn: sqlite3.Connection, sample_id: str, blocks: Sequence[
         (sample_id,),
     ).fetchone()
     if s is None:
-        return [None] * len(blocks)
+        return [set() for _ in blocks]
     local = {t for (t,) in conn.execute("SELECT tag FROM sample_tag WHERE sample_id = ? AND tag LIKE 'character:%'", (sample_id,))}
     roles = {r[0] for r in conn.execute("SELECT role FROM asset_role WHERE asset_id = ? AND state = 'on'", (s["asset_id"],))}
     try:
@@ -135,6 +135,13 @@ def block_characters(conn: sqlite3.Connection, sample_id: str, blocks: Sequence[
                 if a["scope"] == "role" and a["scope_role"] not in roles:
                     continue
             found |= {t for t in loads(a["tags"]) if t.startswith("character:")}
+        out.append(found)
+    return out
+
+
+def block_characters(conn: sqlite3.Connection, sample_id: str, blocks: Sequence[rh.Block], block_units: Sequence[str | None] = ()) -> list[str | None]:
+    out = []
+    for found in block_people(conn, sample_id, blocks, block_units):
         chars = {t for t in found if t.startswith("character:")}
         out.append(next(iter(chars)) if len(chars) == 1 and len(found) == 1 else None)
     return out

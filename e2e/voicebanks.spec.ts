@@ -111,6 +111,15 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     await page.getByTestId("nav-tools").click();
     await expect(page.getByTestId("voicebank-new-utau")).toHaveCount(0);
     await expect(page.getByText("Historical UTAU", { exact: true })).toHaveCount(0);
+    await page.getByTestId("nav-library").click();
+    await page.getByTestId("hunt-open").click();
+    await page.getByTestId("composer-pronunciation").click();
+    await page.getByTestId("pron-input").fill("k a");
+    await page.getByTestId("pron-rules").getByRole("button").click();
+    await page.getByTestId("pron-find").click();
+    await page.getByTestId("pron-sample").first().getByRole("button").first().click({ timeout: 12000 });
+    await expect(page.getByTestId("pron-hit").first()).toContainText("A3");
+    await page.getByTestId("composer-close").click();
     await page.getByTestId("nav-voices").click();
     await page.getByTestId("voice-library-new").click();
     await page.getByTestId("voice-library-name").fill("Japanese materials");

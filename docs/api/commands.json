@@ -1434,6 +1434,42 @@
    }
   },
   {
+   "name": "search.pronunciation",
+   "effect": "job",
+   "layer": "library",
+   "summary": "Find contiguous phones in one active group per sample, with per-phone constraints.",
+   "params": {
+    "$ref": "#/$defs/PronunciationParams"
+   },
+   "result": {
+    "$ref": "#/$defs/JobSummary"
+   }
+  },
+  {
+   "name": "search.pronunciationClip",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Validate a hit and resolve its selected cut in asset seconds.",
+   "params": {
+    "$ref": "#/$defs/PronunciationRef"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryRaw"
+   }
+  },
+  {
+   "name": "search.pronunciationResults",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Read ranked pronunciation hits grouped by sample or deduplicated for a role.",
+   "params": {
+    "$ref": "#/$defs/PronunciationPageParams"
+   },
+   "result": {
+    "$ref": "#/$defs/PronunciationPage"
+   }
+  },
+  {
    "name": "search.speech",
    "effect": "write",
    "layer": "library",
@@ -10780,6 +10816,289 @@
    "required": [
     "sampleId",
     "tags"
+   ]
+  },
+  "PronunciationCondition": {
+   "title": "PronunciationCondition",
+   "type": "object",
+   "properties": {
+    "maxMs": {
+     "type": "number"
+    },
+    "maxSpread": {
+     "type": "number"
+    },
+    "minMs": {
+     "type": "number"
+    },
+    "targetMidi": {
+     "type": "number"
+    }
+   },
+   "required": []
+  },
+  "PronunciationCut": {
+   "title": "PronunciationCut",
+   "type": "object",
+   "properties": {
+    "end": {
+     "type": "number"
+    },
+    "index": {
+     "type": "integer"
+    },
+    "key": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "enum": [
+      "block",
+      "context",
+      "sound",
+      "transition",
+      "whole"
+     ]
+    },
+    "onset": {
+     "type": "number"
+    },
+    "start": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "end",
+    "index",
+    "key",
+    "kind",
+    "onset",
+    "start"
+   ]
+  },
+  "PronunciationHit": {
+   "title": "PronunciationHit",
+   "type": "object",
+   "properties": {
+    "assetId": {
+     "type": "string"
+    },
+    "cuts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PronunciationCut"
+     }
+    },
+    "id": {
+     "type": "string"
+    },
+    "issues": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "name": {
+     "type": "string"
+    },
+    "sampleId": {
+     "type": "string"
+    },
+    "sounds": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PronunciationMeasure"
+     }
+    },
+    "speaker": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "assetId",
+    "cuts",
+    "id",
+    "issues",
+    "name",
+    "sampleId",
+    "sounds",
+    "speaker"
+   ]
+  },
+  "PronunciationMeasure": {
+   "title": "PronunciationMeasure",
+   "type": "object",
+   "properties": {
+    "effectiveMs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "end": {
+     "type": "number"
+    },
+    "label": {
+     "type": "string"
+    },
+    "midi": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "spread": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "start": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "effectiveMs",
+    "end",
+    "label",
+    "midi",
+    "spread",
+    "start"
+   ]
+  },
+  "PronunciationPage": {
+   "title": "PronunciationPage",
+   "type": "object",
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "coverage": {
+     "$ref": "#/$defs/VoiceLibraryCoverage"
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PronunciationRow"
+     }
+    }
+   },
+   "required": [
+    "count",
+    "coverage",
+    "rows"
+   ]
+  },
+  "PronunciationPageParams": {
+   "title": "PronunciationPageParams",
+   "type": "object",
+   "properties": {
+    "jobId": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "jobId"
+   ]
+  },
+  "PronunciationParams": {
+   "title": "PronunciationParams",
+   "type": "object",
+   "properties": {
+    "character": {
+     "type": "string"
+    },
+    "conditions": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PronunciationCondition"
+     }
+    },
+    "phones": {
+     "type": "string"
+    },
+    "rank": {
+     "enum": [
+      "duration",
+      "pitch",
+      "stable"
+     ]
+    },
+    "roleId": {
+     "type": "string"
+    },
+    "scope": {
+     "$ref": "#/$defs/VoiceLibraryScope"
+    }
+   },
+   "required": [
+    "phones"
+   ]
+  },
+  "PronunciationRef": {
+   "title": "PronunciationRef",
+   "type": "object",
+   "properties": {
+    "cut": {
+     "type": "integer"
+    },
+    "hitId": {
+     "type": "string"
+    },
+    "jobId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cut",
+    "hitId",
+    "jobId"
+   ]
+  },
+  "PronunciationRow": {
+   "title": "PronunciationRow",
+   "type": "object",
+   "properties": {
+    "hits": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PronunciationHit"
+     }
+    }
+   },
+   "required": [
+    "hits"
    ]
   },
   "Quit": {
