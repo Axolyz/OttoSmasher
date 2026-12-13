@@ -2029,8 +2029,9 @@ export interface SegmentAddCheck {
 
 export interface SegmentAddParams {
   end: number;
-  resolve?: "cut" | "replace" | null;
+  resolve?: "cut" | "keep" | "replace" | null;
   sourceId: string;
+  speakers?: string[] | null;
   start: number;
   text: string;
 }
@@ -2892,6 +2893,7 @@ export interface SubtitleProblem {
 }
 
 export interface SubtitleQualityParams {
+  includeOped?: boolean | null;
   level?: "all" | "normal" | "strong" | "wide" | null;
   sourceId: string;
 }
@@ -2917,6 +2919,7 @@ export interface SubtitleQualityRow {
   head: SubtitleEndpoint;
   id: string;
   listened: boolean;
+  oped: "ED" | "OP" | null;
   ordinal: number;
   rank: number;
   selected: boolean;
@@ -4258,7 +4261,7 @@ export interface Commands {
   "search.speech": { params: SearchSpeechParams; result: SearchStarted; effect: "write" };
   /** State of a search started in this session. */
   "search.status": { params: SearchIdParams; result: SearchFinished; effect: "read" };
-  /** Add a typed segment to the text layer (replace or cut overlapping ones when asked). */
+  /** Add a typed line with optional speakers. Explicitly keep, replace or trim overlapping lines. */
   "segments.add": { params: SegmentAddParams; result: SegmentAdded; effect: "write" };
   /** Which segments a new typed segment would overlap, and whether cut is possible. */
   "segments.checkAdd": { params: SegmentRangeParams; result: SegmentAddCheck; effect: "read" };

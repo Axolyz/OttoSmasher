@@ -222,15 +222,15 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `text_segment` | id, source_id, start, end（原片秒）, text（= 对齐文本，保留换行）, speakers（JSON 有序名单，按规则确定读出的那部分）, speakers_withheld（原文有标注但没记，0017）, origin(`subtitle`/`typed`), provenance（字幕文件名、指纹、行号、原文 `raw`、导入时间；合并产物带各段原文）, edited, speaker_edited, deleted, version, actor | 每个原片一层，不设作用域；字幕来源与手输同级。**受保护** = edited（改过文本或边界、拆分合并产物、切开后缩短的旧段、手输段）或任一条轨上有人工音素版本；只改说话人记 speaker_edited（只让「按当前规则重新生成说话人」跳过）。段长度上限 120 秒（查询下界）。复合操作在 `core/text_layer.py`：加段（重叠时替换 / 切开 / 取消）、拆分、合并（删旧建新） |
+| `text_segment` | id, source_id, start, end（原片秒）, text（= 对齐文本，保留换行）, speakers（JSON 有序名单，按规则确定读出的那部分）, speakers_withheld（原文有标注但没记，0017）, origin(`subtitle`/`typed`), provenance（字幕文件名、指纹、行号、原文 `raw`、导入时间；合并产物带各段原文）, edited, speaker_edited, deleted, version, actor | 每个原片一层，不设作用域；字幕来源与手输同级。**受保护** = edited（改过文本或边界、拆分合并产物、切开后缩短的旧段、手输段）或任一条轨上有人工音素版本；只改说话人记 speaker_edited（只让「按当前规则重新生成说话人」跳过）。段长度上限 120 秒（查询下界）。复合操作在 `core/text_layer.py`：加段（`segments.add` 同时写入说话人，重叠时显式保留 / 替换 / 切开，或取消）、拆分、合并（删旧建新） |
 | `sfx_hint` | id, source_id, start, end, text（括号内容）, origin(`subtitle`/`manual`), provenance, edited, deleted, version | 作用于整个原片、所有轨可见；不对齐、不带标签。手动新增或改过的受保护 |
 | `range_tag` | id, source_id, scope(`source`/`role`/`asset`), scope_role, scope_asset_id, start, end（`asset` 作用域用资产局部秒）, label, tags[], deleted, version | 用户显式画的区段标签（原 `annotation.kind=tag`）；本地标签「提升为区段标签」也建在这里 |
 | `oped` | id, source_id, kind(OP/ED), start, end, origin(`subtitle_rule`/`manual`), evidence, edited, deleted | 规则无错时随字幕导入登记；有错时在导入页逐对确认。人工标记 / 确认、改过边界的受保护 |
 
-**单集字幕质检（0026，DECISIONS §3）**。原素材页与 CLI 共用 `subtitleQuality.scan`，范围为该原素材全部有效台词，含 OP/ED。按原片秒比较相邻间隔、重叠和原片范围。句首向前比较此前所有句子的最晚终点，避免漏掉长句包住短句的情形。端点落在轨外或没有可用帧时保留未测状态。
+**单集字幕质检（0026，DECISIONS §3）**。原素材页与 CLI 共用 `subtitleQuality.scan`，范围为该原素材全部有效台词，含 OP/ED。整句落在同一个有效片头片尾区间时，行的 `oped` 记录其类型，否则为 null。默认从 `selected` 排除这些整句，`includeOped` 可展开。切换仅影响所选范围和该范围的已听计数。按原片秒比较相邻间隔、重叠和原片范围。句首向前比较此前所有句子的最晚终点，避免漏掉长句包住短句的情形。端点落在轨外或没有可用帧时保留未测状态。
 
 - `core/subtitle_quality.py` 接入 `AutoPrepare` 的变化合并，独立于检索开关。启动补缺，单线程分块解码。整轨主存储按流序号读取，文件秒通过 Mapping 和 FileWindow 换算。完成时再核对轨与文件。每集的 `subtitle_quality` 保留显式原音频流选择及最近一次能量，按测量方案、资产、流、映射、存储和文件快照区分。失败可重试。读结果时重新取当前台词，端点测量按音频身份、起止和方向缓存。筛选只改变选中范围。
-- `algo/subtitle_quality.py` 的 P1 试用参数为 250–4500 Hz、单声道 16 kHz、25 ms 窗、10 ms 步长。端点前后各取至多 5 秒的第 15 百分位，增加 14 dB 后限制在 −46 至 −34 dBFS，连续发声门槛再低 4 dB。记录内外各 50 ms 峰值、句内低能量时长、向内及向外的连续发声，向外最多量 500 ms。留白按 80、150、300 ms 分档，两侧连续有声按 20、40、80 ms 分档。间隔不足 40 ms 时另标接话。句外连续有声至少 40 ms 且邻句相距至少 80 ms 时可单独提示。精确判定见 `classify`。这些数值尚未经过跨作品校准。
+- `algo/subtitle_quality.py` 的 P1 试用参数为 250–4500 Hz、单声道 16 kHz、25 ms 窗、10 ms 步长。端点前后各取至多 5 秒的第 15 百分位，增加 14 dB 后限制在 −46 至 −34 dBFS，连续发声门槛再低 4 dB。记录内外各 50 ms 峰值、句内低能量时长、向内及向外的连续发声，向外最多量 500 ms。留白按 80、150、300 ms 分档，两侧连续有声按 20、40、80 ms 分档。相邻间隔不足 40 ms（含重叠）时，改用“邻句很近”提示，两侧分别连续至少 20 ms 进全部疑点，至少 60 ms 进常规。此项不识别发声人，也不要求有声覆盖整个间隔。句外连续有声至少 40 ms 且邻句相距至少 80 ms 时可单独提示。精确判定见 `classify`。这些数值尚未经过跨作品校准。
 - `subtitle_listened` 每句最多一条。两端都测到时按测量身份、台词 ID、起止、文字和相邻间隔生成 token。只认当前匹配的标记，撤销回同一依据时可恢复。批量标记先核对全部 token。改选检测轨和标记听审都可直接改回，不占用台词撤销历史。测量或标记更新发 `subtitleQuality.changed`，台词编辑沿用 `data.changed`。
 
 说话人是段的属性，经段参与标签继承：只对带人声角色的资产生效（一人 `character:`、多人 `participants:` + `speaker-status:多人未分段`，来源记为“区段”）。

@@ -14,6 +14,7 @@ import numpy as np
 
 from ..algo import subtitle_quality as qc
 from ..domain.mapping import FileWindow, Mapping
+from ..domain.overlap import contains
 from ..store.db import transaction
 from . import assets
 from .edits import dumps, loads
@@ -200,7 +201,7 @@ class SubtitleQuality:
         self.edges.move_to_end(key)
         return self.edges[key]
 
-    def scan(self, sid: str, level: str = "normal") -> dict:
+    def scan(self, sid: str, level: str = "normal", include_oped: bool = False) -> dict:
         """所有计数都从同一份当前快照取。筛选只改变 selected，不影响证据、覆盖或听审。"""
         src = self._source(sid)
         rows = self.conn.execute(
@@ -208,11 +209,14 @@ class SubtitleQuality:
             "LEFT JOIN subtitle_listened l ON l.segment_id=t.id WHERE t.source_id=? AND t.deleted=0 "
             "ORDER BY t.start,t.end,t.id", (sid,)).fetchall()
         status, error, audio = self._audio(sid, src) if rows else ("empty", None, None)
+        # 听审只收起整句落在同一个已登记 OP/ED 内的台词，跨界对白仍参与筛选。
+        opeds = self.conn.execute("SELECT start,end,kind FROM oped WHERE source_id=? AND deleted=0", (sid,)).fetchall()
         items = []
         checked = 0
         prev_end = None
         for i, r in enumerate(rows):
             a, b = r["start"], r["end"]
+            oped = next((kind for lo, hi, kind in opeds if contains(lo, hi, a, b)), None)
             after = rows[i + 1]["start"] if i + 1 < len(rows) else None
             gaps = [_gap(a, prev_end), _gap(after, b)]
             prev_end = max(prev_end, b) if prev_end is not None else b
@@ -232,7 +236,8 @@ class SubtitleQuality:
                 edges.append({"outsideSource": outside, "gapMs": gap, "reason": reason, "measurement": edge})
             token = digest([audio[0], r["id"], a, b, r["text"], gaps]) if all(e["measurement"] for e in edges) else None
             items.append({"id": r["id"], "ordinal": i + 1, "version": r["version"], "text": r["text"], "start": a, "end": b,
-                          "head": edges[0], "tail": edges[1], "rank": rank, "selected": rank >= qc.LEVEL[level],
+                          "head": edges[0], "tail": edges[1], "rank": rank, "oped": oped,
+                          "selected": rank >= qc.LEVEL[level] and (include_oped or oped is None),
                           "token": token, "listened": bool(token and token == r["evidence"])})
         if status == "ready" and checked < 2 * len(items):
             status = "partial"

@@ -322,18 +322,19 @@ class TextLayer:
         return True
 
     def check_add(self, source_id: str, start: float, end: float) -> dict[str, Any]:
-        """加一段前看看与哪些段重叠、能不能切开（界面据此让用户选替换 / 切开 / 取消）。"""
+        """加一段前看看与哪些段重叠、能不能切开（界面据此让用户选保留 / 替换 / 切开 / 取消）。"""
         rows = self.overlapping(source_id, start, end)
         return {
             "conflicts": [{"id": r["id"], "start": r["start"], "end": r["end"], "text": r["text"]} for r in rows],
             "canCut": bool(rows) and self._can_cut(start, end, rows),
         }
 
-    def add_segment(self, source_id: str, start: float, end: float, text: str, resolve: str | None = None) -> dict[str, Any]:
-        """手输台词 = 在文本层加一段（手输段，算受保护）。与已有段重叠时必须给 ``resolve``：replace（删掉重叠段）/ cut（把重叠段缩到新段外面）。"""
+    def add_segment(self, source_id: str, start: float, end: float, text: str, resolve: str | None = None,
+                    speakers: list[str] | None = None) -> dict[str, Any]:
+        """手输台词 = 在文本层加一段（手输段，算受保护）。与已有段重叠时显式选 keep（保留原段）、replace（删掉重叠段）/ cut（把重叠段缩到新段外面）。"""
         rows = self.overlapping(source_id, start, end)
         ops: list[dict[str, Any]] = []
-        if rows:
+        if rows and resolve != "keep":
             if resolve not in ("replace", "cut"):
                 raise CoreError("segment-overlap", n=len(rows), canCut=self._can_cut(start, end, rows))
             if resolve == "cut" and not self._can_cut(start, end, rows):
@@ -346,7 +347,7 @@ class TextLayer:
                 else:
                     ops.append({"entity": "segment", "id": r["id"], "version": r["version"], "fields": {"start": end}})
         ops.append({"entity": "segment", "op": "create", "fields": {
-            "source_id": source_id, "start": start, "end": end, "text": text, "speakers": [], "origin": "typed", "edited": True}})
+            "source_id": source_id, "start": start, "end": end, "text": text, "speakers": speakers or [], "origin": "typed", "edited": True}})
         edit_id, changes = self._apply({"label": {"code": "segment-add", "args": {}}, "ops": ops})
         new = [x for x in changes.entities.get("segment", set()) if x not in {r["id"] for r in rows}]
         return {"id": new[0] if new else None, "editId": edit_id}

@@ -33,7 +33,18 @@ test("台本质检等待人声、显式原混音、筛选、定位、听审和�
     await expect(coverage).toHaveAttribute("data-status", "ready");
     await expect(coverage).toContainText("声学 4/4");
     await expect(page.getByTestId("qc-row")).toHaveCount(2);
-    await page.getByTestId("qc-row").first().click();
+    // 双击的第二次单击也会定位。任何迟到的 seek 都不能清掉句末截停。
+    await page.evaluate(() => {
+      const states: { time: number | null; playing: boolean; ended: boolean }[] = [];
+      Object.assign(window, { qcStates: states });
+      window.otto.player.onState((s) => { if (s.player === "source") states.push(s); });
+    });
+    const states = () => page.evaluate(() =>
+      (window as unknown as { qcStates: { time: number | null; playing: boolean; ended: boolean }[] }).qcStates);
+    await page.getByTestId("qc-row").first().dblclick();
+    await expect.poll(async () => (await states()).some((s) => s.playing)).toBe(true);
+    await expect.poll(async () => (await states()).find((s) => s.ended)?.time).toBeCloseTo(2, 2);
+    await expect.poll(async () => (await states()).at(-1)?.playing).toBe(false);
     await page.getByTestId("quality").screenshot({ path: ".cache/playwright-results/subtitle-quality.png" });
     await page.getByTestId("qc-head").click();
     await page.getByTestId("qc-tail").click();
@@ -51,6 +62,21 @@ test("台本质检等待人声、显式原混音、筛选、定位、听审和�
     }, sourceId);
     await expect(page.getByTestId("qc-progress")).toContainText("0/2");
     await expect(coverage).toHaveAttribute("data-status", "ready");
+    // 区间变更后立即更新，完全包含的第一句默认收起，跨出 OP 的第二句保留。
+    await page.evaluate(async (sourceId) => {
+      const result = await window.otto.core.request("oped.add", { sourceId, kind: "OP", start: 1, end: 2.5 });
+      if (!result.ok) throw Error(result.e.code);
+    }, sourceId);
+    await expect(page.getByTestId("qc-row")).toHaveCount(1);
+    await expect(page.getByTestId("qc-row")).toContainText("い");
+    await expect(coverage).toContainText("声学 4/4");
+    await page.getByTestId("qc-oped").click();
+    await expect(page.getByTestId("qc-row")).toHaveCount(2);
+    await expect(page.getByTestId("qc-row").first()).toContainText("OP");
+    await page.getByTestId("qc-oped").click();
+    await expect(page.getByTestId("qc-row")).toHaveCount(1);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.getByTestId("qc-row")).toHaveCount(2);
     await page.getByTestId("qc-close").click();
     await expect(page.getByTestId("transcript-row")).toHaveCount(2);
     expect(readFileSync(srt, "utf8")).toBe(original);
