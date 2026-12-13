@@ -505,3 +505,33 @@ def test_pronunciation_rank_missing_and_role(core):
     assert "possible-pause" in rows[0]["hits"][0]["issues"]
     assert not pronounce(core, "a", character="character:Two")[1]
     assert not pronounce(core, "a", conditions=[{"maxSpread":5}])[1]
+
+
+def test_role_sequence_saves_only_selected_targets_and_validates_identity(core):
+    phones = [(x, i*.09, (i+1)*.09) for i,x in enumerate("dakara")]
+    sid = seed(core, 1., phones, pitch=62)
+    wide = core.samples.create(core.aid, .9, 1.9, name="Second copy", nature="speech")["id"]
+    rid = role(core, [sid,wide])
+    job, rows = pronounce(core, "d a k a r a", roleId=rid)
+    assert len(rows) == 1
+    hit = rows[0]["hits"][0]
+    for key in ["k.a", "a>k.a"]:
+        cut = next(i for i,c in enumerate(hit["cuts"]) if c["key"] == key)
+        ref = dict(jobId=job, hitId=hit["id"], cut=cut)
+        cell = edit(core, rid, key, "adopt", pronunciation=ref)
+        take = cell["takes"][0]
+        assert take["raw"]["onset"] == pytest.approx(1.27)
+        assert take["raw"]["start"] == pytest.approx(1.18 if key == "k.a" else 1.10)
+        result = call(core, "handoff", roleId=rid, key=key, version=cell["version"],
+                      takes=[dict(takeId=take["id"],revision=take["revision"])])
+        assert len(result["clips"][0]["phones"]) == (2 if key == "k.a" else 3)
+        assert not results(core, rid, search(core,rid,keys=[key]), key)["items"]
+    for key, selected in [("k.a.r.a",ref), ("r.a",ref), ("d.a",dict(ref,cut=0))]:
+        rejected = core.dispatch({"id":1,"m":"voiceLibrary.edit","p":dict(roleId=rid,key=key,version=0,op="adopt",pronunciation=selected)})
+        assert not rejected["ok"]
+    sid = seed(core, 3, [("i",0,.1),("ky",.1,.2),("a",.2,.5)])
+    rid = role(core, [sid])
+    job, rows = pronounce(core, "i k y a", roleId=rid)
+    h = rows[0]["hits"][0]
+    idx = next(i for i,v in enumerate(h["cuts"]) if v["key"]=="i>k.y.a")
+    assert edit(core,rid,"i>k.y.a","adopt",pronunciation=dict(jobId=job,hitId=h["id"],cut=idx))["takes"]

@@ -140,6 +140,13 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     await page.getByRole("option", { name: /voice\.wav/ }).click();
     await expect(page.getByTestId("voice-library-scope-source-picked")).toContainText("voice");
     await page.getByTestId("voice-library-create").click();
+    const roleSearch = page.getByTestId("role-pron");
+    await roleSearch.getByRole("button", { name: "发音检索" }).click();
+    await roleSearch.getByTestId("pron-input").fill("k");
+    await roleSearch.getByTestId("pron-find").click();
+    await roleSearch.getByTestId("pron-save").first().click({ timeout: 12000 });
+    await expect(page.getByTestId("voice-library-current")).toHaveText("k");
+    await roleSearch.getByRole("button", { name: "发音检索" }).click();
     await expect(page.getByTestId("voice-cell-w.i")).toHaveText("wi");
     await expect(page.getByTestId("voice-cell-ts.i")).toHaveText("tsi");
     await page.getByTestId("voice-cell-k.a").click();

@@ -528,9 +528,21 @@ class VoiceLibrary:
 
     def _add(self, state, p):
         op, role_id, key = p["op"], p["roleId"], p["key"]
-        if op == "adopt" and not p.get("candidate") or op == "add" and not p.get("manual"):
-            raise invalid("recording")
-        raw = self._candidate(role_id, key, p["candidate"]) if op == "adopt" else self._manual(p["manual"]) if op == "add" else None
+        target, _ = split(key)
+        if any(phone in (*VOWELS, "N") for phone in target[:-1]):
+            raise invalid("single-target")
+        raw = None
+        if op == "adopt":
+            if bool(p.get("candidate")) == bool(p.get("pronunciation")):
+                raise invalid("recording")
+            if "pronunciation" in p:
+                raw = self.pronunciation_clip(p["pronunciation"], role_id=role_id, key=key)
+            else:
+                raw = self._candidate(role_id, key, p["candidate"])
+        if op == "add":
+            if "manual" not in p:
+                raise invalid("recording")
+            raw = self._manual(p["manual"])
         parts = self._parts(role_id, p.get("parts", [])) if op == "assemble" else []
         if raw:
             raw = self._recut(key, raw, p.get("marks", {}))

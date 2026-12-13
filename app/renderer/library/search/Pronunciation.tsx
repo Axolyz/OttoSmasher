@@ -111,7 +111,8 @@ export function Pronunciation({ scope, roleId, onSave }: Props) {
 }
 
 function Hit({ hit, jobId, onSave }: { hit: PronunciationHit; jobId: string; onSave?: Props["onSave"] }) {
-  const [index, select] = useState(0);
+  const [index, select] = useState(() => onSave && hit.cuts.filter((c) => c.kind === "sound").length === 1
+    ? Math.max(0, hit.cuts.findIndex((c) => c.kind === "sound")) : 0);
   const cut = hit.cuts[index]!;
   const ref = { jobId, hitId: hit.id, cut: index };
   const resolve = () => call("search.pronunciationClip", ref);
@@ -127,7 +128,7 @@ function Hit({ hit, jobId, onSave }: { hit: PronunciationHit; jobId: string; onS
     <div className={s.row}>
       <span className="num">{cut.start.toFixed(3)} – {cut.end.toFixed(3)} s</span>
       <span data-user-data>{hit.speaker}</span>
-      <Select label={t("pron.range")} value={String(index)} onChange={(v) => select(Number(v))}
+      <Select label={t("pron.range")} testId="pron-cut" value={String(index)} onChange={(v) => select(Number(v))}
         options={hit.cuts.map((c, i) => ({ id: String(i), label: t(`pron.${c.kind}`) + (c.key ? " · " + (c.index+1) + " " + label(c.key) : "") }))} />
       <Button size="sm" onPress={play}>{t("voices.listen")}</Button>
       <span onPointerDown={(e) => beginDragOut(e, async () => [await wav()], true)}>

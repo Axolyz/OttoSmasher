@@ -4165,6 +4165,7 @@ class VoiceLibraryManual(TypedDict):
 
 
 class VoiceLibraryEdit(VoiceLibraryVersion):
+    pronunciation: NotRequired[PronunciationRef]
     op: Literal["list", "adopt", "add", "assemble", "exclude", "restore", "remove", "revise"]
     listed: NotRequired[bool]
     takeId: NotRequired[str]

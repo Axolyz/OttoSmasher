@@ -3041,5 +3041,7 @@
   "pron.block": "Full blocks",
   "pron.sound": "Sound",
   "pron.transition": "Transition",
-  "pron.drag": "Drag WAV"
+  "pron.drag": "Drag WAV",
+  "pron.saveHint": "Search this role’s scope. Keep a sound or transition, or listen to and drag the full match.",
+  "pron.saved": "Saved to {key}"
 }

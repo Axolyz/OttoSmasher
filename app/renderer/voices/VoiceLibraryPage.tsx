@@ -7,6 +7,7 @@ import { Disclosure, EmptyState, Segmented } from "../components/Controls";
 import { Select, TextField } from "../components/Fields";
 import { PagedTable } from "../components/PagedTable";
 import { t } from "../i18n";
+import { Pronunciation } from "../library/search/Pronunciation";
 import { useApp } from "../state/store";
 import type { CandidateSettings } from "./CandidateFilters";
 import { PeopleField, ScopeFields } from "./ScopeFields";
@@ -166,6 +167,20 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
         { id: "pronunciations", label: t("voices.pronunciations") }, { id: "transitions", label: t("voices.transitions") },
       ]} testId="voice-library-views" />
     </header>
+    <Disclosure title={t("search.kind.pronunciation")} testId="role-pron">
+      <small>{t("pron.saveHint")}</small>
+      <Pronunciation key={role.version} roleId={id} onSave={role.archived ? undefined : async (dest, pronunciation) => {
+        try {
+          const ref = { roleId: id, key: dest };
+          const entry = await call("voiceLibrary.entry", ref);
+          await call("voiceLibrary.edit", { ...ref, version: entry.version, op: "adopt", pronunciation });
+          if (dest.includes(">")) { setView("transitions"); setTransition(dest); }
+          else { setView("pronunciations"); setPronunciation(dest); }
+          useApp.getState().toast({ text: t("pron.saved", { key: label(dest) }) });
+          refresh();
+        } catch (err) { report(err); }
+      }} />
+    </Disclosure>
     <div className={s.layout}>
       <aside className={s.navigator}>
         {view === "pronunciations" ? <>

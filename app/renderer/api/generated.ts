@@ -3457,6 +3457,7 @@ export interface VoiceLibraryEdit {
   marks?: VoiceLibraryMarks;
   op: "add" | "adopt" | "assemble" | "exclude" | "list" | "remove" | "restore" | "revise";
   parts?: VoiceLibraryPartRef[];
+  pronunciation?: PronunciationRef;
   roleId: string;
   takeId?: string;
   version: number;
