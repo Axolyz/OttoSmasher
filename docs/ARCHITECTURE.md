@@ -233,6 +233,9 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 - `algo/subtitle_quality.py` 的 P1 试用参数为 250–4500 Hz、单声道 16 kHz、25 ms 窗、10 ms 步长。端点前后各取至多 5 秒的第 15 百分位，增加 14 dB 后限制在 −46 至 −34 dBFS，连续发声门槛再低 4 dB。记录内外各 50 ms 峰值、句内低能量时长、向内及向外的连续发声，向外最多量 500 ms。留白按 80、150、300 ms 分档，两侧连续有声按 20、40、80 ms 分档。相邻间隔不足 40 ms（含重叠）且内外各连续有声至少 20 ms 时，改用“邻句很近”提示。非负间隔直接进高度可疑。负间隔保留原分档，声音证据按 20、60 ms 进全部或常规，时间轴重叠另行分档，整句取最高档。此项不识别发声人，也不要求有声覆盖整个间隔。句外连续有声至少 40 ms 且邻句相距至少 80 ms 时可单独提示。精确判定见 `classify`。这些数值尚未经过跨作品校准。
 - `subtitle_listened` 每句最多一条。两端都测到时按测量身份、台词 ID、起止、文字和相邻间隔生成 token。只认当前匹配的标记，撤销回同一依据时可恢复。批量标记先核对全部 token。改选检测轨和标记听审都可直接改回，不占用台词撤销历史。测量或标记更新发 `subtitleQuality.changed`，台词编辑沿用 `data.changed`。
 
+- **P3 精校**（DECISIONS §3）。`scan` 在原有测量上按端点返回原片秒 `suggestedAt`。以 10 ms 帧检查，`padding` 留白至少 150 ms，留白及原端点外 50 ms 都低于连续门槛，接着句内有 80 ms 达到主门槛。`cut` 句内至少 80 ms、句外 80 至不足 500 ms 连续达到主门槛，续音外还有 50 ms 低于连续门槛。留出 50 ms 余量，邻句间隔原本不足 40 ms 或外扩后不足 40 ms 时不建议。两边都要用到的间隙再联合校验。经 FileWindow 和 Mapping 回到原片秒。这些条件仅筛选候选，无法辨认声音归属。
+- 临时草稿按原素材留在当前渲染窗口。界面与 CLI 传入台词 ID、版本、原 token 和拟议起止。`subtitleQuality.preview` 使用统一编辑预览计算音素影响，在内存里按草稿重排台词并重测邻接端点，按段 ID 对比较新增交叠。预览凭据覆盖受影响台词的版本、原始及拟议测量身份、修改差异、音素版本与新增重叠。`subtitleQuality.apply` 在同一写事务内重建预览，核对通过后经 `EditService.apply_within` 写一笔可撤销的编辑。沿用普通编辑的重导保护、后台重测设置及通知。草稿不写数据库。
+
 说话人是段的属性，经段参与标签继承：只对带人声角色的资产生效（一人 `character:`、多人 `participants:` + `speaker-status:多人未分段`，来源记为“区段”）。
 旧的 `annotation`、`annotation_revision`、`subtitle_version`、`subtitle_line` 与 `sample.align_text_manual`、`source.current_subtitle_version_id` 在 0012 迁成上面几张表后由 0013 删除；
 0012 在编辑历史里插一道“屏障”，撤销不越过它。

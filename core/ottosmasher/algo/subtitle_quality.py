@@ -94,3 +94,31 @@ def classify(edge: dict[str, Any] | None, gap: int | None) -> tuple[str, int]:
     if pad >= 80:
         return "padding", 3 if pad >= 300 else 2 if pad >= 150 else 1
     return "clear", 0
+
+
+def suggest(db: np.ndarray, at: float, other: float, head: bool, edge: dict[str, Any], reason: str) -> float | None:
+    """给孤立端点建议文件秒。只认连续的强信号和完整静音，保留 50 ms 余量（DECISIONS §3）。"""
+    i, j = round(at * 100), round(other * 100)
+    inside = db[i:j] if head else db[j:i][::-1]
+    outside = db[:i][::-1] if head else db[i:]
+    threshold = edge["thresholdDb"]
+    if reason == "padding" and edge["quietMs"] >= 150:
+        n = edge["quietMs"] // 10
+        # 微弱起音在连续有声门槛以上时也不能剪。声音要在本句内真正开始。
+        quiet = inside[:n]
+        voice = inside[n:n + 8]
+        if len(outside) < 5 or np.any(outside[:5] >= threshold - 4):
+            return None
+        delta = n - 5
+    elif reason == "cut" and min(edge["activeMs"], edge["outsideMs"]) >= 80 and edge["outsideMs"] < 500:
+        n = edge["outsideMs"] // 10
+        quiet = outside[n:n + 5]
+        voice = outside[:n]
+        if np.any(inside[:8] < threshold):
+            return None
+        delta = -n - 5
+    else:
+        return None
+    if len(quiet) < 5 or np.any(quiet >= threshold - 4) or len(voice) < 8 or np.any(voice < threshold):
+        return None
+    return (i + (delta if head else -delta)) / 100

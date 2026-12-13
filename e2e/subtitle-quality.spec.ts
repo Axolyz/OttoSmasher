@@ -85,3 +85,71 @@ test("台本质检等待人声、显式原混音、筛选、定位、听审和�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("精校快捷键、草稿对听、建议批量复验与一次撤销", async () => {
+  const dir = mkdtempSync(join(resolve(".cache"), "qc-timing-"));
+  const audio = join(dir, "Fine Show 01.wav");
+  const srt = join(dir, "Fine Show 01.srt");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i",
+    "aevalsrc='0.4*sin(2*PI*500*t)*(between(t,0.8,2.2)+between(t,3.3,3.9))':s=16000:d=6", audio]);
+  const original = "1\n00:00:01,000 --> 00:00:02,000\nfirst\n\n2\n00:00:03,000 --> 00:00:04,000\nsecond\n";
+  writeFileSync(srt, original);
+  const { app, page } = await launch();
+  try {
+    await page.keyboard.press("ControlOrMeta+2");
+    const sid = await page.evaluate(async (path) => {
+      const added = await window.otto.core.request<{ sourceId: string }[]>("sources.add", { paths: [path] });
+      if (!added.ok) throw Error(added.e.code);
+      const id = added.r[0]!.sourceId;
+      await window.otto.core.request("subtitles.importDefault", { sourceId: id });
+      return id;
+    }, audio);
+    const bounds = () => page.evaluate(async (sourceId) => {
+      const res = await window.otto.core.request<{ rows: { start: number; end: number }[] }>("subtitleQuality.scan", { sourceId });
+      if (!res.ok) throw Error(res.e.code);
+      return res.r.rows.map((x) => [x.start, x.end]);
+    }, sid);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("source-group").first().click();
+    await page.getByTestId("source-row").first().click();
+    await page.getByTestId("open-quality").click();
+    await page.getByTestId("qc-track").getByRole("button").click();
+    await page.getByRole("option", { name: /原混音/ }).click();
+    await expect(page.getByTestId("qc-coverage")).toHaveAttribute("data-status", "ready");
+    const rows = page.getByTestId("qc-row");
+    await expect(rows).toHaveCount(2);
+    await rows.first().click();
+    await page.getByTestId("qc-fine").click();
+    await expect(page.getByTestId("qc-start-suggest")).toBeVisible();
+    await page.keyboard.press("h");
+    await expect(rows.last()).toHaveAttribute("data-current", "true");
+    await expect(page.getByTestId("qc-progress")).toContainText("1/2");
+    await page.keyboard.press("k");
+    await expect(rows.first()).toHaveAttribute("data-current", "true");
+    await page.keyboard.press("1");
+    await expect(page.getByTestId("qc-start")).toHaveValue("0:00.990");
+    await page.getByTestId("qc-original").click();
+    await page.getByTestId("qc-draft").click();
+    await page.getByTestId("qc-one").click();
+    await expect(page.getByTestId("qc-apply")).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await page.getByTestId("qc-stage").click();
+    await expect(page.getByTestId("qc-batch")).toContainText("2");
+    await page.getByTestId("quality").screenshot({ path: ".cache/playwright-results/timing.png" });
+    expect(await bounds()).toEqual([[1, 2], [3, 4]]);
+    await page.getByTestId("qc-batch").click();
+    await expect(page.getByTestId("qc-apply")).toBeEnabled();
+    await page.getByTestId("qc-review").screenshot({ path: ".cache/playwright-results/timing-preview.png" });
+    await page.getByTestId("qc-apply").click();
+    await expect(page.getByTestId("qc-review")).toHaveCount(0);
+    const edited = await bounds();
+    expect(edited[0]).toEqual([0.99, 2]);
+    expect(edited[1]![0]).toBeGreaterThan(3.2);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(bounds).toEqual([[1, 2], [3, 4]]);
+    expect(readFileSync(srt, "utf8")).toBe(original);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

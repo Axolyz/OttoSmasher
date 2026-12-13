@@ -200,6 +200,32 @@ def test_boundary_fit_across_readers_and_analysis_plan(core):
     assert core.speech.sample_view(s)["head"]["runId"] == rid
 
 
+def test_quality_preview_rechecks_manual_phonemes_before_applying(core, monkeypatch):
+    import queue
+
+    a = seg(core, 1, 2)
+    _run(core, [sample(core, .5, 3)])
+    u = unit(core, a)
+    first = core.speech.save_manual(u, 1, None, "1.2\t1.8\ta")
+    callbacks = queue.Queue()
+    q = core.quality
+    monkeypatch.setattr(q, "post", callbacks.put)
+    q.configure(core.sid, core.aid)
+    while q.pending:
+        callbacks.get(timeout=10)()
+    row = q.scan(core.sid)["rows"][0]
+    drafts = [{"id": a, "version": row["version"], "token": row["token"], "start": 1.25, "end": 2.0}]
+    plan = q.preview(core.edits, core.sid, drafts)
+    assert plan["changes"][0]["alignmentImpacts"][0]["manual"]
+    second = core.speech.save_manual(u, first["version"], None, "1.3\t1.8\ta")
+    with pytest.raises(CoreError, match="subtitle-evidence-changed"):
+        q.apply(core.edits, core.sid, drafts, plan["previewToken"])
+    assert q.scan(core.sid)["rows"][0]["start"] == 1.0
+    fresh = q.preview(core.edits, core.sid, drafts)
+    q.apply(core.edits, core.sid, drafts, fresh["previewToken"])
+    assert core.speech._head_row(u)["version"] == second["version"]
+
+
 def test_manual_retime_preview_versions_and_history(core):
     a = seg(core, 1, 2)
     s = sample(core, .5, 3)

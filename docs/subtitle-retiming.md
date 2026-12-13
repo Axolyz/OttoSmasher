@@ -1,6 +1,6 @@
-# P2 单集字幕粗校设计提议
+# P2 单集字幕粗校设计提议（已暂缓）
 
-2026-12-13 · 已确定复用现成校轴算法。下文的交互、默认选择和实施顺序为提议，尚未上线。依据见 [DECISIONS §3](DECISIONS.md#3-文本层与字幕)、[ARCHITECTURE §4.3](ARCHITECTURE.md) 和[三集对照实验](history/subtitle-sync-track-comparison.md)。
+2026-12-13 · 已决定优先用外部工具或 Skill 组织粗校，应用内直接推进 P3。以下仅保留原提议备查。依据见 [DECISIONS §3](DECISIONS.md#3-文本层与字幕)、[ARCHITECTURE §4.3](ARCHITECTURE.md) 和[三集对照实验](history/subtitle-sync-track-comparison.md)。
 
 ## 一次粗校要回答两个问题
 

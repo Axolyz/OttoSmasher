@@ -1991,6 +1991,18 @@
    }
   },
   {
+   "name": "subtitleQuality.apply",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Apply a reviewed subtitle timing preview as one undoable edit. Reject stale evidence.",
+   "params": {
+    "$ref": "#/$defs/SubtitleTimingApplyParams"
+   },
+   "result": {
+    "$ref": "#/$defs/SubtitleTimingApplied"
+   }
+  },
+  {
    "name": "subtitleQuality.configure",
    "effect": "write",
    "layer": "library",
@@ -2012,6 +2024,18 @@
    },
    "result": {
     "type": "null"
+   }
+  },
+  {
+   "name": "subtitleQuality.preview",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Recheck draft source-time bounds, neighbours, overlaps and phoneme impacts without changing the library.",
+   "params": {
+    "$ref": "#/$defs/SubtitleTimingPreviewParams"
+   },
+   "result": {
+    "$ref": "#/$defs/SubtitleTimingPreview"
    }
   },
   {
@@ -17629,6 +17653,34 @@
     "segments"
    ]
   },
+  "SubtitleDraft": {
+   "title": "SubtitleDraft",
+   "type": "object",
+   "properties": {
+    "end": {
+     "type": "number"
+    },
+    "id": {
+     "type": "string"
+    },
+    "start": {
+     "type": "number"
+    },
+    "token": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "end",
+    "id",
+    "start",
+    "token",
+    "version"
+   ]
+  },
   "SubtitleEndpoint": {
    "title": "SubtitleEndpoint",
    "type": "object",
@@ -17666,13 +17718,24 @@
       "shared",
       "unchecked"
      ]
+    },
+    "suggestedAt": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [
     "gapMs",
     "measurement",
     "outsideSource",
-    "reason"
+    "reason",
+    "suggestedAt"
    ]
   },
   "SubtitleImportItem": {
@@ -18687,6 +18750,96 @@
    "required": [
     "count",
     "name"
+   ]
+  },
+  "SubtitleTimingApplied": {
+   "title": "SubtitleTimingApplied",
+   "type": "object",
+   "properties": {
+    "editId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "editId"
+   ]
+  },
+  "SubtitleTimingApplyParams": {
+   "title": "SubtitleTimingApplyParams",
+   "type": "object",
+   "properties": {
+    "drafts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SubtitleDraft"
+     }
+    },
+    "previewToken": {
+     "type": "string"
+    },
+    "sourceId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "drafts",
+    "previewToken",
+    "sourceId"
+   ]
+  },
+  "SubtitleTimingPreview": {
+   "title": "SubtitleTimingPreview",
+   "type": "object",
+   "properties": {
+    "affected": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SubtitleQualityRow"
+     }
+    },
+    "changes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/EditChange"
+     }
+    },
+    "newOverlaps": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "previewToken": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "affected",
+    "changes",
+    "newOverlaps",
+    "previewToken"
+   ]
+  },
+  "SubtitleTimingPreviewParams": {
+   "title": "SubtitleTimingPreviewParams",
+   "type": "object",
+   "properties": {
+    "drafts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SubtitleDraft"
+     }
+    },
+    "sourceId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "drafts",
+    "sourceId"
    ]
   },
   "SuggestParams": {

@@ -2731,11 +2731,20 @@ export interface SubtitleCreated {
   segments: number;
 }
 
+export interface SubtitleDraft {
+  end: number;
+  id: string;
+  start: number;
+  token: string;
+  version: number;
+}
+
 export interface SubtitleEndpoint {
   gapMs: number | null;
   measurement: BoundaryMeasurement | null;
   outsideSource: boolean;
   reason: "clear" | "cut" | "outside" | "padding" | "quiet" | "shared" | "unchecked";
+  suggestedAt: number | null;
 }
 
 export interface SubtitleImportItem {
@@ -2960,6 +2969,28 @@ export interface SubtitleRow {
 export interface SubtitleSpeaker {
   count: number;
   name: string;
+}
+
+export interface SubtitleTimingApplied {
+  editId: string;
+}
+
+export interface SubtitleTimingApplyParams {
+  drafts: SubtitleDraft[];
+  previewToken: string;
+  sourceId: string;
+}
+
+export interface SubtitleTimingPreview {
+  affected: SubtitleQualityRow[];
+  changes: EditChange[];
+  newOverlaps: string[][];
+  previewToken: string;
+}
+
+export interface SubtitleTimingPreviewParams {
+  drafts: SubtitleDraft[];
+  sourceId: string;
 }
 
 export interface SuggestParams {
@@ -4343,10 +4374,14 @@ export interface Commands {
   "storage.report": { params: NoParams; result: StorageReport; effect: "read" };
   /** PyMSS Studio installation and model list (submits a listing job when unknown). */
   "studio.status": { params: StudioStatusParams; result: StudioStatus; effect: "read" };
+  /** Apply a reviewed subtitle timing preview as one undoable edit. Reject stale evidence. */
+  "subtitleQuality.apply": { params: SubtitleTimingApplyParams; result: SubtitleTimingApplied; effect: "write" };
   /** Select an original stream for subtitle checks or null to follow default vocals. Retry a failed measurement. */
   "subtitleQuality.configure": { params: SubtitleQualityTrackParams; result: null; effect: "write" };
   /** Mark or clear listening coverage for current evidence tokens in one source, atomically. */
   "subtitleQuality.listened": { params: SubtitleListenedParams; result: null; effect: "write" };
+  /** Recheck draft source-time bounds, neighbours, overlaps and phoneme impacts without changing the library. */
+  "subtitleQuality.preview": { params: SubtitleTimingPreviewParams; result: SubtitleTimingPreview; effect: "read" };
   /** Check subtitle endpoints on one source. Return every row, evidence, filtered scope and listening coverage. */
   "subtitleQuality.scan": { params: SubtitleQualityParams; result: SubtitleQualityResult; effect: "read" };
   /** Delete the markers imported from subtitles (segments, sfx hints, rule OP/ED) of these sources in one undoable edit; protected ones stay unless protected=true. */

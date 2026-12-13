@@ -1848,6 +1848,7 @@ class SubtitleEndpoint(TypedDict):
     gapMs: int | None
     reason: Literal["unchecked", "quiet", "cut", "outside", "shared", "padding", "clear"]
     measurement: BoundaryMeasurement | None
+    suggestedAt: float | None  # 原片秒，空表示仅供复听
 
 
 class SubtitleQualityRow(TypedDict):
@@ -1880,6 +1881,34 @@ class SubtitleQualityResult(TypedDict):
     selectedListened: int
     remaining: int
     rows: list[SubtitleQualityRow]
+
+
+class SubtitleDraft(TypedDict):
+    id: str
+    version: int
+    token: str  # 本句原听审依据
+    start: float  # 原片秒
+    end: float
+
+
+class SubtitleTimingPreviewParams(TypedDict):
+    sourceId: str
+    drafts: list[SubtitleDraft]
+
+
+class SubtitleTimingApplyParams(SubtitleTimingPreviewParams):
+    previewToken: str
+
+
+class SubtitleTimingPreview(TypedDict):
+    previewToken: str
+    changes: list[EditChange]
+    affected: list[SubtitleQualityRow]  # 修改后本句和受影响的邻句
+    newOverlaps: list[list[str]]  # 每一对新增重叠的段 ID
+
+
+class SubtitleTimingApplied(TypedDict):
+    editId: str
 
 
 class TextLayerParams(TypedDict):

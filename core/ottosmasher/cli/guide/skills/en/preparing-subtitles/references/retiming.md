@@ -8,6 +8,8 @@ Subtitles in another language can help estimate the overall offset; loudness, tr
 
 For imported lines inspect both endpoints in `subtitleQuality.scan`. Listen for padding, spill and neighbouring turns. A quiet onset can register as padding, so check it before editing.
 
+Use `suggestedAt` selectively. Send the chosen lines with id, version, original token and proposed start and end in source seconds to `subtitleQuality.preview`. Compare the original and draft audio. Review neighbours, overlaps and manual phoneme impacts. Submit the identical drafts with the previewToken via `subtitleQuality.apply` only after review. Scan and preview again if the evidence expires.
+
 For `shared`, listen for adjacent speech and background voices. The gap is under 40 ms with at least 20 ms of continuous sound on each side of the boundary. This cannot identify the speaker. With a nonnegative gap this is a strong flag. Listen to both lines together to check whether the end of one falls inside the next. Overlaps are ranked separately. Check for overlap with `segments.checkAdd`. For confirmed simultaneous speech pass `resolve: "keep"` to `segments.add` to retain the original lines. Supply speaker names in the optional `speakers` string array. Use `replace` or `cut` only when deletion or trimming is intended.
 
 ## Retime a line
