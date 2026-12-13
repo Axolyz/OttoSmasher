@@ -158,6 +158,11 @@ test("角色声库在窄窗与宽窗可选材，旧 UTAU 入口移除后训练�
     const role = (await otto("voiceLibrary.roles"))[0]!;
     const cell = await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" });
     expect(cell.takes[0]!.raw!.onset).toBeCloseTo(1.26, 1);
+    await page.getByTestId("voice-transfer").getByRole("button", { name: "交给 HiFiShifter" }).click();
+    await page.getByTestId("voice-pick").first().click();
+    await expect(page.getByTestId("voice-copy")).toBeEnabled();
+    await expect(page.getByText("本次落拍微调（ms）", { exact: true })).toBeVisible();
+    await page.getByTestId("voice-transfer").getByRole("button", { name: "交给 HiFiShifter" }).click();
     await expect(page.getByText("管理音色", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("voice-library-plan-toggle")).toHaveCount(0);
     const searched = await otto("voiceLibrary.search", { roleId: role.id, keys: ["a", "k"] }, true);

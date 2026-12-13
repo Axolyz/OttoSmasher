@@ -68,6 +68,7 @@ const api: OttoApi = {
     installOtto: () => ipcRenderer.invoke("agent:installOtto"),
   },
   reaper: {
+    copyVoice: (params) => ipcRenderer.invoke("voice:copy", params),
     copy: (params) => ipcRenderer.invoke("reaper:copy", params),
   },
 };

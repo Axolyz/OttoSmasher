@@ -448,6 +448,10 @@ class Core:
           lambda p: self.voice_library.undo(p))
         r("voiceLibrary.manual", "read", T.VoiceLibraryManual, T.VoiceLibraryRaw, "Resolve a manually selected range and verify its source version.",
           lambda p: self.voice_library.manual(p))
+        r("voiceLibrary.retained", "read", T.VoiceRetainedParams, list[T.VoiceLibraryTake], "Filter retained recordings and optionally order them by pitch distance.",
+          lambda p: self.voice_library.retained(p))
+        r("voiceLibrary.handoff", "write", T.VoiceHandoffParams, T.VoiceHandoff, "Write original-speed WAVs, beat and phone metadata and one HiFiShifter clipboard item.",
+          lambda p: self.voice_library.handoff(p))
         r("voiceLibrary.audition", "write", T.VoiceLibraryAudition, T.VoiceLibraryAudio, "Resolve cut or context audio, or cache an assembled audition.",
           lambda p: self.voice_library.audition(p))
         r("voicebanks.list", "read", T.NoParams, list[T.VoicebankSummary], "List voicebank projects, including archived projects.",

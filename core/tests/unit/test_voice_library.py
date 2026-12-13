@@ -417,3 +417,36 @@ def test_candidate_refresh_does_not_retire_kept_sound_or_collected_clip(core):
     group, = core.speech.groups(core.aid, 1, 2)
     core.speech.archive(group["unitId"], group["version"])
     assert stale() == (False, True)
+
+
+def test_hifi_clip_and_native_takes(core, monkeypatch):
+    sid = seed(core, 1, [("i", 0, .1), ("k", .1, .15), ("a", .15, .35)], pitch=60)
+    rid = role(core, [sid])
+    key = "i>k.a"
+    jid = search(core, rid, keys=[key])
+    candidate = results(core, rid, jid, key)["items"][0]
+    entry = edit(core, rid, key, "adopt", candidate={"jobId": jid, "candidateId": candidate["id"]})
+    for n in [2, 3]:
+        entry = edit(core, rid, key, "add", manual={"assetId": core.aid, "sourceVersion": 1, "start": n, "end": n+.5, "onset": n+.2})
+    refs = [{"takeId": t["id"], "revision": t["revision"]} for t in entry["takes"]]
+    p = dict(roleId=rid, key=key, version=entry["version"])
+    assert len(call(core, "retained", roleId=rid, key=key, filter={"minMs": 250})) == 2
+    one = call(core, "handoff", **p, takes=[refs[0]])
+    assert one["clips"][0]["beat"] == pytest.approx(.13)
+    assert one["clips"][0]["phones"][2]["start"] == pytest.approx(.13)
+    assert one["clips"][0]["original"] == one["files"][0]
+    monkeypatch.setattr("sys.platform", "darwin")
+    refs[0]["adjustMs"] = 10
+    hand = call(core, "handoff", **p, takes=refs)
+    lines = hand["clipboard"].split(chr(0))
+    assert lines.count("TAKE") == 2 and lines.count("<ITEM") == 1
+    assert not any(line.startswith("SM ") for line in lines)
+    assert hand["clips"][0]["phones"][2]["start"] == pytest.approx(.19)
+    assert not hand["clips"][1]["phones"]
+    for clip in hand["clips"]:
+        a, _ = wavfile.load_wav24(clip["original"])
+        b, _ = wavfile.load_wav24(clip["file"])
+        assert clip["beat"] == pytest.approx(.2)
+        np.testing.assert_array_equal(a, b[clip["padFrames"]:clip["padFrames"] + len(a)])
+    assert get(core, rid, key) == entry
+    assert not core.dispatch({"id": 1, "m": "voiceLibrary.handoff", "p": dict(p, takes=refs, version=0)})["ok"]

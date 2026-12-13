@@ -3950,6 +3950,38 @@ class VoiceLibraryRaw(TypedDict):
     sourceEnd: float
 
 
+class VoiceSelection(TypedDict):
+    takeId: str
+    revision: int
+    adjustMs: NotRequired[float]  # relative to the saved beat
+
+
+class VoiceHandoffParams(VoiceLibraryVersion):
+    takes: list[VoiceSelection]
+
+
+class VoiceExportClip(TypedDict):
+    takeId: str
+    revision: int
+    file: str
+    original: str
+    rate: int
+    frames: int
+    padFrames: int
+    savedBeat: float  # original unpadded clip seconds
+    beat: float  # delivered file seconds
+    phones: list[AlignedPhone]  # delivered file seconds, only from known runs
+
+
+class VoiceHandoff(ReaperHandoff):
+    clips: list[VoiceExportClip]
+
+
+class VoiceRetainedParams(VoiceLibraryCell):
+    filter: NotRequired[VoiceLibraryFilter]
+    targetMidi: NotRequired[float]
+
+
 class VoiceLibraryPartRef(TypedDict):
     key: str
     takeId: str

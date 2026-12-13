@@ -344,8 +344,11 @@ async function readRaw(format: string): Promise<Buffer | null> {
 
 // REAPER 交接（规格 12 §12.3）：条目文本由 Core 生成（页面不能往剪贴板写任意内容）；写入 REAPERMedia 后回读校验。
 // 剪贴板类型 REAPERMedia、各行 NUL 分隔、末尾两个 NUL（REAPER 7.x macOS 实测格式）；Windows 未实测 → 未验收。
-ipcMain.handle("reaper:copy", async (_e, params: Record<string, unknown>) => {
-  const r = await core.request<{ clipboard: string; files: string[]; manifest: string; count: number }>("reaper.handoff", params ?? {});
+ipcMain.handle("reaper:copy", (_e, params) => copyMedia("reaper.handoff", params));
+ipcMain.handle("voice:copy", (_e, params) => copyMedia("voiceLibrary.handoff", params));
+
+async function copyMedia(method: string, params: Record<string, unknown>) {
+  const r = await core.request<{ clipboard: string; files: string[]; manifest: string; count: number }>(method, params ?? {});
   if (!r.ok) return r;
   const buf = Buffer.from(r.r.clipboard, "utf8");
   try {
@@ -358,7 +361,7 @@ ipcMain.handle("reaper:copy", async (_e, params: Record<string, unknown>) => {
     return { ok: false, e: { code: "reaper-clipboard-failed", args: { reason: String(err) } } };
   }
   return { ok: true, r: { files: r.r.files, manifest: r.r.manifest, count: r.r.count } };
-});
+}
 
 ipcMain.handle("core:request", (e, method: string, params: Record<string, unknown>) => core.request(method, params ?? {}, e.sender.id));
 ipcMain.handle("core:status", () => core.status);

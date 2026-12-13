@@ -11,6 +11,7 @@ import { OptionalNumber, TextField } from "../components/Fields";
 import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { CellCandidateFilters, type CandidateSettings } from "./CandidateFilters";
+import { VoiceHandoff } from "./VoiceHandoff";
 import { AssemblyEditor, ManualRecording } from "./VoiceEditors";
 import { ScopeFields } from "./ScopeFields";
 import { playVoice, RecordingWave } from "./VoiceRecordingWave";
@@ -165,6 +166,7 @@ export function VoiceCell({ role, cell, refresh, settings, changeFilters }: {
     </div>
     {cell === "cl" && <Callout>{t("voices.clTiming")}</Callout>}
     {role.archived && <Callout>{t("voices.archived")}</Callout>}
+    {!!entry.takes.length && <VoiceHandoff key={entry.version} roleId={role.id} entry={entry} />}
     <CellSearch role={role} cell={cell} local={entry.local}
       onSearch={() => { setJobView("local"); reload(); }} />
     <CellCandidateFilters cell={cell} settings={settings} change={changeFilters} />

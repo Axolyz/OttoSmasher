@@ -3014,5 +3014,14 @@
   "voices.transitionIssue.uncertain-consonant-start": "Aligned consonant start may be early",
   "voices.transitionIssue.speaker-uncertain": "Speaker unconfirmed",
   "voices.clTiming": "Handle gemination in score timing. Keep closure recordings here as references. The bulk search skips standalone gemination.",
-  "voices.loopConsonant": "Loop estimated consonant onset"
+  "voices.loopConsonant": "Loop estimated consonant onset",
+  "voices.transfer": "Send to HiFiShifter",
+  "voices.pick": "Select",
+  "voices.adjust": "Beat shift for this copy (ms)",
+  "voices.snap": "Copied {n}. Paste in HiFiShifter and drag to snap to the beat.",
+  "voices.copy": "Copy selected ({n})",
+  "voices.snapHint": "Paste starts at the clip start. Snap uses the saved beat of the target or final part. Adjustments apply only to this copy.",
+  "voices.retainedFilter": "Filter saved takes",
+  "voices.singleOnly": "Only single takes are available on this platform.",
+  "voices.sortPitch": "Sort by nearest MIDI pitch"
 }

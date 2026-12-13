@@ -499,6 +499,33 @@ class VoiceLibrary:
             self.edits.undo_one(edit[0])
         return self.entry(role_id, key)
 
+    def retained(self, p):
+        settings = validate_filter(p.get("filter", {}))
+        key = p["key"]
+        target = p.get("targetMidi")
+        if target is not None and not 0 <= target <= 127:
+            raise invalid("search-options")
+        takes = self.entry(p["roleId"], key)["takes"]
+        items = [t for t in takes if not settings or t["raw"] and passes(t["raw"], key, settings, {"minMs": 0, "minConsonantMs": 0})]
+        if target is not None:
+            def distance(t):
+                pitch = (t["raw"] or {}).get("midi")
+                return abs(target - pitch) if pitch is not None else math.inf
+            items.sort(key=distance)
+        return items
+
+    def handoff(self, p):
+        from .voice_handoff import export
+        cell = self.entry(p["roleId"], p["key"])
+        _version(cell, p["version"], cell["id"])
+        by_id = {t["id"]: t for t in cell["takes"]}
+        chosen = []
+        for ref in p["takes"]:
+            take = _required(by_id.pop(ref["takeId"], None), ref["takeId"])
+            _version({"version": take["revision"]}, ref["revision"], take["id"])
+            chosen.append((take, ref.get("adjustMs", 0)))
+        return export(self, p["roleId"], p["key"], chosen)
+
     def audition(self, p):
         role_id, key = p["roleId"], p["key"]
         self._role(role_id)
@@ -530,18 +557,16 @@ class VoiceLibrary:
             return {"audio": {"assetId": raw["assetId"], "start": start, "end": end}, "render": None}
         return {"audio": None, "render": self._render(parts, mode == "loop")}
 
-    def _render(self, parts, loop):
+    def _mix(self, parts):
         import numpy as np
         from scipy.signal import resample_poly
 
         rate = 44100
-        plan = hashlib.sha1(dumps(["voice-library", 1, parts, loop]).encode()).hexdigest()
-        path = self.rhythm.render_dir / f"{plan}.wav"
         decoded = []
         for p in parts:
             raw = p["raw"]
-            self._validate_raw(raw, media=True, retained=bool(raw.get("soundKey")))
-            pcm, sr, media = self.rhythm._audio(raw["assetId"], raw["start"], raw["end"]) if not path.is_file() else (None, rate, None)
+            self._validate_raw(raw, media=True, retained=True)
+            pcm, sr, media = self.rhythm._audio(raw["assetId"], raw["start"], raw["end"])
             if media:
                 asset_store.check_media(media)
             if pcm is not None:
@@ -550,21 +575,32 @@ class VoiceLibrary:
                     mono = mono.mean(axis=1)
                 divisor = math.gcd(sr, rate)
                 decoded.append(resample_poly(mono, rate // divisor, sr // divisor) * 10 ** (p.get("gainDb", 0) / 20))
-        if decoded:
-            out, first_join = decoded[0], len(decoded[0])
-            for pcm, p in zip(decoded[1:], parts[1:]):
-                n = min(round(rate * p.get("joinMs", 0) / 1000), len(out), len(pcm))
-                if n:
-                    blend = np.arange(n, dtype=np.float32) / n
-                    out = np.concatenate((out[:-n], out[-n:] * (1 - blend) + pcm[:n] * blend, pcm[n:]))
-                else:
-                    out = np.concatenate((out, pcm))
+        offsets = [0]
+        out, first_join = decoded[0], len(decoded[0])
+        for pcm, p in zip(decoded[1:], parts[1:]):
+            n = min(round(rate * p.get("joinMs", 0) / 1000), len(out), len(pcm))
+            offsets.append(len(out) - n)
+            if n:
+                blend = np.arange(n, dtype=np.float32) / n
+                out = np.concatenate((out[:-n], out[-n:] * (1 - blend) + pcm[:n] * blend, pcm[n:]))
+            else:
+                out = np.concatenate((out, pcm))
+        return np.clip(out, -1, 1)[:, None], rate, first_join, offsets
+
+    def _render(self, parts, loop):
+        plan = hashlib.sha1(dumps(["voice-library", 1, parts, loop]).encode()).hexdigest()
+        path = self.rhythm.render_dir / f"{plan}.wav"
+        if path.is_file():
+            for part in parts:
+                self._validate_raw(part["raw"], media=True, retained=True)
+        else:
+            out, rate, first_join, _ = self._mix(parts)
             if loop:
                 out = out[max(0, first_join - rate // 8):first_join + rate // 6]
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_suffix(f".{new_id()}.tmp")
             try:
-                wavfile.save_wav24(tmp, np.clip(out, -1, 1)[:, None], rate)
+                wavfile.save_wav24(tmp, out, rate)
                 os.replace(tmp, path)
             finally:
                 tmp.unlink(missing_ok=True)

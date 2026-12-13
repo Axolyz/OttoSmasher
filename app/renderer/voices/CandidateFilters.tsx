@@ -8,7 +8,8 @@ import s from "./VoiceLibrary.module.css";
 
 export type CandidateSettings = { filter?: VoiceLibraryFilter; cellFilters?: Record<string, VoiceLibraryFilter> };
 
-export function CandidateFilterFields({ value, inherited, change, kind }: {
+export function CandidateFilterFields({ value, inherited, change, kind, saved }: {
+  saved?: boolean;
   value: VoiceLibraryFilter;
   inherited?: VoiceLibraryFilter;
   change: (value: VoiceLibraryFilter) => void;
@@ -23,7 +24,7 @@ export function CandidateFilterFields({ value, inherited, change, kind }: {
         else next[name] = n;
         change(next);
       }} label={t(`voices.candidateFilter.${name}`)}
-      placeholder={inherited?.[name] == null ? fallback : String(inherited[name])} min={0} max={5000}
+      placeholder={saved ? "—" : inherited?.[name] == null ? fallback : String(inherited[name])} min={0} max={5000}
       testId={`voice-library-filter-${name}`} />
     </label>;
   const consonant = kind === "vc" || kind === "consonant";
