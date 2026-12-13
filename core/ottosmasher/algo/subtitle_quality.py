@@ -83,6 +83,9 @@ def classify(edge: dict[str, Any] | None, gap: int | None) -> tuple[str, int]:
     spill = min(edge["outsideMs"], edge["activeMs"])
     if spill >= 20:
         if gap is not None and gap < 40:
+            # 非重叠的接话可能把一句的尾音划给下一句，优先复听。实际重叠沿用原分档。
+            if gap >= 0:
+                return "shared", 3
             return "shared", 2 if spill >= 60 else 1
         return "cut", 3 if spill >= 80 else 2 if spill >= 40 else 1
     # 爆破、音节间的短暂低谷可能刚好压在边界上。单侧证据不足以认定连续截音。

@@ -114,7 +114,7 @@ def test_shared_boundary_and_low_level_noise():
     db = np.full(800, -75.0)
     db[40:220] = -22
     edge = qc.boundary(db, 2, 1, False)
-    assert qc.classify(edge, 0) == ("shared", 2)
+    assert qc.classify(edge, 0) == ("shared", 3)
     assert qc.classify(edge, 1000) == ("cut", 3)
     assert qc.classify(qc.boundary(db, 2.25, 1, False), None) == ("clear", 0)
     assert qc.boundary(db, 0, 1, True)["outsideDb"] is None
@@ -192,9 +192,24 @@ def test_oped_filters_only_wholly_contained_lines(db, tmp_path, service):
 
 
 @pytest.mark.parametrize("gap,ms,expected", [
-    (0, 20, ("shared", 1)), (35, 20, ("shared", 1)), (39, 60, ("shared", 2)),
+    (-1, 20, ("shared", 1)), (-1, 60, ("shared", 2)),
+    (0, 20, ("shared", 3)), (35, 20, ("shared", 3)), (39, 60, ("shared", 3)),
     (40, 60, ("cut", 2)), (20, 10, ("clear", 0)),
 ])
 def test_shared_boundary_is_local_not_proof_of_a_turn(gap, ms, expected):
     edge = {"silent": False, "quietMs": 0, "outsideMs": ms, "activeMs": 120}
     assert qc.classify(edge, gap) == expected
+
+
+def test_near_turn_prioritizes_both_lines_and_keeps_listening(db, tmp_path, service):
+    sid, _, _ = setup(db, tmp_path, [(0.8, 1.5, "a"), (1.52, 2.2, "b")])
+    q, finish = service
+    mix, _ = track(db, sid, tmp_path)
+    q.configure(sid, mix)
+    finish()
+    rows = q.scan(sid, "wide")["rows"]
+    assert rows[0]["tail"]["reason"] == rows[1]["head"]["reason"] == "shared"
+    q.listened(sid, [rows[0]["token"]], True)
+    strong = q.scan(sid, "strong")
+    assert (strong["selected"], strong["selectedListened"], strong["remaining"]) == (2, 1, 1)
+    assert [r["token"] for r in strong["rows"]] == [r["token"] for r in rows]
