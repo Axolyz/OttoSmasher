@@ -117,7 +117,7 @@ export function SourceViewer(props: {
   const jump = useApp((st) => st.sourceJump);
   const voiceSourcePage = useApp((st) => st.voiceSourcePage);
   const setJump = useApp((st) => st.setSourceJump);
-  const pendingZoom = useRef<(Sel & { zoom: boolean; track?: string | null }) | null>(null);
+  const pendingZoom = useRef<(Sel & { zoom: boolean; track?: string | null; play?: boolean }) | null>(null);
   const [zoomNonce, setZoomNonce] = useState(0);
   const [highlight, setHighlight] = useState<string | null>(null);
   useEffect(() => {
@@ -415,11 +415,15 @@ export function SourceViewer(props: {
     if (z.track && z.track !== asset.id) { pendingZoom.current = null; return; }
     if (z.track && loaded !== z.track) return;
     pendingZoom.current = null;
-    // 等时间线完成原片切换，再应用跳转范围
-    setTimeout(() => {
-      if (z.zoom) tl.current?.zoomTo(z.a, z.b);
+    // 定位和整句播放互斥。只有时间线缩放要等下一轮，延迟 seek 会清除随后设置的句末截停。
+    if (z.play) {
+      const from = Math.max(cov[0], z.a), to = Math.min(cov[1], z.b);
+      if (from >= to) return void outOfCover();
+      window.otto.player.playRange(from, to);
+    } else {
       window.otto.player.seek(z.a);
-    }, 0);
+    }
+    if (z.zoom) setTimeout(() => tl.current?.zoomTo(z.a, z.b), 0);
   }, [asset, zoomNonce, loaded]);
   const audioStreams = (detail?.streams ?? []).filter((x) => x.kind === "audio");
   const playing = state?.playing ?? false;
@@ -723,11 +727,11 @@ export function SourceViewer(props: {
                 const g = segs.find((seg) => seg.id === id);
                 if (g) segMenu.open({ clientX: at.x, clientY: at.y }, objectMenu([g], [], at, null));
               }}
-              onLocate={(g, aid) => {
+              onLocate={(g, aid, play) => {
                 if (aid && !assets.some((a) => a.id === aid)) return outOfCover();
                 if (aid) setAssetSel(aid);
                 setSel({ a: g.start, b: g.end });
-                pendingZoom.current = { a: g.start, b: g.end, zoom: true, track: aid };
+                pendingZoom.current = { a: g.start, b: g.end, zoom: true, track: aid, play };
                 setZoomNonce((n) => n + 1);
               }}
               onPlay={(a, b) => {

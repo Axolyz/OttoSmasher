@@ -8,6 +8,8 @@
 
 已入库的台词用 `subtitleQuality.scan` 查看句首和句尾。对照句内留白、越界声音和相邻间隔试听。弱起音可能被算进留白，先听清楚再决定是否修改。
 
+遇到 `shared` 时，先听清邻句和背景声。它只说明间隔不足 40 毫秒且边界两侧各有至少 20 毫秒连续有声，不能确定声音归属。 补句先用 `segments.checkAdd` 查重叠。确认同时发声时，给 `segments.add` 传 `resolve: "keep"` 保留原段。可用 `speakers` 字符串数组一并写入说话人。只有明确要删旧段或缩短旧段时才用 `replace` 或 `cut`。
+
 ## 修一句的边界
 
 1. 用带词时间的转写（例如 audio-mcp 的 `audio_transcribe`）或音量起止，粗定位语音，再结合整句与相邻对白核对边界。从导出文件得到的时间，按它的 `mapping` 换回原片（`otto guide export`）。

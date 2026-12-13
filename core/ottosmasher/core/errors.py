@@ -208,7 +208,7 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     # ---- 节奏与卡拍（规格 09 §9.2–§9.5）
     # ---- 文本层、音效提示、建采样（所有者 2026-10-09）
     "segment-not-found": (("id",), "No such text segment (or it was deleted)."),
-    "segment-overlap": (("n", "canCut"), "The new segment overlaps existing segments; choose replace, cut or cancel."),
+    "segment-overlap": (("n", "canCut"), "The new segment overlaps existing segments. Choose keep, replace, cut or cancel."),
     "segment-invalid": (("reason",), "The segment operation is invalid (split point outside the segment, merge needs two segments)."),
     "sample-plan-invalid": (("field",), "The sample plan request is invalid."),
     "current-project-unset": ((), "No current project is selected."),

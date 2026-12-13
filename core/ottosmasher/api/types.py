@@ -1817,6 +1817,7 @@ class RangeTagRow(TypedDict):
 
 class SubtitleQualityParams(TypedDict):
     sourceId: str
+    includeOped: NotRequired[bool | None]
     level: NotRequired[Literal["wide", "normal", "strong", "all"] | None]
 
 
@@ -1851,6 +1852,7 @@ class SubtitleEndpoint(TypedDict):
 
 class SubtitleQualityRow(TypedDict):
     id: str
+    oped: Literal["OP", "ED"] | None
     ordinal: int
     version: int
     text: str
@@ -1951,7 +1953,8 @@ class SegmentAddParams(TypedDict):
     start: float
     end: float
     text: str
-    resolve: NotRequired[Literal["replace", "cut"] | None]
+    resolve: NotRequired[Literal["keep", "replace", "cut"] | None]
+    speakers: NotRequired[list[str] | None]
 
 
 class SegmentAdded(TypedDict):

@@ -8,6 +8,8 @@
 
 库内任务在修改前后都读 `subtitleQuality.scan`。先核对检测轨和两类端点覆盖，再查本档疑点，抽查未报警处。只对已听的行提交 `subtitleQuality.listened`。分别报告覆盖、当前范围已听及全片未听的疑点。缺轨、失败或端点未测要明确列出。参数见 `otto guide prepare`。
 
+整句处于同一个片头片尾区间时，行的 `oped` 为 OP 或 ED，默认不进 `selected`，跨界句照常筛选。要听完整一集，给 `subtitleQuality.scan` 同时传 `level: "all"` 和 `includeOped: true`。展开不影响检测覆盖和全集疑点。
+
 ## 按选定精度核对
 
 检查句子首尾、先后换人及重叠，也看看没有静音间隙的相邻发言。筛查办法和阈值根据素材选择；精细档核完发现的全部可疑项，并按场景抽查其他条目。

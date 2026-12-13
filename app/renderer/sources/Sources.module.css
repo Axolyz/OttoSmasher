@@ -126,6 +126,7 @@
 /* 窄台本（≤ 280 px，列表收成两列）：台词占满第二行，不挤进时间那一列（所有者 2026-10-12：台本右边空掉一大片） */
 @container (max-width: 280px) { .segText { grid-column: 1 / -1; } }
 .segFlags { margin-left: 6px; color: var(--accent2); font-size: var(--fs-xs); white-space: nowrap; }
+.overlapActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .overlapList { margin: 4px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
 /* 导入预览：状态（+ 强制替换）与碰到的已有对象 */
 .statusCell { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; min-width: 0; }

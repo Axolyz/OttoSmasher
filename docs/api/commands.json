@@ -1461,7 +1461,7 @@
    "name": "segments.add",
    "effect": "write",
    "layer": "library",
-   "summary": "Add a typed segment to the text layer (replace or cut overlapping ones when asked).",
+   "summary": "Add a typed line with optional speakers. Explicitly keep, replace or trim overlapping lines.",
    "params": {
     "$ref": "#/$defs/SegmentAddParams"
    },
@@ -4105,7 +4105,7 @@
     "n",
     "canCut"
    ],
-   "summary": "The new segment overlaps existing segments; choose replace, cut or cancel."
+   "summary": "The new segment overlaps existing segments. Choose keep, replace, cut or cancel."
   },
   {
    "code": "selftest-failed",
@@ -14121,6 +14121,7 @@
       {
        "enum": [
         "cut",
+        "keep",
         "replace"
        ]
       },
@@ -14131,6 +14132,19 @@
     },
     "sourceId": {
      "type": "string"
+    },
+    "speakers": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "start": {
      "type": "number"
@@ -18327,6 +18341,16 @@
    "title": "SubtitleQualityParams",
    "type": "object",
    "properties": {
+    "includeOped": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "level": {
      "anyOf": [
       {
@@ -18457,6 +18481,19 @@
     "listened": {
      "type": "boolean"
     },
+    "oped": {
+     "anyOf": [
+      {
+       "enum": [
+        "ED",
+        "OP"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "ordinal": {
      "type": "integer"
     },
@@ -18494,6 +18531,7 @@
     "head",
     "id",
     "listened",
+    "oped",
     "ordinal",
     "rank",
     "selected",

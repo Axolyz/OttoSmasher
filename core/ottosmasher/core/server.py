@@ -353,7 +353,7 @@ class Core:
           lambda p: self.subtitles.import_many(list(p["items"])))
         r("subtitleQuality.scan", "read", T.SubtitleQualityParams, T.SubtitleQualityResult,
           "Check subtitle endpoints on one source. Return every row, evidence, filtered scope and listening coverage.",
-          lambda p: self.quality.scan(p["sourceId"], p.get("level") or "normal"), layer="library")
+          lambda p: self.quality.scan(p["sourceId"], p.get("level") or "normal", bool(p.get("includeOped"))), layer="library")
         r("subtitleQuality.configure", "write", T.SubtitleQualityTrackParams, None,
           "Select an original stream for subtitle checks or null to follow default vocals. Retry a failed measurement.",
           lambda p: self.quality.configure(p["sourceId"], p["mixId"]), layer="library")
@@ -370,8 +370,8 @@ class Core:
           lambda p: text_layer_mod.get_segment(self.conn, p["id"]))
         r("segments.checkAdd", "read", T.SegmentRangeParams, T.SegmentAddCheck, "Which segments a new typed segment would overlap, and whether cut is possible.",
           lambda p: self.text.check_add(p["sourceId"], float(p["start"]), float(p["end"])))
-        r("segments.add", "write", T.SegmentAddParams, T.SegmentAdded, "Add a typed segment to the text layer (replace or cut overlapping ones when asked).",
-          lambda p: self.text.add_segment(p["sourceId"], float(p["start"]), float(p["end"]), str(p["text"]), p.get("resolve")))
+        r("segments.add", "write", T.SegmentAddParams, T.SegmentAdded, "Add a typed line with optional speakers. Explicitly keep, replace or trim overlapping lines.",
+          lambda p: self.text.add_segment(p["sourceId"], float(p["start"]), float(p["end"]), str(p["text"]), p.get("resolve"), p.get("speakers")))
         r("segments.split", "write", T.SegmentSplitParams, T.SegmentsSplit, "Split a segment (old one deleted, two new protected segments).",
           lambda p: self.text.split(p["id"], int(p["version"]), float(p["at"]), str(p["left"]), str(p["right"])))
         r("segments.merge", "write", T.SegmentMergeParams, T.SegmentAdded, "Merge segments into one new protected segment.",

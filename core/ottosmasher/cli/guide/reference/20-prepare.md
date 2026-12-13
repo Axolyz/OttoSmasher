@@ -64,6 +64,9 @@ otto call subtitleQuality.listened '{"sourceId":"SOURCE","tokens":["TOKEN"],"lis
 - `rows` includes every line. Filter by `selected` for the requested level. Use `strong` for strong evidence, `normal` for standard screening (default), `wide` for all flags and `all` for every line. Times are source seconds. Both `head` and `tail` give gapMs (negative for overlap), outsideSource, reason and measurement (null when unchecked). Check the actual `assetId` and use the mapping when exporting. Simultaneous speech can be legitimate.
 - Report `selectedListened/selected` in scope, `flagged` for the whole source and `remaining` for unheard flagged lines. Send non-null tokens of lines actually heard to `subtitleQuality.listened`. Pass false to clear. A stale token rejects the batch. Refresh and review the changed evidence. Listening leaves flags visible. Use `edits.preview` and `edits.apply` for changes and check the line and neighbours again. Leave external subtitles untouched.
 
+- Lines fully within a single opening or ending range have `oped` set to OP or ED and default to unselected. Lines crossing a range boundary stay eligible. For a whole episode pass both `level: "all"` and `includeOped: true` to `subtitleQuality.scan`. This leaves coverage and total flags unchanged.
+- For `shared`, listen for adjacent speech and background voices. The gap is under 40 ms with at least 20 ms of continuous sound on each side of the boundary. This cannot identify the speaker. Check for overlap with `segments.checkAdd`. For confirmed simultaneous speech pass `resolve: "keep"` to `segments.add` to retain the original lines. Supply speaker names in the optional `speakers` string array. Use `replace` or `cut` only when deletion or trimming is intended.
+
 ## The prep checklist
 
 `sources.prep {"id"}` returns seven status items (each with `ok`). It is a status summary: no fixed order, and no item is mandatory (sources without subtitles are normal):

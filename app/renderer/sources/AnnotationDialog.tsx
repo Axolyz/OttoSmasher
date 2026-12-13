@@ -1,12 +1,12 @@
 // 原片上的时间对象的编辑框（所有者 2026-10-09：文本层的段 / 音效提示 / 区段标签各做一件事）。一次保存 = 一次可撤销的编辑；任何变化都不移动已有采样（R4.11）。
 // - 段（说了什么，给分析）：文本（= 对齐文本，保留换行）、说话人、开始/结束；删除；写明“这段被 N 个采样使用，修改会影响它们”（P13）与两个受保护标记；
-//   添加台词（手输段）：与已有段重叠时让用户选替换 / 切开（只在每个重叠段都只从一侧伸进来时可用）/ 取消；拆分：在某个时刻切成两段、两边的文字由用户分。
+//   添加台词（手输段）：与已有段重叠时让用户选保留 / 替换 / 切开（只在每个重叠段都只从一侧伸进来时可用）/ 取消；拆分：在某个时刻切成两段、两边的文字由用户分。
 // - 音效提示（给人工拣选）：文字、开始/结束；删除；也能手动新增（算受保护）。
 // - 区段标签（时间上的属性，用户显式画的）：标签、说明、作用域（原片 / 人声 / 音效）、开始/结束；删除。
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CoreFailure, call } from "../api/core";
-import type { EditBatch, RangeTagRow, SegmentAddCheck, SfxHint, TextSegment } from "../api/types";
+import type { EditBatch, RangeTagRow, SegmentAddCheck, SegmentAddParams, SfxHint, TextSegment } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Chips, Segmented } from "../components/Controls";
 import { TextArea, TextField, TimeField } from "../components/Fields";
@@ -86,6 +86,9 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
     }
   }, [tg]);
 
+  // 改变待补录的时间后，旧的重叠列表不再适用。
+  useEffect(() => setCheck(null), [range.a, range.b]);
+
   const addDraft = () => {
     const v = draft.trim();
     if (!v) return;
@@ -108,7 +111,8 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
     }
   };
 
-  const addSegment = async (resolve: "replace" | "cut" | null) => {
+  const names = draft.trim() && !speakers.includes(draft.trim()) ? [...speakers, draft.trim()] : speakers;
+  const addSegment = async (resolve: SegmentAddParams["resolve"]) => {
     if (tg?.mode !== "create-segment") return;
     setBusy(true);
     try {
@@ -119,7 +123,7 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
           return;
         }
       }
-      const r = await call("segments.add", { sourceId: tg.sourceId, start: range.a, end: range.b, text, resolve });
+      const r = await call("segments.add", { sourceId: tg.sourceId, start: range.a, end: range.b, text, resolve, speakers: names });
       toast({ text: t("seg.added"), action: { label: t("common.undo"), run: () => void undo() } });
       if (r.id) props.onSegmentAdded?.(r.id);
       props.onClose();
@@ -154,7 +158,6 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
     }
     if (tg.mode === "create-segment") return void addSegment(null);
     if (tg.mode === "edit-segment") {
-      const names = extra && !speakers.includes(extra) ? [...speakers, extra] : speakers;
       const a = tg.seg;
       const fields: Record<string, unknown> = {};
       if (text.trim() !== a.text) fields.text = text;
@@ -264,11 +267,14 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
               <li key={c.id} lang="ja" data-user-data="">{`${clock(c.start)}–${clock(c.end)} ${c.text.replace(/\n/g, " ")}`}</li>
             ))}
           </ul>
-          <div className={s.inline}>
-            <Button size="sm" variant="primary" onPress={() => void addSegment("replace")} isDisabled={busy} data-testid="seg-replace">
+          <div className={s.overlapActions}>
+            <Button size="sm" variant="primary" onPress={() => void addSegment("keep")} isDisabled={busy || !canSave} data-testid="seg-keep">
+              {t("seg.keep")}
+            </Button>
+            <Button size="sm" variant="flat" onPress={() => void addSegment("replace")} isDisabled={busy || !canSave} data-testid="seg-replace">
               {t("seg.replace")}
             </Button>
-            <Button size="sm" variant="flat" onPress={() => void addSegment("cut")} isDisabled={busy || !check.canCut} title={check.canCut ? undefined : t("seg.cutUnavailable")} data-testid="seg-cut">
+            <Button size="sm" variant="flat" onPress={() => void addSegment("cut")} isDisabled={busy || !canSave || !check.canCut} title={check.canCut ? undefined : t("seg.cutUnavailable")} data-testid="seg-cut">
               {t("seg.cut")}
             </Button>
             <Button size="sm" variant="flat" onPress={() => setCheck(null)} data-testid="seg-cancel">

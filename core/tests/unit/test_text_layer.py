@@ -232,3 +232,17 @@ def test_regenerate_speakers_many_is_one_undoable_edit(db, tmp_path):
     assert db.execute("SELECT COUNT(*) FROM edit").fetchone()[0] == before + 1
     assert [x[0] for x in db.execute("SELECT speakers FROM text_segment WHERE deleted=0")] == ["[]", "[]"]
     assert layer.regenerate_speakers_many([sa, sb]) == {"changed": 0, "editId": None}
+
+
+def test_add_parallel_line_preserves_dialogue_and_speakers(db, tmp_path):
+    sid, edits, layer = setup(db, tmp_path, [(1, 4, "（結衣）あ")])
+    before = tl.list_for_source(db, sid)["segments"]
+    assert not layer.check_add(sid, 1.5, 2)["canCut"]
+    with pytest.raises(CoreError, match="segment-overlap"):
+        layer.add_segment(sid, 1.5, 2, "えっ")
+    added = layer.add_segment(sid, 1.5, 2, "えっ", resolve="keep", speakers=["京子"])
+    original, other = tl.list_for_source(db, sid)["segments"]
+    assert original == before[0]
+    assert other["id"] == added["id"] and other["speakers"] == ["京子"]
+    edits.undo()
+    assert tl.list_for_source(db, sid)["segments"] == before

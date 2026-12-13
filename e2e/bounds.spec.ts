@@ -7,7 +7,7 @@ import { launch, refreshLists } from "./helpers";
 
 // 编辑段的边界（UI_PLAN §3.1、03 §3.5.4、R4.11）、新增区段标签、编辑段文本（✎）、添加台词与已有段重叠时「切开」、本地标签提升为区段标签（R5.6）
 type R<T> = { r: T };
-type Seg = { id: string; start: number; end: number; text: string; edited: boolean };
+type Seg = { id: string; start: number; end: number; text: string; speakers: string[]; edited: boolean };
 type Tag = { id: string; start: number; end: number; tags: string[]; scope: string };
 const layer = async (page: Page, sid: string) =>
   ((await page.evaluate(async (s) => window.otto.core.request("textLayer.list", { sourceId: s }), sid)) as R<{ segments: Seg[]; tags: Tag[] }>).r;
@@ -103,6 +103,20 @@ test("边界编辑、区段标签、编辑段文本、添加台词切开、提�
   await expect
     .poll(async () => (await anns(page, sid)).map((a) => `${a.text}:${a.start.toFixed(1)}-${a.end.toFixed(1)}`))
     .toEqual(["あー:1.0-2.0", "い:2.0-2.8", "う:2.8-3.5"]);
+
+  // 真实抢话保留原段。说话人和新增的台词一起保存，撤销只撤这一句。
+  await page.mouse.click(await xOf(6.5), y, { button: "right" });
+  await menu.getByTestId("menu-add-seg").click();
+  await dlg.getByTestId("seg-text").fill("えっ");
+  await dlg.getByTestId("ann-tag-input").fill("京子");
+  await dlg.getByTestId("ann-tag-input").press("Enter");
+  await dlg.getByTestId("ann-save").click();
+  await dlg.getByTestId("seg-keep").click();
+  await expect.poll(async () => (await anns(page, sid)).map((a) => a.text).sort()).toEqual(["あー", "い", "う", "えっ"]);
+  const added = (await anns(page, sid)).find((a) => a.text === "えっ")!;
+  expect(added.speakers).toEqual(["京子"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await anns(page, sid)).map((a) => a.text)).toEqual(["あー", "い", "う"]);
 
   // 5) 采样上加本地标签 → 提升为区段标签：本地标签消失、有效标签仍在（来自区段）；撤销后恢复
   await page.evaluate(async (s) => {

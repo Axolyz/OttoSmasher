@@ -167,3 +167,34 @@ def test_restart_reuses_track_and_listening(db, tmp_path, service):
         assert not result["audioChecked"] and not result["rows"][0]["listened"]
     finally:
         fresh.shutdown()
+
+
+def test_oped_filters_only_wholly_contained_lines(db, tmp_path, service):
+    from ottosmasher.core.clock import new_id, now_iso
+
+    sid, _, _ = setup(db, tmp_path, [(1, 2, "a"), (3, 4, "b"), (5, 6, "c")])
+    q, finish = service
+    mix, _ = track(db, sid, tmp_path)
+    q.configure(sid, mix)
+    finish()
+    q.listened(sid, [q.scan(sid)["rows"][0]["token"]], True)
+    before = q.scan(sid, "all")
+    for kind, start, end in [("OP", 1, 3.5), ("ED", 5, 6)]:
+        db.execute("INSERT INTO oped(id,source_id,kind,start,end,origin,created_at,updated_at) VALUES(?,?,?,?,?,'manual',?,?)",
+                   (new_id(), sid, kind, start, end, now_iso(), now_iso()))
+    after = q.scan(sid, "all")
+    assert [(r["oped"], r["selected"]) for r in after["rows"]] == [("OP", False), (None, True), ("ED", False)]
+    assert (after["selected"], after["selectedListened"]) == (1, 0)
+    for key in ("flagged", "remaining", "audioChecked", "timelineChecked", "totalEndpoints"):
+        assert after[key] == before[key]
+    shown = q.scan(sid, "all", include_oped=True)
+    assert (shown["selected"], shown["selectedListened"]) == (3, 1)
+
+
+@pytest.mark.parametrize("gap,ms,expected", [
+    (0, 20, ("shared", 1)), (35, 20, ("shared", 1)), (39, 60, ("shared", 2)),
+    (40, 60, ("cut", 2)), (20, 10, ("clear", 0)),
+])
+def test_shared_boundary_is_local_not_proof_of_a_turn(gap, ms, expected):
+    edge = {"silent": False, "quietMs": 0, "outsideMs": ms, "activeMs": 120}
+    assert qc.classify(edge, gap) == expected
