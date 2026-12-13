@@ -354,6 +354,12 @@ class Core:
         r("subtitleQuality.scan", "read", T.SubtitleQualityParams, T.SubtitleQualityResult,
           "Check subtitle endpoints on one source. Return every row, evidence, filtered scope and listening coverage.",
           lambda p: self.quality.scan(p["sourceId"], p.get("level") or "normal", bool(p.get("includeOped"))), layer="library")
+        r("subtitleQuality.preview", "read", T.SubtitleTimingPreviewParams, T.SubtitleTimingPreview,
+          "Recheck draft source-time bounds, neighbours, overlaps and phoneme impacts without changing the library.",
+          lambda p: self.quality.preview(self.edits, p["sourceId"], p["drafts"]), layer="library")
+        r("subtitleQuality.apply", "write", T.SubtitleTimingApplyParams, T.SubtitleTimingApplied,
+          "Apply a reviewed subtitle timing preview as one undoable edit. Reject stale evidence.",
+          lambda p: self.quality.apply(self.edits, p["sourceId"], p["drafts"], p["previewToken"]), layer="library")
         r("subtitleQuality.configure", "write", T.SubtitleQualityTrackParams, None,
           "Select an original stream for subtitle checks or null to follow default vocals. Retry a failed measurement.",
           lambda p: self.quality.configure(p["sourceId"], p["mixId"]), layer="library")

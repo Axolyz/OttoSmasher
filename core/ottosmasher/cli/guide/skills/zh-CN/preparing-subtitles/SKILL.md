@@ -11,6 +11,8 @@ description: "为 OttoSmasher 准备字幕：清洗文字、修正时间、拆�
 
 如果任务是校对已经入库的台词，直接从 `subtitleQuality.scan` 开始，按 `references/verification.md` 核对覆盖。只改库内台词，跳过下面的文件制作和导入步骤。
 
+库内微调按 `references/retiming.md` 先调用 `subtitleQuality.preview`，听审确认后用 `subtitleQuality.apply` 提交。
+
 ## 范围与精度
 
 沿用用户要求和适用偏好；精度还没定时，按 `otto guide workflow` 问一次快速／标准／精细。这会决定核验范围和投入，细节见 `references/verification.md`。

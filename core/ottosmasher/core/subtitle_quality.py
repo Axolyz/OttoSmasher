@@ -14,10 +14,10 @@ import numpy as np
 
 from ..algo import subtitle_quality as qc
 from ..domain.mapping import FileWindow, Mapping
-from ..domain.overlap import contains
+from ..domain.overlap import contains, overlaps
 from ..store.db import transaction
 from . import assets
-from .edits import dumps, loads
+from .edits import EditService, dumps, loads
 from .errors import CoreError
 
 
@@ -201,13 +201,37 @@ class SubtitleQuality:
         self.edges.move_to_end(key)
         return self.edges[key]
 
-    def scan(self, sid: str, level: str = "normal", include_oped: bool = False) -> dict:
+    @staticmethod
+    def _suggest(audio: tuple, at: float, other: float, head: bool, gap: int | None,
+                 edge: dict, reason: str) -> float | None:
+        if reason not in ("cut", "padding") or (gap is not None and gap < 40):
+            return None
+        _, mapping, win, db = audio
+        try:
+            target = qc.suggest(db, win.to_file(mapping.to_local(at)), win.to_file(mapping.to_local(other)),
+                                head, edge, reason)
+            if target is None:
+                return None
+            proposed = round(mapping.to_source(win.to_local(target)), 6)
+        except CoreError:
+            return None
+        # 余量不能挤进下一句或制造新的接话疑点。
+        extension = (at - proposed if head else proposed - at) * 1000
+        if gap is not None and gap - extension < 40:
+            return None
+        return proposed
+
+    def scan(self, sid: str, level: str = "normal", include_oped: bool = False,
+             *, overrides: dict[str, dict] | None = None) -> dict:
         """所有计数都从同一份当前快照取。筛选只改变 selected，不影响证据、覆盖或听审。"""
         src = self._source(sid)
         rows = self.conn.execute(
             "SELECT t.id,t.start,t.end,t.text,t.version,l.evidence FROM text_segment t "
             "LEFT JOIN subtitle_listened l ON l.segment_id=t.id WHERE t.source_id=? AND t.deleted=0 "
             "ORDER BY t.start,t.end,t.id", (sid,)).fetchall()
+        if overrides:
+            rows = [dict(r) | overrides.get(r["id"], {}) for r in rows]
+            rows.sort(key=lambda r: (r["start"], r["end"], r["id"]))
         status, error, audio = self._audio(sid, src) if rows else ("empty", None, None)
         # 听审只收起整句落在同一个已登记 OP/ED 内的台词，跨界对白仍参与筛选。
         opeds = self.conn.execute("SELECT start,end,kind FROM oped WHERE source_id=? AND deleted=0", (sid,)).fetchall()
@@ -219,6 +243,8 @@ class SubtitleQuality:
             oped = next((kind for lo, hi, kind in opeds if contains(lo, hi, a, b)), None)
             after = rows[i + 1]["start"] if i + 1 < len(rows) else None
             gaps = [_gap(a, prev_end), _gap(after, b)]
+            # 短句可能整个落在前一句里，单看句尾和下一句的间隔会漏掉重叠。
+            isolated = all(g is None or g >= 0 for g in gaps)
             prev_end = max(prev_end, b) if prev_end is not None else b
             edges = []
             rank = 0
@@ -233,7 +259,11 @@ class SubtitleQuality:
                     rank = max(rank, 3 if gap <= -100 else 2)
                 if outside:
                     rank = 3
-                edges.append({"outsideSource": outside, "gapMs": gap, "reason": reason, "measurement": edge})
+                target = None
+                if isolated and edge and not outside:
+                    target = self._suggest(audio, at, other, head, gap, edge, reason)
+                edges.append({"outsideSource": outside, "gapMs": gap, "reason": reason, "measurement": edge,
+                              "suggestedAt": target})
             token = digest([audio[0], r["id"], a, b, r["text"], gaps]) if all(e["measurement"] for e in edges) else None
             items.append({"id": r["id"], "ordinal": i + 1, "version": r["version"], "text": r["text"], "start": a, "end": b,
                           "head": edges[0], "tail": edges[1], "rank": rank, "oped": oped,
@@ -241,11 +271,71 @@ class SubtitleQuality:
                           "token": token, "listened": bool(token and token == r["evidence"])})
         if status == "ready" and checked < 2 * len(items):
             status = "partial"
+        # 两端独立外扩也可能挤占同一个间隙。这时两边都交给听审。
+        for left, right in zip(items, items[1:]):
+            a, b = left["tail"]["suggestedAt"], right["head"]["suggestedAt"]
+            if a is not None and b is not None and b - a < 0.04:
+                left["tail"]["suggestedAt"] = right["head"]["suggestedAt"] = None
         return {"sourceId": sid, "assetId": src["aid"], "mixId": src["mix_id"], "status": status, "error": error,
                 "timelineChecked": 2 * len(items), "audioChecked": checked, "totalEndpoints": 2 * len(items),
                 "flagged": sum(r["rank"] > 0 for r in items),
                 "selected": sum(r["selected"] for r in items), "selectedListened": sum(r["selected"] and r["listened"] for r in items),
                 "remaining": sum(r["rank"] > 0 and not r["listened"] for r in items), "rows": items}
+
+    def _plan(self, edits: EditService, sid: str, drafts: list[dict]) -> tuple[dict, dict]:
+        before = {r["id"]: r for r in self.scan(sid)["rows"]}
+        overrides, ops = {}, []
+        for draft in drafts:
+            key = draft["id"]
+            row = before.get(key)
+            if not row or row["version"] != draft["version"] or not row["token"] or row["token"] != draft["token"]:
+                raise CoreError("subtitle-evidence-changed")
+            coords = {"start": float(draft["start"]), "end": float(draft["end"])}
+            if key in overrides or all(row[k] == v for k, v in coords.items()):
+                raise CoreError("bad-request", method="subtitleQuality.preview", reason="duplicate-or-unchanged")
+            overrides[key] = coords
+            ops.append({"entity": "segment", "id": key, "version": draft["version"], "fields": coords})
+        if not ops:
+            raise CoreError("bad-request", method="subtitleQuality.preview", reason="empty")
+        batch = {"label": {"code": "segment-edit", "args": {}}, "ops": ops}
+        changes = edits.preview(batch)["changes"]
+        after = self.scan(sid, overrides=overrides)["rows"]
+        affected = [r for r in after if r["id"] in overrides or any(
+            r[k]["gapMs"] != before[r["id"]][k]["gapMs"] for k in ("head", "tail"))]
+        if any(not r["token"] for r in affected if r["id"] in overrides):
+            raise CoreError("subtitle-evidence-changed")
+
+        def pairs(rows):
+            # 比较完整交叠关系，不能只看离端点最近的一句。
+            result = set()
+            active = []
+            for r in rows:
+                active = [x for x in active if x["end"] > r["start"]]
+                for x in active:
+                    if (r["id"] in overrides or x["id"] in overrides) and overlaps(
+                            x["start"], x["end"], r["start"], r["end"]):
+                        result.add(tuple(sorted((x["id"], r["id"]))))
+                active.append(r)
+            return result
+
+        new = [list(p) for p in sorted(pairs(after) - pairs(before.values()))]
+        # 已听标记和筛选档位不改变草稿。修改对象、邻接关系、检测轨和音素影响必须与预览一致。
+        basis = [(r["id"], r["version"], before[r["id"]]["token"], r["token"]) for r in affected]
+        return batch, {"previewToken": digest([basis, changes, new]), "changes": changes,
+                       "affected": affected, "newOverlaps": new}
+
+    def preview(self, edits: EditService, sid: str, drafts: list[dict]) -> dict:
+        return self._plan(edits, sid, drafts)[1]
+
+    def apply(self, edits: EditService, sid: str, drafts: list[dict], token: str) -> dict:
+        with transaction(self.conn):
+            batch, plan = self._plan(edits, sid, drafts)
+            if token != plan["previewToken"]:
+                raise CoreError("subtitle-evidence-changed")
+            edit_id, changes = edits.apply_within(batch)
+        if edits.on_change:
+            edits.on_change(changes)
+        return {"editId": edit_id}
 
     def listened(self, sid: str, tokens: list[str], value: bool) -> None:
         current = {r["token"]: r["id"] for r in self.scan(sid)["rows"] if r["token"]}

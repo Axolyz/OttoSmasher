@@ -213,3 +213,91 @@ def test_near_turn_prioritizes_both_lines_and_keeps_listening(db, tmp_path, serv
     strong = q.scan(sid, "strong")
     assert (strong["selected"], strong["selectedListened"], strong["remaining"]) == (2, 1, 1)
     assert [r["token"] for r in strong["rows"]] == [r["token"] for r in rows]
+
+
+@pytest.mark.parametrize("head", [True, False])
+def test_suggest_only_isolated_clear_boundaries(head):
+    def suggest(db):
+        at, other = (1, 2) if head else (2, 1)
+        if not head:
+            db = db[::-1]
+        edge = qc.boundary(db, at, other, head)
+        reason, _ = qc.classify(edge, 1000)
+        return qc.suggest(db, at, other, head, edge, reason)
+
+    db = np.full(300, -80.)
+    db[115:200] = -20
+    assert suggest(db) == (1.10 if head else 1.90)
+    db[114] = -20
+    assert suggest(db) is None
+    db[114] = -48  # 弱起音
+    assert suggest(db) is None
+    db[92:200] = -20
+    assert suggest(db) == (0.87 if head else 2.13)
+    db[92] = -49
+    assert suggest(db) is None
+    db[50:200] = -20
+    assert suggest(db) is None
+
+
+def test_nested_dialogue_never_suggests_extending_inner_tail(db, tmp_path, service):
+    sid, _, _ = setup(db, tmp_path, [(0.5, 3, "outer"), (1, 2, "inner")])
+    q, finish = service
+    mix, _ = track(db, sid, tmp_path)
+    q.configure(sid, mix)
+    finish()
+    outer, inner = q.scan(sid)["rows"]
+    assert inner["tail"]["reason"] == "cut" and inner["tail"]["gapMs"] is None
+    assert all(row[side]["suggestedAt"] is None for row in (outer, inner) for side in ("head", "tail"))
+
+
+def draft(r, **times):
+    return {k: r[k] for k in ("id", "version", "token", "start", "end")} | times
+
+
+def test_timing_preview_neighbours_conflicts_apply_and_undo(db, tmp_path, service):
+    sid, edits, _ = setup(db, tmp_path, [(1, 2, "a"), (3, 4, "b"), (5, 6, "c")])
+    q, finish = service
+    mix, _ = track(db, sid, tmp_path)
+    q.configure(sid, mix)
+    finish()
+    a, b, c = q.scan(sid)["rows"]
+    assert a["head"]["suggestedAt"] == pytest.approx(0.75, abs=0.02)
+    assert b["head"]["suggestedAt"] == pytest.approx(3.25, abs=0.02)
+    q.listened(sid, [a["token"]], True)
+    changes = [draft(a, end=2.25), draft(b, start=3.25, end=5.1)]
+    p = q.preview(edits, sid, changes)
+    assert len(p["changes"]) == 2
+    assert [x["id"] for x in p["affected"]] == [a["id"], b["id"], c["id"]]
+    assert p["affected"][2]["head"]["gapMs"] == -100
+    assert p["newOverlaps"] == [sorted([b["id"], c["id"]])]
+    assert q.scan(sid)["rows"][0]["end"] == 2
+    with pytest.raises(CoreError, match="subtitle-evidence-changed"):
+        q.apply(edits, sid, changes[:1], p["previewToken"])
+    with pytest.raises(CoreError, match="bad-request"):
+        q.preview(edits, sid, changes * 2)
+    with pytest.raises(CoreError, match="edit-invalid"):
+        q.preview(edits, sid, [draft(a, end=1000)])
+    result = q.apply(edits, sid, changes, p["previewToken"])
+    current = q.scan(sid)["rows"]
+    assert not current[0]["listened"] and current[0]["end"] == 2.25 and current[1]["start"] == 3.25
+    with pytest.raises(CoreError, match="subtitle-evidence-changed"):
+        q.apply(edits, sid, changes, p["previewToken"])
+    edits.undo_one(result["editId"])
+    after = q.scan(sid)["rows"]
+    assert after[0]["listened"] and after[0]["end"] == 2 and after[1]["start"] == 3
+
+
+def test_timing_changed_neighbour_rejects_entire_batch(db, tmp_path, service):
+    sid, edits, _ = setup(db, tmp_path, [(1, 2, "a"), (3, 4, "b"), (5, 6, "c")])
+    q, finish = service
+    mix, _ = track(db, sid, tmp_path)
+    q.configure(sid, mix)
+    finish()
+    a, b, c = q.scan(sid)["rows"]
+    changes = [draft(a, start=.75), draft(b, end=4.1)]
+    p = q.preview(edits, sid, changes)
+    edits.apply({"ops": [{"entity": "segment", "id": c["id"], "version": c["version"], "fields": {"start": 4.8}}]})
+    with pytest.raises(CoreError, match="subtitle-evidence-changed"):
+        q.apply(edits, sid, changes, p["previewToken"])
+    assert q.scan(sid)["rows"][0]["start"] == 1

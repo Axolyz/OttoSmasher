@@ -62,10 +62,21 @@ otto call subtitleQuality.listened '{"sourceId":"SOURCE","tokens":["TOKEN"],"lis
 - The scan reads all live text segments including OP/ED. It follows default vocals. Only when requested, select an original full stream asset of this source with `configure`. This choice persists for this source. Pass null to follow vocals again. Repeat the current setting to retry a failed measurement.
 - `empty` means no lines, `waiting` needs a vocal track, `pending` needs more time, `partial` has unmeasured edges and `failed` supplies an error. Read again on `subtitleQuality.changed` or poll after a delay. Check for `ready` and compare both `timelineChecked` and `audioChecked` against `totalEndpoints` before reporting full coverage of these checks.
 - `rows` includes every line. Filter by `selected` for the requested level. Use `strong` for strong evidence, `normal` for standard screening (default), `wide` for all flags and `all` for every line. Times are source seconds. Both `head` and `tail` give gapMs (negative for overlap), outsideSource, reason and measurement (null when unchecked). Check the actual `assetId` and use the mapping when exporting. Simultaneous speech can be legitimate.
-- Report `selectedListened/selected` in scope, `flagged` for the whole source and `remaining` for unheard flagged lines. Send non-null tokens of lines actually heard to `subtitleQuality.listened`. Pass false to clear. A stale token rejects the batch. Refresh and review the changed evidence. Listening leaves flags visible. Use `edits.preview` and `edits.apply` for changes and check the line and neighbours again. Leave external subtitles untouched.
+- Report `selectedListened/selected` in scope, `flagged` for the whole source and `remaining` for unheard flagged lines. Send non-null tokens of lines actually heard to `subtitleQuality.listened`. Pass false to clear. A stale token rejects the batch. Refresh and review the changed evidence. Listening leaves flags visible. Use `edits.preview` and `edits.apply` for text changes and check the line and neighbours again. Leave external subtitles untouched.
 
 - Lines fully within a single opening or ending range have `oped` set to OP or ED and default to unselected. Lines crossing a range boundary stay eligible. For a whole episode pass both `level: "all"` and `includeOped: true` to `subtitleQuality.scan`. This leaves coverage and total flags unchanged.
 - For `shared`, listen for adjacent speech and background voices. The gap is under 40 ms with at least 20 ms of continuous sound on each side of the boundary. This cannot identify the speaker. With a nonnegative gap this is a strong flag. Listen to both lines together to check whether the end of one falls inside the next. Overlaps are ranked separately. Check for overlap with `segments.checkAdd`. For confirmed simultaneous speech pass `resolve: "keep"` to `segments.add` to retain the original lines. Supply speaker names in the optional `speakers` string array. Use `replace` or `cut` only when deletion or trimming is intended.
+
+### Fine-tune library timings
+
+Read id, version, a non-null token and source-second bounds from `subtitleQuality.scan`. Each endpoint can supply a proposed source time in `suggestedAt`. Null means no suggestion. Check for weak consonants, breaths and background voices. Audition the original, the draft and nearby lines. Hear both sides of a shared boundary together and judge the two endpoints separately. Keep the original time for any untouched endpoint.
+
+```sh
+otto call subtitleQuality.preview '{"sourceId":"SOURCE","drafts":[{"id":"LINE","version":1,"token":"TOKEN","start":1.1,"end":2.5}]}'
+otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","version":1,"token":"TOKEN","start":1.1,"end":2.5}],"previewToken":"PREVIEW"}'
+```
+
+Preview leaves the library unchanged. Inspect phoneme impacts under `changes`, `newOverlaps` and rechecked lines and neighbours under `affected`. Submit the same drafts with previewToken. A conflict rejects the batch. Scan again before retrying. Save editId for batch undo with `edits.undoOne`. Recheck the edited lines and neighbours.
 
 ## The prep checklist
 

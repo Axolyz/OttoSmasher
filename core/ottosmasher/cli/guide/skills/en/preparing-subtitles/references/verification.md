@@ -8,6 +8,8 @@ When counts or candidate collection would help, write a temporary script from th
 
 For library work read `subtitleQuality.scan` before and after edits. Verify the track and both endpoint counts, review the selected flags and sample unflagged lines. Use `subtitleQuality.listened` only for lines actually heard. Report coverage, in-scope listening and outstanding unheard flags separately. Identify missing tracks, failures and unchecked edges. See `otto guide prepare`.
 
+Inspect affected neighbours, new overlaps and manual phoneme impacts in the timing preview. Scan the line and neighbours again after submission. If verification fails, report the committed editId to avoid moving lines twice. Listening evidence belongs to the original bounds. A preview cannot mark the new timing heard.
+
 Lines fully within a single opening or ending range have `oped` set to OP or ED and default to unselected. Lines crossing a range boundary stay eligible. For a whole episode pass both `level: "all"` and `includeOped: true` to `subtitleQuality.scan`. This leaves coverage and total flags unchanged.
 
 ## Review at the chosen precision

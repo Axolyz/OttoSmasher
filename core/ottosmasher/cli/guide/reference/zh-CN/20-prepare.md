@@ -59,10 +59,21 @@ otto call subtitleQuality.listened '{"sourceId":"SOURCE","tokens":["TOKEN"],"lis
 - 从已导入的文本层读所有未删除台词，含片头片尾。默认跟随人声轨。只有明确要求用原混音时才用 `configure` 指定同一原片的整条原音频流资产。该选择在本集保留，传 null 恢复跟随。重设当前选择可重试失败的测量。
 - `empty` 无台词，`waiting` 等人声轨，`pending` 等后台测量，`partial` 有端点无法测量，`failed` 看 error。收到 `subtitleQuality.changed` 后重读，或等片刻再查。对照 `timelineChecked`、`audioChecked` 和 `totalEndpoints`，只有 `ready` 且两项覆盖齐全才算完成这两类检查。
 - `rows` 总是返回全量。按 `selected` 取当前范围，`strong` 高度可疑，`normal` 常规（默认），`wide` 全部疑点，`all` 全部台词。起止为原片秒。`head` 和 `tail` 各有相邻间隔 gapMs（负值为重叠）、越界标志、原因和测量依据。measurement 为 null 表示未测。用 `assetId` 对照音轨，导出时按映射换算。重叠也可能是真实同时发声。
-- 分别报告本档已听句数 `selectedListened/selected`、全集疑点句数 `flagged` 和其中未听句数 `remaining`。只把实际听过的行的非空 token 交给 `subtitleQuality.listened`，传 false 取消。依据过期则整批拒绝，刷新后复查。已听不会消除疑点。修改用 `edits.preview` 和 `edits.apply`，写后重查本句与邻句。外部字幕保持原样。
+- 分别报告本档已听句数 `selectedListened/selected`、全集疑点句数 `flagged` 和其中未听句数 `remaining`。只把实际听过的行的非空 token 交给 `subtitleQuality.listened`，传 false 取消。依据过期则整批拒绝，刷新后复查。已听不会消除疑点。修改文字用 `edits.preview` 和 `edits.apply`，写后重查本句与邻句。外部字幕保持原样。
 
 - 整句处于同一个片头片尾区间时，行的 `oped` 为 OP 或 ED，默认不进 `selected`，跨界句照常筛选。要听完整一集，给 `subtitleQuality.scan` 同时传 `level: "all"` 和 `includeOped: true`。展开不影响检测覆盖和全集疑点。
 - 遇到 `shared` 时，先听清邻句和背景声。它只说明间隔不足 40 毫秒且边界两侧各有至少 20 毫秒连续有声，不能确定声音归属。间隔非负时直接进高度可疑，连听前后两句，确认是否有尾音被划给下一句。真实重叠另行分档。补句先用 `segments.checkAdd` 查重叠。确认同时发声时，给 `segments.add` 传 `resolve: "keep"` 保留原段。可用 `speakers` 字符串数组一并写入说话人。只有明确要删旧段或缩短旧段时才用 `replace` 或 `cut`。
+
+### 精校库内台词
+
+从 `subtitleQuality.scan` 取当前行的 id、version、非空 token 和原片秒起止。句首尾的 `suggestedAt` 是建议的原片秒，null 表示没有建议。它可能把弱辅音当成留白，把呼吸或背景声当成截音。先试听原句、拟议区间和前后文。接话处同时听两侧，分别判断两个端点。可以只手调其中一侧，另一侧传原值。
+
+```sh
+otto call subtitleQuality.preview '{"sourceId":"SOURCE","drafts":[{"id":"LINE","version":1,"token":"TOKEN","start":1.1,"end":2.5}]}'
+otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","version":1,"token":"TOKEN","start":1.1,"end":2.5}],"previewToken":"PREVIEW"}'
+```
+
+预览不写库。检查 `changes` 中的音素影响、`newOverlaps` 和 `affected` 中的新边界与邻句。确认后原样传 drafts，带上 previewToken。冲突时整批拒绝，重新扫描后再决定。成功后按 editId 可用 `edits.undoOne` 整批撤销。写后重查本句和邻句。
 
 ## 准备清单
 

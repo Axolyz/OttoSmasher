@@ -8,6 +8,8 @@
 
 已入库的台词用 `subtitleQuality.scan` 查看句首和句尾。对照句内留白、越界声音和相邻间隔试听。弱起音可能被算进留白，先听清楚再决定是否修改。
 
+对库内台词，按需采纳 `suggestedAt`，不要把本档所有建议直接写回。把选定行的 id、version、原 token 和拟议 start、end（原片秒）传给 `subtitleQuality.preview`，对照原轴和草稿，复核邻句、交叠、手修影响。确认后将完全相同的 drafts 和 previewToken 传给 `subtitleQuality.apply`。旧依据失效则重新扫描和预览。
+
 遇到 `shared` 时，先听清邻句和背景声。它只说明间隔不足 40 毫秒且边界两侧各有至少 20 毫秒连续有声，不能确定声音归属。间隔非负时直接进高度可疑，连听前后两句，确认是否有尾音被划给下一句。真实重叠另行分档。补句先用 `segments.checkAdd` 查重叠。确认同时发声时，给 `segments.add` 传 `resolve: "keep"` 保留原段。可用 `speakers` 字符串数组一并写入说话人。只有明确要删旧段或缩短旧段时才用 `replace` 或 `cut`。
 
 ## 修一句的边界

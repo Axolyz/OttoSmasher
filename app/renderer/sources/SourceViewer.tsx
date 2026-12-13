@@ -716,6 +716,7 @@ export function SourceViewer(props: {
             <SubtitleQuality
               key={row.id}
               sourceId={row.id}
+              duration={duration}
               loaded={openError || loaded !== asset?.id ? null : loaded}
               mixes={assets.filter((a) => a.origin === "stream" && a.isFullTrack).map((a) => ({ id: a.id, label: t("qc.mix", { name: assetLabel(a) }) }))}
               name={(id) => {
