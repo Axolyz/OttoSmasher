@@ -17,9 +17,10 @@ from .clock import now_iso
 from .edits import dumps, loads, new_id
 from .errors import CoreError
 from .search_index import speech_keys
-from .voice_library_filters import needs_rescan, passes, validate_filter
+from .voice_library_filters import candidate_rank, needs_rescan, passes, validate_filter
 from .voice_library_phones import VOWELS, all_pronunciations, grid, split
-from .voice_library_search import DEFAULTS, KIND, RESULT_DB, Frames
+from .voice_library_search import KIND, RESULT_DB
+from .pronunciation import Frames, query, resolve
 
 
 def invalid(reason: str) -> CoreError:
@@ -163,27 +164,27 @@ class VoiceLibrary:
             "key": s["key"], "listed": s["listed"], "raw": sum(t["kind"] == "raw" for t in s["takes"]),
             "assembled": sum(t["kind"] == "assembled" for t in s["takes"]), "suggestions": 0,
         } for s in states}
-        # Latest successful presearch per view, and latest local result per cell.
+        # A partial presearch only supersedes earlier jobs for the keys it covered.
         local, bulk, options = {}, {}, {}
         for job in self._job_rows(role_id):
             if job["status"] != "succeeded":
                 continue
             options[job["id"]] = loads(job["options"])
-            if job["mode"] == "local":
-                for key in loads(job["keys"]):
-                    local.setdefault(key, job["id"])
-            else:
-                bulk.setdefault(job["mode"], job["id"])
+            by_key = local if job["mode"] == "local" else bulk
+            for key in loads(job["keys"]):
+                by_key.setdefault(key, job["id"])
         hidden = {s["key"]: {x["id"] for x in s["excluded"]} | {t["raw"]["id"] for t in s["takes"] if t["raw"]} for s in states}
-        for jid in set([*local.values(), *bulk.values()]):
+        sources = bulk | local
+        for jid in set(sources.values()):
             path = self.jobs.jobs_dir / jid / RESULT_DB
             if not path.is_file():
                 continue
             with closing(connect(path, readonly=True)) as db:
+                base = defaults if "filter" in (p or {}) else options[jid]
+
                 def visible(key, identity, data):
-                    source = local.get(key, bulk.get("transitions" if ">" in key else "pronunciations"))
-                    return (jid == source and identity not in hidden.get(key, ())
-                            and passes(loads(data), key, defaults | overrides.get(key, {}), options[jid]))
+                    return (jid == sources.get(key) and identity not in hidden.get(key, ())
+                            and passes(loads(data), key, overrides.get(key, base)))
                 db.create_function("visible", 3, visible, deterministic=True)
                 for key, n in db.execute("SELECT entry,COUNT(*) FROM candidate WHERE visible(entry,id,data) GROUP BY entry"):
                     row = entries.setdefault(key, {"key": key, "listed": False, "raw": 0, "assembled": 0, "suggestions": 0})
@@ -223,7 +224,6 @@ class VoiceLibrary:
         return self._scope(scope | {"filters": filters})
 
     def pronunciation(self, p):
-        from .pronunciation import query
         role = self._role(p["roleId"]) if "roleId" in p else {}
         scope = p.get("scope", role.get("scope", {}))
         character = role.get("character") or _character(p.get("character"))
@@ -256,7 +256,6 @@ class VoiceLibrary:
         return {"rows": rows, "count": count, "coverage": loads(job["result"])["coverage"]}
 
     def pronunciation_clip(self, p, *, role_id=None, key=None):
-        from .pronunciation import resolve
         job, result = self._pronunciation_job(p["jobId"])
         with result as db:
             data = db.execute("SELECT data FROM hit WHERE id=?", (p["hitId"],)).fetchone()
@@ -286,13 +285,9 @@ class VoiceLibrary:
             raise invalid("entry")
         for key in keys:
             split(key)
-        options = DEFAULTS | p.get("options", {})
+        options = dict(p.get("options", {}))
         options.pop("octaveSize", None)
-        lo, hi = options.get("minMidi", 0), options.get("maxMidi", 127)
-        if not 0 <= lo <= hi <= 127 or not 0 <= options["minMs"] <= 5000 or not 0 <= options.get("minConsonantMs", 15) <= 5000:
-            raise invalid("search-options")
-        if "targetMidi" in options and not 0 <= options["targetMidi"] <= 127:
-            raise invalid("search-options")
+        validate_filter(options)
         scope = p.get("scope", role["scope"])
         ids = self._pronunciation_ids(scope)
         frozen = {sid: key[0] for sid, key in speech_keys(self.conn, ids, full_range=True).items()}
@@ -319,7 +314,7 @@ class VoiceLibrary:
         excluded = {x["id"] for x in state["excluded"]}
         retained = {t["raw"]["id"] for t in state["takes"] if t["raw"]}
         params = loads(job["params"])
-        settings = validate_filter(p.get("filter", {}))
+        settings = validate_filter(p.get("filter", params["options"]))
         previous = validate_filter(p["previousFilter"]) if "previousFilter" in p else None
         result = loads(job["result"])
         hidden = excluded | retained
@@ -327,27 +322,34 @@ class VoiceLibrary:
         selected = None
         with closing(connect(path, readonly=True)) as db:
             db.create_function("unreviewed", 1, lambda id_: id_ not in hidden, deterministic=True)
-            db.create_function("fits", 1, lambda data: passes(loads(data), key, settings, options), deterministic=True)
-            where = "FROM candidate WHERE entry=? AND unreviewed(id) AND fits(data)"
-            count = db.execute(f"SELECT count(*) {where}", (key,)).fetchone()[0]
-            rows = db.execute(f"SELECT data {where} ORDER BY rank,id LIMIT ? OFFSET ?", (key, limit, offset))
+            db.create_function("fits", 1, lambda data: passes(loads(data), key, settings), deterministic=True)
+            where = "FROM candidate WHERE entry=? AND unreviewed(id)"
+            total, count = db.execute(f"SELECT count(*),count(*) FILTER (WHERE fits(data)) {where}", (key,)).fetchone()
+            # The default order is already indexed. Other sorts must cover all matches before paging.
+            ordering = "rank"
+            if not result.get("contextPool") or settings.get("ranking") in ("pitch", "stable") or "targetMidi" in settings:
+                db.create_function("ordering", 1, lambda data: candidate_rank(loads(data), settings), deterministic=True)
+                ordering = "ordering(data)"
+            rows = db.execute(f"SELECT data {where} AND fits(data) ORDER BY {ordering},id LIMIT ? OFFSET ?", (key, limit, offset))
             items = [loads(row[0]) for row in rows]
-            filtered = db.execute("SELECT count FROM filtered WHERE entry=?", (key,)).fetchone()
-            hidden_count = db.execute("SELECT COUNT(*) FROM candidate WHERE entry=? AND unreviewed(id) AND NOT fits(data)", (key,)).fetchone()[0]
+            filtered = total - count
+            if not result.get("contextPool"):
+                old = db.execute("SELECT count FROM filtered WHERE entry=?", (key,)).fetchone()
+                filtered += old[0] if old else 0
             if p.get("selected") and p["selected"] not in hidden:
                 row = db.execute("SELECT data FROM candidate WHERE entry=? AND id=?", (key, p["selected"])).fetchone()
                 selected = loads(row[0]) if row else None
-        response = {"items": items, "count": count, "filtered": (filtered[0] if filtered else 0) + hidden_count, "coverage": result["coverage"]}
+        response = {"items": items, "count": count, "filtered": filtered, "coverage": result["coverage"]}
         if "selected" in p:
-            response.update(selected=selected, outsideFilter=selected is not None and not passes(selected, key, settings, options))
+            response.update(selected=selected, outsideFilter=selected is not None and not passes(selected, key, settings))
         if "filter" in p:
             response["retainedMatching"] = sum(
-                take["raw"] is not None and passes(take["raw"], key, settings, options) for take in state["takes"]
+                take["raw"] is not None and passes(take["raw"], key, settings) for take in state["takes"]
             )
         if previous is not None:
             response["newlyVisible"] = [raw["id"] for raw in items
-                                        if not passes(raw, key, previous, options)]
-        if needs_rescan(key, settings, options, result.get("candidatePool")):
+                                        if not passes(raw, key, previous)]
+        if needs_rescan(key, settings, options, result):
             response["needsRescan"] = True
         return response
 
@@ -573,7 +575,7 @@ class VoiceLibrary:
         if target is not None and not 0 <= target <= 127:
             raise invalid("search-options")
         takes = self.entry(p["roleId"], key)["takes"]
-        items = [t for t in takes if not settings or t["raw"] and passes(t["raw"], key, settings, {"minMs": 0, "minConsonantMs": 0})]
+        items = [t for t in takes if not settings or t["raw"] and passes(t["raw"], key, settings, retained=True)]
         if target is not None:
             def distance(t):
                 pitch = (t["raw"] or {}).get("midi")

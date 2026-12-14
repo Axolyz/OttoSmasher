@@ -112,8 +112,15 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
       if (state.view === "transitions") setView("transitions");
       if (typeof state.pronunciation === "string") setPronunciation(state.pronunciation);
       if (typeof state.transition === "string") setTransition(state.transition);
-      if (state.candidateFilters && typeof state.candidateFilters === "object" && !Array.isArray(state.candidateFilters)) {
-        setFilters(state.candidateFilters as Record<string, CandidateSettings>);
+      if (state.criteria && typeof state.criteria === "object") {
+        setFilters(state.criteria as Record<string, CandidateSettings>);
+      } else if (state.candidateFilters && typeof state.candidateFilters === "object") {
+        // Old settings stored per-field overrides. Resolve them once into independent cell settings.
+        const old = state.candidateFilters as Record<string, CandidateSettings>;
+        setFilters(Object.fromEntries(Object.entries(old).map(([k, v]) => [k, {
+          filter: v.filter, cellFilters: Object.fromEntries(Object.entries(v.cellFilters ?? {})
+            .map(([cell, own]) => [cell, { ...v.filter, ...own }])),
+        }])));
       }
     }, report).finally(() => { if (current) setRestore(true); });
     return () => { current = false; };
@@ -125,7 +132,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     void call("ui.set", { page: rolePage, key: "transition", value: transition }).catch(report);
   }, [restore, rolePage, view, pronunciation, transition]);
   useEffect(() => {
-    if (restore) void call("ui.set", { page: rolePage, key: "candidateFilters", value: filters }).catch(report);
+    if (restore) void call("ui.set", { page: rolePage, key: "criteria", value: filters }).catch(report);
   }, [restore, rolePage, filters]);
   useCoreEvent("voiceLibrary.changed", (value) => { if ((value as { id: string }).id === id) refresh(); });
   useCoreEvent("job.updated", (value) => {

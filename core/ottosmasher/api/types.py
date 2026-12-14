@@ -3808,12 +3808,21 @@ class VoiceLibraryUpdateRole(TypedDict):
     character: NotRequired[str | None]
 
 
-class VoiceLibraryFilter(TypedDict):
+class VoiceAcousticFilter(TypedDict):
     minMs: NotRequired[float]
     minConsonantMs: NotRequired[float]
     minTailMs: NotRequired[float]
     maxSpread: NotRequired[float]
     includeIssues: NotRequired[bool]
+
+
+class VoiceLibraryFilter(VoiceAcousticFilter):
+    minMidi: NotRequired[float]
+    maxMidi: NotRequired[float]
+    targetMidi: NotRequired[float]
+    ranking: NotRequired[Literal["duration", "stable", "pitch"]]
+    previous: NotRequired[str]
+    next: NotRequired[str]
 
 
 class VoiceLibraryOverviewParams(IdParams):
@@ -3876,6 +3885,8 @@ class VoiceLibraryTransition(TypedDict):
 
 
 class VoiceLibraryRaw(TypedDict):
+    previous: NotRequired[str]
+    next: NotRequired[str]
     soundKey: NotRequired[str]
     id: str
     sampleId: str | None
@@ -3932,7 +3943,7 @@ class VoiceHandoff(ReaperHandoff):
 
 
 class VoiceRetainedParams(VoiceLibraryCell):
-    filter: NotRequired[VoiceLibraryFilter]
+    filter: NotRequired[VoiceAcousticFilter]
     targetMidi: NotRequired[float]
 
 
@@ -3965,30 +3976,19 @@ class VoiceLibraryComponent(TypedDict):
     take: VoiceLibraryTake
 
 
-class VoiceLibraryOptions(TypedDict):
-    minMidi: NotRequired[float]
-    maxMidi: NotRequired[float]
-    targetMidi: NotRequired[float]
-    minMs: NotRequired[float]
-    minConsonantMs: NotRequired[float]
-    ranking: NotRequired[Literal["duration", "stable"]]
-    previous: NotRequired[str]
-    next: NotRequired[str]
-
-
 class VoiceLibrarySearch(TypedDict):
     roleId: str
     fromJobId: NotRequired[str]
     mode: NotRequired[Literal["local", "pronunciations", "transitions"]]
     keys: NotRequired[list[str]]
     scope: NotRequired[VoiceLibraryScope]
-    options: NotRequired[VoiceLibraryOptions]
+    options: NotRequired[VoiceLibraryFilter]
 
 
 class VoiceLibraryJob(TypedDict):
     id: str
     status: str
-    options: VoiceLibraryOptions
+    options: VoiceLibraryFilter
     scope: VoiceLibraryScope
 
 

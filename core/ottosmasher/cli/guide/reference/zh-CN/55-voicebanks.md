@@ -8,7 +8,7 @@
 |---|---|
 | 打开角色 | 用 `voiceLibrary.roles`、`voiceLibrary.create` 和 `voiceLibrary.overview`。用 `voiceLibrary.updateRole` 携带角色版本来更新默认范围或归档。范围沿用主采样库筛选，也可限定采样 ID。 |
 | 搜索 | 用 `voiceLibrary.search` 加 `--wait`。只传角色 ID 预搜发音，传 `mode: "transitions"` 预搜过渡，传 `keys` 单独搜这些格子。用 “k.a” 表示 CV，用 `i>k.a` 表示 VCV。局部搜索可覆盖默认范围。素材人物可留空，范围可包含多个人物标签。提交时冻结实际采样与分析身份。 |
-| 读取匹配 | 用 `voiceLibrary.entry` 看录音和搜索任务。用 `voiceLibrary.results` 传任务 ID、`offset` 和 `limit`，从 `items` 读取本页，`count` 是符合条件的候选总数。默认目标元音至少 80 ms，时长优先。按需传 `minMidi`、`maxMidi`、`minMs`、`minConsonantMs`、`previous`、`next`，或用 `ranking: "stable"` 优先基频稳定。可用 `targetMidi` 在主要指标相同时选择更接近的音高。 |
+| 读取匹配 | 用 `voiceLibrary.entry` 看录音和任务。向 `voiceLibrary.results` 传 `roleId`、`key`、`jobId`、`offset` 和 `limit`。`items` 是本页，`count` 为符合条件的总数。默认目标元音至少 80 ms，时长优先。 |
 | 试听及保留 | 用 `voiceLibrary.audition` 指定录音、任务候选、手选范围或组件。原声的返回值可交给 `playback.resolveAsset`，拼合的缓存键可交给 `playback.resolveRender`。采用时带任务 ID 和候选 ID，手工加入时带采样或音轨的当前版本。所有切点和标记都是资产局部秒。 |
 | 编辑 | 调 `voiceLibrary.edit` 时传格子的当前版本、操作和对应参数。返回值包含录音、修订和排除记录。用 `voiceLibrary.components` 找同角色的原声组件，拼合时指定组件格子、录音 ID 和修订，先试听接缝。 |
 | 撤销 | 用 `voiceLibrary.undo` 并带当前格子版本。编辑也进入统一编辑历史，可按会话撤回。版本冲突或撤销后重新读取该格。 |
@@ -19,7 +19,7 @@
 
 旧库的独有录音和共享录音都按原 ID 列出一次。默认列表排除继续生效，其他音色的局部排除只保留记录。
 
-用 `voiceLibrary.results`的 `filter` 调整快照的 `minMs`、`minConsonantMs`、`minTailMs`、`maxSpread` 和 `includeIssues`。概览还支持按音素键指定 `cellFilters`。用 `selected` 传当前候选 ID 可在筛选时继续编辑它。传 `previousFilter` 可查刚进入列表的 ID。旧快照返回 `needsRescan` 时，用 `voiceLibrary.search` 传 `fromJobId` 并加 `--wait` 补扫原范围和条件。
+`voiceLibrary.search` 的 `scope` 决定素材范围，`options` 只设读取时的默认条件。`voiceLibrary.results` 和 `voiceLibrary.overview` 的 `filter` 整体替换默认条件，`{}` 恢复基础条件。概览可用 `cellFilters` 为指定键替换整套条件。可传 `minMs`、`minConsonantMs`、`minTailMs`、`minMidi`、`maxMidi`、`maxSpread`、`previous`、`next` 和 `includeIssues`。`ranking` 可选 `duration`、`stable` 或 `pitch`，按音高接近度排序要传 `targetMidi`。排序在分页前完成。用 `selected` 传当前候选 ID 可在筛选时继续编辑它。传 `previousFilter` 可查刚进入列表的 ID。旧快照返回 `needsRescan` 时，用 `voiceLibrary.search` 传 `fromJobId` 并加 `--wait` 补扫原范围。
 
 用 `voiceLibrary.retained` 按 `roleId`、`key` 查收藏，`filter` 选实测条件，`targetMidi` 按音高距离排序。用 `voiceLibrary.handoff` 传同一格的版本和 `takes`，每条含 `takeId`、`revision`，可传 `adjustMs` 临时调整拍点。仅 macOS 开放多选。原始切片 `original` 的拍点为 `savedBeat`，交接文件 `file` 的 `beat`、`phones` 含前导静音，均用文件秒。无可用来源标注时音素为空。返回清单路径和 REAPERMedia 字符串，命令本身不写剪贴板。
 

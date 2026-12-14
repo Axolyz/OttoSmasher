@@ -20468,6 +20468,28 @@
     "bindingId"
    ]
   },
+  "VoiceAcousticFilter": {
+   "title": "VoiceAcousticFilter",
+   "type": "object",
+   "properties": {
+    "includeIssues": {
+     "type": "boolean"
+    },
+    "maxSpread": {
+     "type": "number"
+    },
+    "minConsonantMs": {
+     "type": "number"
+    },
+    "minMs": {
+     "type": "number"
+    },
+    "minTailMs": {
+     "type": "number"
+    }
+   },
+   "required": []
+  },
   "VoiceExportClip": {
    "title": "VoiceExportClip",
    "type": "object",
@@ -20965,16 +20987,38 @@
     "includeIssues": {
      "type": "boolean"
     },
+    "maxMidi": {
+     "type": "number"
+    },
     "maxSpread": {
      "type": "number"
     },
     "minConsonantMs": {
      "type": "number"
     },
+    "minMidi": {
+     "type": "number"
+    },
     "minMs": {
      "type": "number"
     },
     "minTailMs": {
+     "type": "number"
+    },
+    "next": {
+     "type": "string"
+    },
+    "previous": {
+     "type": "string"
+    },
+    "ranking": {
+     "enum": [
+      "duration",
+      "pitch",
+      "stable"
+     ]
+    },
+    "targetMidi": {
      "type": "number"
     }
    },
@@ -21050,7 +21094,7 @@
      "type": "string"
     },
     "options": {
-     "$ref": "#/$defs/VoiceLibraryOptions"
+     "$ref": "#/$defs/VoiceLibraryFilter"
     },
     "scope": {
      "$ref": "#/$defs/VoiceLibraryScope"
@@ -21112,40 +21156,6 @@
      "type": "number"
     },
     "start": {
-     "type": "number"
-    }
-   },
-   "required": []
-  },
-  "VoiceLibraryOptions": {
-   "title": "VoiceLibraryOptions",
-   "type": "object",
-   "properties": {
-    "maxMidi": {
-     "type": "number"
-    },
-    "minConsonantMs": {
-     "type": "number"
-    },
-    "minMidi": {
-     "type": "number"
-    },
-    "minMs": {
-     "type": "number"
-    },
-    "next": {
-     "type": "string"
-    },
-    "previous": {
-     "type": "string"
-    },
-    "ranking": {
-     "enum": [
-      "duration",
-      "stable"
-     ]
-    },
-    "targetMidi": {
      "type": "number"
     }
    },
@@ -21321,8 +21331,14 @@
     "name": {
      "type": "string"
     },
+    "next": {
+     "type": "string"
+    },
     "onset": {
      "type": "number"
+    },
+    "previous": {
+     "type": "string"
     },
     "runId": {
      "anyOf": [
@@ -21611,7 +21627,7 @@
      ]
     },
     "options": {
-     "$ref": "#/$defs/VoiceLibraryOptions"
+     "$ref": "#/$defs/VoiceLibraryFilter"
     },
     "roleId": {
      "type": "string"
@@ -21842,7 +21858,7 @@
    "type": "object",
    "properties": {
     "filter": {
-     "$ref": "#/$defs/VoiceLibraryFilter"
+     "$ref": "#/$defs/VoiceAcousticFilter"
     },
     "key": {
      "type": "string"

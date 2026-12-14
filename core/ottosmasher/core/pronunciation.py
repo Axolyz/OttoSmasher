@@ -1,20 +1,68 @@
 """Shared pronunciation matching, in asset seconds (DECISIONS §13)."""
 from __future__ import annotations
 
+import hashlib
 import math
 import re
+from bisect import bisect_left
 
-from ..algo import rhythm as rh
+import numpy as np
+
+from ..algo import rhythm as rh, speech_search as search
 from ..domain import tagexpr
 from ..domain.mapping import Mapping
+from ..models import fcpe
 from .edits import dumps, loads
 from .errors import CoreError
 from .search_index import block_people
-from .voice_library_phones import PAUSE, VOWELS, normalize
-from .voice_library_search import Frames, _block, occurrence
-from .voice_library_transitions import evidence, possible_pause
+from .voice_library_filters import candidate_rank, matches_measure, rank_key, rank_metrics
+from .voice_library_phones import PAUSE, VOWELS, normalize, split
+from .voice_library_transitions import alignment_issues, evidence, possible_pause
 
 SONORANT = (*VOWELS, "N")
+
+
+def occurrence(asset: str, phones: list[dict]) -> str:
+    """Identify the original occurrence independent of query, cut revisions and grouping."""
+    return hashlib.sha256(dumps([asset, [[p["label"], round(p["start"] * 100), round(p["end"] * 100)] for p in phones]]).encode()).hexdigest()[:32]
+
+
+class Frames:
+    """Read the existing measurements once per sample. No analysis is launched."""
+
+    def __init__(self, speech, asset, start, end):
+        try:
+            index, self.frames, self.have = speech.f0_frames(asset, start, end)
+        except CoreError:
+            index, self.frames, self.have = 0, np.zeros((0, 3)), np.zeros(0, dtype=bool)
+        self.times = ((index + np.arange(len(self.frames))) + 0.5) * fcpe.HOP / fcpe.SR
+        self.energy = self.frames[:, 2]
+        self.measured = self.have & np.isfinite(self.energy)
+        self.threshold = search.active_threshold(self.energy, self.measured)
+
+    def pitch(self, start, end):
+        mask = (self.times >= start) & (self.times <= end)
+        valid = mask & self.have & (self.frames[:, 0] > 0) & (self.frames[:, 1] >= 0.5)
+        if valid.sum() < 3 or valid.sum() < mask.sum() * 0.5:
+            return None, None
+        notes = 69 + 12 * np.log2(self.frames[valid, 0] / 440.0)
+        q10, median, q90 = np.percentile(notes, [10, 50, 90])
+        return float(median), float((q90 - q10) * 100)
+
+    def sustain(self, start, end, pauses, manual):
+        return search.sustain_end(rh.Block(start, end, None, (), None), pauses, self.times,
+                                  self.energy, self.measured, self.threshold, manual)
+
+
+def _block(blocks, vowel):
+    if not blocks or not vowel:
+        return None
+    onsets = blocks["onset"]
+    start, end = vowel["start"], vowel["end"]
+    nearby = bisect_left(onsets, start - 0.002)
+    return next((i for i in range(nearby, bisect_left(onsets, min(start + 0.030, end)))
+                 if blocks["vowel"][i] is None and vowel["label"] == "N"
+                 or blocks["vowel"][i] == vowel["label"].lower()), None)
 
 
 def invalid():
@@ -45,29 +93,60 @@ def query(p):
     return dict(specs=specs, rank=rank, role=bool(p.get("roleId")))
 
 
-def windows(phones, specs):
-    """Normalized clusters may occupy one or more source phones. Never split a measured phone."""
-    labels = [normalize(p["label"]) for p in phones]
-    expected = tuple(x for spec in specs for x in spec["labels"])
-    zero, at = set(), 0
-    for spec in specs:
-        if spec["initial"]:
-            zero.add(at)
-        at += len(spec["labels"])
-    for i, label in enumerate(labels):
-        if label[0] != expected[0]:
-            continue
-        n = 0
-        for j in range(i, len(labels)):
-            if n in zero and j and labels[j-1][-1] not in (*SONORANT, *PAUSE):
+def compile_patterns(keys, sequence):
+    """Share prefixes across a whole grid. Only accept matches at measured phone boundaries."""
+    root = {}
+
+    def add(labels, key, front, zero):
+        node = root
+        for label in labels:
+            node = node.setdefault(label, {})
+        node.setdefault(None, []).append((key, front, zero))
+
+    if sequence:
+        labels, zero = [], set()
+        for spec in sequence["specs"]:
+            if spec["initial"]:
+                zero.add(len(labels))
+            labels.extend(spec["labels"])
+        add(labels, None, None, zero)
+    for key in keys:
+        target, front = split(key)
+        add((front, *target) if front else target, key, front, ())
+    return root
+
+
+def windows(phones, labels, patterns, lo, hi):
+    for i in range(len(phones)):
+        node = patterns
+        for j in range(i, len(phones)):
+            if labels[j][0] in PAUSE or phones[j]["end"] <= phones[j]["start"]:
                 break
-            piece = labels[j]
-            if piece != expected[n:n+len(piece)] or phones[j]["end"] <= phones[j]["start"]:
+            for token in labels[j]:
+                node = node.get(token)
+                if not node:
+                    break
+            if not node:
                 break
-            n += len(piece)
-            if n == len(expected):
-                yield i, j+1
-                break
+            for key, front, zero in node.get(None, ()):
+                if zero and any(offset in zero and k and labels[k-1][-1] not in (*SONORANT, *PAUSE)
+                                for k, offset in offsets(labels, i, j+1)):
+                    continue
+                start = _tail(phones[i]) if front else phones[i]["start"]
+                if start < lo - 1e-7 or phones[j]["end"] > hi + 1e-7:
+                    continue
+                yield i, j+1, key, front, start
+
+
+def offsets(labels, i, j):
+    pos = 0
+    for k in range(i, j):
+        yield k, pos
+        pos += len(labels[k])
+
+
+def _tail(phone):
+    return max(phone["start"], phone["end"] - 0.080)
 
 
 def _measure(part, f, blocks, pauses, manual):
@@ -85,7 +164,7 @@ def _measure(part, f, blocks, pauses, manual):
 
 
 def score(sounds, q):
-    durations, spreads, distances = [], [], []
+    metrics = []
     measures = [s for s in sounds for _ in normalize(s["label"])]
     pos = 0
     vowels = any(normalize(s["label"])[-1] in SONORANT for s in sounds)
@@ -93,26 +172,32 @@ def score(sounds, q):
         chunk = measures[pos:pos+len(spec["labels"])]
         pos += len(chunk)
         s, rule = chunk[-1], spec["rule"]
-        ms, spread = s["effectiveMs"], s["spread"]
+        ms = s["effectiveMs"]
         if len(chunk) > 1 and chunk[0] is not s:
             ms = (s["end"] - chunk[0]["start"]) * 1000
-        if "minMs" in rule and (ms is None or ms+1e-6 < rule["minMs"]):
+        if not matches_measure(ms, s["midi"], s["spread"], rule):
             return None
-        if "maxMs" in rule and (ms is None or ms-1e-6 > rule["maxMs"]):
-            return None
-        if "maxSpread" in rule and (spread is None or spread > rule["maxSpread"]):
-            return None
-        if "targetMidi" in rule:
-            distances.append(None if s["midi"] is None else abs(s["midi"]-rule["targetMidi"]))
-        if not vowels or spec["labels"][-1] in SONORANT:
-            durations.append(ms)
-            spreads.append(spread)
-    values = {"pitch": distances, "duration": durations, "stable": spreads}[q["rank"]]
-    return (sum(v is None for v in values), sum(v for v in values if v is not None) * (-1 if q["rank"] == "duration" else 1))
+        if not vowels or spec["labels"][-1] in SONORANT or q["rank"] == "pitch":
+            metrics.append((ms, s["spread"], s["midi"], rule.get("targetMidi")))
+    return rank_metrics(q["rank"], metrics)
 
 
-def _cuts(all_phones, i, j, lo, hi):
-    p = all_phones[i:j]
+def _target_cut(parts, left, n, key, front):
+    if alignment_issues(parts[left:n+1], transition=bool(front)) is None:
+        return None
+    first, last = parts[left], parts[n]
+    voiced = normalize(last["label"])[-1] in SONORANT
+    start = _tail(first) if front else first["start"]
+    onset = last["start"] if voiced else parts[left + int(bool(front))]["start"]
+    end = last["end"]
+    if voiced and last["effectiveMs"] is not None:
+        end = min(end, onset + last["effectiveMs"] / 1000)
+    if not start <= onset < end:
+        return None
+    return dict(kind="transition" if front else "sound", start=start, onset=onset, end=end, index=n, key=key)
+
+
+def _cuts(all_phones, p, i, j, lo, hi):
     cuts, spans = [], []
     def add(kind, start, onset, end, index, key=None, left=0):
         if lo-1e-7 <= start <= onset < end <= hi+1e-7:
@@ -135,79 +220,117 @@ def _cuts(all_phones, i, j, lo, hi):
             continue
         labels = [x for part in p[left:n+1] for x in normalize(part["label"])]
         key = ".".join(labels) if len(labels) <= 4 else None
-        onset = phone["start"] if voice else p[left]["start"]
-        add("sound", p[left]["start"], onset, phone["end"], n, key, left)
+        targets = [(left, key, None)]
         if left and normalize(p[left-1]["label"])[0] in VOWELS:
-            prev = p[left-1]
-            front = normalize(prev["label"])[0]
-            add("transition", max(prev["start"], prev["end"]-.08), onset, phone["end"], n,
-                f"{front}>{key}" if key else None, left-1)
+            front = normalize(p[left-1]["label"])[0]
+            targets.append((left-1, f"{front}>{key}" if key else None, front))
+        for start, name, prefix in targets:
+            cut = _target_cut(p, start, n, name, prefix)
+            if cut:
+                add(**cut, left=start)
         left = n+1
     add("context", lo, p[0]["start"], hi, len(p)-1)
     return cuts, spans
 
 
-def scan(conn, speech, sample, segments, blocks, pauses, index_key, q, character, people, expressions, tags, db):
+def _transition(region, cut, pauses, frames):
+    voiced = normalize(region[-1]["label"])[-1] in SONORANT
+    detail = evidence(region, cut["start"], voiced, pauses, frames)
+    previous, spread = frames.pitch(cut["start"], region[0]["end"])
+    target = region[-1]["midi"] if voiced else None
+    kind = ("vv" if len(region) == 2 else "vcv") if voiced else "vc"
+    aligned = (cut["onset"] - region[1]["start"] if voiced else cut["end"] - cut["onset"]) * 1000
+    return dict(kind=kind, previousMidi=previous, targetMidi=target,
+                deltaSemitones=target-previous if previous is not None and target is not None else None,
+                consonantStart=detail.consonant_start, consonantMs=detail.consonant_ms,
+                previousTailMs=detail.previous_tail_ms, leadingQuietMs=detail.leading_quiet_ms,
+                alignedConsonantMs=aligned if kind != "vv" else None), spread, detail.issues
+
+
+def scan(conn, speech, sample, segments, blocks, pauses, index_key, patterns, sequence, character,
+         people, expressions, tags, db):
     sid, asset = sample["id"], sample["asset_id"]
     lo, hi = sample["start"], sample["end"]
     frames = None
+    mapping = loads(sample["mapping"])
     for segment in segments:
         phones = segment["phones"]
-        matches = [(i, j) for i, j in windows(phones, q["specs"])
-                   if phones[i]["start"] >= lo-1e-7 and phones[j-1]["end"] <= hi+1e-7]
+        labels = [normalize(p["label"]) for p in phones]
+        matches = list(windows(phones, labels, patterns, lo, hi))
         if not matches:
             continue
-        groups = block_people(conn, sid, [rh.Block(phones[i]["start"], phones[j-1]["end"], None, (), None)
-                                         for i, j in matches], [segment["unitId"]]*len(matches))
-        for (i, j), found in zip(matches, groups):
+        groups = block_people(conn, sid, [rh.Block(start, phones[j-1]["end"], None, (), None)
+                                         for _, j, _, _, start in matches], [segment["unitId"]]*len(matches))
+        measured = {}
+        for (i, j, key, front, start), found in zip(matches, groups):
             names = {tag.split(":", 1)[1] for tag in found}
             if character and character.removeprefix("character:") not in names or any(not (a & names) for a in people):
                 continue
             local = tags | {f"{kind}:{name}" for name in names for kind in ("participants", "character")}
             if any(not tagexpr.matches(e, local) for e in expressions):
                 continue
-            speaker = next(iter(names)) if len(names) == 1 and len(found) == 1 else None
-            parts = phones[i:j]
+            speaker = next(iter(names)) if len(found) == 1 and next(iter(found)).startswith("character:") else None
             if frames is None:
                 frames = Frames(speech, asset, lo, hi)
-            sounds = [_measure(p, frames, blocks, pauses, segment["manual"]) for p in parts]
-            order = score(sounds, q)
-            if order is None:
-                continue
-            issues = [] if speaker else ["speaker-uncertain"]
-            if possible_pause(parts, pauses, parts[0]["start"], parts[-1]["end"]):
-                issues.append("possible-pause")
-            cuts, spans = _cuts(phones, i, j, lo, hi)
-            if not cuts or cuts[0]["kind"] != "whole":
-                continue
-            transitions = {}
-            for idx, cut in enumerate(cuts):
-                if cut["kind"] != "transition":
+            # Presearch may hit a, ka and i>ka on the same vowel. Measure it only once.
+            for k in range(i, j):
+                if k not in measured:
+                    measured[k] = _measure(phones[k], frames, blocks, pauses, segment["manual"])
+            sounds = [measured[k] for k in range(i, j)]
+            if key:
+                cut = _target_cut(sounds, 0, len(sounds)-1, key, front)
+                if not cut:
                     continue
-                n, left = cut["index"], spans[idx]
-                region = parts[left:n+1]
-                voiced = normalize(region[-1]["label"])[-1] in SONORANT
-                detail = evidence(region, cut["start"], voiced, pauses, frames)
-                issues.extend(detail.issues)
-                a, b = sounds[left]["midi"], sounds[n]["midi"] if voiced else None
-                kind = ("vv" if len(region) == 2 else "vcv") if voiced else "vc"
-                transitions[str(idx)] = dict(kind=kind, previousMidi=a, targetMidi=b,
-                    deltaSemitones=b-a if a is not None and b is not None else None,
-                    consonantStart=detail.consonant_start, consonantMs=detail.consonant_ms,
-                    previousTailMs=detail.previous_tail_ms, leadingQuietMs=detail.leading_quiet_ms,
-                    alignedConsonantMs=(cut["onset"]-region[1]["start"] if voiced else cut["end"]-cut["onset"])*1000 if kind!="vv" else None)
-            uid = occurrence(asset, parts)
-            identity = uid if q["role"] else sid + ":" + uid
-            bucket = identity if q["role"] else sid
+                cuts, spans = [cut], [0]
+            else:
+                order = score(sounds, sequence)
+                if order is None:
+                    continue
+                cuts, spans = _cuts(phones, sounds, i, j, lo, hi)
+                if not cuts or cuts[0]["kind"] != "whole":
+                    continue
+            issues = [] if speaker else ["speaker-uncertain"]
+            if possible_pause(sounds, pauses, start, sounds[-1]["end"]):
+                issues.append("possible-pause")
+            transitions, details = {}, {}
+            for idx, cut in enumerate(cuts):
+                if cut["kind"] not in ("sound", "transition"):
+                    continue
+                left, n = spans[idx], cut["index"]
+                region = sounds[left:n+1]
+                hints = [] if speaker else ["speaker-uncertain"]
+                info = dict(previous=labels[i+left-1][-1] if i+left else "",
+                            next=labels[i+n+1][0] if i+n+1 < len(labels) else "", issues=hints,
+                            evidence="indexed" if _block(blocks, region[-1]) is not None else "alignment")
+                if cut["kind"] == "transition":
+                    transition, spread, warnings = _transition(region, cut, pauses, frames)
+                    transitions[str(idx)] = transition
+                    hints.extend(warnings)
+                    if transition["kind"] == "vc":
+                        info.update(midi=transition["previousMidi"], spread=spread)
+                elif possible_pause(region, pauses, cut["start"], region[-1]["end"]):
+                    hints.append("possible-pause")
+                issues.extend(hints)
+                details[str(idx)] = info
+            uid = occurrence(asset, sounds)
+            identity = uid if key or sequence["role"] else sid + ":" + uid
             hit = dict(id=identity, sampleId=sid, assetId=asset, name=sample["name"], speaker=speaker,
                        issues=list(dict.fromkeys(issues)), sounds=sounds, cuts=cuts)
-            data = dict(hit=hit, spans=spans, transitions=transitions, mapping=loads(sample["mapping"]),
+            data = dict(hit=hit, spans=spans, transitions=transitions, details=details, mapping=mapping,
                         raw=dict(assetVersion=sample["asset_version"], sampleVersion=sample["version"], sourceId=sample["source_id"],
                                  segmentId=segment["segmentId"], runId=segment["runId"], indexKey=index_key,
-                                 contextStart=lo, contextEnd=hi, evidence="indexed" if blocks else "alignment"))
-            rank = f"{order[0]:08d}:{order[1]+1e10:024.7f}:{sid}:{parts[0]['start']:020.8f}:{uid}"
-            db.execute("""INSERT INTO hit VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET
-                          rank=excluded.rank,data=excluded.data WHERE excluded.rank<hit.rank""", (identity, bucket, rank, dumps(data)))
+                                 contextStart=lo, contextEnd=hi, evidence="indexed" if _block(blocks, sounds[-1]) is not None else "alignment"))
+            if key:
+                raw = resolve(data, 0)
+                db.execute("""INSERT INTO candidate VALUES (?,?,?,?) ON CONFLICT(entry,id) DO UPDATE SET
+                              rank=excluded.rank,data=excluded.data WHERE excluded.rank<candidate.rank""",
+                           (key, uid, candidate_rank(raw, {}), dumps(raw)))
+            else:
+                bucket = identity if sequence["role"] else sid
+                rank = rank_key(order, sid, start, uid)
+                db.execute("""INSERT INTO hit VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+                              rank=excluded.rank,data=excluded.data WHERE excluded.rank<hit.rank""",
+                           (identity, bucket, rank, dumps(data)))
 
 
 def resolve(data, index, key=None):
@@ -221,8 +344,12 @@ def resolve(data, index, key=None):
     a, b, n = cut["start"], cut["end"], cut["index"]
     sound = hit["sounds"][n]
     phones = hit["sounds"][data["spans"][index]:n+1]
-    return dict(**data["raw"], id=occurrence(hit["assetId"], phones), name=hit["name"], sampleId=hit["sampleId"],
+    raw = dict(**data["raw"], id=occurrence(hit["assetId"], phones), name=hit["name"], sampleId=hit["sampleId"],
                 assetId=hit["assetId"], speaker=hit["speaker"], issues=hit["issues"], start=a, end=b,
                 sourceStart=mapping.to_source(a), sourceEnd=mapping.to_source(b), onset=cut["onset"], fixed=cut["onset"],
                 midi=sound["midi"], spread=sound["spread"], transition=data["transitions"].get(str(index)),
                 effectiveMs=sound["effectiveMs"] if sound["effectiveMs"] is not None else (b-cut["onset"])*1000)
+    raw.update(data.get("details", {}).get(str(index), {}))
+    if cut["kind"] in ("sound", "transition") and normalize(sound["label"])[-1] not in SONORANT:
+        raw["effectiveMs"] = (b-cut["onset"])*1000
+    return raw

@@ -11,7 +11,7 @@ import { AnchoredPanel } from "../../components/Panel";
 import { t } from "../../i18n";
 import { useApp } from "../../state/store";
 import s from "./Search.module.css";
-import { noteName } from "../../pitch";
+import { noteName, parseNote as parse } from "../../pitch";
 
 export interface PBlock {
   id: number;
@@ -334,14 +334,6 @@ export function PitchInspector(props: { d: PitchDraft; set: (d: PitchDraft) => v
   }
   const kind = b.to != null ? "glide" : b.hi !== b.lo ? "range" : "one";
   const patch = (p: Partial<PBlock>) => set({ ...d, blocks: d.blocks.map((z) => (z.id === b.id ? { ...z, ...p } : z)) });
-  const parse = (v: string): number | null => {
-    const m = /^\s*([A-Ga-g])\s*([#♯b♭]?)\s*(-?\d+)\s*$/.exec(v);
-    if (!m) return null;
-    const pc = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]!.toUpperCase() as "C"]!;
-    const acc = m[2] === "#" || m[2] === "♯" ? 1 : m[2] === "b" || m[2] === "♭" ? -1 : 0;
-    const n = (Number(m[3]) + 1) * 12 + pc + acc;
-    return n >= 0 && n <= 127 ? n : null;
-  };
   return (
     <div className={s.insp} data-testid="pitch-inspector">
       <b>{t("search.blockN", { n: idx + 1 })}</b>
