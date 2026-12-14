@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 from types import SimpleNamespace
 
 import msgspec
@@ -236,6 +237,34 @@ def test_continuous_vv_vc_vcv_require_exact_phones_and_one_character(core):
     assert edit(core, rid, keys[-1], "list")["listed"]
 
 
+def test_unedited_search_snapshots_get_a_fixed_end_but_retained_marks_stay(core):
+    rid = role(core, [seed(core, 1, [("a", 0, .2)], pitch=60)])
+    job = search(core, rid, keys=["a"])
+    with closing(sqlite3.connect(core.jobs.jobs_dir / job / RESULT_DB)) as db:
+        db.execute("UPDATE candidate SET data=json_set(data,'$.fixed',json_extract(data,'$.onset'))")
+        db.commit()
+    raw = results(core, rid, job, "a")["items"][0]
+    assert raw["fixed"] == pytest.approx(raw["onset"] + .025)
+    edit(core, rid, "a", "adopt", candidate={"jobId": job, "candidateId": raw["id"]}, marks={"fixed": raw["onset"]})
+    assert get(core, rid, "a")["takes"][0]["raw"]["fixed"] == raw["onset"]
+
+
+def test_fixed_region_seed_edit_and_undo(core):
+    rid = role(core)
+    manual = dict(assetId=core.aid, sourceVersion=1, start=1, onset=1.1, end=1.14)
+    cell = edit(core, rid, "a", "add", manual=manual)
+    take = cell["takes"][0]
+    assert take["raw"]["fixed"] == pytest.approx(1.12)
+    for fixed in (1.09, 1.14):
+        response = core.dispatch({"id": 1, "m": "voiceLibrary.edit", "p": dict(
+            roleId=rid, key="a", version=cell["version"], op="revise", takeId=take["id"], marks={"fixed": fixed})})
+        assert not response["ok"]
+    changed = edit(core, rid, "a", "revise", takeId=take["id"], marks={"fixed": 1.13})
+    assert changed["takes"][0]["raw"] == take["raw"] | {"fixed": 1.13}
+    restored = call(core, "undo", roleId=rid, key="a", version=changed["version"])
+    assert restored["takes"][0]["raw"] == take["raw"]
+
+
 def test_independent_versioned_markers_assembly_and_undo(core):
     rid = role(core)
     def manual(key, start, end):
@@ -330,15 +359,19 @@ def test_old_color_only_and_shared_takes_survive_flatten_edit_and_undo(core):
     state = json.loads(core.conn.execute("SELECT state FROM voice_library_entry WHERE id=?", (cell["id"],)).fetchone()[0])
     ids = [t["id"] for t in state["takes"]]
     anchor = {"anchor": 54, "universal": False}
+    state["takes"][0]["raw"].pop("fixed")
+    state["takes"][1]["raw"]["fixed"] = 2.07
+    state["takes"][2]["raw"]["fixed"] = 3.17
     state["takes"][0].update(anchor)
     state["takes"][1]["memberships"] = {"main": anchor, "soft": anchor}
     state["takes"][2]["memberships"] = {"soft": anchor}
     state["layouts"] = {"soft": {"listed": True, "excluded": [{"id": "old"}], "boundaries": {}}}
     core.conn.execute("UPDATE voice_library_entry SET state=? WHERE id=?", (json.dumps(state), cell["id"]))
     assert [t["id"] for t in get(core, rid, "a")["takes"]] == ids
+    assert [t["raw"]["fixed"] for t in get(core, rid, "a")["takes"]] == pytest.approx([1.125, 2.125, 3.17])
     assert len(call(core, "components", id=rid)) == 3
     updated = edit(core, rid, "a", "revise", takeId=ids[-1], marks={"onset": 3.25})
-    assert updated["takes"][-1]["raw"]["onset"] == 3.25
+    assert updated["takes"][-1]["raw"]["onset"] == updated["takes"][-1]["raw"]["fixed"] == 3.25
     assert updated["excluded"] == []
     after = json.loads(core.conn.execute("SELECT state FROM voice_library_entry WHERE id=?", (cell["id"],)).fetchone()[0])
     assert after["layouts"] == state["layouts"]
@@ -426,6 +459,56 @@ def test_candidate_refresh_does_not_retire_kept_sound_or_collected_clip(core):
     assert stale() == (False, True)
 
 
+def test_utau_first_take_has_plain_alias_including_assembly(core):
+    from ottosmasher.jobs.worker import HANDLERS
+
+    rid = role(core)
+    def add(key, start):
+        return edit(core, rid, key, "add", manual=dict(assetId=core.aid, sourceVersion=1,
+                    start=start, onset=start+.05, fixed=start+.09, end=start+.4))["takes"][-1]
+
+    first, second = add("k.a", 3), add("k.a", 1)
+    prev = add("i", 2)
+    nasal = add("N", 5)
+    pair = [{"key": "i", "takeId": prev["id"], "revision": 1},
+            {"key": "k.a", "takeId": first["id"], "revision": 1, "joinMs": 10}]
+    assembled = edit(core, rid, "i>k.a", "assemble", parts=pair)["takes"][0]
+    job = call(core, "exportUtau", id=rid, version=1, name="テスト")
+    # The submitted snapshot includes the saved splice and marks, independent of subsequent edits.
+    edit(core, rid, "k.a", "revise", takeId=first["id"], marks={"fixed": 3.25})
+    row = core.conn.execute("SELECT * FROM job WHERE id=?", (job["id"],)).fetchone()
+    path = core.jobs.jobs_dir / job["id"]
+    path.mkdir(parents=True, exist_ok=True)
+    result = HANDLERS[job["kind"]](json.loads(row["params"]), SimpleNamespace(job_dir=path, progress=lambda *_: None))
+    core.jobs.adopters[job["kind"]](dict(row), result)
+    folder = Path(result["path"])
+    assert result["count"] == 5 and not (folder / "prefix.map").exists()
+    assert (folder / "character.txt").read_text("cp932") == "name=テスト\n"
+    takes = json.loads((folder / "manifest.json").read_text("utf8"))["takes"]
+    assert {t["alias"]: t["takeId"] for t in takes} == {
+        "ka": first["id"], "ka2": second["id"], "i": prev["id"], "i ka": assembled["id"], "ん": nasal["id"]
+    }
+    lines = (folder / "oto.ini").read_text("cp932").splitlines()
+    for line, take in zip(lines, takes, strict=True):
+        file, oto = line.split("=")
+        alias, *times = oto.split(",")
+        assert file == take["file"] and alias == take["alias"]
+        extra = 390 if alias == "i ka" else 0
+        assert list(map(float, times)) == pytest.approx([0, extra+90, -400-extra, extra+50, 0])
+        assert wavfile.info(folder / file) == (44100, 1, 16, round((400+extra)*44.1))
+
+
+def test_utau_rejects_missing_takes_bad_names_and_stale_versions(core):
+    rid = role(core)
+    def attempt(**p):
+        return core.dispatch({"id": 1, "m": "voiceLibrary.exportUtau", "p": {"id": rid, "version": 1, **p}})
+    assert not attempt()["ok"]
+    edit(core, rid, "a", "add", manual=dict(assetId=core.aid, sourceVersion=1, start=1, end=1.5))
+    assert not attempt(version=2)["ok"]
+    assert not attempt(name="bad\nname")["ok"]
+    assert not attempt(name="🎤")["ok"]
+
+
 def test_hifi_clip_and_native_takes(core, monkeypatch):
     sid = seed(core, 1, [("i", 0, .1), ("k", .1, .15), ("a", .15, .35)], pitch=60)
     rid = role(core, [sid])
@@ -442,6 +525,7 @@ def test_hifi_clip_and_native_takes(core, monkeypatch):
     assert not call(core, "retained", roleId=rid, key=key, filter={"minMs": 350})
     one = call(core, "handoff", **p, takes=[refs[0]])
     assert one["clips"][0]["beat"] == pytest.approx(.13)
+    assert one["clips"][0]["fixed"] == pytest.approx(.155)
     assert one["clips"][0]["phones"][2]["start"] == pytest.approx(.13)
     assert one["clips"][0]["original"] == one["files"][0]
     monkeypatch.setattr("sys.platform", "darwin")
@@ -456,6 +540,8 @@ def test_hifi_clip_and_native_takes(core, monkeypatch):
         a, _ = wavfile.load_wav24(clip["original"])
         b, _ = wavfile.load_wav24(clip["file"])
         assert clip["beat"] == pytest.approx(.2)
+        assert clip["savedFixed"] == pytest.approx(clip["savedBeat"] + .025)
+        assert clip["fixed"] == pytest.approx(clip["savedFixed"] + clip["padFrames"] / clip["rate"])
         np.testing.assert_array_equal(a, b[clip["padFrames"]:clip["padFrames"] + len(a)])
     assert get(core, rid, key) == entry
     assert not core.dispatch({"id": 1, "m": "voiceLibrary.handoff", "p": dict(p, takes=refs, version=0)})["ok"]

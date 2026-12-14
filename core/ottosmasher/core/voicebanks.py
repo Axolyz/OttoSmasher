@@ -1,30 +1,16 @@
-"""Persisted voicebank drafts over existing workspace audio and Japanese analysis."""
+"""Training corpus selections over workspace audio and optional transcripts."""
 
 from __future__ import annotations
 
 import hashlib
-import math
-import re
-import unicodedata
-from copy import deepcopy
-from importlib.resources import files
 from typing import Any
 
 from ..domain.mapping import Mapping, check_range
 from ..store.db import transaction
-from . import actor, assets, sample_filter, units
+from . import assets, sample_filter, units
 from .clock import new_id, now_iso
 from .edits import dumps, loads
 from .errors import CoreError
-from .search_index import speech_keys
-from .voicebank_search import (
-    CANDIDATE_LIMIT, DEFAULT_SEARCH_OPTIONS, JOB_KIND, MIN_VOWEL_MS, SHORT_VOWEL_MS,
-    aligned_vowel_end, source_interval_key, vowel_duration_ms,
-)
-
-DEFAULT_BAND = {"id": "main", "name": "A3", "captureMidi": 57, "captureMinMidi": 54,
-                "captureMaxMidi": 60, "minMidi": 0, "maxMidi": 127}
-MAX_SLOTS = 1536
 
 Dict = dict[str, Any]
 
@@ -35,12 +21,6 @@ def _invalid(reason: str) -> CoreError:
 
 def _digest(x: Any) -> str:
     return hashlib.sha256(dumps(x).encode("utf-8")).hexdigest()
-
-
-def _presets() -> Dict:
-    lines = files("ottosmasher.core").joinpath("voicebank_cv.tsv").read_text(encoding="utf-8").splitlines()
-    cv = [{"alias": alias, "phones": phones.split()} for alias, phones in (x.split("\t") for x in lines)]
-    return {"vowels": cv[:5], "cv": cv}
 
 
 def _summary(row: Any, state: Dict) -> Dict:
@@ -55,76 +35,6 @@ def _item(rows: list[Dict], item_id: str) -> Dict:
     raise _invalid("unknown-item")
 
 
-def _slots(state: Dict) -> list[Dict]:
-    old = {x["id"]: x for x in state["slots"]}
-    slots = []
-    for band in state["registers"]:
-        for alias in state["aliases"]:
-            sid = _digest([band["id"], alias["alias"]])[:24]
-            slots.append(old.get(sid) or {"id": sid, "alias": alias["alias"], "registerId": band["id"],
-                                        "candidates": [], "selected": None, "oto": None,
-                                        "approved": False, "reviewer": None, "stale": False})
-    return slots
-
-
-def _preset_aliases(aliases: list[Dict]) -> list[Dict]:
-    out = []
-    seen = set()
-    for item in aliases:
-        name = unicodedata.normalize("NFC", item["alias"]).strip()
-        if not name or len(name) > 80 or name in seen or any(ch in name for ch in "=,\r\n"):
-            raise _invalid("alias")
-        phones = [ph.strip() for ph in item["phones"]]
-        if not 1 <= len(phones) <= 4 or any(not re.fullmatch(r"[A-Za-z]+", ph) for ph in phones):
-            raise _invalid("alias-phones")
-        seen.add(name)
-        out.append({"alias": name, "phones": phones})
-    if not out:
-        raise _invalid("empty-aliases")
-    return out
-
-
-def _bands(registers: list[Dict]) -> list[Dict]:
-    ids, names = set(), set()
-    ordered = sorted(registers, key=lambda b: b["minMidi"])
-    previous = -1
-    for b in ordered:
-        name = b["name"].strip()
-        folded = name.casefold()
-        if (not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", b["id"]) or b["id"] in ids or not name or len(name) > 64
-                or folded in names or name in {".", ".."} or any(ch in name for ch in '/\\:*?"<>|\r\n')):
-            raise _invalid("register-name")
-        if not 0 <= b["captureMinMidi"] <= b["captureMidi"] <= b["captureMaxMidi"] <= 127:
-            raise _invalid("capture-range")
-        if not previous < b["minMidi"] <= b["maxMidi"] <= 127:
-            raise _invalid("playback-range")
-        ids.add(b["id"])
-        names.add(folded)
-        previous = b["maxMidi"]
-    if not ordered or len(ordered) > 16:
-        raise _invalid("register-count")
-    return [{**b, "name": b["name"].strip()} for b in ordered]
-
-
-def _oto(item: Dict) -> Dict:
-    """Derive editable UTAU landmarks; all numbers are milliseconds from the WAV start."""
-    length = (item["end"] - item["start"]) * 1000
-    preutter = min(length, max(0.0, (item["onset"] - item["start"]) * 1000))
-    return {"offset": 0.0, "preutter": round(preutter, 3), "overlap": 0.0,
-            "consonant": round(preutter + (length - preutter) * 0.25, 3), "cutoff": 0.0}
-
-
-def _check_oto(oto: Dict, item: Dict) -> None:
-    length = (item["end"] - item["start"]) * 1000 + 1e-3
-    if any(not math.isfinite(x) for x in oto.values()):
-        raise _invalid("oto-time")
-    offset = oto["offset"]
-    end = length - oto["cutoff"] if oto["cutoff"] >= 0 else offset - oto["cutoff"]
-    if not (0 <= offset <= end <= length and 0 <= oto["preutter"] <= end - offset
-            and oto["preutter"] <= oto["consonant"] <= end - offset and oto["overlap"] <= oto["preutter"]):
-        raise _invalid("oto-time")
-
-
 def public_clip(clip):
     # Legacy review data remains in project history and storage, never in new exports.
     keys = ("start", "end", "sourceRange", "speaker", "text")
@@ -134,22 +44,16 @@ def public_clip(clip):
 
 
 class VoicebankService:
-    def __init__(self, conn, ws, jobs, samples, speech, edits, emit) -> None:
+    def __init__(self, conn, ws, samples, speech, edits, emit) -> None:
         self.conn = conn
         self.ws = ws
-        self.jobs = jobs
         self.samples = samples
         self.speech = speech
         self.edits = edits
         self.emit = emit
-        jobs.adopters[JOB_KIND] = self._adopt_search
-
-    @staticmethod
-    def presets() -> Dict:
-        return _presets()
 
     def _load(self, project_id: str, version: int | None = None, *, writable: bool = False):
-        row = self.conn.execute("SELECT * FROM voicebank_project WHERE id=?", (project_id,)).fetchone()
+        row = self.conn.execute("SELECT * FROM voicebank_project WHERE id=? AND kind='corpus'", (project_id,)).fetchone()
         if row is None:
             raise CoreError("voicebank-not-found", id=project_id)
         if version is not None and row["version"] != version:
@@ -161,31 +65,28 @@ class VoicebankService:
 
     def list(self) -> list[Dict]:
         return [_summary(row, loads(row["state"])) for row in self.conn.execute(
-            "SELECT * FROM voicebank_project ORDER BY updated_at DESC, id")]
+            "SELECT * FROM voicebank_project WHERE kind='corpus' ORDER BY updated_at DESC, id")]
 
     def get(self, project_id: str, version: int | None = None) -> Dict:
         row, state = self._load(project_id, version)
         if state.setdefault("collectionCoverage", None) is not None:
             state["collectionCoverage"].pop("noAnalysis", None)
-        state.setdefault("searchOptions", dict(DEFAULT_SEARCH_OPTIONS))
         checks = {}
-        for slot in state["slots"]:
-            slot["stale"] = bool(slot["selected"] and self._stale(slot["selected"], checks))
         state["clips"] = [public_clip(c) for c in state["clips"]]
         for clip in state["clips"]:
             clip["stale"] = self._stale(clip, checks)
         edit = self.edits.latest_for_entity("voicebank_project", project_id)
         state["canUndo"] = edit[1] if edit is not None else self._legacy_revision(project_id) is not None
-        return state | _summary(row, state)
+        # Earlier development builds stored alias grids and review state even
+        # in corpus projects. Keep those keys on disk, outside the public API.
+        return _summary(row, state) | {k: state[k] for k in ("scope", "clips", "collectionCoverage", "canUndo")}
 
     def create(self, name: str, kind: str) -> Dict:
         name = self._name(name)
         project_id = new_id()
-        state = {"scope": {}, "aliases": [], "registers": [], "slots": [], "clips": [], "searchCoverage": None,
-                 "collectionCoverage": None, "archived": False}
-        if kind == "utau":
-            state.update(aliases=_presets()["vowels"], registers=[dict(DEFAULT_BAND)])
-            state["slots"] = _slots(state)
+        if kind != "corpus":
+            raise _invalid("corpus-only")
+        state = {"scope": {}, "clips": [], "collectionCoverage": None, "archived": False}
         with transaction(self.conn):
             self.conn.execute("INSERT INTO voicebank_project(id,name,kind,state,updated_at) VALUES (?,?,?,?,?)",
                               (project_id, name, kind, dumps(state), now_iso()))
@@ -198,22 +99,18 @@ class VoicebankService:
             raise _invalid("name")
         return clean
 
-    def _reviewer(self) -> Dict:
-        who, session = actor.current(self.conn)
-        return {"actor": who, **({"session": session} if session is not None else {})}
-
     def _changed(self, project_id: str, version: int) -> Dict:
         self.emit("voicebanks.changed", {"id": project_id, "version": version})
         return self.get(project_id)
 
-    def _save(self, row: Any, state: Dict, name: str | None = None, *, result: bool = True):
+    def _save(self, row: Any, state: Dict, name: str | None = None):
         name = row["name"] if name is None else name
         self.edits.apply({
             "label": {"code": "voicebank-project", "args": {"name": name}},
             "ops": [{"entity": "voicebank_project", "id": row["id"], "version": row["version"],
                      "fields": {"name": name, "state": state}}],
         }, internal=True)
-        return self.get(row["id"]) if result else None
+        return self.get(row["id"])
 
     def archive(self, project_id: str, version: int, archived: bool) -> Dict:
         row, state = self._load(project_id, version)
@@ -262,48 +159,18 @@ class VoicebankService:
         return {"start": start, "end": end, "sourceRange": [m.to_source(start), m.to_source(end)],
                 "fingerprint": _digest([asset["id"], asset["mapping"], assets.measured_as(media, window)])}
 
-    def _bind(self, asset_id: str, start: float, end: float) -> Dict:
-        asset, a, b, _ref, window, media = self._sound(asset_id, start, end)
-        return self._sound_fields(asset, a, b, window, media)
-
-    def _segment_versions(self, item: Dict, asset: Dict | None = None) -> Dict:
-        # Resolve the original analysis lookups, even when the project-local clip has since been trimmed.
-        lo, hi = item.get("original", item)["sourceRange"]
-        asset = asset if asset is not None else assets.get(self.conn, item["assetId"])
-        base = units.base_of(asset)
-        linked = item.get("segmentId")
-        groups = list(self._groups(base, lo, hi, linked))
-        return {r["uid"]: _digest([r["id"], r["speakers"]]) for r in groups}
-
     def _clip_text(self, item):
         segments = self.speech.read_segments(item["sourceId"], *item["original"]["sourceRange"])
         if item.get("segmentId"):
             segments = [s for s in segments if s["id"] == item["segmentId"]]
         return " ".join((s["text"] or "").strip() for s in segments).strip()
 
-    def _groups(self, base, lo, hi, linked=None):
-        seg = self.speech._segment(linked) if linked else None
-        for run in units.current(self.conn, base, lo, hi):
-            rows = units.linked_segments(self.conn, run["uid"])
-            ids = [t["id"] for t in rows]
-            # 单句语料忽略补边中的邻句。独立标注仍可填补本句。
-            if seg and not seg["deleted"] and linked not in ids:
-                if ids or run["lo"] >= seg["end"] or run["hi"] <= seg["start"]:
-                    continue
-            yield dict(run) | {"speakers": dumps(units.speakers(rows)), "segments": ids}
-
     def verify_item(self, item: Dict, memo: Dict | None = None) -> tuple:
         asset, a, b, ref, window, media = self._sound(item["assetId"], item["start"], item["end"], memo)
         binding = self._sound_fields(asset, a, b, window, media)
-        sample_id = item["sampleId"]
-        if sample_id and "original" not in item and self.conn.execute(
-            "SELECT 1 FROM sample WHERE id=? AND asset_id=? AND candidate_state<>2", (sample_id, item["assetId"])
-        ).fetchone() is None:
+        if binding["fingerprint"] != item["fingerprint"] or binding["sourceRange"] != item["sourceRange"]:
             raise CoreError("voicebank-stale", id=item["id"])
-        if (binding["fingerprint"] != item["fingerprint"] or binding["sourceRange"] != item["sourceRange"]
-                or "original" not in item and self._segment_versions(item, asset) != item["analysisVersions"]):
-            raise CoreError("voicebank-stale", id=item["id"])
-        if ("original" in item and item.get("checkText", True) and item["text"] == item["original"]["text"]
+        if (item.get("checkText", True) and item["text"] == item["original"]["text"]
                 and self._clip_text(item) != item["original"]["text"]):
             raise CoreError("voicebank-stale", id=item["id"])
         return asset, ref, window, media
@@ -352,122 +219,6 @@ class VoicebankService:
         matches = set(self.samples.ids(**filters))
         return [sample_id for sample_id in ids if sample_id in matches]
 
-    def search(self, project_id: str, version: int) -> Dict:
-        row, state = self._load(project_id, version, writable=True)
-        if row["kind"] != "utau":
-            raise _invalid("utau-only")
-        ids = self._scope_samples(state["scope"])
-        return self.jobs.submit(JOB_KIND, {"id": project_id, "version": version, "db": str(self.ws.db_path),
-                                           "samples": ids,
-                                           "registers": state["registers"], "aliases": state["aliases"],
-                                           "searchOptions": state.get("searchOptions", DEFAULT_SEARCH_OPTIONS),
-                                           "supportDir": str(self.speech.support_dir)})
-
-    def _adopt_search(self, job: Dict, result: Dict) -> None:
-        params = loads(job["params"])
-        row, state = self._load(params["id"], params["version"], writable=True)
-        self._require_samples(state["scope"].get("sampleIds", []))
-        path = self.jobs.jobs_dir / job["id"] / result["file"]
-        winners = loads(path.read_text(encoding="utf-8"))
-        ids = list({x["sampleId"] for band in winners.values() for slot in band.values() for x in slot})
-        samples = self.samples.rows_by_id(ids)
-        keys = speech_keys(self.conn, ids)
-        minimum = params.get("searchOptions", DEFAULT_SEARCH_OPTIONS)["minVowelMs"]
-        candidate_cache = {}
-        for slot in state["slots"]:
-            ranked = winners[slot["registerId"]][slot["alias"]]
-            items = []
-            source_intervals = set()
-            for x in ranked:
-                sample_id = x["sampleId"]
-                sample = samples.get(sample_id)
-                if sample is None or sample_id not in keys or x["indexKey"] != f"{sample_id}:{keys[sample_id][0]}":
-                    continue
-                cache_key = (sample_id, x["start"], x["onset"], x["end"], x.get("trimLabel"))
-                if cache_key not in candidate_cache:
-                    try:
-                        candidate_cache[cache_key] = self._candidate(sample, x)
-                    except CoreError:
-                        candidate_cache[cache_key] = None
-                item = candidate_cache[cache_key]
-                if item is None or vowel_duration_ms(item) < minimum:
-                    continue
-                occurrence = source_interval_key(item["sourceId"], *item["sourceRange"])
-                if occurrence in source_intervals:
-                    continue
-                source_intervals.add(occurrence)
-                items.append(item)
-                if len(items) == CANDIDATE_LIMIT:
-                    break
-            slot["candidates"] = items
-        state["searchCoverage"] = result["coverage"]
-        self._save(row, state, result=False)
-
-    def _candidate(self, sample: Dict, x: Dict) -> Dict:
-        asset_id, source_id = sample["asset_id"], sample["source_id"]
-        item = {k: v for k, v in x.items() if k not in {"indexKey", "trimLabel"}}
-        item["speaker"] = item["speaker"].removeprefix("character:")
-        end = x["end"]
-        if "trimLabel" in x:
-            limit = aligned_vowel_end(self.speech.for_asset(asset_id, x["start"], end), x["onset"], x["trimLabel"])
-            if limit is None:
-                raise _invalid("vowel-not-aligned")
-            end = min(end, limit)
-        asset, start, bounded_end, _ref, window, media = self._sound(asset_id, x["start"], end)
-        duration = vowel_duration_ms({"end": bounded_end, "onset": x["onset"]})
-        if duration < MIN_VOWEL_MS:
-            raise _invalid("short-vowel")
-        if duration < SHORT_VOWEL_MS and "short-vowel" not in item["issues"]:
-            item["issues"] = [*item["issues"], "short-vowel"]
-        binding = self._sound_fields(asset, start, bounded_end, window, media)
-        segs = self.speech.read_segments(source_id, *binding["sourceRange"])
-        text = " ".join((s["text"] or "").strip() for s in segs).strip()
-        context = [sample["start"], sample["end"]]
-        if segs:
-            mapping = Mapping.of(asset["mapping"])
-            context = [
-                mapping.to_local(max(mapping.source_start, min(s["start"] for s in segs))),
-                mapping.to_local(min(mapping.source_end, max(s["end"] for s in segs))),
-            ]
-        item.update(binding, id=_digest([x["sampleId"], x["start"], x["onset"], end])[:24],
-                    assetId=asset_id, sourceId=source_id, text=text, contextRange=context)
-        item["analysisVersions"] = self._segment_versions(item, asset)
-        return item
-
-    def _update_slot(self, state: Dict, edit: Dict) -> None:
-        slot = _item(state["slots"], edit["id"])
-        selected = slot["selected"]
-        if "selectedId" in edit:
-            chosen_id = edit["selectedId"]
-            if chosen_id is None:
-                selected = None
-            elif selected is None or selected["id"] != chosen_id or self._stale(selected):
-                selected = deepcopy(_item(slot["candidates"], chosen_id))
-        if selected is None:
-            if any(k in edit for k in ("start", "end", "oto")) or edit.get("approve"):
-                raise _invalid("candidate-required")
-            slot.update(selected=None, oto=None, approved=False, reviewer=None)
-            return
-        oto = _oto(selected) if selected != slot["selected"] else slot["oto"]
-        if "start" in edit or "end" in edit:
-            self.verify_item(selected)
-            selected = dict(selected)
-            start, end = edit.get("start", selected["start"]), edit.get("end", selected["end"])
-            if not start <= selected["onset"] < end:
-                raise _invalid("candidate-onset")
-            selected.update(self._bind(selected["assetId"], start, end))
-            selected["analysisVersions"] = self._segment_versions(selected)
-            oto = _oto(selected)
-        oto = edit.get("oto", oto)
-        _check_oto(oto, selected)
-        if selected != slot["selected"] or oto != slot["oto"]:
-            slot.update(approved=False, reviewer=None)
-        slot.update(selected=selected, oto=oto)
-        if "approve" in edit:
-            if edit["approve"]:
-                self.verify_item(selected)
-            slot.update(approved=edit["approve"], reviewer=self._reviewer() if edit["approve"] else None)
-
     def update(self, p: Dict) -> Dict:
         row, state, name = self._draft(p)
         return self._save(row, state, name)
@@ -481,44 +232,10 @@ class VoicebankService:
                 scope["sampleIds"] = list(dict.fromkeys(scope["sampleIds"]))
                 self._require_samples(scope["sampleIds"])
             if scope != state["scope"]:
-                state.update(scope=scope, searchCoverage=None, collectionCoverage=None)
-                for slot in state["slots"]:
-                    slot["candidates"] = []
-        if "searchOptions" in p:
-            if row["kind"] != "utau":
-                raise _invalid("utau-only")
-            options = p["searchOptions"]
-            if options["minVowelMs"] < MIN_VOWEL_MS:
-                raise _invalid("vowel-minimum")
-            if options != state.get("searchOptions", DEFAULT_SEARCH_OPTIONS):
-                state.update(searchOptions=options, searchCoverage=None)
-                for slot in state["slots"]:
-                    slot["candidates"] = []
-        if "aliases" in p or "registers" in p:
-            if row["kind"] != "utau":
-                raise _invalid("utau-only")
-            aliases = _preset_aliases(p["aliases"]) if "aliases" in p else state["aliases"]
-            bands = _bands(p["registers"]) if "registers" in p else state["registers"]
-            if len(aliases) * len(bands) > MAX_SLOTS:
-                raise _invalid("too-many-slots")
-            old_alias = {x["alias"]: x["phones"] for x in state["aliases"]}
-            old_bands = {x["id"]: [x[k] for k in ("captureMinMidi", "captureMidi", "captureMaxMidi")] for x in state["registers"]}
-            changed_alias = {x["alias"] for x in aliases if old_alias.get(x["alias"]) != x["phones"]}
-            changed_bands = {x["id"] for x in bands if old_bands.get(x["id"]) != [x[k] for k in ("captureMinMidi", "captureMidi", "captureMaxMidi")]}
-            state.update(aliases=aliases, registers=bands)
-            state["slots"] = [x for x in state["slots"] if x["alias"] not in changed_alias and x["registerId"] not in changed_bands]
-            state["slots"] = _slots(state)
-            if changed_alias or changed_bands:
-                state["searchCoverage"] = None
-        if "slot" in p:
-            self._update_slot(state, p["slot"])
+                state.update(scope=scope, collectionCoverage=None)
         edits = [*p.get("clips", []), *([p["clip"]] if "clip" in p else [])]
         for edit in edits:
             self._update_clip(_item(state["clips"], edit["id"]), edit)
-        if p.get("refresh"):
-            for slot in state["slots"]:
-                if slot["selected"] and self._stale(slot["selected"]):
-                    slot.update(approved=False, reviewer=None)
         return row, state, self._name(p["name"]) if "name" in p else None
 
     def _source_seeds(self, source_id: str):
@@ -537,8 +254,6 @@ class VoicebankService:
 
     def collect(self, project_id: str, version: int, sample_ids: list[str] | None = None) -> Dict:
         row, state = self._load(project_id, version, writable=True)
-        if row["kind"] != "corpus":
-            raise _invalid("corpus-only")
         scope = state["scope"]
         source_id = scope.get("sourceId")
         fixed = sample_ids is not None or "sampleIds" in scope

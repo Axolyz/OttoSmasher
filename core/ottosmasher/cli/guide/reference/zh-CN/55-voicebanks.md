@@ -1,8 +1,8 @@
-# 日语角色声库和训练语料
+# 活字声库和训练语料
 
-## 角色声库
+## 活字声库
 
-「角色声库」页与 `otto call voiceLibrary.*` 使用同一份资料。用 `otto commands --grep voiceLibrary` 找命令，用 `otto describe voiceLibrary.<action>` 核对参数。搜索前和用户确定素材人物与范围。
+「活字声库」页与 `otto call voiceLibrary.*` 使用同一份资料。用 `otto commands --grep voiceLibrary` 找命令，用 `otto describe voiceLibrary.<action>` 核对参数。搜索前和用户确定素材人物与范围。
 
 | 步骤 | 做法 |
 |---|---|
@@ -13,7 +13,7 @@
 | 编辑 | 调 `voiceLibrary.edit` 时传格子的当前版本、操作和对应参数。返回值包含录音、修订和排除记录。用 `voiceLibrary.components` 找同角色的原声组件，拼合时指定组件格子、录音 ID 和修订，先试听接缝。 |
 | 撤销 | 用 `voiceLibrary.undo` 并带当前格子版本。编辑也进入统一编辑历史，可按会话撤回。版本冲突或撤销后重新读取该格。 |
 
-字幕候选退场后，重新搜索再做新的选择。已保留的录音和已收集的训练片段保留原区间。`sampleId` 可用于追溯，可能已查不到。核对 `stale`，不要自行绑定到附近的新候选。重算或停用音素不影响已保留录音。检查实际音源，切入、拍点和切出均用资产秒，旧固定区不再限制拍点。
+字幕候选退场后，重新搜索再做新的选择。已保留的录音和已收集的训练片段保留原区间。`sampleId` 可用于追溯，可能已查不到。核对 `stale`，不要自行绑定到附近的新候选。重算或停用音素不影响已保留录音。检查实际音源。四个标记均用资产局部秒，满足 `start ≤ onset ≤ fixed < end`。`onset` 为先行发音。`fixed` 是固定区末端，新录音默认取 `onset + min(0.025, (end - onset) / 2)`。保留已有合法标记。
 
 `otto call voiceLibrary.search '{"roleId":"ROLE_ID","keys":["k.a","i>k.a"],"options":{"minMs":100}}' --wait` 在同一次任务里搜索两格。分别按格子和任务 ID 读取结果。过渡证据在 `transition` 与 `issues`，有辅音起点建议时用试听模式 `seam`。
 
@@ -21,9 +21,11 @@
 
 `voiceLibrary.search` 的 `scope` 决定素材范围，`options` 只设读取时的默认条件。`voiceLibrary.results` 和 `voiceLibrary.overview` 的 `filter` 整体替换默认条件，`{}` 恢复基础条件。概览可用 `cellFilters` 为指定键替换整套条件。可传 `minMs`、`minConsonantMs`、`minTailMs`、`minMidi`、`maxMidi`、`maxSpread`、`previous`、`next` 和 `includeIssues`。`ranking` 可选 `duration`、`voiced`（最长稳定段）、`stable`（基频波动）或 `pitch`，按音高接近度排序要传 `targetMidi`。排序在分页前完成。用 `selected` 传当前候选 ID 可在筛选时继续编辑它。传 `previousFilter` 可查刚进入列表的 ID。旧快照返回 `needsRescan` 时，用 `voiceLibrary.search` 传 `fromJobId` 和 `keys` 并加 `--wait` 补扫指定格的原范围。元音和 ん 的 `voicedRun` 为资产局部秒起止，未知排后。按连续有声和强弱变化估计，只辅助挑选。
 
-用 `voiceLibrary.retained` 按 `roleId`、`key` 查收藏，`filter` 选实测条件，`targetMidi` 按音高距离排序。用 `voiceLibrary.handoff` 传同一格的版本和 `takes`，每条含 `takeId`、`revision`，可传 `adjustMs` 临时调整拍点。仅 macOS 开放多选。原始切片 `original` 的拍点为 `savedBeat`，交接文件 `file` 的 `beat`、`phones` 含前导静音，均用文件秒。无可用来源标注时音素为空。返回清单路径和 REAPERMedia 字符串，命令本身不写剪贴板。
+用 `voiceLibrary.retained` 按 `roleId`、`key` 查收藏，`filter` 选实测条件，`targetMidi` 按音高距离排序。用 `voiceLibrary.handoff` 传同一格的版本和 `takes`，每条含 `takeId`、`revision`，可传 `adjustMs` 临时调整拍点。仅 macOS 开放多选。原始切片 `original` 的拍点、固定区末端为 `savedBeat`、`savedFixed`，交接文件 `file` 的 `beat`、`fixed`、`phones` 含前导静音，均用文件秒。无可用来源标注时音素为空。返回清单路径和 REAPERMedia 字符串，命令本身不写剪贴板。
 
 `search.pronunciation` 传 `roleId` 可在角色范围检索，同源发音只显示一次。用 `search.pronunciationResults` 选一个带 `key` 的单音或过渡。用该键读格子，调 `voiceLibrary.edit` 时传 `op: "adopt"` 和 `pronunciation` 对象（`jobId`、`hitId`、`cut`）。整串可取音，新增收藏只收一个演唱目标。
+
+用 `otto call voiceLibrary.exportUtau '{"id":"ROLE_ID","version":1}' --wait` 导出角色全部收藏。传实际角色版本，可用 `name` 指定 CP932 音源名。任务的 `result` → `path` 指向独立包。每种单音和过渡的第一条收藏用原别名，如 `ka`、`i ka`。其余从 2 编号，如 `ka2`、`i ka2`。无音阶分组，重叠 0 ms。在 `./manifest.json` 核对别名、录音 ID 和修订。
 
 ## 训练语料
 
@@ -33,4 +35,4 @@
 
 用 `voicebanks.exportPreview` 核对未排除条目和阻挡原因。纯音频目标为 `wav` 和 `so-vits-svc`。后者写入 `dataset_raw/`。带文字的 `wav-text` 生成同名 UTF-8 文本，`gpt-sovits` 生成日语 annotation.list，转写不能含竖线或换行。带文字时先处理缺失或过期的转写。没有角色时按 `unassigned` 分组。
 
-用 `voicebanks.export --wait` 提交预览对应的项目 id、版本、目标和 `token`，用 `voicebanks.exportResults` 读逐项结果。重试沿用冻结的选区并复验来源。包内清单记录素材坐标。旧 UTAU 项目仍可通过 CLI 读取和导出。
+用 `voicebanks.export --wait` 提交预览对应的项目 id、版本、目标和 `token`，用 `voicebanks.exportResults` 读逐项结果。重试沿用冻结的选区并复验来源。包内清单记录素材坐标。`voicebanks.*` 只管理训练语料，角色录音用 `voiceLibrary.*`。

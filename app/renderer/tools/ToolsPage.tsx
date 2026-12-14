@@ -33,7 +33,7 @@ export function ToolsPage({ active }: { active: boolean }) {
 
   const loadList = () => {
     const latest = nextList();
-    void call("voicebanks.list").then((result) => { if (latest()) setList(result.filter((p) => p.kind === "corpus")); }, reportError);
+    void call("voicebanks.list").then((result) => { if (latest()) setList(result); }, reportError);
   };
   const remember = (id: string | null, stage: Stage) => {
     void call("ui.set", { page: "tools", key: "voicebank", value: { id, stage } }).catch(reportError);
@@ -42,23 +42,21 @@ export function ToolsPage({ active }: { active: boolean }) {
     if (currentId.current === next.id) setProject((old) => !old || old.id !== next.id || next.version >= old.version ? next : old);
   };
   const reload = (id: string) => void call("voicebanks.get", { id }).then(show, reportError);
-  const open = async (id: string, nextStage: Stage = "setup") => {
+  const open = async (id: string, nextStage: Stage = "setup", restoring = false) => {
     currentId.current = id;
     setStage(nextStage);
     setCreating(false);
     try {
       const next = await call("voicebanks.get", { id });
       if (currentId.current !== id) return;
-      if (next.kind !== "corpus") {
-        currentId.current = null;
-        remember(null, "setup");
-        return;
-      }
       show(next);
       remember(id, nextStage);
     } catch (error) {
+      if (currentId.current !== id) return;
       currentId.current = null;
-      reportError(error);
+      // A saved development session may point at a retired project.
+      if (restoring && error instanceof CoreFailure && error.wire.code === "voicebank-not-found") remember(null, "setup");
+      else reportError(error);
     }
   };
   useEffect(() => {
@@ -68,7 +66,7 @@ export function ToolsPage({ active }: { active: boolean }) {
     restored.current = true;
     void call("ui.get", { page: "tools" }).then(({ voicebank }) => {
       const saved = voicebank as { id?: unknown; stage?: unknown } | undefined;
-      if (typeof saved?.id === "string" && !currentId.current) void open(saved.id, saved.stage === "export" ? saved.stage : "setup");
+      if (typeof saved?.id === "string" && !currentId.current) void open(saved.id, saved.stage === "export" ? saved.stage : "setup", true);
     }, reportError);
   }, [active, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useCoreEvent("voicebanks.changed", (data) => {

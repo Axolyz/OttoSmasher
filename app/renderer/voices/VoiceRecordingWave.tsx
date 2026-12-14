@@ -10,10 +10,8 @@ import { t } from "../i18n";
 import { Timeline, type Curve, type Layer, type TimelineHandle } from "../sources/Timeline";
 import { auditionPosition, startAudition, stopAudition, useAudition } from "../state/audition";
 import { useApp } from "../state/store";
-import { marks, report, useDraft } from "./voiceLibrary";
+import { MARK_NAMES, MARK_STEP, marks, report, useDraft } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
-
-const MARK_STEP = 0.001;
 
 export async function playVoice(p: VoiceLibraryAudition, id: string, name: string) {
   await startAudition({ target: { kind: "voiceLibrary", id }, name }, async () => {
@@ -44,8 +42,8 @@ export function RecordingWave({ secondary, controls, preview, raw, request, draf
   save: (values: ReturnType<typeof marks>) => Promise<boolean>;
 }) {
   const draft = useDraft(draftKey, revision, marks(raw));
-  const { start, onset, end } = draft.value;
-  const v = { start, onset, end };
+  const v = marks(raw, draft.value);
+  const { start, onset, end } = v;
   const [media, setMedia] = useState<{ duration: number; curve: Curve | null; layer: Layer | null } | null>(null);
   const [spectrum, setSpectrum] = useState<"log" | "linear" | "mel" | null>(null);
   const [cursor, setCursor] = useState(raw.start);
@@ -85,8 +83,7 @@ export function RecordingWave({ secondary, controls, preview, raw, request, draf
   const marker = (key: keyof typeof v, time: number) => {
     const a = key === "start" ? Math.max(0, Math.min(time, end - MARK_STEP)) : start;
     const b = key === "end" ? Math.min(duration, Math.max(start + MARK_STEP, time)) : end;
-    const beat = key === "onset" ? time : onset;
-    draft.save({ start: a, end: b, onset: Math.max(a, Math.min(b - MARK_STEP, beat)) });
+    draft.save(marks(v, { [key]: time, start: a, end: b }));
   };
   const play = (mode: VoiceLibraryAudition["mode"]) => void playVoice({ ...request, mode, marks: v }, raw.id, raw.name);
   const commit = () => {
@@ -109,7 +106,6 @@ export function RecordingWave({ secondary, controls, preview, raw, request, draf
     }] });
     return rows;
   }, [media, run]);
-  const names = ["start", "onset", "end"] as const;
   return <WaveCard testId="voice-library-wave" title={<WaveTitle><span data-user-data>{raw.name}</span></WaveTitle>}
     fitLabel={t("voices.fit")} onFit={() => wave.current?.fit()} onZoomSel={() => wave.current?.zoomTo(v.start, v.end)} zoomSelDisabled={!media}
     spectrum={spectrum} onSpectrum={setSpectrum} spectrumTestId="voice-library-spectrum"
@@ -123,9 +119,9 @@ export function RecordingWave({ secondary, controls, preview, raw, request, draf
       onSelection={(range) => {
         // Dragging left from the beat line can round its x coordinate just past the beat.
         const margin = Math.max(MARK_STEP, wave.current?.secondsPerPixel() ?? 0);
-        if (range && range.a <= onset && range.b >= onset + margin) draft.save({ ...v, start: range.a, end: range.b });
+        if (range && range.a <= onset && range.b >= onset + margin) draft.save(marks(v, { start: range.a, end: range.b }));
       }}
-      markers={names.map((id) => ({ id, time: v[id], label: t(`voices.mark.${id}`), selectionEdge: id === "start" || id === "end" }))}
+      markers={MARK_NAMES.map((id) => ({ id, time: v[id], label: t(`voices.mark.${id}`), selectionEdge: id === "start" || id === "end" }))}
       onMoveMarker={(id, time) => marker(id as keyof typeof v, time)} />}
     play={<>
       <Button size="sm" icon={<Play />} onPress={() => playing ? stopAudition() : play("cut")}>{t(playing ? "voices.stop" : "voices.listen")}</Button>
@@ -137,8 +133,8 @@ export function RecordingWave({ secondary, controls, preview, raw, request, draf
     process={<><Button size="sm" variant="primary" isDisabled={disabled || !draft.ready || !media} data-testid="voice-library-save-take"
       onPress={commit}>{action}</Button>{secondary}</>}>
     <Disclosure title={t("voices.precise")}><div className={s.fields}>
-      {names.map((id) => <label key={id}>{t(`voices.mark.${id}`)}<NumberField label={t(`voices.mark.${id}`)} value={v[id]} step={MARK_STEP} minValue={0} maxValue={duration} onChange={(value) => marker(id, value)} /></label>)}
-    </div></Disclosure>
+      {MARK_NAMES.map((id) => <label key={id}>{t(`voices.mark.${id}`)}<NumberField label={t(`voices.mark.${id}`)} value={v[id]} step={MARK_STEP} minValue={0} maxValue={duration} onChange={(value) => marker(id, value)} /></label>)}
+    </div><small>{t("voices.fixedHint")}</small></Disclosure>
     <Button variant="flat" size="sm" onPress={() => {
       const app = useApp.getState();
       app.setSourceJump({ sourceId: raw.sourceId, assetId: raw.assetId, a: raw.sourceStart, b: raw.sourceEnd });

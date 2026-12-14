@@ -12,7 +12,7 @@ import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { sourceOption } from "./ScopeFields";
 import { ScopePicker } from "./ScopePicker";
-import { label, report, useDraft } from "./voiceLibrary";
+import { label, MARK_NAMES, MARK_STEP, marks, report, useDraft } from "./voiceLibrary";
 import { playVoice, RecordingWave } from "./VoiceRecordingWave";
 import s from "./VoiceLibrary.module.css";
 
@@ -180,6 +180,7 @@ export function AssemblyEditor({ roleId, cell, page, take, disabled, edit }: {
     {parts.map((part, i) => {
       const raw = components.find((c) => c.take.id === part.takeId && c.take.revision === part.revision)?.take.raw
         ?? take?.parts.find((p) => p.takeId === part.takeId && p.revision === part.revision)?.raw;
+      const currentMarks = raw && marks(raw, part.marks);
       return <div className={s.part} key={`${part.takeId}:${i}`}>
         <div className={s.actions}>
           <b data-user-data>{label(part.key)} · {raw?.name ?? part.takeId.slice(0, 8)}</b>
@@ -187,16 +188,12 @@ export function AssemblyEditor({ roleId, cell, page, take, disabled, edit }: {
             onPress={() => update(parts.filter((_, j) => j !== i))} />
         </div>
         <div className={s.fields}>
-          {raw && (["start", "end"] as const).map((side) => <label key={side}>{t(`voices.mark.${side}`)}<NumberField
-            value={part.marks?.[side] ?? raw[side]} minValue={raw.start} maxValue={raw.end}
-            step={0.001} label={t(`voices.mark.${side}`)} isDisabled={disabled}
+          {raw && currentMarks && MARK_NAMES.map((side) => <label key={side}>{t(`voices.mark.${side}`)}<NumberField
+            value={currentMarks[side]} minValue={raw.start} maxValue={raw.end}
+            step={MARK_STEP} label={t(`voices.mark.${side}`)} isDisabled={disabled}
             onChange={(n) => {
-              const next = { ...part.marks, [side]: n };
-              const a = next.start ?? raw.start;
-              const b = next.end ?? raw.end;
-              if (b - a < 0.002) return;
-              next.onset = Math.max(a, Math.min(b - 0.001, raw.onset));
-              change(i, { marks: next });
+              const next = marks(currentMarks, { [side]: n });
+              if (next.end - next.start >= 0.002) change(i, { marks: next });
             }} /></label>)}
           <label>{t("voices.gain")}<NumberField value={part.gainDb ?? 0} minValue={-24} maxValue={24} step={0.5}
             label={t("voices.gain")} isDisabled={disabled} onChange={(gainDb) => change(i, { gainDb })} /></label>

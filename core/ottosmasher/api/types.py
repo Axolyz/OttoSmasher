@@ -3528,82 +3528,8 @@ class F0TrackRow(TypedDict):
     result: NotRequired[F0Track]
 
 
-VoicebankKind = Literal["utau", "corpus"]
-VoicebankTarget = Literal["utau", "wav", "wav-text", "gpt-sovits", "so-vits-svc"]
-
-
-class VoicebankAlias(TypedDict):
-    alias: str
-    phones: list[str]
-
-
-class VoicebankRegister(TypedDict):
-    """Capture MIDI bounds filter source candidates. minMidi and maxMidi select the bank for score notes."""
-
-    id: str
-    name: str
-    captureMidi: int
-    captureMinMidi: int
-    captureMaxMidi: int
-    minMidi: int
-    maxMidi: int
-
-
-class VoicebankSearchOptions(TypedDict):
-    """UTAU candidate search preferences. The minimum applies to the vowel only."""
-
-    minVowelMs: int
-    priority: Literal["duration", "stability"]
-    preferTargetPitch: bool
-
-
-class VoicebankOto(TypedDict):
-    """UTAU 原音设定，全部以导出 WAV 起点为基准、毫秒。"""
-
-    offset: float
-    consonant: float
-    cutoff: float
-    preutter: float
-    overlap: float
-
-
-class VoicebankCandidate(TypedDict):
-    """start/end/onset and contextRange are asset seconds. sourceRange is the original-source interval."""
-
-    id: str
-    sampleId: str
-    assetId: str
-    sourceId: str
-    start: float
-    end: float
-    onset: float
-    text: str
-    speaker: str
-    midi: float | None
-    spread: float | None
-    coverage: float | None
-    issues: list[str]
-    sourceRange: list[float]
-    contextRange: NotRequired[list[float]]
-    fingerprint: str
-    analysisVersions: dict[str, str]
-
-
-class VoicebankApproval(TypedDict):
-    actor: str
-    session: NotRequired[str]
-
-
-class VoicebankSlot(TypedDict):
-    id: str
-    alias: str
-    registerId: str
-    candidates: list[VoicebankCandidate]
-    selected: VoicebankCandidate | None
-    oto: VoicebankOto | None
-    approved: bool
-    reviewer: VoicebankApproval | None
-    stale: bool
+VoicebankKind = Literal["corpus"]
+VoicebankTarget = Literal["wav", "wav-text", "gpt-sovits", "so-vits-svc"]
 
 
 class VoicebankOriginal(TypedDict):
@@ -3637,13 +3563,6 @@ class VoicebankSummary(TypedDict):
     archived: bool
 
 
-class VoicebankSearchCoverage(TypedDict):
-    total: int
-    searched: int
-    missing: int
-    stale: int
-
-
 class VoicebankCollectionCoverage(TypedDict):
     attempted: int
     added: int
@@ -3659,12 +3578,7 @@ class VoicebankScope(SampleFilter):
 
 class VoicebankProject(VoicebankSummary):
     scope: VoicebankScope
-    aliases: list[VoicebankAlias]
-    registers: list[VoicebankRegister]
-    searchOptions: VoicebankSearchOptions
-    slots: list[VoicebankSlot]
     clips: list[VoicebankClip]
-    searchCoverage: VoicebankSearchCoverage | None
     collectionCoverage: VoicebankCollectionCoverage | None
     canUndo: bool
 
@@ -3683,15 +3597,6 @@ class VoicebankArchiveParams(VoicebankVersionParams):
     archived: bool
 
 
-class VoicebankSlotEdit(TypedDict):
-    id: str
-    selectedId: NotRequired[str | None]
-    start: NotRequired[float]
-    end: NotRequired[float]
-    oto: NotRequired[VoicebankOto]
-    approve: NotRequired[bool]
-
-
 class VoicebankClipEdit(TypedDict):
     id: str
     text: NotRequired[str]
@@ -3703,20 +3608,9 @@ class VoicebankClipEdit(TypedDict):
 class VoicebankUpdateParams(VoicebankVersionParams):
     name: NotRequired[str]
     scope: NotRequired[VoicebankScope]
-    aliases: NotRequired[list[VoicebankAlias]]
-    registers: NotRequired[list[VoicebankRegister]]
-    searchOptions: NotRequired[VoicebankSearchOptions]
-    slot: NotRequired[VoicebankSlotEdit]
     clip: NotRequired[VoicebankClipEdit]
     clips: NotRequired[list[VoicebankClipEdit]]
-    refresh: NotRequired[bool]
     previewToken: NotRequired[str]
-
-
-class VoicebankSlotChange(TypedDict):
-    id: str
-    before: VoicebankSlot | None
-    after: VoicebankSlot | None
 
 
 class VoicebankClipChange(TypedDict):
@@ -3730,9 +3624,7 @@ class VoicebankUpdatePreview(TypedDict):
     version: int
     token: str
     changed: bool
-    slotIds: list[str]
     clipIds: list[str]
-    slots: list[VoicebankSlotChange]
     clips: list[VoicebankClipChange]
 
 
@@ -3740,14 +3632,8 @@ class VoicebankCollectParams(VoicebankVersionParams):
     sampleIds: NotRequired[list[str]]
 
 
-class VoicebankPresets(TypedDict):
-    vowels: list[VoicebankAlias]
-    cv: list[VoicebankAlias]
-
-
 class VoicebankExportPreviewParams(VoicebankVersionParams):
     target: VoicebankTarget
-    partial: NotRequired[bool]
 
 
 class VoicebankExportParams(VoicebankExportPreviewParams):
@@ -3764,7 +3650,6 @@ class VoicebankExportItem(TypedDict):
     speaker: str
     start: float
     end: float
-    alias: str | None
 
 
 class VoicebankExportPreview(VoicebankVersionParams):
@@ -3798,6 +3683,12 @@ class VoiceLibraryRole(VoiceLibraryCreate):
     id: str
     version: int
     archived: bool
+
+
+class VoiceLibraryExportUtau(TypedDict):
+    id: str
+    version: int
+    name: NotRequired[str]  # CP932 character name, defaults to the role name
 
 
 class VoiceLibraryUpdateRole(TypedDict):
@@ -3868,6 +3759,8 @@ class VoiceLibraryOverview(TypedDict):
 
 
 class VoiceLibraryMarks(TypedDict):
+    """Asset seconds. start <= onset <= fixed < end."""
+
     start: NotRequired[float]
     end: NotRequired[float]
     onset: NotRequired[float]
@@ -3942,6 +3835,8 @@ class VoiceExportClip(TypedDict):
     rate: int
     frames: int
     padFrames: int
+    savedFixed: float  # original unpadded clip seconds
+    fixed: float  # delivered file seconds, unaffected by beat adjustments except padding
     savedBeat: float  # original unpadded clip seconds
     beat: float  # delivered file seconds
     phones: list[AlignedPhone]  # delivered file seconds, only from known runs

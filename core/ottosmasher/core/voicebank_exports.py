@@ -1,4 +1,4 @@
-"""Plan, freeze and publish a voicebank export from a versioned project snapshot."""
+"""Plan, freeze and publish a corpus export from a versioned project snapshot."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ class VoicebankExportService:
         self.jobs = jobs
         self.projects = projects
         jobs.adopters[JOB_KIND] = self._adopt
+        jobs.adopters["voiceLibrary.exportUtau"] = self._adopt_utau
         jobs.finish_hooks.append(self._clean)
 
     def _plan(self, params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -31,31 +32,20 @@ class VoicebankExportService:
         if project.get("archived"):
             raise CoreError("voicebank-export-invalid", reason="archived-project", id=params["id"])
         target = params["target"]
-        if target not in TARGETS or (target == "utau") != (project["kind"] == "utau"):
+        if target not in TARGETS:
             raise CoreError("voicebank-export-invalid", reason="invalid-target", id=project["id"])
 
         blockers = []
         skipped = []
         items = []
-        if target == "utau":
-            for slot in project["slots"]:
-                selected = slot["selected"]
-                if slot["stale"] and slot["approved"]:
-                    blockers.append({"id": slot["id"], "reason": "stale-item"})
-                elif not slot["approved"] or selected is None or slot["oto"] is None:
-                    (skipped if params.get("partial", False) else blockers).append({"id": slot["id"], "reason": "not-approved"})
-                else:
-                    items.append({**selected, "id": slot["id"], "alias": slot["alias"], "registerId": slot["registerId"],
-                                  "oto": slot["oto"], "reviewer": slot.get("reviewer")})
-        else:
-            for clip in project["clips"]:
-                if clip["excluded"]:
-                    skipped.append({"id": clip["id"], "reason": "excluded"})
-                else:
-                    # A changed transcript must not invalidate an audio-only preview.
-                    item = {**clip, "checkText": target in ("wav-text", "gpt-sovits")}
-                    item.pop("stale", None)
-                    items.append(item)
+        for clip in project["clips"]:
+            if clip["excluded"]:
+                skipped.append({"id": clip["id"], "reason": "excluded"})
+            else:
+                # A changed transcript must not invalidate an audio-only preview.
+                item = {**clip, "checkText": target in ("wav-text", "gpt-sovits")}
+                item.pop("stale", None)
+                items.append(item)
         frozen = []
         for item in items:
             try:
@@ -67,8 +57,8 @@ class VoicebankExportService:
                 frozen.append({**item, "audio": item_audio})
         payload = {
             "projectId": project["id"], "version": project["version"], "target": target, "name": project["name"],
-            "scope": project["scope"], "partial": target == "utau" and params.get("partial", False),
-            "cache": str(self.ws.data / "Cache"), "registers": project["registers"], "items": frozen,
+            "scope": project["scope"],
+            "cache": str(self.ws.data / "Cache"), "items": frozen,
         }
         if frozen or not blockers:
             blockers.extend({"id": exc.args_["id"], "reason": exc.args_["reason"]} for exc in export_issues(payload))
@@ -78,8 +68,7 @@ class VoicebankExportService:
         return {
             "id": project["id"], "version": project["version"], "target": target, "token": token,
             "count": len(ready), "blockers": blockers, "skipped": skipped,
-            "items": [{"id": item["id"], "speaker": item["speaker"], "start": item["start"], "end": item["end"],
-                       "alias": item.get("alias")} for item in ready],
+            "items": [{"id": item["id"], "speaker": item["speaker"], "start": item["start"], "end": item["end"]} for item in ready],
         }, payload
 
     def preview(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -129,6 +118,15 @@ class VoicebankExportService:
         destination = self.ws.library / "Exports" / "Voicebanks" / name
         publish(self.ws.jobs / job["id"], destination, result)
 
+    def _adopt_utau(self, job: dict[str, Any], result: dict[str, Any]) -> None:
+        params = loads(job["params"])
+        for take in params["takes"]:
+            for part in take["parts"]:
+                if freeze_audio(self.conn, self.ws, part) != part["audio"]:
+                    raise CoreError("voice-library-stale", id=take["takeId"])
+        name = f'{path_component(params["name"])}-{job["id"]}'
+        publish(self.ws.jobs / job["id"], self.ws.library / "Exports" / "UTAU" / name, result)
+
     def _clean(self, job_id: str, kind: str, status: str) -> None:
-        if kind == JOB_KIND and status != "succeeded":
+        if kind in (JOB_KIND, "voiceLibrary.exportUtau") and status != "succeeded":
             shutil.rmtree(self.ws.jobs / job_id / "voicebank", ignore_errors=True)

@@ -62,15 +62,15 @@ def test_voicebank_projects_share_versions_with_desktop_and_survive_restart(tmp_
 
     core = CoreProc(root)
     try:
-        bank = call("voicebanks.create", {"kind": "utau", "name": "日语 CV"})
+        bank = call("voicebanks.create", {"kind": "corpus", "name": "日语语料"})
         expected = {"id": bank["id"], "version": bank["version"]}
-        assert len(bank["slots"]) == 5
-        preview = call("voicebanks.previewUpdate", {**expected, "name": "CV review"})
+        assert bank["kind"] == "corpus" and "slots" not in bank
+        preview = call("voicebanks.previewUpdate", {**expected, "name": "Corpus selection"})
         assert preview["changed"] and call("voicebanks.get", {"id": bank["id"]})["name"] == bank["name"]
         rc, bad_token, _ = otto(root, "call", "voicebanks.update", json.dumps(
             {**expected, "name": "Different draft", "previewToken": preview["token"]}), session="voicebank-test")
         assert rc != 0 and bad_token["error"]["args"]["reason"] == "stale-preview"
-        updated = call("voicebanks.update", {**expected, "name": "CV review", "previewToken": preview["token"]})
+        updated = call("voicebanks.update", {**expected, "name": "Corpus selection", "previewToken": preview["token"]})
         desktop = core.call("voicebanks.update", id=bank["id"], version=updated["version"], name="Desktop review")["r"]
 
         rc, conflict, _ = otto(root, "call", "voicebanks.update", json.dumps({**expected, "name": "Old edit"}))
@@ -87,7 +87,7 @@ def test_voicebank_projects_share_versions_with_desktop_and_survive_restart(tmp_
     try:
         saved = call("voicebanks.get", {"id": bank["id"]})
         assert saved["archived"] and saved["name"] == "Desktop review"
-        assert [row["id"] for row in saved["slots"]] == [row["id"] for row in bank["slots"]]
+        assert saved["clips"] == bank["clips"]
         reopened = call("voicebanks.undo", {"id": bank["id"], "version": saved["version"]})
         assert not reopened["archived"] and reopened["version"] > saved["version"]
     finally:

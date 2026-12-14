@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { call, CoreFailure } from "../api/core";
-import type { VoiceLibraryRaw } from "../api/types";
+import type { VoiceLibraryMarks, VoiceLibraryRaw } from "../api/types";
 import { errorText } from "../i18n";
 import { useApp } from "../state/store";
 
@@ -16,8 +16,14 @@ export function notes(midi: number) {
   return `${["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][Math.round(midi) % 12]}${Math.floor(Math.round(midi) / 12) - 1}`;
 }
 
-export function marks(raw: VoiceLibraryRaw) {
-  return { start: raw.start, end: raw.end, onset: raw.onset };
+export const MARK_NAMES = ["start", "onset", "fixed", "end"] as const;
+export const MARK_STEP = 0.001;
+
+export function marks(raw: Required<VoiceLibraryMarks>, patch: VoiceLibraryMarks = {}) {
+  const { start, onset, fixed, end } = { ...raw, ...patch };
+  // Old drafts can omit fixed. Only push an inner mark when an edge crosses it.
+  const beat = Math.max(start, onset < end ? onset : end - MARK_STEP);
+  return { start, onset: beat, fixed: Math.max(beat, fixed < end ? fixed : end - MARK_STEP), end };
 }
 
 export function useDraft<T extends object>(page: string, base: string, initial: T) {

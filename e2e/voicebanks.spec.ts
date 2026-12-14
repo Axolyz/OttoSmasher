@@ -34,8 +34,10 @@ core.open()
 try:
     core.aid = core.sources.add([str(source)])[0]["assets"][0]["assetId"]
     core.conn.execute("INSERT INTO asset_role(asset_id,role,state) VALUES (?,?,?)", (core.aid,"vocal","on"))
-    old = core.voicebanks.create("Historical UTAU", "utau")
-    core.dispatch({"id": 1, "m": "ui.set", "p": {"page": "tools", "key": "voicebank", "value": {"id": old["id"], "stage": "review"}}})
+    # Old project stays in the database but is absent from the corpus workspace.
+    core.conn.execute("INSERT INTO voicebank_project(id,name,kind,state,updated_at) VALUES (?,?,?,?,?)",
+                      ("retired", "Historical UTAU", "utau", "{}", now_iso()))
+    core.dispatch({"id": 1, "m": "ui.set", "p": {"page": "tools", "key": "voicebank", "value": {"id": "retired", "stage": "review"}}})
     start, onset, end = 1.0, 1.15, 2.5
     subtitle = "\\u304b"
     segment = add_segment(core, start, end, subtitle, speakers=["Speaker 1"])
@@ -63,7 +65,8 @@ try:
             end = start + 0.65
             title = f"Tone {i:02}"
             segment = add_segment(core, start, end, title, speakers=["Speaker 1"])
-            add_analysis(core, start, end, [{"label": "i", "start": start, "end": start + .6 - i * .005}], segment_id=segment)
+            # Use whole 10 ms frames so sustain rounding cannot tie adjacent rows.
+            add_analysis(core, start, end, [{"label": "i", "start": start, "end": start + .6 - i * .010}], segment_id=segment)
             core.samples.create(core.aid, start, end, name=title, nature="speech")
     elif len(sys.argv) > 2:
         start, onset, end = 3.55, 3.62, 3.95
@@ -81,7 +84,7 @@ finally:
     core.close()
 `;
 
-async function create(page: Page, kind: "utau" | "corpus", name: string) {
+async function create(page: Page, kind: "corpus", name: string) {
   await page.getByTestId(`voicebank-new-${kind}`).click();
   await page.getByTestId("voicebank-project-name").fill(name);
   await page.getByTestId("voicebank-create").click();
@@ -109,7 +112,7 @@ async function stage(page: Page, label: string) {
   await page.getByTestId("voicebank-steps").getByText(label, { exact: true }).click();
 }
 
-test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四种输出", async () => {
+test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四种输出", async () => {
   const workspace = reviewWorkspace(true);
   const launched = await launch({ workspace });
   const { app, page } = launched;
@@ -205,6 +208,7 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     const role = (await otto("voiceLibrary.roles"))[0]!;
     const cell = await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" });
     expect(cell.takes[0]!.raw!.onset).toBeCloseTo(1.26, 1);
+    expect(cell.takes[0]!.raw!.fixed).toBe(cell.takes[0]!.raw!.onset);
     await expect(page.getByTestId("voice-transfer")).toBeVisible();
     await page.getByTestId("voice-pick").first().click();
     await expect(page.getByTestId("voice-copy")).toBeEnabled();
@@ -239,8 +243,9 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(page.getByTestId("voice-library-wave")).toBeVisible();
     await wave.getByRole("button", { name: "精确调整（资产秒）" }).click();
     const cutIn = wave.getByRole("textbox", { name: "切入", exact: true });
-    const vowelOnset = wave.getByRole("textbox", { name: "元音拍点", exact: true });
-    await expect(wave.getByRole("textbox", { name: "固定区末端", exact: true })).toHaveCount(0);
+    const vowelOnset = wave.getByRole("textbox", { name: "先行发音", exact: true });
+    const fixedEnd = wave.getByRole("textbox", { name: "固定区末端", exact: true });
+    await expect(fixedEnd).toHaveValue("1.175");
     const cutOut = wave.getByRole("textbox", { name: "切出", exact: true });
     await expect(cutIn).toHaveValue("1.15");
     await expect(vowelOnset).toHaveValue("1.15");
@@ -259,6 +264,8 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     const dragLabel = (time: number, row: number, pixels: number) =>
       dragAt(xAt(time) + 18, vowelPlot.y + 20 + 11 + row * 17, pixels);
     const waveY = vowelPlot.y + 108;
+    await dragLabel(1.175, 2, 24);
+    await expect.poll(async () => Number(await fixedEnd.inputValue())).toBeCloseTo(1.175 + 24 * secondsPerPixel, 2);
     await dragLabel(1.15, 0, -10);
     const expectedCutIn = 1.15 - 10 * secondsPerPixel;
     await expect.poll(async () => Number(await cutIn.inputValue())).toBeCloseTo(expectedCutIn, 2);
@@ -286,10 +293,11 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await dragEdgeTo(vowelOnset, 1.6, 1);
     await dragEdgeTo(cutOut, 1.5);
     await expect.poll(async () => Number(await vowelOnset.inputValue())).toBeCloseTo(1.499, 2);
-    await dragEdgeTo(cutOut, 1.28, 2);
+    await dragEdgeTo(cutOut, 1.28, 3);
     await expect.poll(async () => Number(await vowelOnset.inputValue())).toBeCloseTo(1.279, 2);
     await dragEdgeTo(cutOut, 0.98);
     await expect(vowelOnset).toHaveValue(await cutIn.inputValue());
+    await expect(fixedEnd).toHaveValue(await cutIn.inputValue());
     expect(Number(await cutOut.inputValue()) - Number(await cutIn.inputValue())).toBeCloseTo(0.001, 3);
     await page.getByRole("button", { name: "排除此候选", exact: true }).click();
     const filters = page.getByTestId("voice-library-candidate-filters");
@@ -429,12 +437,15 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await reopened.page.getByTestId("voice-library-views").getByText("发音").click();
     await expect(reopened.page.getByTestId("voice-library-current")).toHaveText("ka");
     await expect(reopened.page.getByTestId("voice-cell-k.a")).toHaveAttribute("data-status", "raw");
+    await reopened.page.getByTestId("voice-utau").click();
+    await reopened.page.getByTestId("voice-utau-submit").click();
+    await expect(reopened.page.getByTestId("utau-folder")).toBeVisible({ timeout: 15000 });
   } finally {
     await reopened.app.close();
   }
 });
 
-test("角色声库连续试听跨过加载边界，键盘保留和排除后接着听", async () => {
+test("活字声库连续试听跨过加载边界，键盘保留和排除后接着听", async () => {
   const workspace = join(mkdtempSync(join(tmpdir(), "otto-takes-")), "takes");
   execFileSync("tools/uv", ["run", "python", "-c", seed, workspace, "many"], { timeout: 30_000 });
   const { page, app } = await launch({ workspace });

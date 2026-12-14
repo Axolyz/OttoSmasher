@@ -1,8 +1,8 @@
 # Japanese voice libraries and training corpora
 
-## Role voice libraries
+## Voice Typecase
 
-The Voice Libraries tab and `otto call voiceLibrary.*` use the same saved data. Use `otto commands --grep voiceLibrary` to find actions and `otto describe voiceLibrary.<action>` to check arguments. Select the character tag and material scope with the user before searching.
+The Voice Typecase tab and `otto call voiceLibrary.*` use the same saved data. Use `otto commands --grep voiceLibrary` to find actions and `otto describe voiceLibrary.<action>` to check arguments. Select the character tag and material scope with the user before searching.
 
 | Step | How to work |
 |---|---|
@@ -13,7 +13,7 @@ The Voice Libraries tab and `otto call voiceLibrary.*` use the same saved data. 
 | Edit | Call `voiceLibrary.edit` with the current cell version, an explicit operation, and its operands. The result includes all takes, their revisions and exclusion records. Use `voiceLibrary.components` to discover same-role raw components. Assemble with the component's cell, take ID and revision, after listening to the join. |
 | Undo | Use `voiceLibrary.undo` at the current cell version. Edits also appear in shared history and support session undo. Re-read the cell after a conflict or undo. |
 
-Search again before choosing a retired subtitle candidate. Kept recordings and collected training clips retain their ranges. The original `sampleId` may no longer resolve. Check `stale` and avoid rebinding to a nearby candidate. Check source audio for changes. Kept takes survive new or retired alignments. Use start, onset and end in asset seconds. The legacy fixed marker no longer constrains the onset.
+Search again before choosing a retired subtitle candidate. Kept recordings and collected training clips retain their ranges. The original `sampleId` may no longer resolve. Check `stale` and avoid rebinding to a nearby candidate. Check source audio for changes. Kept takes survive new or retired alignments. Use asset seconds with `start ≤ onset ≤ fixed < end`. The preutterance is `onset`. For new cuts the fixed region ends at `onset + min(0.025, (end - onset) / 2)` by default. Keep existing valid marks.
 
 `otto call voiceLibrary.search '{"roleId":"ROLE_ID","keys":["k.a","i>k.a"],"options":{"minMs":100}}' --wait` submits one job for two cells. Read each result with that job's ID. Read transition evidence in `transition` and `issues`. Use audition mode `seam` when there is an estimated consonant onset.
 
@@ -21,9 +21,11 @@ Older libraries list each unique or shared recording once under its original ID.
 
 In `voiceLibrary.search`, `scope` defines the samples and `options` sets read-time defaults. In `voiceLibrary.results` and `voiceLibrary.overview`, `filter` replaces those defaults in full. Pass `{}` for the baseline. The overview accepts complete overrides per key in `cellFilters`. Use `minMs`, `minConsonantMs`, `minTailMs`, `minMidi`, `maxMidi`, `maxSpread`, `previous`, `next` and `includeIssues`. Set `ranking` to `duration`, `voiced` (longest steady run), `stable` (F0 spread) or `pitch`. Pitch ordering requires `targetMidi`. Sorting applies before pagination. Pass a candidate ID as `selected` to keep editing it while filtering. Use `previousFilter` to identify newly visible results. If an older snapshot reports `needsRescan`, run `voiceLibrary.search` with `fromJobId`, `keys` and `--wait` to refresh just those cells in their original scope. For vowels and N, `voicedRun` is the longest steady interval in asset seconds, estimated from voicing and energy changes. Unknowns sort last. Use it as an audition aid.
 
-Use `voiceLibrary.retained` with `roleId`, `key`, optional `filter` and `targetMidi` for nearest pitch. Pass the cell version to `voiceLibrary.handoff` with `takes` containing `takeId`, `revision` and optional temporary beat shift `adjustMs`. Multiple takes are enabled on macOS only. `savedBeat` is relative to `original`. Both `beat` and `phones` include leading padding in `file`, in seconds. Unavailable annotations yield empty phones. The command returns a manifest path and REAPERMedia string without writing the clipboard.
+Use `voiceLibrary.retained` with `roleId`, `key`, optional `filter` and `targetMidi` for nearest pitch. Pass the cell version to `voiceLibrary.handoff` with `takes` containing `takeId`, `revision` and optional temporary beat shift `adjustMs`. Multiple takes are enabled on macOS only. `savedBeat` and `savedFixed` are relative to `original`. The delivered `beat`, `fixed` and `phones` include leading padding in `file`, in seconds. Unavailable annotations yield empty phones. The command returns a manifest path and REAPERMedia string without writing the clipboard.
 
 Pass `roleId` to `search.pronunciation` to deduplicate occurrences in the role scope. Pick a sound or transition with a `key` in `search.pronunciationResults`. Read that cell and call `voiceLibrary.edit` with `op: "adopt"` and a `pronunciation` object containing `jobId`, `hitId` and `cut`. Save only a single singing target. Full sequences remain available for playback and export.
+
+Run `otto call voiceLibrary.exportUtau '{"id":"ROLE_ID","version":1}' --wait` with the current role version to export all saved takes. Optionally supply a CP932 bank `name`. Find the new folder at `result` → `path`. In collection order the first take uses the plain alias (`ka`, `i ka`). Alternatives get suffixes starting at 2 (`ka2`, `i ka2`). No pitch groups, 0 ms overlap. Check `./manifest.json` for alias, take ID and revision.
 
 ## Training corpora
 
@@ -33,4 +35,4 @@ Preview a `clip` or `clips` edit with `voicebanks.previewUpdate`, then pass the 
 
 Check included items and blockers with `voicebanks.exportPreview`. Audio-only targets are `wav` and `so-vits-svc`. The latter writes to `dataset_raw/`. For paired formats, fix missing or stale transcripts first. Use `wav-text` for matching UTF-8 text files or `gpt-sovits` for a Japanese annotation.list without pipes or line breaks in the transcript. Unnamed speakers are grouped under `unassigned`.
 
-Run `voicebanks.export --wait` with the previewed project id, version, target and `token`. Read per-item results with `voicebanks.exportResults`. Retries use the frozen selection and recheck sources. The manifest records source coordinates. Legacy UTAU projects remain readable and exportable via CLI.
+Run `voicebanks.export --wait` with the previewed project id, version, target and `token`. Read per-item results with `voicebanks.exportResults`. Retries use the frozen selection and recheck sources. The manifest records source coordinates. The `voicebanks.*` commands manage training corpora only. Use `voiceLibrary.*` for role recordings.
