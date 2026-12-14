@@ -3820,7 +3820,7 @@ class VoiceLibraryFilter(VoiceAcousticFilter):
     minMidi: NotRequired[float]
     maxMidi: NotRequired[float]
     targetMidi: NotRequired[float]
-    ranking: NotRequired[Literal["duration", "stable", "pitch"]]
+    ranking: NotRequired[Literal["duration", "stable", "pitch", "voiced"]]
     previous: NotRequired[str]
     next: NotRequired[str]
 
@@ -3860,6 +3860,8 @@ class VoiceLibraryCount(TypedDict):
 
 
 class VoiceLibraryOverview(TypedDict):
+    searched: list[str]
+    pending: list[str]
     role: VoiceLibraryRole
     grid: VoiceLibraryGrid
     entries: list[VoiceLibraryCount]
@@ -3884,7 +3886,14 @@ class VoiceLibraryTransition(TypedDict):
     leadingQuietMs: NotRequired[float | None]
 
 
+class VoiceVoicedRun(TypedDict):
+    # Asset-local seconds, clipped to the target phone.
+    start: float
+    end: float
+
+
 class VoiceLibraryRaw(TypedDict):
+    voicedRun: NotRequired[VoiceVoicedRun | None]
     previous: NotRequired[str]
     next: NotRequired[str]
     soundKey: NotRequired[str]
@@ -3977,6 +3986,7 @@ class VoiceLibraryComponent(TypedDict):
 
 
 class VoiceLibrarySearch(TypedDict):
+    batch: NotRequired[Literal["initialize", "refresh"]]
     roleId: str
     fromJobId: NotRequired[str]
     mode: NotRequired[Literal["local", "pronunciations", "transitions"]]
@@ -4009,6 +4019,8 @@ class VoiceLibraryEntry(TypedDict):
     listed: bool
     takes: list[VoiceLibraryTake]
     excluded: list[VoiceLibraryExclusion]
+    current: VoiceLibraryJob | None
+    pending: VoiceLibraryJob | None
     local: VoiceLibraryJob | None
     presearch: VoiceLibraryJob | None
 
@@ -4056,6 +4068,7 @@ class PronunciationRef(JobIdParams):
 
 
 class PronunciationMeasure(AlignedPhone):
+    voicedRun: NotRequired[VoiceVoicedRun | None]
     effectiveMs: float | None
     midi: float | None
     spread: float | None

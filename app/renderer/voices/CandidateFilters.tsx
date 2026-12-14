@@ -105,8 +105,8 @@ function Target({ value, change }: Props) {
   </div></label>;
 }
 
-export function CellSearch({ role, cell, job, settings, value, change, onSearch }: {
-  role: VoiceLibraryRole; cell: string; job?: VoiceLibraryJob | null; settings: CandidateSettings; value: VoiceLibraryFilter;
+export function CellSearch({ role, cell, job, pending, settings, value, change, onSearch }: {
+  role: VoiceLibraryRole; cell: string; job?: VoiceLibraryJob | null; pending: boolean; settings: CandidateSettings; value: VoiceLibraryFilter;
   change: (settings: CandidateSettings) => void; onSearch: () => void;
 }) {
   const [scope, setScope] = useState<VoiceLibraryScope | null>(null);
@@ -130,19 +130,22 @@ export function CellSearch({ role, cell, job, settings, value, change, onSearch 
     cell.includes(">") ? value.minTailMs : undefined, value.includeIssues === false ? true : undefined].filter((x) => x != null).length;
   return <div className={s.search} data-testid="voice-library-candidate-filters">
     <div className={s.searchBar}>
-      <Button size="sm" icon={<Search />} variant="primary" isDisabled={role.archived || submitting} onPress={submit}
+      <Button size="sm" icon={<Search />} variant="primary" isDisabled={role.archived || submitting || pending} onPress={submit}
         data-testid="voice-library-search">{t("voices.searchCell")}</Button>
       {length(props, false)}
       <Target {...props} />
-      <Segmented<Rank> value={value.ranking ?? (value.targetMidi == null ? "duration" : "pitch")} label={t("voices.ranking")} size="sm" wrap
+      <Segmented<Rank> value={value.ranking === "voiced" && !voiced(cell) ? "duration" : value.ranking ?? (value.targetMidi == null ? "duration" : "pitch")} label={t("voices.ranking")} size="sm" wrap
         testId="voice-library-ranking" onChange={(ranking) => props.change({ ...value, ranking })} options={[
-          { id: "duration", label: t("voices.durationFirst") }, { id: "stable", label: t("voices.stableFirst") },
+          { id: "duration", label: t("voices.durationFirst") },
+          ...(voiced(cell) ? [{ id: "voiced" as const, label: t("voices.voicedFirst") }] : []),
+          { id: "stable", label: t("voices.stableFirst") },
           { id: "pitch", label: t("pron.near"), isDisabled: value.targetMidi == null },
         ]} />
       <Button variant="flat" size="sm" aria-expanded={more} icon={more ? <ChevronDown /> : <ChevronRight />}
         onPress={() => setMore(!more)} data-testid="voice-more">{t("voices.moreFilters")}{extra ? ` · ${extra}` : ""}</Button>
       {view && <small>{t(own ? "voices.thisCell" : "voices.currentView")}</small>}
     </div>
+    {voiced(cell) && value.ranking === "voiced" && <small className={s.keys}>{t("voices.steadyHint")}</small>}
     {more && <div className={s.more}>
       <CandidateFilterFields {...props} saved={false} />
       <div className={s.actions}>

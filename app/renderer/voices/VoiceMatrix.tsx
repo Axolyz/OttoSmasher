@@ -16,16 +16,19 @@ function status(item?: VoiceLibraryCount) {
   return item?.raw ? "raw" : item?.assembled ? "assembled" : item?.suggestions ? "pending" : "missing";
 }
 
-export function CellButton({ item, cell, selected, onPress }: {
-  item?: VoiceLibraryCount; cell: string; selected: boolean; onPress: () => void;
+export function CellButton({ overview, item, cell, selected, onPress }: {
+  overview: VoiceLibraryOverview; item?: VoiceLibraryCount; cell: string; selected: boolean; onPress: () => void;
 }) {
   const state = status(item);
-  const title = t("voices.matrixCounts", {
+  const pending = overview.pending.includes(cell);
+  const empty = state === "missing" && overview.searched.includes(cell);
+  const detail = pending ? t("voices.searching") : empty ? t("voices.legend.missing") : state === "missing" ? t("voices.unsearched") : t(`voices.${state}`);
+  const title = detail + " · " + t("voices.matrixCounts", {
     sound: label(cell), retained: (item?.raw ?? 0) + (item?.assembled ?? 0), candidates: item?.suggestions ?? 0,
   });
   return <Tip content={title}>
     <Button onPress={onPress} variant={selected ? "primary" : "flat"} size="sm" aria-pressed={selected}
-      aria-label={`${label(cell)}, ${t(`voices.${state}`)}`} data-status={state} data-testid={`voice-cell-${cell}`}>
+      aria-label={`${label(cell)}, ${detail}`} data-empty={empty} aria-busy={pending} data-status={state} data-testid={`voice-cell-${cell}`}>
       <span data-user-data>{label(cell.split(">").at(-1)!)}</span>
     </Button>
   </Tip>;
@@ -41,7 +44,7 @@ export function VoiceMatrix({ overview, selected, select }: {
   const byHead = new Map([...grid.rows, ...grid.extendedRows].map((row) => [row.head, row]));
   const cell = (sound: string) => {
     const key = prefix + sound;
-    return <CellButton key={key} item={found.get(key)} cell={key} selected={selected === key} onPress={() => select(key)} />;
+    return <CellButton overview={overview} key={key} item={found.get(key)} cell={key} selected={selected === key} onPress={() => select(key)} />;
   };
   const matrixKeys = new Set([...grid.vowels, "N", "cl"]);
   const selectedVowel = target.split(".").at(-1);
@@ -95,6 +98,7 @@ export function MatrixLegend({ entries, transitions }: {
   const watched = transitions ? entries.filter((row) => row.listed && row.key.includes(">")) : [];
   return <div className={s.legend}>
     {watched.length > 0 && <span>{t("voices.trackedTransitions")}</span>}
+    <span>{t("voices.emptyHint")}</span>
     {states.map((state) => <span key={state} data-status={state}>
       {t(`voices.legend.${state}`)}
       {watched.length > 0 && <b className="num">{watched.filter((item) => status(item) === state).length}</b>}

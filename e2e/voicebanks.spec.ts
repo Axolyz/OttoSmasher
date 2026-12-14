@@ -26,7 +26,8 @@ from ottosmasher.media import peaks, wavfile
 peaks._low_priority = lambda: {}
 workspace = Path(sys.argv[1])
 source = workspace.parent / "voice.wav"
-times = np.arange(4 * 16000) / 16000
+many = "many" in sys.argv
+times = np.arange((36 if many else 4) * 16000) / 16000
 wavfile.save_wav24(source, (0.3 * np.sin(2 * np.pi * 220 * times))[:, None].astype(np.float32), 16000)
 core = Core(workspace, agent_link=False)
 core.open()
@@ -49,7 +50,22 @@ try:
            "sustain": [2.3], "char": ["character:Speaker 1"]}}
     core.conn.execute("INSERT INTO speech_index(sample_id,input_key,status,data,built_at) VALUES (?,?,'ok',?,?)",
                       (item, key, msgspec.msgpack.encode(row), now_iso()))
-    if len(sys.argv) > 2:
+    if many:
+        from ottosmasher.models import f0store
+        _, identity = core.speech.f0_identity(core.aid, 0., 36.)
+        frames = np.tile(np.array([220., .9, .01], np.float32), (f0store.total_frames(36.), 1))
+        frames[430:460, 2] = .001
+        chunk = workspace / "fixture.npy"
+        np.save(chunk, frames)
+        f0store.adopt_chunk(core.ws.f0, core.aid, identity, 0, chunk, {})
+        for i in range(46):
+            start = 4.0 + i * 0.68
+            end = start + 0.65
+            title = f"Tone {i:02}"
+            segment = add_segment(core, start, end, title, speakers=["Speaker 1"])
+            add_analysis(core, start, end, [{"label": "i", "start": start, "end": start + .6 - i * .005}], segment_id=segment)
+            core.samples.create(core.aid, start, end, name=title, nature="speech")
+    elif len(sys.argv) > 2:
         start, onset, end = 3.55, 3.62, 3.95
         segment = add_segment(core, start, end, "Short vowel", speakers=["Speaker 1"])
         add_analysis(core, start, end, [{"label": "a", "start": onset, "end": onset + 0.055}], segment_id=segment)
@@ -189,7 +205,7 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     const role = (await otto("voiceLibrary.roles"))[0]!;
     const cell = await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" });
     expect(cell.takes[0]!.raw!.onset).toBeCloseTo(1.26, 1);
-    await page.getByTestId("voice-transfer").getByRole("button", { name: "交给 HiFiShifter" }).click();
+    await expect(page.getByTestId("voice-transfer")).toBeVisible();
     await page.getByTestId("voice-pick").first().click();
     await expect(page.getByTestId("voice-copy")).toBeEnabled();
     // Exercise the actual IPC handler and binary round trip without changing the system clipboard.
@@ -211,7 +227,7 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     expect(payload.endsWith("\0\0")).toBe(true);
     expect(payload).not.toContain("\0SM ");
     await expect(page.getByText("本次落拍微调（ms）", { exact: true })).toBeVisible();
-    await page.getByTestId("voice-transfer").getByRole("button", { name: "交给 HiFiShifter" }).click();
+    await expect(page.getByTestId("voice-transfer")).toBeVisible();
     await expect(page.getByText("管理音色", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("voice-library-plan-toggle")).toHaveCount(0);
     const searched = await otto("voiceLibrary.search", { roleId: role.id, keys: ["a", "k"] }, true);
@@ -313,6 +329,7 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await page.getByTestId("voice-cell-k.a").click();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1450, 840));
     await expect.poll(async () => (await wave.boundingBox())!.x).toBeGreaterThan(before!.x);
+    await page.getByTestId("voice-tabs").getByText(/候选/).click();
     await expect(minimum).toHaveValue("50");
     await expect(target).toHaveValue("D4");
     await expect.poll(async () => (await matrix.boundingBox())!.height).toBeLessThan(200);
@@ -326,10 +343,12 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await page.getByTestId("voice-library-open").click();
     await expect(page.getByTestId("voice-library-current")).toHaveText("ka");
     await expect(page.getByTestId("voice-cell-k.a")).toHaveAttribute("data-status", "raw");
+    await page.getByTestId("voice-tabs").getByText(/候选/).click();
     await expect(minimum).toHaveValue("120");
     await page.getByTestId("voice-cell-a").click();
     await expect(minimum).toHaveValue("50");
     await page.getByTestId("voice-cell-k").click();
+    await page.getByTestId("voice-tabs").getByText(/候选/).click();
     await expect(filters.getByTestId("voice-library-filter-minConsonantMs")).toHaveCount(1);
     await expect(minimum).toHaveCount(0);
     // Hover from the consonant cell before clicking. A press dismisses its tooltip until pointer re-entry.
@@ -340,9 +359,15 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(wave).toBeInViewport({ ratio: 0.95 });
     await expect(page.getByTestId("voice-library-save-take")).toBeInViewport();
     await expect(page.getByTestId("voice-library-presearch")).toBeInViewport();
+    const original = (await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" })).current!.id;
     await page.getByTestId("voice-library-presearch").click();
-    await expect.poll(async () => (await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" })).presearch?.status,
+    await expect.poll(async () => (await otto("voiceLibrary.entry", { roleId: role.id, key: "sh.i" })).current?.status,
       { timeout: 12000 }).toBe("succeeded");
+    await expect(page.getByTestId("voice-cell-sh.i")).toHaveAttribute("data-empty", "true");
+    expect((await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" })).current!.id).toBe(original);
+    await page.getByTestId("voice-library-refresh").click();
+    await expect.poll(async () => (await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" })).current!.id,
+      { timeout: 12000 }).not.toBe(original);
     await page.getByTestId("voice-library-views").getByText("过渡").click();
     await page.getByTestId("voice-cell-i>N").click();
     await expect(page.getByTestId("voice-library-current")).toHaveText("i → ん");
@@ -406,6 +431,62 @@ test("角色声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(reopened.page.getByTestId("voice-cell-k.a")).toHaveAttribute("data-status", "raw");
   } finally {
     await reopened.app.close();
+  }
+});
+
+test("角色声库连续试听跨过加载边界，键盘保留和排除后接着听", async () => {
+  const workspace = join(mkdtempSync(join(tmpdir(), "otto-takes-")), "takes");
+  execFileSync("tools/uv", ["run", "python", "-c", seed, workspace, "many"], { timeout: 30_000 });
+  const { page, app } = await launch({ workspace });
+  try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1430, 900));
+    await page.getByTestId("nav-voices").click();
+    await page.getByTestId("voice-library-new").click();
+    await page.getByTestId("voice-library-name").fill("Keys");
+    await page.getByTestId("voice-library-create").click();
+    await page.getByTestId("voice-cell-i").click();
+    await page.getByTestId("voice-library-search").click();
+    const rows = page.getByTestId("voice-library-take");
+    const wave = page.getByTestId("voice-library-wave");
+    await expect(rows.first()).toBeVisible({ timeout: 12000 });
+    await expect(rows.first()).toContainText("Tone 00");
+    await expect(rows.first()).toContainText("稳定段");
+    const ranking = page.getByTestId("voice-library-ranking");
+    await ranking.getByText("稳定段优先").click();
+    await expect(rows.first()).toContainText("Tone 01");
+    await ranking.getByText("时长优先").click();
+    await expect(rows.first()).toContainText("Tone 00");
+    await rows.first().dblclick();
+    await expect(wave.getByText("停止", { exact: true })).toBeVisible();
+    await page.keyboard.press("ArrowUp");
+    await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Shift+Space");
+    await expect(wave.getByText("停止", { exact: true })).toBeVisible();
+    await page.getByTestId("voice-library-candidates").locator("label").first().click();
+    await rows.nth(38).click();
+    await expect(rows).toHaveCount(46);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(wave).toContainText("Tone 40");
+    await expect(wave.getByText("停止", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("voice-library-save-take")).toBeEnabled();
+    await page.keyboard.press("s");
+    await expect(wave).toContainText("Tone 41");
+    await expect(rows.nth(40)).toBeFocused();
+    await page.keyboard.press("x");
+    await expect(wave).toContainText("Tone 42");
+    const tabs = page.getByTestId("voice-tabs");
+    await tabs.getByText(/已排除 1/).click();
+    await page.getByText("恢复候选", { exact: true }).click();
+    await tabs.getByText(/已保留 1/).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Tone 40");
+    await page.getByTestId("voice-pick").click();
+    await expect(page.getByTestId("voice-copy")).toBeEnabled();
+    await tabs.getByText(/候选 45/).click();
+    await expect(tabs).toContainText("候选 45");
+  } finally {
+    await app.close();
   }
 });
 

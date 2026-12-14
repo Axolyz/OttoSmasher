@@ -49,6 +49,40 @@ class Frames:
         q10, median, q90 = np.percentile(notes, [10, 50, 90])
         return float(median), float((q90 - q10) * 100)
 
+    def voiced_run(self, start, end):
+        """Longest continuous voiced interval, in asset seconds (DECISIONS §13)."""
+        if self.threshold is None or end <= start:
+            return None
+        lo, hi = np.searchsorted(self.times, (start, end))
+        f0, confidence, energy = self.frames[lo:hi].T
+        valid = (self.measured[lo:hi] & (energy > self.threshold) & (confidence >= .5)
+                 & np.isfinite(f0) & (f0 > 0))
+        indices = np.flatnonzero(valid)
+        if len(indices) < 3:
+            return None
+        # A sustained level change or a valley between syllables can separate
+        # two sounds even at constant pitch. Compare complete 50 ms windows.
+        width = round(.05 * fcpe.SR / fcpe.HOP)
+        breaks = np.diff(indices) != 1
+        if len(indices) >= 2 * width:
+            windows = np.lib.stride_tricks.sliding_window_view(energy[indices], width)
+            level = np.median(windows, axis=1)
+            left, right = level[:-width], level[width:]
+            contiguous = indices[2 * width - 1:] - indices[:1 - 2 * width] == 2 * width - 1
+            breaks[width - 1:len(indices) - width] |= contiguous & (
+                np.maximum(left, right) > np.minimum(left, right) * 10 ** (6 / 10))
+        edges = np.r_[0, np.flatnonzero(breaks) + 1, len(indices)]
+        half = fcpe.HOP / fcpe.SR / 2
+        best = None
+        for a, b in zip(edges, edges[1:]):
+            if b - a < 3:
+                continue
+            left = max(start, float(self.times[lo + indices[a]]) - half)
+            right = min(end, float(self.times[lo + indices[b-1]]) + half)
+            if best is None or right - left > best["end"] - best["start"] + 1e-9:
+                best = {"start": left, "end": right}
+        return best
+
     def sustain(self, start, end, pauses, manual):
         return search.sustain_end(rh.Block(start, end, None, (), None), pauses, self.times,
                                   self.energy, self.measured, self.threshold, manual)
@@ -160,7 +194,10 @@ def _measure(part, f, blocks, pauses, manual):
     if midi is None and ix is not None and (blocks["coverage"][ix] or 0) >= .5:
         midi, spread = blocks["midi"][ix], blocks["spread"][ix]
     duration = None if stop is None else max(0., min(stop, b)-a)*1000
-    return dict(**part, midi=midi, spread=spread, effectiveMs=duration)
+    result = dict(**part, midi=midi, spread=spread, effectiveMs=duration)
+    if voiced:
+        result["voicedRun"] = f.voiced_run(a, min(stop, b) if stop is not None else b)
+    return result
 
 
 def score(sounds, q):
@@ -350,6 +387,8 @@ def resolve(data, index, key=None):
                 midi=sound["midi"], spread=sound["spread"], transition=data["transitions"].get(str(index)),
                 effectiveMs=sound["effectiveMs"] if sound["effectiveMs"] is not None else (b-cut["onset"])*1000)
     raw.update(data.get("details", {}).get(str(index), {}))
+    if cut["kind"] in ("sound", "transition") and "voicedRun" in sound:
+        raw["voicedRun"] = sound["voicedRun"]
     if cut["kind"] in ("sound", "transition") and normalize(sound["label"])[-1] not in SONORANT:
         raw["effectiveMs"] = (b-cut["onset"])*1000
     return raw

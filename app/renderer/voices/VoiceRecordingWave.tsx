@@ -1,5 +1,5 @@
 import { Play, Repeat2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { call } from "../api/core";
 import type { VoiceLibraryAudition, VoiceLibraryRaw } from "../api/types";
 import { Button } from "../components/Button";
@@ -29,7 +29,12 @@ function float32(bytes: Uint8Array) {
   return new Float32Array(Uint8Array.from(bytes).buffer);
 }
 
-export function RecordingWave({ raw, request, draftKey, revision, action, disabled, save }: {
+export type WaveActions = { play: (mode: "cut" | "context") => void; save: () => void };
+
+export function RecordingWave({ secondary, controls, preview, raw, request, draftKey, revision, action, disabled, save }: {
+  controls?: Ref<WaveActions>;
+  secondary?: ReactNode;
+  preview?: { mode: "cut" | "context" };
   raw: VoiceLibraryRaw;
   request: VoiceLibraryAudition;
   draftKey: string;
@@ -84,11 +89,31 @@ export function RecordingWave({ raw, request, draftKey, revision, action, disabl
     draft.save({ start: a, end: b, onset: Math.max(a, Math.min(b - MARK_STEP, beat)) });
   };
   const play = (mode: VoiceLibraryAudition["mode"]) => void playVoice({ ...request, mode, marks: v }, raw.id, raw.name);
+  const commit = () => {
+    if (!disabled && draft.ready && media) void save(v).then((ok) => { if (ok) draft.clear(); });
+  };
+  useImperativeHandle(controls, () => ({ play, save: commit }));
+  // Audition the restored cut, including unsaved changes, even on fast navigation.
+  const played = useRef<typeof preview>(undefined);
+  useEffect(() => {
+    if (preview && preview !== played.current && draft.ready) {
+      played.current = preview;
+      play(preview.mode);
+    }
+  }, [preview, draft.ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = onset === raw.onset && end === raw.end ? raw.voicedRun : null;
+  const lanes = useMemo(() => {
+    const rows: Layer[] = media?.layer?.bands.length ? [media.layer] : [];
+    if (run) rows.push({ id: "voiced", label: t("voices.voicedLane"), bands: [{
+      a: run.start, b: run.end, label: t("voices.voicedLength", { ms: Math.round((run.end - run.start) * 1000) }), tone: "seg", strong: true,
+    }] });
+    return rows;
+  }, [media, run]);
   const names = ["start", "onset", "end"] as const;
   return <WaveCard testId="voice-library-wave" title={<WaveTitle><span data-user-data>{raw.name}</span></WaveTitle>}
     fitLabel={t("voices.fit")} onFit={() => wave.current?.fit()} onZoomSel={() => wave.current?.zoomTo(v.start, v.end)} zoomSelDisabled={!media}
     spectrum={spectrum} onSpectrum={setSpectrum} spectrumTestId="voice-library-spectrum"
-    timeline={<Timeline ref={wave} assetId={raw.assetId} assetDuration={duration} duration={duration} bounds={bound}
+    timeline={<Timeline ref={wave} plotHeight={220} lanes={lanes} overlayLabelsInLane assetId={raw.assetId} assetDuration={duration} duration={duration} bounds={bound}
       playhead={() => {
         const pos = auditionPosition();
         const detail = useAudition.getState().current?.details?.assetStart;
@@ -109,8 +134,8 @@ export function RecordingWave({ raw, request, draftKey, revision, action, disabl
       {raw.transition?.consonantStart != null && <Button size="sm" onPress={() => play("seam")}>{t("voices.loopConsonant")}</Button>}
     </>}
     selection={null}
-    process={<Button size="sm" variant="primary" isDisabled={disabled || !draft.ready || !media} data-testid="voice-library-save-take"
-      onPress={() => void save(v).then((ok) => { if (ok) draft.clear(); })}>{action}</Button>}>
+    process={<><Button size="sm" variant="primary" isDisabled={disabled || !draft.ready || !media} data-testid="voice-library-save-take"
+      onPress={commit}>{action}</Button>{secondary}</>}>
     <Disclosure title={t("voices.precise")}><div className={s.fields}>
       {names.map((id) => <label key={id}>{t(`voices.mark.${id}`)}<NumberField label={t(`voices.mark.${id}`)} value={v[id]} step={MARK_STEP} minValue={0} maxValue={duration} onChange={(value) => marker(id, value)} /></label>)}
     </div></Disclosure>

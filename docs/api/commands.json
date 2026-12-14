@@ -2580,7 +2580,7 @@
    "name": "voiceLibrary.entry",
    "effect": "read",
    "layer": "library",
-   "summary": "Read a cell, independent recordings and current search references.",
+   "summary": "Read a cell, retained recordings, the current result and any pending replacement.",
    "params": {
     "$ref": "#/$defs/VoiceLibraryCell"
    },
@@ -2670,7 +2670,7 @@
    "name": "voiceLibrary.search",
    "effect": "job",
    "layer": "library",
-   "summary": "Search one or more cells using a frozen sample scope and analysis identity.",
+   "summary": "Search specific cells, initialize missing ones or refresh existing results with their original scopes.",
    "params": {
     "$ref": "#/$defs/VoiceLibrarySearch"
    },
@@ -10944,6 +10944,16 @@
     },
     "start": {
      "type": "number"
+    },
+    "voicedRun": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VoiceVoicedRun"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [
@@ -20881,6 +20891,16 @@
    "title": "VoiceLibraryEntry",
    "type": "object",
    "properties": {
+    "current": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VoiceLibraryJob"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "excluded": {
      "type": "array",
      "items": {
@@ -20897,6 +20917,16 @@
      "type": "boolean"
     },
     "local": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VoiceLibraryJob"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "pending": {
      "anyOf": [
       {
        "$ref": "#/$defs/VoiceLibraryJob"
@@ -20927,11 +20957,13 @@
     }
    },
    "required": [
+    "current",
     "excluded",
     "id",
     "key",
     "listed",
     "local",
+    "pending",
     "presearch",
     "takes",
     "version"
@@ -21015,7 +21047,8 @@
      "enum": [
       "duration",
       "pitch",
-      "stable"
+      "stable",
+      "voiced"
      ]
     },
     "targetMidi": {
@@ -21174,14 +21207,28 @@
     "grid": {
      "$ref": "#/$defs/VoiceLibraryGrid"
     },
+    "pending": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
     "role": {
      "$ref": "#/$defs/VoiceLibraryRole"
+    },
+    "searched": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     }
    },
    "required": [
     "entries",
     "grid",
-    "role"
+    "pending",
+    "role",
+    "searched"
    ]
   },
   "VoiceLibraryOverviewParams": {
@@ -21424,6 +21471,16 @@
        "type": "null"
       }
      ]
+    },
+    "voicedRun": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VoiceVoicedRun"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [
@@ -21610,6 +21667,12 @@
    "title": "VoiceLibrarySearch",
    "type": "object",
    "properties": {
+    "batch": {
+     "enum": [
+      "initialize",
+      "refresh"
+     ]
+    },
     "fromJobId": {
      "type": "string"
     },
@@ -21892,6 +21955,22 @@
    "required": [
     "revision",
     "takeId"
+   ]
+  },
+  "VoiceVoicedRun": {
+   "title": "VoiceVoicedRun",
+   "type": "object",
+   "properties": {
+    "end": {
+     "type": "number"
+    },
+    "start": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "end",
+    "start"
    ]
   },
   "VoicebankAlias": {

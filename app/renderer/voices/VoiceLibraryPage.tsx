@@ -81,6 +81,8 @@ export function VoiceLibraryPage({ active }: { active: boolean }) {
 }
 
 function RoleLibrary({ id, close }: { id: string; close: () => void }) {
+  const [submitting, setSubmitting] = useState(false);
+  const [autoListen, setAutoListen] = useState(false);
   const [overview, setOverview] = useState<VoiceLibraryOverview | null>(null);
   const [view, setView] = useState<View>("pronunciations");
   const [scopePersonCleared, setScopePersonCleared] = useState(false);
@@ -150,7 +152,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     const update = value as JobSummary;
     if (update.kind !== "voiceLibrary.search" || !update.affects.voiceLibrary?.includes(id)) return;
     if (job?.id === update.id) setJob(update);
-    if (update.finished_at) refresh();
+    if (update.finished_at || update.status === "queued") refresh();
   });
   if (!overview || !role || !restore) return <Button variant="flat" onPress={close}>{t("voices.back")}</Button>;
   const selectCell = view === "pronunciations" ? setPronunciation : setTransition;
@@ -165,13 +167,18 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
       refresh();
     }, report);
   };
-  const presearch = () => {
-    void call("voiceLibrary.search", { roleId: id, mode: view }).then(setJob, report);
+  const busy = role.archived || submitting || job?.status === "running" || job?.status === "queued";
+  const batchSearch = (batch: "initialize" | "refresh") => {
+    setSubmitting(true);
+    void call("voiceLibrary.search", { roleId: id, mode: view, batch }).then((v) => {
+      setJob(v);
+      refresh();
+    }, report).finally(() => setSubmitting(false));
   };
   const prefix = view === "transitions" ? transitionVowel + ">" : "";
   const special = (sound: string) => {
     const cell = prefix + sound;
-    return <CellButton cell={cell} item={overview.entries.find((item) => item.key === cell)}
+    return <CellButton overview={overview} cell={cell} item={overview.entries.find((item) => item.key === cell)}
       selected={key === cell} onPress={() => selectCell(cell)} />;
   };
   const showTop = () => content.current?.scrollTo({ top: 0 });
@@ -222,8 +229,10 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
           </div>}
           <ScopeFields scope={draftScope ?? role.scope ?? {}} change={setDraftScope} />
         </AnchoredPanel>
-        <Button size="sm" icon={<Search />} isDisabled={role.archived || job?.status === "running" || job?.status === "queued"}
-          onPress={presearch} data-testid="voice-library-presearch">{t("voices.batchSearch")}</Button>
+        <Button size="sm" icon={<Search />} isDisabled={busy}
+          onPress={() => batchSearch("initialize")} data-testid="voice-library-presearch">{t("voices.initialize")}</Button>
+        <Button size="sm" isDisabled={busy || !overview.searched.some((c) => c.includes(">") === (view === "transitions"))}
+          onPress={() => batchSearch("refresh")} data-testid="voice-library-refresh">{t("voices.refreshSearched")}</Button>
         {job && !job.finished_at && <Button size="sm" variant="flat" onPress={() => useApp.getState().setTasksOpen(true)}>{t("tasks.title")}</Button>}
         <Tip content={foldTitle}>
           <Button size="sm" icon={folded ? <ChevronDown /> : <ChevronUp />} aria-label={foldTitle}
@@ -247,7 +256,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
         }} />
       </section>
       {!folded && <VoiceMatrix overview={overview} selected={key} select={selectCell} />}
-      <VoiceCell key={key} role={role} cell={key} refresh={refresh} settings={settings} changeFilters={changeFilters}
+      <VoiceCell autoListen={autoListen} setAutoListen={setAutoListen} key={key} role={role} cell={key} refresh={refresh} settings={settings} changeFilters={changeFilters}
         legend={!folded && <MatrixLegend entries={overview.entries} transitions={view === "transitions"} />} />
     </div>
   </div>;

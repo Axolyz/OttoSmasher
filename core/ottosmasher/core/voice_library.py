@@ -149,11 +149,43 @@ class VoiceLibrary:
     def _job_rows(self, role_id):
         return self.conn.execute(
             """SELECT id,status,json_extract(params,'$.mode') AS mode,json_extract(params,'$.keys') AS keys,
-                       json_extract(params,'$.options') AS options,json_extract(params,'$.scope') AS scope
+                       json_extract(params,'$.options') AS options,json_extract(params,'$.scope') AS scope,
+                       json_extract(params,'$.groups') AS groups_,json_extract(params,'$.unified') AS unified
                 FROM job WHERE kind=? AND json_extract(affects,'$.voiceLibrary[0]')=?
                   ORDER BY rowid DESC""",
             (KIND, role_id),
         )
+
+    def _searches(self, role_id, only=None):
+        # Row order is submission order. A later refresh cannot be displaced by
+        # a slower old job. Keep showing completed results during a rescan.
+        current, pending, local, presearch, legacy = {}, {}, {}, {}, {}
+        for job in self._job_rows(role_id):
+            if job["status"] not in ("succeeded", "running", "queued"):
+                continue
+            if only and only not in loads(job["keys"]):
+                continue
+            groups = loads(job["groups_"]) if job["groups_"] else [
+                dict(keys=loads(job["keys"]), scope=loads(job["scope"]), options=loads(job["options"]))]
+            for group in groups:
+                group["options"].pop("octaveSize", None)
+                item = dict(id=job["id"], status=job["status"], options=group["options"], scope=group["scope"])
+                for key in group["keys"]:
+                    if only and key != only:
+                        continue
+                    (local if job["mode"] == "local" else presearch).setdefault(key, item)
+                    if key in current:
+                        continue
+                    if job["status"] != "succeeded":
+                        pending.setdefault(key, item)
+                    elif job["unified"] or job["mode"] == "local":
+                        current[key] = item
+                    else:
+                        legacy.setdefault(key, item)
+        # Before unified searches, local snapshots had precedence over presearch.
+        for key, item in legacy.items():
+            current.setdefault(key, item)
+        return current, pending, local, presearch
 
     def overview(self, role_id: str, p=None):
         role = self._role(role_id)
@@ -164,53 +196,34 @@ class VoiceLibrary:
             "key": s["key"], "listed": s["listed"], "raw": sum(t["kind"] == "raw" for t in s["takes"]),
             "assembled": sum(t["kind"] == "assembled" for t in s["takes"]), "suggestions": 0,
         } for s in states}
-        # A partial presearch only supersedes earlier jobs for the keys it covered.
-        local, bulk, options = {}, {}, {}
-        for job in self._job_rows(role_id):
-            if job["status"] != "succeeded":
-                continue
-            options[job["id"]] = loads(job["options"])
-            by_key = local if job["mode"] == "local" else bulk
-            for key in loads(job["keys"]):
-                by_key.setdefault(key, job["id"])
+        current, pending, _, _ = self._searches(role_id)
         hidden = {s["key"]: {x["id"] for x in s["excluded"]} | {t["raw"]["id"] for t in s["takes"] if t["raw"]} for s in states}
-        sources = bulk | local
+        sources = {k: v["id"] for k, v in current.items()}
         for jid in set(sources.values()):
             path = self.jobs.jobs_dir / jid / RESULT_DB
             if not path.is_file():
                 continue
             with closing(connect(path, readonly=True)) as db:
-                base = defaults if "filter" in (p or {}) else options[jid]
-
                 def visible(key, identity, data):
-                    return (jid == sources.get(key) and identity not in hidden.get(key, ())
-                            and passes(loads(data), key, overrides.get(key, base)))
+                    if jid != sources.get(key) or identity in hidden.get(key, ()):
+                        return False
+                    base = defaults if "filter" in (p or {}) else current[key]["options"]
+                    return passes(loads(data), key, overrides.get(key, base))
                 db.create_function("visible", 3, visible, deterministic=True)
                 for key, n in db.execute("SELECT entry,COUNT(*) FROM candidate WHERE visible(entry,id,data) GROUP BY entry"):
                     row = entries.setdefault(key, {"key": key, "listed": False, "raw": 0, "assembled": 0, "suggestions": 0})
                     row["suggestions"] = n
-        return {"role": role, "grid": grid(s["key"] for s in states if s["listed"] and ">" not in s["key"]), "entries": list(entries.values())}
+        return {"role": role, "searched": list(current), "pending": list(pending),
+                "grid": grid(s["key"] for s in states if s["listed"] and ">" not in s["key"]), "entries": list(entries.values())}
 
     def entry(self, role_id, key):
         self._role(role_id)
         identity, row, state = self._entry(role_id, key)
-        local, presearch = None, None
-        for job in self._job_rows(role_id):
-            if job["status"] in ("cancelled", "failed", "interrupted"):
-                continue
-            if key not in loads(job["keys"]):
-                continue
-            item = {"id": job["id"], "status": job["status"], "options": loads(job["options"]), "scope": loads(job["scope"])}
-            item["options"].pop("octaveSize", None)
-            if job["mode"] == "local" and local is None:
-                local = item
-            elif job["mode"] != "local" and presearch is None:
-                presearch = item
-            if local and presearch:
-                break
+        current, pending, local, presearch = self._searches(role_id, key)
         return {"id": identity, "version": row["version"] if row else 0, "key": key, "listed": state["listed"],
                 "takes": [self._record(t) for t in state["takes"]], "excluded": state["excluded"],
-                "local": local, "presearch": presearch}
+                "current": current.get(key), "pending": pending.get(key),
+                "local": local.get(key), "presearch": presearch.get(key)}
 
     def _pronunciation_ids(self, scope):
         # Resolve the person on the occurrence itself. A multi-speaker or
@@ -267,34 +280,62 @@ class VoiceLibrary:
 
     def search(self, p):
         role = self._role(p["roleId"], writable=True)
+        prior = None
         if job_id := p.get("fromJobId"):
             row = self.conn.execute("SELECT params,status FROM job WHERE id=? AND kind=?", (job_id, KIND)).fetchone()
             prior = loads(_required(row, job_id)["params"])
-            if prior["roleId"] != role["id"] or row["status"] != "succeeded":
+            if prior["roleId"] != role["id"] or row["status"] != "succeeded" or p.get("batch"):
                 raise invalid("search-result")
-            p = {k: prior[k] for k in ("mode", "keys", "scope", "options")} | p
+            p = {"mode": prior["mode"], "keys": prior["keys"]} | p
         mode = p.get("mode", "local" if p.get("keys") else "pronunciations")
-        if not p.get("keys") and mode == "local":
+        if mode == "local" and not p.get("keys"):
             raise invalid("entry")
-        basic = all_pronunciations()
-        custom = [loads(row[0])["key"] for row in self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role["id"],))]
-        targets = list(dict.fromkeys([*basic, *(k for k in custom if ">" not in k and k != "cl")]))
-        automatic = targets if mode != "transitions" else [f"{v}>{key}" for v in VOWELS for key in targets]
-        keys = list(dict.fromkeys(p.get("keys") or automatic))
+        batch = p.get("batch", "initialize" if not prior and not p.get("keys") else None)
+        if batch == "refresh" and ("scope" in p or "options" in p):
+            raise invalid("search-options")
+        current, pending = self._searches(role["id"])[:2] if batch else ({}, {})
+        if "keys" in p:
+            keys = list(dict.fromkeys(p["keys"]))
+            if not keys or prior and not set(keys).issubset(prior["keys"]):
+                raise invalid("entry")
+        elif batch == "refresh":
+            keys = [key for key in current if (">" in key) == (mode == "transitions")]
+        else:
+            custom = [loads(row[0])["key"] for row in self.conn.execute(
+                "SELECT state FROM voice_library_entry WHERE role_id=?", (role["id"],))]
+            targets = list(dict.fromkeys([*all_pronunciations(), *(k for k in custom if ">" not in k and k != "cl")]))
+            keys = targets if mode != "transitions" else list(dict.fromkeys([
+                *(f"{v}>{key}" for v in VOWELS for key in targets), *(k for k in custom if ">" in k)]))
         if len(keys) > 2500:
             raise invalid("entry")
+        grouped = {}
+        prior_by_key = {k: group for group in (prior or {}).get("groups", []) for k in group["keys"]}
         for key in keys:
             split(key)
-        options = dict(p.get("options", {}))
-        options.pop("octaveSize", None)
-        validate_filter(options)
-        scope = p.get("scope", role["scope"])
-        ids = self._pronunciation_ids(scope)
-        frozen = {sid: key[0] for sid, key in speech_keys(self.conn, ids, full_range=True).items()}
-        return self.jobs.submit(KIND, {
-            "roleId": role["id"], "character": role["character"], "scope": scope, "samples": frozen, "mode": mode, "keys": keys,
-            "options": options, "db": str(self.ws.db_path), "supportDir": str(self.speech.support_dir),
-        }, affects={"voiceLibrary": [role["id"]]})
+            if batch and (key in pending or (key in current) != (batch == "refresh")):
+                continue
+            original = current.get(key) or prior_by_key.get(key) or prior or {}
+            scope = p.get("scope", original.get("scope", role["scope"]))
+            options = dict(p.get("options", original.get("options", {})))
+            options.pop("octaveSize", None)
+            validate_filter(options)
+            group = grouped.setdefault(dumps([scope, options]), dict(scope=scope, options=options, keys=[]))
+            group["keys"].append(key)
+
+        # A refresh with different per-cell scopes is one job. Freeze and scan
+        # once per distinct set of conditions; keep sample maps out of the UI metadata.
+        groups = list(grouped.values())
+        scans = []
+        for group in groups:
+            ids = self._pronunciation_ids(group["scope"])
+            scans.append({sid: key[0] for sid, key in speech_keys(self.conn, ids, full_range=True).items()})
+        params = dict(roleId=role["id"], character=role["character"], mode=mode, unified=True,
+                      keys=[k for g in groups for k in g["keys"]], db=str(self.ws.db_path), supportDir=str(self.speech.support_dir))
+        if len(groups) == 1:
+            params.update(groups[0], samples=scans[0])
+        else:
+            params.update(groups=groups, scans=scans, options={}, scope={}, samples={})
+        return self.jobs.submit(KIND, params, affects={"voiceLibrary": [role["id"]]})
 
     def _result(self, role_id, job_id, key):
         job = self.conn.execute("SELECT status,params,result FROM job WHERE id=? AND kind=?", (job_id, KIND)).fetchone()
@@ -314,11 +355,13 @@ class VoiceLibrary:
         excluded = {x["id"] for x in state["excluded"]}
         retained = {t["raw"]["id"] for t in state["takes"] if t["raw"]}
         params = loads(job["params"])
-        settings = validate_filter(p.get("filter", params["options"]))
+        group_index = next((i for i, g in enumerate(params.get("groups", [])) if key in g["keys"]), None)
+        options = params["options"] if group_index is None else params["groups"][group_index]["options"]
+        settings = validate_filter(p.get("filter", options))
         previous = validate_filter(p["previousFilter"]) if "previousFilter" in p else None
         result = loads(job["result"])
         hidden = excluded | retained
-        options = params["options"]
+        coverage = result["coverage"] if group_index is None else result["groupCoverage"][group_index]
         selected = None
         with closing(connect(path, readonly=True)) as db:
             db.create_function("unreviewed", 1, lambda id_: id_ not in hidden, deterministic=True)
@@ -327,7 +370,7 @@ class VoiceLibrary:
             total, count = db.execute(f"SELECT count(*),count(*) FILTER (WHERE fits(data)) {where}", (key,)).fetchone()
             # The default order is already indexed. Other sorts must cover all matches before paging.
             ordering = "rank"
-            if not result.get("contextPool") or settings.get("ranking") in ("pitch", "stable") or "targetMidi" in settings:
+            if not result.get("contextPool") or settings.get("ranking") in ("pitch", "stable", "voiced") or "targetMidi" in settings:
                 db.create_function("ordering", 1, lambda data: candidate_rank(loads(data), settings), deterministic=True)
                 ordering = "ordering(data)"
             rows = db.execute(f"SELECT data {where} AND fits(data) ORDER BY {ordering},id LIMIT ? OFFSET ?", (key, limit, offset))
@@ -339,7 +382,7 @@ class VoiceLibrary:
             if p.get("selected") and p["selected"] not in hidden:
                 row = db.execute("SELECT data FROM candidate WHERE entry=? AND id=?", (key, p["selected"])).fetchone()
                 selected = loads(row[0]) if row else None
-        response = {"items": items, "count": count, "filtered": filtered, "coverage": result["coverage"]}
+        response = {"items": items, "count": count, "filtered": filtered, "coverage": coverage}
         if "selected" in p:
             response.update(selected=selected, outsideFilter=selected is not None and not passes(selected, key, settings))
         if "filter" in p:
@@ -453,8 +496,11 @@ class VoiceLibrary:
         end = updated["onset"] if front and not is_voiced else updated["end"]
         changed = any(raw[mark] != updated[mark] for mark in ("start", "end", "onset"))
         if (changed or raw["evidence"] == "manual") and (is_voiced or front):
-            midi, spread = Frames(self.speech, raw["assetId"], updated["start"], updated["end"]).pitch(start, end)
+            frames = Frames(self.speech, raw["assetId"], updated["start"], updated["end"])
+            midi, spread = frames.pitch(start, end)
             updated.update(midi=midi, spread=spread)
+            if is_voiced:
+                updated["voicedRun"] = frames.voiced_run(start, end)
         if changed or raw["evidence"] == "manual":
             duration_start = updated["onset"] if front and not is_voiced else start
             updated["effectiveMs"] = (updated["end"] - duration_start) * 1000

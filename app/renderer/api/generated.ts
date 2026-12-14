@@ -1382,6 +1382,7 @@ export interface PronunciationMeasure {
   midi: number | null;
   spread: number | null;
   start: number;
+  voicedRun?: VoiceVoicedRun | null;
 }
 
 export interface PronunciationPage {
@@ -3472,11 +3473,13 @@ export interface VoiceLibraryEdit {
 }
 
 export interface VoiceLibraryEntry {
+  current: VoiceLibraryJob | null;
   excluded: VoiceLibraryExclusion[];
   id: string;
   key: string;
   listed: boolean;
   local: VoiceLibraryJob | null;
+  pending: VoiceLibraryJob | null;
   presearch: VoiceLibraryJob | null;
   takes: VoiceLibraryTake[];
   version: number;
@@ -3502,7 +3505,7 @@ export interface VoiceLibraryFilter {
   minTailMs?: number;
   next?: string;
   previous?: string;
-  ranking?: "duration" | "pitch" | "stable";
+  ranking?: "duration" | "pitch" | "stable" | "voiced";
   targetMidi?: number;
 }
 
@@ -3545,7 +3548,9 @@ export interface VoiceLibraryMarks {
 export interface VoiceLibraryOverview {
   entries: VoiceLibraryCount[];
   grid: VoiceLibraryGrid;
+  pending: string[];
   role: VoiceLibraryRole;
+  searched: string[];
 }
 
 export interface VoiceLibraryOverviewParams {
@@ -3602,6 +3607,7 @@ export interface VoiceLibraryRaw {
   spread: number | null;
   start: number;
   transition?: VoiceLibraryTransition | null;
+  voicedRun?: VoiceVoicedRun | null;
 }
 
 export interface VoiceLibraryRender {
@@ -3647,6 +3653,7 @@ export interface VoiceLibraryScope {
 }
 
 export interface VoiceLibrarySearch {
+  batch?: "initialize" | "refresh";
   fromJobId?: string;
   keys?: string[];
   mode?: "local" | "pronunciations" | "transitions";
@@ -3703,6 +3710,11 @@ export interface VoiceSelection {
   adjustMs?: number;
   revision: number;
   takeId: string;
+}
+
+export interface VoiceVoicedRun {
+  end: number;
+  start: number;
 }
 
 export interface VoicebankAlias {
@@ -4424,7 +4436,7 @@ export interface Commands {
   "voiceLibrary.create": { params: VoiceLibraryCreate; result: VoiceLibraryRole; effect: "write" };
   /** Apply an explicit, versioned recording or cell edit. */
   "voiceLibrary.edit": { params: VoiceLibraryEdit; result: VoiceLibraryEntry; effect: "write" };
-  /** Read a cell, independent recordings and current search references. */
+  /** Read a cell, retained recordings, the current result and any pending replacement. */
   "voiceLibrary.entry": { params: VoiceLibraryCell; result: VoiceLibraryEntry; effect: "read" };
   /** Write original-speed WAVs, beat and phone metadata and one HiFiShifter clipboard item. */
   "voiceLibrary.handoff": { params: VoiceHandoffParams; result: VoiceHandoff; effect: "write" };
@@ -4438,7 +4450,7 @@ export interface Commands {
   "voiceLibrary.retained": { params: VoiceRetainedParams; result: VoiceLibraryTake[]; effect: "read" };
   /** List role libraries and their default sample scopes. */
   "voiceLibrary.roles": { params: NoParams; result: VoiceLibraryRole[]; effect: "read" };
-  /** Search one or more cells using a frozen sample scope and analysis identity. */
+  /** Search specific cells, initialize missing ones or refresh existing results with their original scopes. */
   "voiceLibrary.search": { params: VoiceLibrarySearch; result: JobSummary; effect: "job" };
   /** Undo the last saved edit to this cell. */
   "voiceLibrary.undo": { params: VoiceLibraryVersion; result: VoiceLibraryEntry; effect: "write" };
