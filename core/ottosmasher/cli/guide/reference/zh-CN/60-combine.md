@@ -9,7 +9,9 @@
 | 这些采样属于某一类（话题、角色、语气……） | `samples.batchEdit {"ids", "fields": {"addTags": [...]}}` → `edits.apply` |
 | 这句台词该建成采样 | `samples.plan` → `samples.createPlanned`（主题 `samples`） |
 | OP / ED 在这里 | `oped.add {"sourceId", "kind": "OP" / "ED", "start", "end"}`（原素材秒） |
-| 这里说了一句话（字幕没有） | `segments.add`；改已有的段：`segments.get` 拿版本 → `edits.apply`（实体 `segment`） |
+| 补上已确认的漏句 | `segments.checkAdd` → `segments.add`，真实同时发声用 `resolve: "keep"` |
+| 核对并修正库内时间 | `subtitleQuality.scan` → 听辨 → `subtitleQuality.preview` → 确认后 `subtitleQuality.apply`（见 `otto guide prepare`） |
+| 单独改台词文字 | `segments.get` 取版本 → `edits.preview` → 带回版本和 alignmentVersions 给 `edits.apply` |
 | 原素材该用哪条音频流（分析音轨） | `sources.get` 拿 `version` → `edits.apply`（实体 `source`，字段 `default_audio_stream`） |
 | 用哪条音轨当人声 / 音效 | `tracks.setDefault`、`tracks.setRole` |
 | 处理过的音频要放回素材库 | `reimport.preview {"assetId", "start", "path"}` → `reimport.commit` |
@@ -25,7 +27,7 @@
 * 音频：原素材的媒体文件（`sources.list` 的 `path`，可以直接用 ffmpeg 读，**只读**）；或导出：`exports.wav`、`exports.range`（WAV，结果带文件秒 → 原片秒的 `mapping`）、`exports.samples`。
 * 画面：`visuals.forSample {"id"}`（画面来自哪个文件、哪一段）；`exports.video`、`exports.videoRange`（视频片段）。
 * 分析：`speech.sample`（采样读到的段与音素）、`measure.f0`（音高曲线）。
-* 听不到声音时，用你环境里的音频分析工具（例如 audio-mcp 的频谱图、响度、带时间的转写）看导出的 WAV（主题 `notes`）。
+* 按 `otto guide audio` 优先原生听辨。不能直接听时用应用检查，按需用 audio-mcp 辅助测量或转写，明确哪些还没听。
 
 ## 让用户知情
 

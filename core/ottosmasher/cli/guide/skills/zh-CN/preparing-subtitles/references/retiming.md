@@ -1,22 +1,17 @@
-# 对轴
+# 核对与修正边界
 
-对齐器会把整句塞进给它的窗口，不会自己找这句话在哪。相关数字见 `otto guide primitives`。如果有字幕组的粗轴，就从它开始：在粗轴上微调，比目前试过的自动工具都好。
+## 库内改轴
 
-较高精度的前提是文字与所选窗口内的语音内容完整对应。尤其文字多出实际未说的内容时，即使时间窗口正确，对齐精度也会很低。
+- 从 `subtitleQuality.scan` 读句首尾的证据、间隔和 `suggestedAt`。建议用原片秒，空值表示没有建议。听原句、前后文和拟议区间。弱辅音可能被判作留白，轻呼吸或背景哭声也会触发截尾。确认声音归属后再改，可以保留原轴。
+- `shared` 表示间隔不足 40 毫秒且边界两侧各有至少 20 毫秒连续有声。非重叠接话高度可疑，连听两句，分别判断两端。真实同时发声允许重叠。补句先用 `segments.checkAdd`，确认同时发声时 `segments.add` 传 `resolve: "keep"`，避免误删或裁短邻句。
+- 按 `otto guide prepare` 用 sourceId 和 drafts 调 `subtitleQuality.preview`。每行带 id、version、非空 token 和拟议 start、end（原片秒）。只改一端时另一端传原值，跳过无改动行。核对 changes 中的手修影响、newOverlaps 及 affected 中的邻句。
+- 在授权范围内把完全相同的 drafts、sourceId 和返回的 previewToken 交给 `subtitleQuality.apply`。依据变化就重新扫描、试听并预览。记录 editId，按 `references/verification.md` 复查。单独改字时用 `edits.preview`，带回段版本和 `alignmentVersions` 给 `edits.apply`，再取新证据。
 
-其他语言的字幕可以帮助估计整体偏移；音量、转写、对齐和声纹也可以帮助定位、筛出疑点。修边界时，结合实际台词和相邻发言确认声音属于哪句话，静音位置或能量变化本身不能决定怎样改。
+## 定位与辅助对齐
 
-已入库的台词用 `subtitleQuality.scan` 查看句首和句尾。对照句内留白、越界声音和相邻间隔试听。弱起音可能被算进留白，先听清楚再决定是否修改。
+导出用 `mapping` 将文件秒换回原片秒（`otto guide export`）。若多句整体错位，用多处明确发言核对字幕版本和偏移变化。导入前可借助词时间或音量起止粗定位。已精调区间避免整段平移。
 
-对库内台词，按需采纳 `suggestedAt`，不要把本档所有建议直接写回。把选定行的 id、version、原 token 和拟议 start、end（原片秒）传给 `subtitleQuality.preview`，对照原轴和草稿，复核邻句、交叠、手修影响。确认后将完全相同的 drafts 和 previewToken 传给 `subtitleQuality.apply`。旧依据失效则重新扫描和预览。
-
-遇到 `shared` 时，先听清邻句和背景声。它只说明间隔不足 40 毫秒且边界两侧各有至少 20 毫秒连续有声，不能确定声音归属。间隔非负时直接进高度可疑，连听前后两句，确认是否有尾音被划给下一句。真实重叠另行分档。补句先用 `segments.checkAdd` 查重叠。确认同时发声时，给 `segments.add` 传 `resolve: "keep"` 保留原段。可用 `speakers` 字符串数组一并写入说话人。只有明确要删旧段或缩短旧段时才用 `replace` 或 `cut`。
-
-## 修一句的边界
-
-1. 用带词时间的转写（例如 audio-mcp 的 `audio_transcribe`）或音量起止，粗定位语音，再结合整句与相邻对白核对边界。从导出文件得到的时间，按它的 `mapping` 换回原片（`otto guide export`）。
-2. 用 `speech.align` 给出的首尾音素时间辅助精修，它不会写入资料库。窗口前后可先各留 0.1–0.2 秒，并用分离后的人声，它比原混音稳定；最终边界再对照实际语音。
-3. 用 `edits.preview` 检查 `alignmentImpacts`，尤其是 `review` 提示与台词不符的手修版本。改台词保留原音素。把每段的 `alignmentVersions` 和段版本一起交给 `edits.apply`。多段可以一次提交、一次撤销。库内校对不改外部文件。
+`speech.align` 只帮助精修已定位的语音。给出完整、与实听一致的文字，分离人声窗口前后可先各留 0.1–0.2 秒。对齐器会把文字塞进窗口，结果仍要复听。
 
 ## 窗口不对的迹象
 

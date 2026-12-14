@@ -6,7 +6,7 @@
 
 拉平只改变音高，保留台词和时长：整句话即使变成同一音高，仍会有换字、辅音和停顿。用户要保留整句效果时可以整句拉平；做乐器单音时，先确认选区是需要的发声单元，再考虑音区和每轨候选数。
 
-`samples.metrics {"ids"}` 读取 rmsDb、pitchSpread、voicedDuration 等缓存指标，缺失的用 metrics.prepare 计算。用音频工具比较代表候选；响度差异影响判断时，可以临时副本做等响比较。先完成几份样例，再批量处理。
+`samples.metrics {"ids"}` 读取 rmsDb、pitchSpread、voicedDuration 等缓存指标，缺失的用 metrics.prepare 计算。优先原生试听代表候选，无法听辨时列出待听项；响度差异影响判断时，可以临时副本做等响比较。先完成几份样例，再批量处理。
 
 `flatten.submit` 和 `flatten.submitBatch` 都可传 `localTags` 给新采样打标签，或传 `useCurrentProject: true` 在提交时加入桌面当前项目。重跑失败项时保留原任务的标签。
 

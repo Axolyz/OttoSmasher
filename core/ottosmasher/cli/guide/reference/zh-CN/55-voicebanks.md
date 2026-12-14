@@ -4,6 +4,8 @@
 
 「活字声库」页与 `otto call voiceLibrary.*` 使用同一份资料。用 `otto commands --grep voiceLibrary` 找命令，用 `otto describe voiceLibrary.<action>` 核对参数。搜索前和用户确定素材人物与范围。
 
+按 `otto guide audio` 核实音频输入。试听命令返回的路径和范围还要实际送入模型。优先原生听辨原句、切片和衔接，音高与可用时长帮助缩小范围。单模态或收不到音频时可以筛选和准备 A/B 片段，标明哪些仍待听辨。
+
 | 步骤 | 做法 |
 |---|---|
 | 打开角色 | 用 `voiceLibrary.roles`、`voiceLibrary.create` 和 `voiceLibrary.overview`。用 `voiceLibrary.updateRole` 携带角色版本来更新默认范围或归档。范围沿用主采样库筛选，也可限定采样 ID。 |

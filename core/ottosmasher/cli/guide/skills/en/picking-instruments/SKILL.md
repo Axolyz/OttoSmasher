@@ -5,6 +5,8 @@ description: "Pick drum, lead, bass, chord and other instrument samples from Ott
 
 # Pick instrument samples
 
+Follow `otto guide audio`. Prefer native listening to raw cuts and loudness-matched renders of the same phrase for transposition artifacts, attacks and loop seams. Text-only sessions or those without audio input can shortlist by register, duration and measurements and deliver A/B clips with pending checks.
+
 Read `otto guide workflow` and carry forward the agreed scope, precision and preferences. Connect what each musical part needs with sounds available in the material: locate the original, cut a reusable portion, then compare it in its intended register and rhythm. Voices, effects and sounds from songs can all become instruments; the task determines the choice.
 
 ## User options and precision

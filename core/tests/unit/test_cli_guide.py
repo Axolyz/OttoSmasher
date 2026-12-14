@@ -172,24 +172,41 @@ def test_hosted_skill_is_an_entry_point():
     text = f.read_text(encoding="utf-8")
     head = _front(text)
     assert head["name"] == "ottosmasher" and "otto" in head["description"]
-    for cmd in ("otto status", "otto open", "otto guide", "otto guide playbook", "/Applications/OttoSmasher.app"):
+    for cmd in ("otto status", "otto open", "otto guide", "otto guide audio", "/Applications/OttoSmasher.app"):
         assert cmd in text
     assert len(text) < 3000  # 入口，不是说明书
     api = catalog.default_commands()
     assert all(n in api for n in CMD_RE.findall(text) if n.split(".")[0] not in ("c",))
 
 
-def test_playbook_template_and_setup(tmp_path, capsys, monkeypatch):
+def test_removed_playbook_leaves_existing_user_files_alone(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("OTTO_WORKSPACE", str(tmp_path))
-    assert main(["guide", "playbook", "--lang", "en"]) == 0
-    assert "does not exist yet" in capsys.readouterr().out
-    assert main(["setup", "playbook", "--lang", "en"]) == 0
-    assert json.loads(capsys.readouterr().out)["created"] is True
     f = tmp_path / "Agent" / "playbook.md"
-    f.write_text("# mine\nalways separate whole episodes\n", encoding="utf-8")
-    assert main(["guide", "playbook"]) == 0
-    assert "always separate whole episodes" in capsys.readouterr().out
-    assert main(["setup", "playbook"]) == 0 and json.loads(capsys.readouterr().out)["created"] is False  # 不覆盖
+    assert main(["guide", "--lang", "en"]) == 0
+    assert "playbook" not in capsys.readouterr().out.replace(str(tmp_path), "").lower()
+    assert not f.exists()
+    f.write_bytes(b"private instructions")
+    assert main(["guide", "playbook"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "playbook" not in result["topics"]
+    with pytest.raises(SystemExit) as error:
+        main(["setup", "playbook"])
+    assert error.value.code == 2
+    assert f.read_bytes() == b"private instructions"
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_audio_and_caption_guidance_in_workspace(tmp_path, lang):
+    skills.sync(tmp_path, lang)
+    d = skills.skills_dir(tmp_path)
+    for name in ("preparing-subtitles", "picking-lines", "picking-instruments", "finding-op-ed"):
+        text = (d / name / "SKILL.md").read_text(encoding="utf-8")
+        assert "otto guide audio" in text
+        assert ("原生听辨" if lang == "zh-CN" else "native listening") in text
+        assert ("单模态" if lang == "zh-CN" else "Text-only") in text
+    review = (d / "preparing-subtitles" / "SKILL.md").read_text(encoding="utf-8")
+    assert {"subtitleQuality.scan", "subtitleQuality.preview", "subtitleQuality.apply",
+            "subtitleQuality.listened"} <= set(CMD_RE.findall(review))
 
 
 def test_setup_audio_prints_only(capsys):

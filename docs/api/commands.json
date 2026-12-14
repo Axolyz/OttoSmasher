@@ -4960,9 +4960,6 @@
     "path": {
      "type": "string"
     },
-    "playbook": {
-     "type": "string"
-    },
     "skills": {
      "type": "array",
      "items": {
@@ -4972,7 +4969,6 @@
    },
    "required": [
     "path",
-    "playbook",
     "skills"
    ]
   },

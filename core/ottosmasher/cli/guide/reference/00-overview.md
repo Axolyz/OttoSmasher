@@ -27,16 +27,14 @@ Before setting up external tools or models, check what can be reused and explain
 |---|---|---|
 | This reference (`otto guide`) | Objects, commands, app behaviour, rules. Always matches the running app. | The app's developers |
 | Skills (the folder `Agent/skills/` in the workspace) | Procedures for a few specific tasks. Listed at the end of `otto guide`. Read one only when your task matches its description; most tasks need none. | The user |
-| Playbook (`Agent/playbook.md` in the workspace) | The user's standing conventions. Read it when you start. | The user |
 
-The playbook wins over skills. Neither can override the ground rules below.
-When the user asks you to remember something, write a standing preference into the playbook and a change to a procedure into that skill's `SKILL.md`. Do not change either file unless asked.
+Users choose how to provide preferences. Follow their instructions when choosing procedures, observe the ground rules below and only edit skills when asked.
 
 ## Ground rules
 
 ### Start with `otto status`
 
-The app must be running. `otto status` reports the workspace, the app, the environment (models, PyMSS Studio, playbook, skills) and hints about anything missing.
+The app must be running. `otto status` reports the workspace, the app, the environment (models, PyMSS Studio, skills) and hints about anything missing.
 If it says `"running": false` (exit code 2), run `otto open`, which starts the app with its normal window and returns once it is ready.
 
 The installed `otto` talks to the installed app and `tools/otto` to the development version. To use another workspace, set `OTTO_WORKSPACE` or pass `--workspace`.
@@ -53,16 +51,13 @@ The installed `otto` talks to the installed app and `tools/otto` to the developm
 - The user's media files: read only.
 - Your own working files: keep them in your own temporary folder, not in the workspace or the material folders. Say what you left behind.
 
-### Check your audio tool before any task that needs judgement
+### Check audio input when listening matters
 
-Only tasks that follow fixed steps can skip this, such as registering files or exporting samples the user named.
-Every other task needs you to hear the material: arranging an otomad rap, choosing a timbre, picking lines, cleaning subtitles, checking an alignment.
-
-Try the needed tools on a short real clip before starting. Read `otto guide audio` for connection methods, short inputs and using the results. If setup takes time, continue other preparation and note which sound checks are still pending.
+Follow `otto guide audio`. Prefer native listening and verify with a short real clip. If this session cannot receive audio, continue app checks and optional measurements. Report pending listening and leave those clips unheard.
 
 ### Agree on scope and precision
 
-Read `otto guide workflow` and the relevant skill before planning judgement work. Follow existing user requirements; if precision is open, ask once for quick / standard / fine and explain the difference for this task. Keep a short record of decisions and remaining work. `sources.prep` shows the app's preparation state; content review is recorded with the task.
+Read `otto guide workflow` and the relevant skill before planning judgement work. Follow existing user requirements; if precision is open, ask once for quick / standard / fine and explain the difference for this task. Keep a short record of decisions and remaining work. `sources.prep` shows preparation state. Resume library caption listening with `subtitleQuality.scan` and keep unresolved judgements with the task.
 
 ### Output and exit codes
 
@@ -125,8 +120,7 @@ Undeclared parameters are rejected (`bad-request` with the offending key). All i
 ## More
 
 - `otto guide --lang en|zh-CN` selects the reference language; Chinese and English have the same topics.
-- `otto guide <topic>` prints a topic; `--all` prints the whole reference without skills or playbook.
-- `otto guide <skill>` prints a skill; `otto guide playbook` prints the playbook.
-- `otto setup playbook` creates the playbook from a template.
+- `otto guide <topic>` prints a topic; `--all` prints the whole reference without skills.
+- `otto guide <skill>` prints a skill.
 - `otto setup skills` checks the skills folder, including commands that edited skills name but this version no longer has.
-- `otto setup audio --for claude-code|codex|other` prints the commands or config to connect an audio tool.
+- `otto setup audio --for claude-code|codex|other` prints the commands or config to connect an optional audio tool.

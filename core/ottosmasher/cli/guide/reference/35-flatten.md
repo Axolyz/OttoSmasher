@@ -6,7 +6,7 @@ For an instrument sample to play from a keyboard, usually select a single vocal 
 
 Flattening changes pitch while retaining words and duration: a whole phrase at one pitch still contains changing syllables, consonants and pauses. Flatten the whole phrase when the user wants that phrase effect. For instrument one-shots, first check that the selection contains the intended vocal unit, then consider register and candidate count per track.
 
-`samples.metrics {"ids"}` reads cached measures such as rmsDb, pitchSpread and voicedDuration; `metrics.prepare` computes missing ones. Compare representative candidates with audio tools. Temporary level-matched copies help when loudness differences get in the way. Try a few finished samples before processing a large set.
+`samples.metrics {"ids"}` reads cached measures such as rmsDb, pitchSpread and voicedDuration; `metrics.prepare` computes missing ones. Prefer native listening on representative candidates. Flag any pending listening. Temporary level-matched copies help when loudness differences get in the way. Try a few finished samples before processing a large set.
 
 Both `flatten.submit` and `flatten.submitBatch` accept `localTags` to tag new samples or `useCurrentProject: true` to use the desktop project at submission. Retrying failures keeps the original job’s tags.
 

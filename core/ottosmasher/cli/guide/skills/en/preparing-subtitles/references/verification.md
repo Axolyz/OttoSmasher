@@ -1,27 +1,21 @@
-# Checking and finishing
+# Verification and handoff
 
-## Understand these captions
+## Check library coverage first
 
-Read the original text and relevant style/track information, then compare a few passages with audio. Establish how this source marks names, turns, readings and sound cues. cleaning.md gives common examples to start from; add the forms particular to these captions.
+Follow `otto guide prepare`. Call `subtitleQuality.scan` per episode and record sourceId and the actual assetId checked. Repeat after changes. Report three separate counts.
 
-When counts or candidate collection would help, write a temporary script from those observations. Set aside unfamiliar forms to examine in context and adjust the counting method as you learn. The app's parsing rules help check the finished output.
+- **Detection coverage**. Compare timelineChecked and audioChecked with totalEndpoints. Only ready with both complete establishes endpoint coverage. Empty means no lines. For waiting await default vocals, for pending await measurement. For partial report unmeasured endpoints and for failed record the error. Recheck as needed. Use `subtitleQuality.configure` for the mix only by explicit choice.
+- **Listening in scope**. The rows array contains every line. Filter by each row's selected flag and report selectedListened / selected. Levels strong, normal and wide progressively include weaker suspicions. Lines entirely within one OP/ED range are excluded by default, crossing lines stay eligible. To hear every line use level all with includeOped true.
+- **Whole episode**. Report flagged and its unheard subset remaining. Listening leaves flags intact. Follow `references/retiming.md` to keep or correct lines. Record unresolved questions separately even when heard.
 
-For library work read `subtitleQuality.scan` before and after edits. Verify the track and both endpoint counts, review the selected flags and sample unflagged lines. Use `subtitleQuality.listened` only for lines actually heard. Report coverage, in-scope listening and outstanding unheard flags separately. Identify missing tracks, failures and unchecked edges. See `otto guide prepare`.
+## Listening and omissions
 
-Inspect affected neighbours, new overlaps and manual phoneme impacts in the timing preview. Scan the line and neighbours again after submission. If verification fails, report the committed editId to avoid moving lines twice. Listening evidence belongs to the original bounds. A preview cannot mark the new timing heard.
+Take full sentences with neighbours via `exports.wav` and keep mapping. Pool adjacent windows with IDs and both source and listening-file times. Follow `otto guide audio`. Send only non-null tokens of lines actually heard to `subtitleQuality.listened`. If evidence changes, refresh and listen again before marking a new token.
 
-Lines fully within a single opening or ending range have `oped` set to OP or ED and default to unselected. Lines crossing a range boundary stay eligible. For a whole episode pass both `level: "all"` and `includeOped: true` to `subtitleQuality.scan`. This leaves coverage and total flags unchanged.
+Endpoint checks cannot detect every omission. When requested, also check vocal activity in gaps and concurrent voices within existing lines. Hear context to distinguish missed speech from trailing sounds, breaths or background voices. Keep confirmed short exclamations and note time ranges and questions for unclear sounds. Hearing every line does not cover every gap.
 
-## Review at the chosen precision
+## After edits and before import
 
-Check starts, ends, sequential turns and overlaps, including neighbouring utterances with no silent gap. Choose screening methods and thresholds for the material. At fine precision, review every suspicious case found and sample other scenes.
+Recheck edited lines and neighbours. If verification fails, retain editId to avoid duplicate writes. Recompute as needed for text or timing review flags. Inspect versions with `speech.groups` and adopt verified results with `speech.switchHead`. For linked groups check all segmentIds. For extended boundaryFit inspect the newly included sound.
 
-Use `exports.wav` for complete sentences with enough context, keep the mapping, then view the curve and check content with audio-mcp. Expand context when sound ownership is unclear, adding alignment or voiceprints as useful. Known turns can be split while names are pending, keeping known identities on their own turns.
-
-For long work, note input versions, actual coverage, decisions and unresolved cases in a form that makes it easy to resume. Leave a short outcome and useful evidence locations for reviewed cases.
-
-## Write back and check results
-
-For library review, commit versioned changes with `edits.apply`. Review `text` or `timing` differences and remeasure as needed. Inspect `speech.groups` and adopt verified results with `speech.switchHead`. For `linked`, check all captions in `segmentIds` before reporting missing speech. For `boundaryFit` set to `extended`, check added audio for missed speech. When separately preparing files before import, use `subtitles.parse` to check final speakers, problems and OP/ED pairs, then check overlap, coverage and name consistency.
-
-Inspect per-item analysis results and refresh parts affected by revisions. Update related records when inputs or arrangements change. Finish by reporting the scope actually checked, saved results and cases still needing confirmation.
+For file preparation inspect original writing, styles and sound for names, turns, readings and effects. Use `subtitles.parse` to check format, speakers, problems and OP/ED pairs. Verify overlap, coverage and consistent names. Report actual outputs, coverage and open issues.

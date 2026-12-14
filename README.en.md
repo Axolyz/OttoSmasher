@@ -122,7 +122,7 @@ If OttoSmasher doesn't do a particular kind of processing, do it elsewhere and p
 
 Use OttoSmasher as a material library and toolkit for LLM-assisted otoMAD. The human-in-the-loop CLI and skill harness lets agents call the same business commands as the desktop app as well as standalone audio computations. Ask Codex or Claude Code to find lines, run analysis or pick samples. Results appear in the app for you to audition and take over. Undo supported edits individually or by session; risky operations that can't be undone require your approval by default.
 
-- Built-in skills cover subtitle cleanup, timing and speaker labels. Edit them or put your preferences in the playbook. Connect audio-mcp to let the agent inspect spectrograms, measure loudness and make timed transcripts.
+- Editable skills cover library caption review and pre-import cleanup. Prefer native audio input for listening. Sessions without it can screen material and hand off clips for review. Optional audio-mcp adds measurements and timed transcripts.
 - There's even a just-for-fun **“do it all” mode (都爆模式)** ([`picking-instruments`](docs/user/agents.md#修改-skill-和约定), guide in Chinese): give the agent MIDI and material, and let it find samples and make previews. The results are pretty rough; it's there for fun. The point is to help you create faster, not to create for you.
 
 ### Japanese voicebank workbenches

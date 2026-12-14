@@ -5,6 +5,8 @@ description: "Finds opening and ending songs in OttoSmasher sources by comparing
 
 # Finding the OP and ED
 
+Follow `otto guide audio`. Prefer native listening around candidate boundaries to verify the music and exclude recurring dialogue and recaps. Text-only sessions or those without audio input can compare repetitions and chapters. Leave uncertain boundaries pending listening.
+
 Episodes of a work usually share the same OP and ED song.
 
 1. Cut the first and last few minutes of several episodes.

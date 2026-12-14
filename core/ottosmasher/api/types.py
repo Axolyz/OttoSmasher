@@ -236,7 +236,6 @@ class AgentSkill(TypedDict):
 
 class AgentSkills(TypedDict):
     path: str
-    playbook: str
     skills: list[AgentSkill]
 
 

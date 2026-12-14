@@ -939,7 +939,7 @@ class Core:
 
         report = skills.sync(self.ws.root, p.get("lang") or "en")
         rows = skills.listing(self.ws.root)
-        return {"path": report["path"], "playbook": str(self.ws.root / "Agent" / "playbook.md"), "skills": rows}
+        return {"path": report["path"], "skills": rows}
 
     def _confirm_reply(self, p: dict[str, Any]) -> dict[str, Any]:
         item = self.confirms.take(str(p["id"]))

@@ -1,41 +1,31 @@
 ---
 name: preparing-subtitles
-description: "Prepares subtitles for OttoSmasher: cleans the text, fixes timing, splits two-person cues, labels speakers by voiceprint, or makes timed subtitles when there are none. Use for messy, bilingual or closed-caption subtitles, mistimed segments, speaker labeling, or material with no subtitles. Not needed when the subtitles are already clean."
+description: "Reviews captions in the OttoSmasher library or prepares subtitles for import. Use for a line or season, timing, missing speech, speaker turns and labels, or explicit file preparation."
 ---
 
-# Preparing subtitles
+# Caption review and preparation
 
-Goal: one UTF-8 `.srt` per video with exactly the same name, where each cue holds one person's continuous speech with accurate timing; simultaneous speech may overlap and unknown names stay blank. Reading rules are in `otto guide prepare`. Paths below are relative to this skill's folder.
+Start with `otto guide prepare`. For imported material use library lines and leave external files untouched. For unimported material check whether import is in scope. Only do the requested parts. Preserve confirmed wording. Paths below are relative to this skill.
 
-Distinguish speaker labels not yet processed from identities still uncertain after review; the former is unfinished work.
+## Listening and scope
 
-For timing checks on imported lines, start with `subtitleQuality.scan` and verify coverage as described in `references/verification.md`. Edit only the library. Skip file creation and import below.
+Follow `otto guide audio` and test a real clip. Prefer native listening to the whole line and neighbours, then the disputed cut. Text-only sessions or sessions without audio input can still run checks and prepare evidence and clips for review. Never claim listening from transcripts or measurements or retime on numbers alone.
 
-For library timing edits, follow `references/retiming.md`. Run `subtitleQuality.preview` and review before submitting with `subtitleQuality.apply`.
+Use the precision agreed via `otto guide workflow`. Quick targets obvious problems. Standard screens the whole scope, reviews high-risk cases and samples other scenes. Fine checks all suspect boundaries, turns and overlaps plus a sample of ordinary lines. Listen to every line when requested. Precision controls review effort. The app still checks the entire episode.
 
-## Scope and precision
+## Library review
 
-Follow the user's requirements and applicable preferences. If precision is open, use `otto guide workflow` to ask once for quick / standard / fine. This sets the review coverage and effort; see `references/verification.md`.
+1. Call `subtitleQuality.scan` per episode. Follow `references/verification.md` for track, coverage and selection. Reuse app checks and skip legacy local boundary screeners. Leave uncertain global offsets unresolved and continue elsewhere.
+2. Pool adjacent turns, potential omissions and speaker conflicts for one listening pass. Compare original and proposed cuts per `references/retiming.md`. Use `subtitleQuality.preview` before `subtitleQuality.apply` and commit only authorized, heard and confirmed changes. Handle wording and additions separately.
+3. Re-read affected lines and neighbours. Use `subtitleQuality.listened` only for current evidence actually heard. Hand off coverage, edits and unresolved cases by episode.
 
-- **Quick**: clean formatting, check obvious offsets and review representative clips.
-- **Standard**: screen the full scope, review high-risk cases and sample other scenes.
-- **Fine**: review every suspicious boundary, turn and overlap, sampling normal scenes; every-line review can be added.
+## Before import
 
-## Recommended order
+For clear speech check `tracks.separatedVocals` first. Separate within scope and use `tracks.defaultFromSeparation` only when setting a default is requested. Back up any external file before changing it and preserve previous backups.
 
-For a full job, do these in one pass and produce one final subtitle file, because later steps depend on earlier ones. This is a suggested route; adapt the tools and order to the material:
+Check release offsets, clean text and split sequential turns before refining timing and using voiceprints as needed. Preserve simultaneous speech and distinguish unprocessed from unresolved speakers. For SRT output match the video basename, use UTF-8 and verify per `references/verification.md`. Import once if requested. Make later corrections in the library.
 
-1. When the agreed work needs clear vocals, reuse finished vocals and separate missing ones as needed.
-2. Check the timing against this release, fix any overall offset and review line boundaries at the agreed precision, because alignment needs windows that are close. Read `references/retiming.md`.
-3. Clean the text down to spoken words, because it becomes the alignment text. Read `references/cleaning.md`.
-4. Audit the speaker labels. Read `references/cleaning.md`.
-5. Split sequential turns, because voiceprints need one person per range. A clear turn can be split while its name is pending. Read `references/cleaning.md`.
-6. Compute voiceprints on the split lines and label speakers. Read `references/speakers.md`.
-7. Write one final subtitle file, check it and save as agreed; import once when the task includes writing to Otto. A later re-import does not update the speakers of unchanged segments; small corrections can edit existing segments directly.
-
-## If you only need part of it
-
-Read only what the task needs:
+## Read as needed
 
 | Task | Read |
 |---|---|
@@ -44,9 +34,3 @@ Read only what the task needs:
 | Use subtitles from another release | `references/cleaning.md` ("Check timing against this release") |
 | Label who says each line | `references/cleaning.md` (label audit), then `references/speakers.md` |
 | Make subtitles for material with none | `references/no-subtitles.md` |
-
-## Before you start
-
-1. List finished vocals with `tracks.separatedVocals {"sourceIds"}` and reuse them. Set a default with `tracks.defaultFromSeparation` when the task needs a default track in Otto. Separate missing vocals when the agreed work needs a clear voice.
-2. Check your audio tool as the overview describes; connection methods are in `otto guide audio`.
-3. Keep a `backup_` copy of every subtitle file you change. A same-name `.ass` can stay.

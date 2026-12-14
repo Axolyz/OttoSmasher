@@ -10,7 +10,9 @@ and write back the conclusions that should stay.
 | these samples belong to a class (topic, character, tone…) | `samples.batchEdit {"ids", "fields": {"addTags": [...]}}` → `edits.apply` |
 | this line should become a sample | `samples.plan` → `samples.createPlanned` (topic `samples`) |
 | the OP / ED is here | `oped.add {"sourceId", "kind": "OP" / "ED", "start", "end"}` (source seconds) |
-| a line is spoken here (missing from the subtitles) | `segments.add`; to change an existing segment: version from `segments.get` → `edits.apply` (entity `segment`) |
+| confirmed missing speech | `segments.checkAdd` → `segments.add`, using `resolve: "keep"` for genuine simultaneous speech |
+| library timing review | `subtitleQuality.scan` → listen → `subtitleQuality.preview` → confirm before `subtitleQuality.apply` (see `otto guide prepare`) |
+| separate wording changes | version from `segments.get` → `edits.preview` → `edits.apply` with version and alignmentVersions |
 | which audio stream the source should use (analysis track) | `sources.get` for the `version` → `edits.apply` (entity `source`, field `default_audio_stream`) |
 | which track is the vocal / sfx | `tracks.setDefault`, `tracks.setRole` |
 | processed audio goes back into the library | `reimport.preview {"assetId", "start", "path"}` → `reimport.commit` |
@@ -27,9 +29,9 @@ Pass `localTags` (e.g. `["project:dil"]`) to `reimport.commit` to tag the new sa
 * Pictures: `visuals.forSample {"id"}` (which file and range the picture comes from); `exports.video`, `exports.videoRange` (clips).
 * Analysis: `speech.sample` (the segments and phonemes a sample reads), `measure.f0` (pitch curve).
 
-## If you cannot hear
+## Listening and optional measurements
 
-Look at exported WAVs with an audio tool in your environment. With audio-mcp (the user connects it with `otto setup audio`):
+Follow `otto guide audio` and prefer native listening. Without audio input, run app checks and report listening as pending. For extra measurements, optional audio-mcp tools include
 
 | Tool | Gives you |
 |---|---|

@@ -13,7 +13,7 @@ Copy the folders you need from `en/` (English) or `zh-CN/` (Chinese) to where yo
 
 ## What you need
 
-- **An audio inspection tool:** such as [audio-mcp](https://pypi.org/project/audio-mcp/). Agents that cannot hear rely on it to judge sound.
+- Prefer native listening when the session receives audio. Otherwise use transcripts or measurements for screening and flag pending listening. [audio-mcp](https://pypi.org/project/audio-mcp/) is optional.
 - **ffmpeg.**
 - **A forced aligner:** for `preparing-subtitles`. The numbers were measured with [pydomino](https://github.com/DwangoMediaVillage/pydomino), which supports Japanese only.
 - **Separated vocals:** recommended, for example from PyMSS Studio.

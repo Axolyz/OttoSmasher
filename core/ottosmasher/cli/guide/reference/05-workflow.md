@@ -2,7 +2,7 @@
 
 ## Choose the scope and precision
 
-Start with the sources or episodes, the desired output and any work you can reuse. Follow the user's request and applicable playbook preferences. If precision is still open, ask once for quick / standard / fine and explain what each means for this task.
+Start with the sources or episodes, the desired output and any work you can reuse. Follow the user's request and preferences they provide. If precision is still open, ask once for quick / standard / fine and explain what each means for this task.
 
 | Precision | Subtitle work | Selection / timbre / separation work |
 |---|---|---|
@@ -26,7 +26,7 @@ Use scripts for pagination, time conversion and counting. For caption statistics
 
 ## Keep enough context to resume
 
-For a long task, keep a short record in your task folder: input versions, processed scope, reviewed cases, decisions and unresolved items. Choose a format that is useful for the work. `sources.prep` gives the app's preparation status; your notes describe the content review.
+For a long task, keep a short record in your task folder: input versions, processed scope, reviewed cases, decisions and unresolved items. Choose a format that is useful for the work. `sources.prep` gives the app's preparation status. Resume library caption listening from `subtitleQuality.scan`. Keep notes for scope, open questions and gaps still to check.
 
 ## Finish the task
 

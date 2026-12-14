@@ -5,7 +5,9 @@ description: "Find dialogue by meaning, character, delivery or emotion across an
 
 # Pick dialogue
 
-Choose scope and precision with otto guide workflow and try the audio tools with otto guide audio. Follow the user's requirements: who says each part, the desired emotion, whether lines may be recontextualized and which tags to add. Search each side of a dialogue separately: someone praising a character and the character introducing herself are different candidates.
+Follow `otto guide audio`. Prefer native listening to the original and recombined turns for identity, delivery and interruptions. Text-only sessions or those without audio input can shortlist by wording, speaker and timing. Include context and leave emotion and joins pending.
+
+Choose scope and precision with otto guide workflow. Follow the user's requirements: who says each part, the desired emotion, whether lines may be recontextualized and which tags to add. Search each side of a dialogue separately: someone praising a character and the character introducing herself are different candidates.
 
 ## Scope and precision
 

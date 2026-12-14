@@ -20,10 +20,9 @@ Try these in order:
 
 1. Run `otto status`. If the app is not running, run `otto open`.
 2. Run `otto guide`: the overview, the ground rules and the list of skills. Read it before your first command.
-3. Run `otto guide playbook`: the user's own conventions.
-4. Read a skill only when your task matches its description in that list. Those skills are files in the workspace, and the user may have edited them.
+3. Read a skill only when your task matches its description in that list. Those skills are files in the workspace, and the user may have edited them.
 
-For judgement tasks, use `otto guide workflow` to choose scope and precision, then read the relevant skill and references. Try the needed audio tools on a short real clip as described in `otto guide audio`.
+For judgement tasks, use `otto guide workflow` to choose scope and precision, then read the relevant skill and references. Follow `otto guide audio`. Prefer native audio input on a short real clip. If this session cannot actually receive sound, use app checks and optional measurements, flag listening as pending and never mark a clip heard. Personal preferences belong wherever the user chooses.
 
 ## Precision for judgement tasks
 

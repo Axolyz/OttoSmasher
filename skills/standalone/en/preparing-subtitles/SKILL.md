@@ -31,7 +31,7 @@ Do these in one pass and produce one final subtitle file, because later steps de
 ## Before you start
 
 - Use separated vocals where you can, because splitting and alignment need a clear voice.
-- You need an audio tool (spectrograms, loudness, timed transcripts), such as audio-mcp. Check it with a real call on a short clip: a listed tool is not a working tool.
+- Check audio input with a short real clip. Prefer native listening to whole lines with neighbours. Text-only sessions or those without audio input can screen by waveform, transcript and alignment and flag pending listening. Optional audio-mcp measurements do not establish listening.
 - You need a forced aligner for the language. The numbers here were measured with pydomino on Japanese.
 - Keep a backup of every subtitle file you change.
 

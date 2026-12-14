@@ -4,6 +4,8 @@
 
 The Voice Typecase tab and `otto call voiceLibrary.*` use the same saved data. Use `otto commands --grep voiceLibrary` to find actions and `otto describe voiceLibrary.<action>` to check arguments. Select the character tag and material scope with the user before searching.
 
+Follow `otto guide audio`. Resolve audition paths and ranges and actually feed audio to the model. Prefer native listening to the original, cut and transition. Use pitch and usable duration to narrow the search. Text-only sessions or those without audio input can shortlist and prepare A/B clips with pending checks.
+
 | Step | How to work |
 |---|---|
 | Open a role | Use `voiceLibrary.roles`, `voiceLibrary.create`, and `voiceLibrary.overview`. Update the default scope or archive status with `voiceLibrary.updateRole` at the role version. The scope uses the main sample library filters and can include explicit sample IDs. |
