@@ -161,12 +161,17 @@ test("原素材页：列表、时间线、导出、设置、删除", async () =>
   await expect
     .poll(async () => page.evaluate(async () => (await window.otto.core.request("ui.get", { page: "sources" })) as { ok: boolean; r: Record<string, unknown> }).then((x) => [typeof x.r.listSplit, Math.round(Number(x.r.stageSplit) * 100)]))
     .toEqual(["number", v0 - 2]);
+  const viewerWidth = (await viewer.boundingBox())!.width;
   await viewer.evaluate((el) => ((el as unknown as { __mark: number }).__mark = 1));
   await page.getByTestId("list-toggle").click();
   await expect(list).toHaveCount(0);
+  await expect(page.getByTestId("list-splitter")).toBeHidden();
+  expect((await viewer.boundingBox())!.width).toBeCloseTo((await page.getByTestId("page-sources").boundingBox())!.width, 0);
+  await expect(viewer.getByTestId("timeline")).toBeVisible();
   expect(await viewer.evaluate((el) => (el as unknown as { __mark?: number }).__mark)).toBe(1);
   await page.getByTestId("list-toggle").click();
   await expect(list).toBeVisible();
+  expect((await viewer.boundingBox())!.width).toBeCloseTo(viewerWidth, 0);
   await page.screenshot({ path: ".cache/playwright-results/sources-split.png" });
 
   // 拖出选区（20% → 40% ≈ 1.6–3.2 秒）

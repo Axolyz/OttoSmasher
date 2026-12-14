@@ -9,8 +9,10 @@ export function SplitPane(props: { left: ReactNode; right: ReactNode; ratio: num
   const root = useRef<HTMLDivElement>(null);
   const clamp = (r: number) => Math.min(max, Math.max(min, r));
   const ratio = clamp(props.ratio);
+  // 收起时 hidden 分隔条不参与网格排布，只剩左侧空容器和右侧内容两列。
+  const gridTemplateColumns = props.leftHidden ? "0 minmax(0, 1fr)" : `${ratio * 100}% 7px minmax(0, 1fr)`;
   return (
-    <div className={s.split} ref={root} style={{ gridTemplateColumns: props.leftHidden ? "0 0 minmax(0, 1fr)" : `${ratio * 100}% 7px minmax(0, 1fr)` }}>
+    <div className={s.split} ref={root} style={{ gridTemplateColumns }}>
       <div className={s.splitPart}>{props.leftHidden ? null : props.left}</div>
       <div
         hidden={props.leftHidden}
