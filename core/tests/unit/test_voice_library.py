@@ -13,6 +13,7 @@ import pytest
 
 from analysis_helpers import add_analysis, add_segment
 from ottosmasher.core.clock import now_iso
+from ottosmasher.core.pronunciation import Frames
 from ottosmasher.core.search_index import speech_keys
 from ottosmasher.core.server import Core
 from ottosmasher.core.voice_library_search import RESULT_DB, run
@@ -614,3 +615,82 @@ def test_grid_distinguishes_phone_pairs_across_partial_presearches(core):
             assert [h["hits"][0]["sampleId"] for h in rows] == [samples[key]]
     counts = {r["key"]: r["suggestions"] for r in call(core, "overview", id=rid)["entries"]}
     assert counts == dict.fromkeys(samples, 1)
+
+
+def test_scoped_refresh_and_initialization_share_the_current_results(core):
+    a = seed(core, 1., [("a", .01, .44)], pitch=56)
+    i = seed(core, 2., [("i", .05, .4)], pitch=59)
+    rid = role(core, [a, i])
+    local = search(core, rid, keys=["a", "u"], scope={"sampleIds": [a]}, options={"minMs": 120})
+    batch = search(core, rid, mode="pronunciations")
+    assert "a" not in loads_job(core, batch)["keys"]
+    assert get(core, rid, "u")["current"]["id"] == local  # a successful zero-match search counts
+    assert get(core, rid, "i")["current"]["id"] == batch
+    assert not loads_job(core, search(core, rid, batch="initialize"))["keys"]
+    job = call(core, "search", roleId=rid, keys=["a"])
+    entry = get(core, rid, "a")
+    assert entry["current"]["id"] == local and entry["pending"]["id"] == job["id"]
+    assert call(core, "overview", id=rid)["pending"] == ["a"]
+    skip = search(core, rid, keys=["a"], batch="refresh")
+    assert loads_job(core, skip)["keys"] == []
+    core.jobs.cancel(job["id"])
+    assert get(core, rid, "a")["current"]["id"] == local
+    grouped = search(core, rid, batch="refresh")
+    assert len(loads_job(core, grouped)["groups"]) == 2
+    assert get(core, rid, "a")["current"]["options"] == {"minMs": 120}
+    assert get(core, rid, "i")["current"]["id"] == grouped
+    assert results(core, rid, grouped, "a")["coverage"]["included"] == 1
+    assert results(core, rid, grouped, "i")["coverage"]["included"] == 2
+    redo = search(core, rid, fromJobId=grouped, keys=["a"])
+    assert loads_job(core, redo)["scope"] == {"sampleIds": [a]}
+    assert get(core, rid, "i")["current"]["id"] == grouped
+    overview = call(core, "overview", id=rid)
+    assert {"a", "i", "u"} <= set(overview["searched"]) and not overview["pending"]
+
+
+def test_voiced_run_uses_level_changes_and_gaps_not_pitch_jumps():
+    def frames(power):
+        data = np.column_stack((np.full(len(power), 220.), np.full(len(power), .5), power))
+        speech = SimpleNamespace(f0_frames=lambda *args: (0, data, np.ones(len(data), dtype=bool)))
+        return Frames(speech, "asset", 0., len(data) / 100)
+
+    flat = frames(np.ones(24))
+    flat.frames[12:, 0] = 440
+    assert flat.voiced_run(.003, .238) == pytest.approx({"start": .003, "end": .238})
+    flat.frames[8, 1] = .49
+    assert flat.voiced_run(0., .24) == pytest.approx({"start": .09, "end": .24})
+    assert flat.voiced_run(0., .02) is None
+    assert flat.voiced_run(0., .03) == pytest.approx({"start": 0., "end": .03})
+    assert frames(np.zeros(12)).voiced_run(0., .12) is None
+    spike = frames([1.] * 8 + [20.] + [1.] * 8)
+    assert spike.voiced_run(0., .17)["end"] == pytest.approx(.17)
+    step = frames([1.] * 15 + [.1] * 20)
+    assert .15 <= step.voiced_run(0., .35)["start"] <= .18
+    # Two rounded energy peaks with a clearly voiced valley in between.
+    t = np.arange(46) * .01
+    speech = frames(sum(np.exp(-.5 * ((t - center) / .038) ** 2) for center in (.14, .32)))
+    run = speech.voiced_run(0., .46)
+    assert run["start"] < .14 < run["end"] < .23
+
+
+def test_voiced_sort_recut_unknown_and_old_snapshot(core, monkeypatch):
+    ids = [seed(core, 1. + i, [("a", .0, d)], pitch=57) for i, d in enumerate((.60, .48, .39))]
+    rid = role(core, ids)
+    def measured(self, start, end):
+        if start < 2:
+            return None
+        return {"start": start, "end": min(end, start + .16) if start < 3 else end}
+    monkeypatch.setattr(Frames, "voiced_run", measured)
+    job = search(core, rid, keys=["a", "k"])
+    assert [r["sampleId"] for r in results(core, rid, job, "a")["items"]] == ids
+    criteria = {"ranking": "voiced"}
+    ranked = results(core, rid, job, "a", filter=criteria)
+    assert [r["sampleId"] for r in ranked["items"]] == ids[::-1]
+    assert results(core, rid, job, "a", filter=criteria, limit=1, offset=2)["items"][0]["voicedRun"] is None
+    row = ranked["items"][0]
+    take = edit(core, rid, "a", "adopt", candidate={"jobId": job, "candidateId": row["id"]},
+                marks={"start": row["start"], "onset": row["onset"], "end": 3.22})["takes"][0]
+    assert take["raw"]["voicedRun"]["end"] == 3.22
+    core.conn.execute("UPDATE job SET result=json_remove(result,'$.voicedPool') WHERE id=?", (job,))
+    assert results(core, rid, job, "a", filter=criteria)["needsRescan"]
+    assert not results(core, rid, job, "k", filter=criteria).get("needsRescan")

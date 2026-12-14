@@ -434,11 +434,11 @@ class Core:
           lambda p: self.voice_library.update_role(p))
         r("voiceLibrary.overview", "read", T.VoiceLibraryOverviewParams, T.VoiceLibraryOverview, "Read the Japanese grid and role coverage.",
           lambda p: self.voice_library.overview(p["id"], p))
-        r("voiceLibrary.entry", "read", T.VoiceLibraryCell, T.VoiceLibraryEntry, "Read a cell, independent recordings and current search references.",
+        r("voiceLibrary.entry", "read", T.VoiceLibraryCell, T.VoiceLibraryEntry, "Read a cell, retained recordings, the current result and any pending replacement.",
           lambda p: self.voice_library.entry(p["roleId"], p["key"]))
         r("voiceLibrary.components", "read", T.IdParams, list[T.VoiceLibraryComponent], "List raw recordings available for same-role assembly.",
           lambda p: self.voice_library.components(p["id"]))
-        r("voiceLibrary.search", "job", T.VoiceLibrarySearch, T.JobSummary, "Search one or more cells using a frozen sample scope and analysis identity.",
+        r("voiceLibrary.search", "job", T.VoiceLibrarySearch, T.JobSummary, "Search specific cells, initialize missing ones or refresh existing results with their original scopes.",
           lambda p: self.voice_library.search(p))
         r("voiceLibrary.results", "read", T.VoiceLibraryResultParams, T.VoiceLibraryResults, "Page ranked suggestions for one pronunciation or transition.",
           lambda p: self.voice_library.results(p))

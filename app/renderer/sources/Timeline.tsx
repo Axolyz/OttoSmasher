@@ -186,6 +186,9 @@ export const Timeline = forwardRef<
     onDragOut?: (sel: Sel) => Promise<string[]>;
     /** 覆盖层（UI_PLAN §3.1：只有一个，盖住整个波形高度；Shift 吸附只对它生效） */
     overlay?: Layer | null;
+    /** 高度不含车道。可让覆盖层单独占一条车道显示文字，仍保留波形吸附。 */
+    plotHeight?: number;
+    overlayLabelsInLane?: boolean;
     /** F0 曲线（金色，对数刻度，按视口里的可见值自动缩放） */
     curve?: Curve | null;
     /** 其他图层：波形下方各一条车道；单击 = 选中那个区间，悬停投影到波形，双击 = 换成覆盖层 */
@@ -503,7 +506,7 @@ export const Timeline = forwardRef<
       ctx.globalAlpha = 1;
     }
     // 覆盖层标签：避让 + 折行，贴底往上排（可以画到区间外；被省略的悬停看全文）
-    if (props.overlay) {
+    if (props.overlay && !props.overlayLabelsInLane) {
       const placed = layoutBands(props.overlay.bands, X, size.w, v0, v1, LABEL_FONT_OVER, maxLines);
       ctx.font = `${LABEL_FONT_OVER}px ${cssVar("--font-ja")}`;
       for (const { label } of placed) if (label) drawLabel(ctx, label, waveTop + waveH - 5, OVER_LINE, cssVar("--text"), cssVar("--bg"));
@@ -666,7 +669,7 @@ export const Timeline = forwardRef<
     ctx.strokeStyle = cssVar("--accent");
     ctx.lineWidth = 1;
     ctx.strokeRect(((v0 - lo) / extent) * size.w + 0.5, oy + 0.5, Math.max(3, (span / extent) * size.w) - 1, OVERVIEW_H - 1);
-  }, [size, view, whole, detail, duration, waveTop, waveH, covered[0], covered[1], props.overlay, props.curve, props.lanes, props.editing, props.independentEdges, props.editFocus, spec, props.spectrum, props.focus?.a, props.focus?.b, lo, extent, laneLayouts, maxLines, props.pitchTarget]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [size, view, whole, detail, duration, waveTop, waveH, covered[0], covered[1], props.overlay, props.overlayLabelsInLane, props.curve, props.lanes, props.editing, props.independentEdges, props.editFocus, spec, props.spectrum, props.focus?.a, props.focus?.b, lo, extent, laneLayouts, maxLines, props.pitchTarget]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 上层：选区 + 播放头（每帧），播放时视口跟随
   useEffect(() => {
@@ -1018,7 +1021,7 @@ export const Timeline = forwardRef<
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       data-editing={props.editing || undefined}
-      style={{ height: 150 + lanesH }}
+      style={{ height: (props.plotHeight ?? 150) + lanesH }}
     >
       <canvas ref={base} className={s.tlCanvas} />
       <canvas ref={over} className={s.tlCanvas} />

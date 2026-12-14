@@ -21,8 +21,11 @@ RESULT_DB = "suggestions.sqlite3"
 
 def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
     sequence = params["options"].get("sequence")
-    patterns = compile_patterns(params["keys"], sequence)
-    coverage = {"included": len(params["samples"]), "unavailable": 0, "fallback": 0, "changed": 0}
+    groups = params.get("groups", [params])
+    scans = params.get("scans", [params["samples"]])
+    total = sum(map(len, scans))
+    progress = 0
+    reports = []
     db = Path(params["db"])
     conn = connect(db, readonly=True)
     speech = SpeechService(conn, Workspace(db.parent.parent), SimpleNamespace(adopters={}), Path(params["supportDir"]))
@@ -39,18 +42,25 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
                 CREATE INDEX candidate_page ON candidate(entry,rank,id);
             """)
         batch_size = 128
-        items = list(params["samples"].items())
-        for pos in range(0, len(items), batch_size):
-            ctx.progress("search", pos, len(items))
-            batch = dict(items[pos:pos + batch_size])
-            conn.execute("BEGIN")
-            try:
-                _scan(conn, speech, batch, patterns, params.get("character"), params.get("scope", {}), sequence, coverage, result)
-            finally:
-                conn.execute("ROLLBACK")
+        for group, samples in zip(groups, scans, strict=True):
+            patterns = compile_patterns(group["keys"], sequence)
+            coverage = {"included": len(samples), "unavailable": 0, "fallback": 0, "changed": 0}
+            reports.append(coverage)
+            items = list(samples.items())
+            for pos in range(0, len(items), batch_size):
+                ctx.progress("search", progress, total)
+                batch = dict(items[pos:pos + batch_size])
+                conn.execute("BEGIN")
+                try:
+                    _scan(conn, speech, batch, patterns, params.get("character"), group.get("scope", {}), sequence, coverage, result)
+                finally:
+                    conn.execute("ROLLBACK")
+                progress += len(batch)
         result.commit()
-        ctx.progress("search", len(items), len(items))
-        return {"coverage": coverage, "candidatePool": True, "contextPool": True}
+        ctx.progress("search", total, total)
+        coverage = {k: sum(g[k] for g in reports) for k in ("included", "unavailable", "fallback", "changed")}
+        return {"coverage": coverage, "groupCoverage": reports, "candidatePool": True, "contextPool": True,
+                "voicedPool": True, "searchedCells": len(params["keys"])}
     finally:
         result.close()
         conn.close()

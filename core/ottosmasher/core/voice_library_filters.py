@@ -61,6 +61,10 @@ def rank_key(order, sid, start, identity):
 def candidate_rank(raw, settings):
     transition = raw.get("transition") or {}
     duration = transition.get("consonantMs") if transition.get("kind") == "vc" else raw["effectiveMs"]
+    if settings.get("ranking") == "voiced":
+        run = raw.get("voicedRun")
+        # Consonants keep their duration order even when a whole view uses voiced ranking.
+        duration = run["end"] - run["start"] if run else None if "voicedRun" in raw else duration
     order = rank_metrics(settings.get("ranking", "pitch" if "targetMidi" in settings else "duration"),
                          [(duration, raw["spread"], raw["midi"], settings.get("targetMidi"))])
     return rank_key(order, raw["sampleId"], raw["start"], raw["id"])
@@ -90,6 +94,8 @@ def passes(raw, key, settings, *, retained=False):
 
 
 def needs_rescan(key, settings, options, result):
+    if settings.get("ranking") == "voiced" and split(key)[0][-1] in (*VOWELS, "N") and not result.get("voicedPool"):
+        return True
     if not result.get("contextPool"):
         if any(settings.get(k) or options.get(k) for k in ("previous", "next")):
             return True
