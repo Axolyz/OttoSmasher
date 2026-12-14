@@ -7,6 +7,8 @@
 
 ## 0. 一页总览
 
+从素材到成品的依赖关系可按以下顺序读。台词与单集质检在 §4.3，独立音素组和版本在 §4.5，语言扩展在 §8，发音匹配、收藏和导出在 §4.11。台词能发起测量，采样能命中多个发音。收藏保存人工切点，训练片段单独保存选材。某一步的输入更新时，只检查真正依赖它的结果。
+
 | 层面 | 选择 | 一句话理由 |
 |---|---|---|
 | 界面 | **Electron 44 + TypeScript + React 19 + Vite** | Web 生态最大：图表、交互等都有成熟上游可跟进（波形最终自研，见下一行）；所有平台同一个 Chromium，渲染一致 |
@@ -20,7 +22,7 @@
 | 模型推理 | ONNX Runtime（Windows 用 onnxruntime-directml），统一会话工厂 | 规格 14 §14.7；包入口 `ottosmasher/__init__.py` 在导入 onnxruntime 前设 `ORT_DISABLE_TELEMETRY=1`：1.30 在 macOS 自带遥测上传，退出时与静态析构竞争偶发 SIGABRT（134），也违背“不上传任何东西” |
 | 媒体工具 | ffmpeg/ffprobe、Rubber Band CLI（R3） | 规格 14 建议项 |
 | 界面国际化 | **只翻译文字**：自写的小型 `t(key, 参数)` + 每种语言一个 JSON 文案文件；伪语言测试；后端只返回“错误码 + 参数” | 所有者 2026-10-06：只要翻译文字，不需要按语言格式化日期数字；不引入国际化框架（§7） |
-| 打包 | `tools/package_mac.py` 直接组装 `.app`（复制 Electron、随包 python-build-standalone + 按 uv.lock 装 Core、媒体工具、模型）→ ZIP（§14） | 不用 electron-builder、conda-pack；只发 macOS |
+| 打包 | `tools/package_mac.py` 直接组装 `.app`（复制 Electron、随包 python-build-standalone + 按 uv.lock 装 Core、媒体工具、模型）→ ZIP（§14） | macOS 和 Windows 分别由云端构建（§14） |
 | 测试 | Python：pytest；前端：Vitest + Testing Library；端到端：Playwright 驱动 Electron；发布包冒烟（§12） | 规格 16 第三部分的合成测试做法 |
 
 所有依赖装在项目内：`node_modules/`（含 Electron 二进制）、`.venv/`、`.uv-python/`、`third_party/`。所有者已同意“缺什么依赖都可以装”；
@@ -100,7 +102,7 @@
 | 字幕导入、字幕采样创建、删除原片（含独立化物化） | Core（大批量作为轻量任务） | 原子事务 |
 | 语音分析、音高测量与索引、拉平、分离 | 任务进程（模型通道） | 一个批量任务 = 一个进程处理全部条目（避免逐句起进程） |
 | 单音指标、派生重建、视频片段导出 | 任务进程（轻量通道） | |
-| 三大搜索 + 单音指标筛选 | 检索进程池 | 交互式；可取消；写成固定结果 |
+| 节奏、音高检索和单音指标筛选 | 检索进程池 | 交互式；可取消；写成固定结果 |
 | 波形峰值、缩略图、频谱 | Core 的低优先级线程池调用 ffmpeg | 可清理缓存 |
 | 命令行 `otto`（agent / 脚本） | 外部进程，经 Core 的本机端点（§15） | 请求进 Core 主线程同一个队列；只在应用开着时可用 |
 
@@ -206,7 +208,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `sound_asset` | id, source_id, origin(`stream`/`external_track`/`separation`/`flatten`/`reimport`), media_file_id, stream_ordinal, duration, mapping（控制点数组）, input_asset_id, input_start, input_end, stem_name（原样大小写）, production（操作、参数、模型身份/指纹、算法版本）, language, reimport_id, from_separation, content_id | 不可变。声音的测量（F0、单音指标）按“资产 + 音频流”共享（同一资产内覆盖所需区间即可复用；不同资产不共享）；**音素不按资产，属于原素材时间线**（§4.5）。`input_asset_id` 等构成**加工链**（`core/lineage.py`：详情区「加工链」、「返回原素材」换到的整轨 = 沿链往上第一条整轨）。建资产时由触发器从输入资产抄下两件事（迁移 0015）：`reimport_id` = 从哪个回导成品来的（回导成品 = 自己），`from_separation` = 是不是从分离声部来的 |
+| `sound_asset` | id, source_id, origin(`stream`/`external_track`/`separation`/`flatten`/`reimport`), media_file_id, stream_ordinal, duration, mapping（控制点数组）, input_asset_id, input_start, input_end, stem_name（原样大小写）, production（操作、参数、模型身份/指纹、算法版本）, language, reimport_id, from_separation, content_id | 不可变。声音的测量（F0、单音指标）按“资产 + 音频流”共享（同一资产内覆盖所需区间即可复用；不同资产不共享）；音素组按声音内容和原片时钟关联，同源人声轨可共享，每次测量版本归测量轨（§4.5）。`input_asset_id` 等构成**加工链**（`core/lineage.py`：详情区「加工链」、「返回原素材」换到的整轨 = 沿链往上第一条整轨）。建资产时由触发器从输入资产抄下两件事（迁移 0015）：`reimport_id` = 从哪个回导成品来的（回导成品 = 自己），`from_separation` = 是不是从分离声部来的 |
 | `asset_storage` | asset_id, range_start, range_end, media_file_id, kind(`primary`/`materialized_slice`) | 资产的**物理存储**。正常只有一条 primary；独立化时增加覆盖采样区间的无损切片（§4.9）。这是规格 04 §4.2.4 允许的“显式存储迁移”：只改位置/编码，不改时间关系 |
 | `media_file` | id, path（工作区相对或绝对）, location(`external`/`library`), file_snapshot, format, sample_rate, frames, encode_manifest | 原片文件、库内音轨、回导文件、物化切片 |
 | `asset_role` | asset_id, role(`vocal`/`sfx`), state(`on`/`removed_by_user`) | 角色集合；“用户显式移除”单独记，系统不再加回（R2.5） |
@@ -345,9 +347,9 @@ docs/                    开发文档；spec/（原始规格）、history/（过
   - 查看器只有一种，只按内容调整：没有视频时画面区显示绑定的画面或“纯音频”占位；没有视频又没有字幕时上面一行缩矮（2026-10-07 取消“短音频简化查看器”）。
 - 数据上不需要新表；`source` 增加 `import_root`（导入时选的根文件夹，供批量重新定位用相对路径）。
 
-### 4.11 角色声库与训练语料
+### 4.11 活字声库与训练语料
 
-「角色声库」使用 `voiceLibrary.*`。迁移 0022 新增角色和格子表。角色记录默认范围、可选的人物限制和归档状态。格子 ID 由角色和音素键决定，各格分别比较版本。格内保存录音、分析出处、排除记录和组件的版本快照，通过统一编辑历史写入和撤销。格子和草稿的位置通过 `ui.*` 恢复。
+「活字声库」使用 `voiceLibrary.*`。迁移 0022 新增角色和格子表。角色记录默认范围、可选的人物限制和归档状态。格子 ID 由角色和音素键决定，各格分别比较版本。格内保存录音、分析出处、排除记录和组件的版本快照，通过统一编辑历史写入和撤销。格子和草稿的位置通过 `ui.*` 恢复。
 
 旧音色已经共用同一份录音列表，读取时直接按原 ID 展示所有录音，合并各音色的格子显示状态。编辑时保留旧音色关系、主选、分界和局部排除数据。沿用原默认列表的排除，其他音色的局部排除不扩大到整个声库。
 
@@ -359,15 +361,17 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 声库任务的 SQLite 保存范围内的匹配和前后音素。`candidatePool` 标明保留了短音，`contextPool` 标明支持读取时调整音高和上下文。`voice_library_filters` 统一概览和分页条件，按单格、视图、任务默认值的顺序选一套完整条件。排除和已保留记录按格子生效。默认时长排序用索引，其他排序在整格筛选后、分页前计算。`voiceLibrary.entry.current` 按提交顺序选本格最近成功的快照，`pending` 表示待完成的替换。旧任务保留原单格优先规则。`local` 和 `presearch` 只为旧调用保留。`overview.searched` 包含零命中，`pending` 单独列出。批量补搜跳过已有结果和在途格。批量刷新按各格原范围和默认条件分组，在同一任务内冻结、扫描并分组报告覆盖。界面按需追加候选，`selected` 可携带筛选范围外的当前录音。旧结果缺数据时用 `voiceLibrary.search` 的 `fromJobId` 配合 `keys` 补扫指定格。界面通过 `ui.*` 按角色和视图保存条件。
 
-候选入选前按原采样和索引核对。入选后 `sampleId` 和 `indexKey` 保留作出处，字幕候选退场不影响已保存的区间。新录音的 `soundKey` 取自资产 ID、映射和 `measured_as` 的逻辑音源身份。旧录音没有这个字段时保留资产版本检查。入选前核对 `runId`，入选后它只用于追溯。检查原声和拼合组件的音源、映射、存储窗口及三个资产局部秒标记（`start ≤ onset < end`）。保留旧 `fixed` 供读取，不参与范围验证。
+候选入选前按原采样和索引核对。入选后 `sampleId` 和 `indexKey` 保留作出处，字幕候选退场不影响已保存的区间。新录音的 `soundKey` 取自资产 ID、映射和 `measured_as` 的逻辑音源身份。旧录音没有这个字段时保留资产版本检查。入选前核对 `runId`，入选后它只用于追溯。检查原声和拼合组件的音源、映射、存储窗口及四个资产局部秒标记（`start ≤ onset ≤ fixed < end`）。`pronunciation.default_fixed` 为新检索取音及手动加入提供初值。旧搜索结果中未收藏的占位值按初值显示。旧收藏及拼合快照只补缺失或越界的固定区末端，合法值包含 `fixed == onset`。移动边界时推开越界内点，显式提交非法次序会被拒绝。
 
-`voiceLibrary.handoff` 核对发音格版本和选中录音修订。拼合复用试听的混音和接缝位置，取末组件落拍。按同一来源版本裁出可用音素，清单分别记录保存的拍点和交接文件中的位置。输出到 `Library/Exports/HiFiShifter`，多 Take 只补静音，共用一个吸附偏移。Electron 复用 REAPERMedia 写入与回读校验，普通 REAPER 交接仍独立排列。
+`voiceLibrary.handoff` 核对发音格版本和选中录音修订。拼合复用试听的混音和接缝位置，取末组件落拍。按同一来源版本裁出可用音素，清单的 `savedBeat`、`savedFixed` 为原切片秒，`beat`、`fixed` 为补静音后的文件秒。临时微调改变吸附位置，固定区末端跟随原音频。输出到 `Library/Exports/HiFiShifter`，多 Take 只补静音，共用一个吸附偏移。Electron 复用 REAPERMedia 写入与回读校验，普通 REAPER 交接仍独立排列。
+
+`voiceLibrary.exportUtau` 直接冻结角色收藏、四点和各组件音源，复用 `media.voice_mix.mix_parts` 的单声道重采样、增益和交叠位置。拼合取末组件的先行发音和固定区末端，加上该组件在成品里的起点。按显示拼写分组，首条使用原别名，其余从 2 起追加序号。任务在暂存目录写入 44.1 kHz PCM16 WAV、CP932 的 `character.txt` 与 `oto.ini`、UTF-8 的 `manifest.json`。OTO 用文件毫秒，偏移为 0，固定区与先行发音相对文件起点，负截止值表示保留整个切片。Core 成功复核音源后才将目录移入 `Library/Exports/UTAU`。重试使用原快照。
 
 训练片段固定收集时的音轨和区间。各目标均核对声音指纹和原片范围。WAV 配文字和 GPT-SoVITS 另检查转写。沿用字幕时核对关联台词，项目内另填的转写独立保存。显式刷新只重读转写。训练片段不依赖音素、音高或采样是否仍在候选列表。
 
 选区和标记用资产局部秒，通过 `domain.mapping` 关联原片。手工加样核对音轨或采样版本。拼合引用同角色的原声及对应修订，试听渲染到共用缓存，通过播放键交给全局试听。
 
-「工具」页通过 `voicebanks.*` 管理训练语料。按项目版本预览和更新选材，按未排除的区间导出。读取旧项目时从返回值去掉专用审批和音素信息，数据库保留原记录。旧 UTAU 项目仍可从 CLI 读取和导出。
+「工具」页通过 `voicebanks.*` 管理训练语料。按项目版本预览和更新选材，按未排除的区间导出。读取旧项目时从返回值去掉专用审批和音素信息，数据库保留原记录。`voicebanks.*` 仅对 `kind=corpus` 生效。旧开发版 UTAU 项目及其历史留在原表，不转换成角色收藏。
 
 ## 5. 统一编辑通道
 
@@ -479,7 +483,9 @@ class LanguageProfile:
 
 ---
 
-## 9. 三大搜索的索引与性能方案（阶段 7 实现，2026-10-08）
+## 9. 节奏、音高和单音指标检索（阶段 7 实现，2026-10-08）
+
+发音检索与本节的节奏检索分开。`search.pronunciation` 和活字声库走 §4.11 的共享匹配与取音。
 
 目标（规格 15 §15.2、09 §9.6.5、10 §10.2.7）：约 **3 万条 × 3 秒**的语音采样上，常见查询 **30 秒内**完成；检索并行、可取消、不阻塞界面。开发机：M1 Pro（10 核）、16 GB。
 
@@ -582,7 +588,7 @@ class LanguageProfile:
 - 任务进程启动时加载需要的 ONNX 会话（统一会话工厂：CPU 默认；开启加速时 [CoreML/DirectML, CPU]，请求的 EP 没进入会话就报错；
   首次推理后用 profiling 统计各 EP 节点数，写 `model_probe`）。
 - 有逐条工作但一条都没做成的任务记为失败（`job-all-items-failed`），不显示成“完成”；部分失败记成完成 + 提醒（P6）。
-- 声库导出先冻结项目版本、入选素材和目标配置。worker 在任务暂存目录生成完整包和选材清单，Core 复验原素材绑定后将整包发布到 `Library/Exports/Voicebanks`。任务抽屉和 `voicebanks.exportResults` 可查看逐条处理结果。重试沿用任务冻结的项目版本及选区，并重新验证原素材。
+- 语料导出先冻结项目版本、入选素材和目标配置。worker 在任务暂存目录生成完整包和选材清单，Core 复验原素材绑定后将整包发布到 `Library/Exports/Voicebanks`。任务抽屉和 `voicebanks.exportResults` 可查看逐条处理结果。重试沿用任务冻结的项目版本及选区，并重新验证原素材。
 - 日志：每任务一个日志文件 + 外部工具的命令/版本/设备/输入输出路径；保留上限（按数量与天数滚动）。
 
 ### 11.1 PyMSS Studio 适配（规格 14 §14.6）

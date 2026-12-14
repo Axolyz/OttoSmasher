@@ -16,7 +16,7 @@ from ottosmasher.core.clock import new_id, now_iso
 from ottosmasher.core.edits import dumps
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.server import Core
-from ottosmasher.store.db import bundled_migrations, connect, migrate
+from ottosmasher.store.db import bundled_migrations, connect, current_version, migrate
 
 
 @pytest.fixture
@@ -646,10 +646,11 @@ def test_dubs_share_the_timeline_but_never_phonemes(core, tmp_path):
         core.speech.save_manual(ga["unitId"], ga["version"], None, "1.1\t1.9\ta", b)
 
 
-def test_0023_preserves_adoption_history_and_splits_dubs(tmp_path):
+@pytest.mark.parametrize("direct_upgrade", [False, True], ids=["stepwise", "from-v0.2.2"])
+def test_0023_preserves_adoption_history_and_splits_dubs(tmp_path, direct_upgrade):
     conn = connect(tmp_path / "db")
     migrations = bundled_migrations()
-    migrate(conn, tmp_path / "bk", migrations[:22])
+    migrate(conn, tmp_path / "bk", migrations[:20 if direct_upgrade else 22])
     x, ts = conn.execute, now_iso()
     x("INSERT INTO source(id,path,work,episode,source_type,created_at,updated_at,duration) VALUES ('S','a.mkv','w','1','t',?,?,10)", (ts, ts))
     for ordinal, aid in enumerate(("A", "B")):
@@ -661,22 +662,39 @@ def test_0023_preserves_adoption_history_and_splits_dubs(tmp_path):
             x("INSERT INTO measure_run(id,kind,owner_type,owner_id,asset_id,inputs,status,manual,result,created_at,span_start,span_end,seg_start,seg_end,seg_text)"
               " VALUES (?,'alignment','asset_text',?,?,'{}','ok',1,'{}',?,1.1,1.8,1,2,'a')", (sid+aid, f"seg:{sid}@S", aid, ts))
         x("INSERT INTO measure_head(owner_type,owner_id,kind,run_id,version) VALUES ('asset_text',?,'alignment',?,5)", (f"seg:{sid}@S", sid+"B"))
-    migrate(conn, tmp_path / "bk", migrations[:23])
+    report = migrate(conn, tmp_path / "bk", migrations if direct_upgrade else migrations[:23])
     assert [tuple(r) for r in x("SELECT id,content_id,head_version,lo,hi FROM phoneme_current WHERE enabled=1")] == [("lineB", "B", 5, 1.1, 1.8)]
     assert x("SELECT count(*) FROM phoneme_group").fetchone()[0] == 6
     assert x("SELECT count(*) FROM measure_run r JOIN phoneme_group g ON r.owner_id=g.id WHERE r.manual=1").fetchone()[0] == 6
     assert not x("PRAGMA foreign_key_check").fetchall()
-    migrate(conn, tmp_path / "bk", migrations[:24])
+    if direct_upgrade:
+        assert report.from_version == 20 and report.backup is not None
+        backup = connect(report.backup, readonly=True)
+        try:
+            assert current_version(backup) == 20
+            assert backup.execute("SELECT count(*) FROM measure_run WHERE manual=1").fetchone()[0] == 6
+            assert backup.execute("SELECT count(*) FROM text_segment").fetchone()[0] == 3
+        finally:
+            backup.close()
+        assert x("PRAGMA quick_check").fetchone()[0] == "ok"
+        assert x("SELECT count(*) FROM subtitle_quality").fetchone()[0] == 0
+        conn.close()
+        conn = connect(tmp_path / "db")
+        x = conn.execute
+        assert migrate(conn, tmp_path / "bk").backup is None
+    else:
+        migrate(conn, tmp_path / "bk", migrations[:24])
     assert x("SELECT count(*) FROM phoneme_group_segment").fetchone()[0] == 6
     assert x("SELECT count(*) FROM phoneme_links").fetchone()[0] == 4
     assert [tuple(r) for r in x("SELECT id,head_version FROM phoneme_current WHERE enabled=1")] == [("lineB", 5)]
     assert not x("PRAGMA foreign_key_check").fetchall()
-    x("INSERT INTO phoneme_review(run_id,verdict,note,actor_kind,created_at) VALUES ('lineB','confirmed','old','user',?)", (ts,))
-    migrate(conn, tmp_path / "bk", migrations[:25])
-    assert x("SELECT note FROM legacy_phoneme_review WHERE run_id='lineB'").fetchone()[0] == "old"
-    assert [tuple(r) for r in x("SELECT id,head_version FROM phoneme_current WHERE enabled=1")] == [("lineB", 5)]
-    assert x("SELECT count(*) FROM phoneme_links").fetchone()[0] == 4
-    assert not x("PRAGMA foreign_key_check").fetchall()
+    if not direct_upgrade:
+        x("INSERT INTO phoneme_review(run_id,verdict,note,actor_kind,created_at) VALUES ('lineB','confirmed','old','user',?)", (ts,))
+        migrate(conn, tmp_path / "bk", migrations[:25])
+        assert x("SELECT note FROM legacy_phoneme_review WHERE run_id='lineB'").fetchone()[0] == "old"
+        assert [tuple(r) for r in x("SELECT id,head_version FROM phoneme_current WHERE enabled=1")] == [("lineB", 5)]
+        assert x("SELECT count(*) FROM phoneme_links").fetchone()[0] == 4
+        assert not x("PRAGMA foreign_key_check").fetchall()
     conn.close()
 
 
