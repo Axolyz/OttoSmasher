@@ -3,15 +3,12 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-import msgspec
 import numpy as np
 import pytest
 
 from analysis_helpers import add_analysis, add_segment
-from ottosmasher.core.clock import new_id, now_iso
-from ottosmasher.core.search_index import speech_keys
+from ottosmasher.core.clock import now_iso
 from ottosmasher.core.server import Core
-from ottosmasher.core.voicebank_search import run
 from ottosmasher.media import peaks, wavfile
 
 
@@ -22,6 +19,7 @@ def core(tmp_path, monkeypatch):
     wav = tmp_path / "a.wav"
     t = np.arange(10 * 16000) / 16000
     wavfile.save_wav24(wav, (0.3 * np.sin(2 * np.pi * 220 * t))[:, None].astype(np.float32), 16000)
+    monkeypatch.setenv("OTTO_STRICT_API", "1")
     c = Core(tmp_path / "ws", agent_link=False)
     c.open()
     src = c.sources.add([str(wav)])[0]
@@ -41,20 +39,27 @@ def edit(core, project, **params):
     return rpc(core, "update", id=project["id"], version=project["version"], **params)
 
 
-def search_takes(core, project):
-    job = rpc(core, "search", id=project["id"], version=project["version"])
-    record = dict(core.conn.execute("SELECT * FROM job WHERE id=?", (job["id"],)).fetchone())
-    folder = core.jobs.jobs_dir / job["id"]
-    folder.mkdir(exist_ok=True, parents=True)
-    result = run(json.loads(record["params"]), SimpleNamespace(job_dir=folder, progress=lambda *args: None))
-    core.voicebanks._adopt_search(record, result)
-    return rpc(core, "get", id=project["id"])
+def test_retired_projects_stay_in_storage_but_are_not_corpora(core):
+    state = json.dumps({"slots": [{"id": "retained"}]})
+    core.conn.execute("INSERT INTO voicebank_project(id,name,kind,state,updated_at) VALUES (?,?,?,?,?)",
+                      ("old", "Old", "utau", state, now_iso()))
+    assert not rpc(core, "list")
+    for method, params in [
+        ("get", {"id": "old"}), ("update", {"id": "old", "version": 1, "name": "Changed"}),
+        ("create", {"name": "New", "kind": "utau"}), ("presets", {}), ("search", {"id": "old", "version": 1}),
+    ]:
+        assert not core.dispatch({"id": 1, "m": "voicebanks." + method, "p": params})["ok"]
+    assert [tuple(r) for r in core.conn.execute("SELECT id,state FROM voicebank_project")] == [("old", state)]
+    p = rpc(core, "create", name="New", kind="corpus")
+    args = {"id": p["id"], "version": p["version"]}
+    assert not core.dispatch({"id": 1, "m": "voicebanks.exportPreview", "p": {**args, "target": "utau"}})["ok"]
+    assert not core.dispatch({"id": 1, "m": "voicebanks.update", "p": {**args, "slot": {"id": "a"}}})["ok"]
 
 
 def test_project_edit_archive_and_undo_preserve_version_history(core):
-    original = rpc(core, "create", name="One", kind="utau")
-    assert len(original["slots"]) == 5
-    changed = edit(core, original, name="Two", aliases=[{"alias": "ka", "phones": ["k", "a"]}])
+    original = rpc(core, "create", name="One", kind="corpus")
+    assert "slots" not in original
+    changed = edit(core, original, name="Two", scope={"text": "ka"})
     stale = core.dispatch({"id": 1, "m": "voicebanks.update", "p": {"id": original["id"], "version": 1, "name": "Three"}})
     assert stale["e"]["code"] == "voicebank-changed"
     closed = rpc(core, "archive", id=changed["id"], version=changed["version"], archived=True)
@@ -62,7 +67,7 @@ def test_project_edit_archive_and_undo_preserve_version_history(core):
     reopened = rpc(core, "undo", id=closed["id"], version=closed["version"])
     assert not reopened["archived"] and reopened["version"] > closed["version"]
     reverted = rpc(core, "undo", id=reopened["id"], version=reopened["version"])
-    assert reverted["slots"] == original["slots"] and reverted["name"] == "One"
+    assert reverted["scope"] == original["scope"] and reverted["name"] == "One"
 
 
 def test_voicebank_edit_uses_shared_history_without_exposing_raw_state_writes(core):
@@ -132,11 +137,13 @@ def test_old_corpus_exclusions_and_selection_survive_metadata_edits(core):
     p = rpc(core, "create", name="Old", kind="corpus")
     p = rpc(core, "collect", id=p["id"], version=p["version"], sampleIds=[sid])
     state = json.loads(core.conn.execute("SELECT state FROM voicebank_project WHERE id=?", (p["id"],)).fetchone()[0])
+    state.update(slots=[], aliases=[], registers=[], searchOptions={}, searchCoverage=None)
     old = state["clips"][0]
     old.update(excluded=True, approvals={"diffsinger":None}, phones=[], spotCheck=True, issues=["missing-phones"])
     old["original"]["phones"] = []
     core.conn.execute("UPDATE voicebank_project SET state=? WHERE id=?", (json.dumps(state),p["id"]))
     p = edit(core,p,clip={"id":old["id"],"text":"metadata"})
+    assert not ({"slots", "aliases", "registers", "searchOptions", "searchCoverage"} & p.keys())
     assert p["clips"][0]["excluded"] and "spotCheck" not in p["clips"][0]
     stored = json.loads(core.conn.execute("SELECT state FROM voicebank_project WHERE id=?", (p["id"],)).fetchone()[0])
     assert stored["clips"][0]["approvals"] == old["approvals"]
@@ -161,101 +168,6 @@ def test_linked_corpus_sample_does_not_collect_the_neighbor_in_its_padding(core)
     assert not clip["stale"] and "phones" not in clip
     project = edit(core, project, clip={"id": clip["id"], "refresh": True})
     assert project["clips"][0]["original"] == clip["original"]
-
-
-def test_utau_one_scan_keeps_five_per_capture_band_and_needs_review(core):
-    phones = [{"label": "a", "start": 1.1, "end": 2.5}]
-    add_analysis(core, 1.0, 2.6, phones)
-    sid = core.samples.create(core.aid, 1.0, 2.6, name="Analyzed", nature="speech")["id"]
-    key, has_analysis = speech_keys(core.conn, [sid])[sid]
-    assert has_analysis
-    onset = [1.1 + i * 0.17 for i in range(8)]
-    size = len(onset)
-    wire = {"id": sid, "window": [1.0, 2.6],
-            "b": {"onset": onset, "lead": [x - 0.05 for x in onset], "end": [x + 0.15 for x in onset],
-                  "vowel": ["a"] * size, "cons": [["k"]] * size, "midi": [57.0] * 7 + [72.0],
-                  "spread": [12.0] * size, "coverage": [0.9] * size, "sustain": [x + 0.13 for x in onset],
-                  "char": ["character:Speaker 1"] * size}}
-    core.conn.execute("INSERT INTO speech_index(sample_id,input_key,status,data,built_at) VALUES (?,?,'ok',?,?)",
-                      (sid, key, msgspec.msgpack.encode(wire), now_iso()))
-    alternate = new_id()
-    core.conn.execute(
-        "INSERT INTO sound_asset(id,source_id,origin,media_file_id,stream_ordinal,duration,mapping,created_at)"
-        " SELECT ?,source_id,origin,media_file_id,stream_ordinal,9.5,'[[0,0.5],[9.5,10]]',created_at FROM sound_asset WHERE id=?",
-        (alternate, core.aid),
-    )
-    core.conn.execute(
-        "INSERT INTO asset_storage(asset_id,range_start,range_end,media_file_id,kind)"
-        " SELECT ?,range_start,range_end,media_file_id,kind FROM asset_storage WHERE asset_id=?",
-        (alternate, core.aid),
-    )
-    alt_sample = core.samples.create(alternate, 0.5, 2.1, name="Alternate", nature="speech")["id"]
-    # The better duplicate is seen after the original candidate and uses a different asset clock.
-    core.conn.execute("UPDATE sample SET created_at='2000-01-01T00:00:00Z' WHERE id=?", (alt_sample,))
-    alt_key, alt_analyzed = speech_keys(core.conn, [alt_sample])[alt_sample]
-    assert alt_analyzed
-    alt_wire = {"id": alt_sample, "window": [0.5, 2.1], "b": {
-        "onset": [0.6], "lead": [0.55], "end": [0.75], "vowel": ["a"], "cons": [["k"]],
-        "midi": [57.0], "spread": [2.0], "coverage": [0.99], "sustain": [0.73], "char": ["character:Speaker 1"],
-    }}
-    core.conn.execute("INSERT INTO speech_index(sample_id,input_key,status,data,built_at) VALUES (?,?,'ok',?,?)",
-                      (alt_sample, alt_key, msgspec.msgpack.encode(alt_wire), now_iso()))
-    p = rpc(core, "create", name="CV", kind="utau")
-    p = edit(core, p, scope={"sampleIds": [sid, alt_sample, sid]}, registers=[{**p["registers"][0], "maxMidi": 64},
-                                  {"id": "high", "name": "C5", "captureMinMidi": 69, "captureMidi": 72, "captureMaxMidi": 76,
-                                   "minMidi": 65, "maxMidi": 127}])
-    assert p["scope"]["sampleIds"] == [sid, alt_sample]
-    p = search_takes(core, p)
-    low, high = (next(s for s in p["slots"] if s["registerId"] == r and s["alias"] == "\u3042") for r in ("main", "high"))
-    assert len(low["candidates"]) == 5 and len(high["candidates"]) == 1
-    assert low["candidates"][0]["speaker"] == "Speaker 1"
-    assert low["candidates"][0]["assetId"] == alternate
-    assert low["candidates"][0]["sourceRange"] == pytest.approx([1.1, 1.23])
-    assert low["candidates"][0]["contextRange"] == pytest.approx([0.5, 2.1])
-    assert sum(c["sourceRange"] == pytest.approx([1.1, 1.23]) for c in low["candidates"]) == 1
-    assert low["candidates"][0]["start"] == low["candidates"][0]["onset"]
-    assert not low["approved"] and low["selected"] is None
-    p = edit(core, p, slot={"id": low["id"], "selectedId": low["candidates"][0]["id"], "approve": True})
-    assert p["slots"][0]["approved"] and p["slots"][0]["reviewer"] == {"actor": "user"}
-    p = edit(core, p, scope={"sourceId": core.sid})
-    assert p["slots"][0]["approved"] and p["slots"][0]["candidates"] == []
-
-
-def test_utau_ranks_trimmed_vowels_and_saves_search_preferences(core):
-    phones = [
-        {"label": label, "start": start, "end": end}
-        for label, start, end in [("a", 1.1, 1.16), ("i", 1.16, 1.45), ("a", 1.5, 1.71), ("a", 2.0, 2.12), ("a", 2.4, 2.63)]
-    ]
-    add_analysis(core, 1.0, 2.8, phones)
-    sid = core.samples.create(core.aid, 1.0, 2.8, name="Vowels", nature="speech")["id"]
-    key, analyzed = speech_keys(core.conn, [sid])[sid]
-    assert analyzed
-    wire = {"id": sid, "window": [1.0, 2.8], "b": {
-        "onset": [1.1, 1.5, 2.0, 2.4], "lead": [1.1, 1.5, 2.0, 2.4], "end": [1.45, 1.71, 2.12, 2.63],
-        "vowel": ["a"] * 4, "cons": [[]] * 4, "members": [[0, 1], [2], [3], [4]], "midi": [57.0, 59.0, 57.0, 61.0],
-        "spread": [2.0, 50.0, 5.0, 5.0], "coverage": [1.0] * 4, "sustain": [1.44, 1.71, 2.12, 2.63], "char": [None] * 4,
-    }}
-    core.conn.execute("INSERT INTO speech_index(sample_id,input_key,status,data,built_at) VALUES (?,?,'ok',?,?)",
-                      (sid, key, msgspec.msgpack.encode(wire), now_iso()))
-    project = rpc(core, "create", name="Search preferences", kind="utau")
-    project = search_takes(core, project)
-    default_options = {"minVowelMs": 80, "priority": "duration", "preferTargetPitch": False}
-    assert project["searchOptions"] == default_options
-    slot = project["slots"][0]
-    assert [c["onset"] for c in slot["candidates"]] == [1.5, 2.0]
-    chosen = slot["candidates"][0]["id"]
-    project = edit(core, project, slot={"id": slot["id"], "selectedId": chosen, "approve": True})
-
-    settings = {"minVowelMs": 60, "priority": "stability", "preferTargetPitch": True}
-    project = edit(core, project, searchOptions=settings)
-    assert project["searchOptions"] == settings and project["searchCoverage"] is None
-    assert project["slots"][0]["candidates"] == []
-    project = search_takes(core, project)
-    slot = project["slots"][0]
-    assert slot["approved"] and slot["selected"]["id"] == chosen
-    assert [c["onset"] for c in slot["candidates"]] == [1.1, 2.0, 1.5]
-    assert slot["candidates"][0]["end"] == pytest.approx(1.16)
-    assert "short-vowel" in slot["candidates"][0]["issues"]
 
 
 def test_frozen_selection_intersects_filters_and_rejects_missing_samples(core):

@@ -4,7 +4,6 @@ import json
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
-from zipfile import ZipFile
 
 import numpy as np
 import pytest
@@ -45,18 +44,12 @@ def params(tmp_path):
                 {"label": "k", "start": .3, "end": .4}, {"label": "a", "start": .4, "end": .9},
                 {"label": "br", "start": .9, "end": 1.0},
             ],
-            "registerId": "low" if n == 1 else "high", "alias": "か",
-            "oto": {"offset": 20, "consonant": 200, "cutoff": -700, "preutter": 80, "overlap": 15},
         }
         for n in range(1, 4)
     ]
     return {
         "name": "結衣", "cache": str(tmp_path / "cache"), "items": items,
-        "projectId": "demo", "version": 1, "scope": {"sourceId": "test-source"}, "partial": False,
-        "registers": [
-            {"id": "low", "captureMidi": 57, "minMidi": 24, "maxMidi": 59},
-            {"id": "high", "captureMidi": 64, "minMidi": 60, "maxMidi": 96},
-        ],
+        "projectId": "demo", "version": 1, "scope": {"sourceId": "test-source"},
     }
 
 
@@ -71,21 +64,6 @@ def _run(params, tmp_path, target):
     assert result == {"path": str(output), "target": target, "count": len(params["items"])}
     assert not (job_dir / "voicebank").exists()
     return output
-
-
-def test_utau_registers_oto_and_zip(params, tmp_path):
-    params["items"].pop()
-    out = _run(params, tmp_path, "utau")
-    assert "name=結衣" in (out / "character.txt").read_text(encoding="utf-8")
-    table = (out / "prefix.map").read_text()
-    assert "B3\t\t_A3\n" in table
-    assert "C4\t\t_E4\n" in table
-    oto = (out / "E4" / "oto.ini").read_text(encoding="utf-8")
-    assert oto == "clip_000002.wav=か_E4,20.000,200.000,-700.000,80.000,15.000\n"
-    with ZipFile(out / "voicebank.zip") as archive:
-        assert archive.testzip() is None
-        assert any(name.endswith("/E4/oto.ini") for name in archive.namelist())
-        assert not any(name.endswith("voicebank.zip") for name in archive.namelist())
 
 
 def test_gpt_relative_per_role_manifest(params, tmp_path):
@@ -165,7 +143,7 @@ def test_retry_keeps_frozen_selection_when_project_changes(params, db, ws, monke
     clips = [{**item, "assetId": asset["id"], "sourceId": source_id,
               "excluded": False, "stale": False, "approvals": {"gpt-sovits": {"actor": "desktop"}}}
              for item in params["items"]]
-    project = {"id": "project", "version": 1, "kind": "corpus", "name": "Test", "registers": [],
+    project = {"id": "project", "version": 1, "kind": "corpus", "name": "Test",
                "clips": clips, "scope": {"sourceId": source_id}}
     projects = SimpleNamespace(get=lambda _: project, verify_item=lambda _: None)
     harness = Harness(db, ws)

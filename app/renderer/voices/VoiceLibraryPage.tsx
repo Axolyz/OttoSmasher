@@ -80,6 +80,31 @@ export function VoiceLibraryPage({ active }: { active: boolean }) {
   </div>;
 }
 
+function UtauExport({ role, count }: { role: VoiceLibraryRole; count: number }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(role.name);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await call("voiceLibrary.exportUtau", { id: role.id, version: role.version, name });
+      setOpen(false);
+      useApp.getState().setTasksOpen(true);
+    } catch (error) {
+      report(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <AnchoredPanel isOpen={open} onOpenChange={setOpen} title={t("voices.utau")} placement="bottom end" width={350}
+    trigger={<Button size="sm" isDisabled={!count} data-testid="voice-utau">{t("voices.utau")}</Button>}
+    footer={<Button variant="primary" size="sm" isDisabled={busy || !name.trim() || !count}
+      data-testid="voice-utau-submit" onPress={() => void submit()}>{t("voices.utauCount", { n: count })}</Button>}>
+    <label>{t("voices.utauName")}<TextField label={t("voices.utauName")} value={name} onChange={setName} /></label>
+    <p>{t("voices.utauHint")}</p>
+  </AnchoredPanel>;
+}
+
 function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [autoListen, setAutoListen] = useState(false);
@@ -234,6 +259,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
         <Button size="sm" isDisabled={busy || !overview.searched.some((c) => c.includes(">") === (view === "transitions"))}
           onPress={() => batchSearch("refresh")} data-testid="voice-library-refresh">{t("voices.refreshSearched")}</Button>
         {job && !job.finished_at && <Button size="sm" variant="flat" onPress={() => useApp.getState().setTasksOpen(true)}>{t("tasks.title")}</Button>}
+        <UtauExport key={role.id} role={role} count={overview.entries.reduce((n, c) => n + c.raw + c.assembled, 0)} />
         <Tip content={foldTitle}>
           <Button size="sm" icon={folded ? <ChevronDown /> : <ChevronUp />} aria-label={foldTitle}
             aria-expanded={!folded} data-testid="voice-fold" onPress={() => { setFolded(!folded); showTop(); }} />

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { call, type Result, useCoreEvent, useGeneration } from "../api/core";
 import type { JobSummary } from "../api/types";
 import { Button } from "../components/Button";
-import { Callout, Checkbox, Stats } from "../components/Controls";
+import { Callout, Stats } from "../components/Controls";
 import { PagedTable } from "../components/PagedTable";
 import { hasKey, t } from "../i18n";
 import { useApp } from "../state/store";
@@ -17,23 +17,21 @@ function reasonText(reason: string): string {
 }
 
 export function VoicebankExport({ project, target, onTarget, disabled }: { project: VoicebankProject; target: TrainingTarget; onTarget: (target: TrainingTarget) => void; disabled: boolean }) {
-  const [partial, setPartial] = useState(false);
-  const [snapshot, setSnapshot] = useState<{ partial: boolean; value: Result<"voicebanks.exportPreview"> } | null>(null);
+  const [snapshot, setSnapshot] = useState<Result<"voicebanks.exportPreview"> | null>(null);
   const [busy, setBusy] = useState(false);
-  const [jobs, setJobs] = useState<Partial<Record<"utau" | TrainingTarget, { version: number; job: JobSummary }>>>({});
+  const [jobs, setJobs] = useState<Partial<Record<TrainingTarget, { version: number; job: JobSummary }>>>({});
   const setTasksOpen = useApp((state) => state.setTasksOpen);
   const nextRequest = useGeneration();
-  const format = project.kind === "utau" ? "utau" : target;
-  const savedJob = jobs[format];
+  const savedJob = jobs[target];
   const job = savedJob?.version === project.version ? savedJob.job : undefined;
-  const preview = snapshot && snapshot.value.version === project.version && snapshot.value.target === format && snapshot.partial === partial ? snapshot.value : null;
+  const preview = snapshot?.version === project.version && snapshot.target === target ? snapshot : null;
   const running = job && !job.finished_at;
   const path = job?.status === "succeeded" ? (job.result as { path?: unknown } | null)?.path : null;
 
   useCoreEvent("job.updated", (data) => {
     const changed = data as JobSummary;
     setJobs((previous) => {
-      const owner = (["utau", ...TARGETS] as const).find((key) => previous[key]?.job.id === changed.id);
+      const owner = TARGETS.find((key) => previous[key]?.job.id === changed.id);
       const saved = owner && previous[owner];
       return owner && saved ? { ...previous, [owner]: { ...saved, job: changed } } : previous;
     });
@@ -42,8 +40,8 @@ export function VoicebankExport({ project, target, onTarget, disabled }: { proje
     const current = nextRequest();
     setBusy(true);
     try {
-      const value = await call("voicebanks.exportPreview", { id: project.id, version: project.version, target: format, partial });
-      if (current()) setSnapshot({ partial, value });
+      const value = await call("voicebanks.exportPreview", { id: project.id, version: project.version, target });
+      if (current()) setSnapshot(value);
     } catch (error) {
       if (current()) reportError(error);
     } finally {
@@ -54,30 +52,24 @@ export function VoicebankExport({ project, target, onTarget, disabled }: { proje
     if (!preview || preview.blockers.length || !preview.count) return;
     setBusy(true);
     try {
-      const result = await call("voicebanks.export", { id: project.id, version: project.version, target: format, partial, token: preview.token });
-      setJobs((previous) => ({ ...previous, [format]: { version: project.version, job: result } }));
+      const result = await call("voicebanks.export", { id: project.id, version: project.version, target, token: preview.token });
+      setJobs((previous) => ({ ...previous, [target]: { version: project.version, job: result } }));
       setTasksOpen(true);
       const latest = await call("jobs.get", { id: result.id });
-      setJobs((previous) => previous[format]?.job.id === latest.id && !previous[format]?.job.finished_at
-        ? { ...previous, [format]: { version: project.version, job: latest } } : previous);
+      setJobs((previous) => previous[target]?.job.id === latest.id && !previous[target]?.job.finished_at
+        ? { ...previous, [target]: { version: project.version, job: latest } } : previous);
     } catch (error) {
       reportError(error);
     } finally {
       setBusy(false);
     }
   };
-  const label = (id: string) => {
-    const slot = project.slots.find((slot) => slot.id === id);
-    if (slot) return `${slot.alias} · ${project.registers.find((register) => register.id === slot.registerId)?.name ?? slot.registerId}`;
-    return project.clips.find((clip) => clip.id === id)?.text ?? id;
-  };
+  const label = (id: string) => project.clips.find((clip) => clip.id === id)?.text ?? id;
 
   return <section className={s.section} data-testid="voicebank-export">
     <h3>{t("voicebank.export")}</h3>
-    <p className={s.hint}>{t(project.kind === "utau" ? "voicebank.exportUtauHint" : "voicebank.exportCorpusHint")}</p>
-    {project.kind === "corpus" ? <TargetPicker options={TARGETS} value={target} onChange={onTarget} /> : (
-      <Checkbox label={t("voicebank.partial")} isSelected={partial} onChange={setPartial} testId="voicebank-partial">{t("voicebank.partial")}</Checkbox>
-    )}
+    <p className={s.hint}>{t("voicebank.exportCorpusHint")}</p>
+    <TargetPicker options={TARGETS} value={target} onChange={onTarget} />
     <div className={s.btns}>
       <Button onPress={() => void refresh()} isDisabled={busy || Boolean(running) || disabled} data-testid="voicebank-preview">{t("voicebank.preview")}</Button>
       <Button variant="primary" icon={<Download />} isDisabled={busy || disabled || !preview?.count || Boolean(preview.blockers.length || running)} onPress={() => void exportPackage()} data-testid="voicebank-export-submit">{t("voicebank.submitExport")}</Button>

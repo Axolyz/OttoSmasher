@@ -27,16 +27,13 @@ def _preview(row: Any, state: dict[str, Any], name: str | None) -> dict[str, Any
     before = loads(row["state"])
     final_name = row["name"] if name is None else name
     token = sha256(dumps([row["id"], row["version"], final_name, state]).encode("utf-8")).hexdigest()
-    slots = _changes(before["slots"], state["slots"])
     clips = _changes([public_clip(x) for x in before["clips"]], [public_clip(x) for x in state["clips"]])
     return {
         "id": row["id"],
         "version": row["version"],
         "token": token,
         "changed": state != before or final_name != row["name"],
-        "slotIds": [entry["id"] for entry in slots],
         "clipIds": [entry["id"] for entry in clips],
-        "slots": slots,
         "clips": clips,
     }
 

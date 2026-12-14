@@ -36,7 +36,9 @@ def _read(library, take):
                         phones.append(dict(label=phone["label"], start=offset + (a-start), end=offset + (b-start)))
     # The final component carries the target sound in an assembly.
     target, offset = parts[-1]
-    return pcm, rate, offset + (target["onset"] - target["start"]), phones
+    beat = offset + (target["onset"] - target["start"])
+    fixed = offset + (target["fixed"] - target["start"])
+    return pcm, rate, beat, min(fixed, len(pcm) / rate), phones
 
 
 def export(library, role, key, chosen):
@@ -44,18 +46,18 @@ def export(library, role, key, chosen):
         raise invalid("recording")
     sounds = []
     for take, delta in chosen:
-        pcm, rate, saved, phones = _read(library, take)
+        pcm, rate, saved, fixed, phones = _read(library, take)
         beat = saved + delta / 1000
         if not 0 <= beat < len(pcm) / rate:
             raise invalid("markers")
-        sounds.append((take, pcm, rate, saved, beat, phones))
+        sounds.append((take, pcm, rate, saved, beat, fixed, phones))
     lead = max(s[4] for s in sounds)
     tail = max(len(s[1]) / s[2] - s[4] for s in sounds)
     path = library.ws.library / "Exports" / "HiFiShifter" / new_id()
     path.mkdir(parents=True)
     clips, items = [], []
     try:
-        for i, (take, pcm, rate, saved, beat, phones) in enumerate(sounds, 1):
+        for i, (take, pcm, rate, saved, beat, fixed, phones) in enumerate(sounds, 1):
             left = round((lead - beat) * rate)
             length = max(left + len(pcm), round((lead + tail) * rate))
             original = path / f"{i:02d}.wav"
@@ -68,7 +70,8 @@ def export(library, role, key, chosen):
                 for field in ("start", "end"):
                     phone[field] = min(length / rate, phone[field] + left / rate)
             clips.append(dict(takeId=take["id"], revision=take["revision"], file=str(file), original=str(original),
-                              rate=rate, frames=length, padFrames=left, savedBeat=saved, beat=lead, phones=phones))
+                              rate=rate, frames=length, padFrames=left, savedBeat=saved, beat=lead,
+                              savedFixed=fixed, fixed=fixed + left / rate, phones=phones))
             items.append(reaper.Item(0, lead, lead+tail, 0.5, f"{key} {i}", [], str(file)))
         text = reaper.take_clipboard(items)
         manifest = path / "takes.json"

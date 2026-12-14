@@ -20,7 +20,7 @@ from .search_index import speech_keys
 from .voice_library_filters import candidate_rank, needs_rescan, passes, validate_filter
 from .voice_library_phones import VOWELS, all_pronunciations, grid, split
 from .voice_library_search import KIND, RESULT_DB
-from .pronunciation import Frames, query, resolve
+from .pronunciation import Frames, default_fixed, query, resolve
 
 
 def invalid(reason: str) -> CoreError:
@@ -60,7 +60,25 @@ def _public_role(row):
             **{k: state[k] for k in ("name", "character", "scope", "archived")}}
 
 
+def _search_cut(data):
+    raw = loads(data)
+    # Older search snapshots used onset as a placeholder. Only seed unsaved
+    # candidates here. An equal pair in a retained take is a valid edit.
+    if raw.get("fixed") in (None, raw["onset"]):
+        raw["fixed"] = default_fixed(raw["onset"], raw["end"])
+    return raw
+
+
 def _recordings(state):
+    # Three-marker builds let edits move past the unused fixed point.
+    # Repair only the read snapshot, preserving every usable manual mark.
+    for take in state["takes"]:
+        for item in ([take] if take["raw"] else take["parts"]):
+            raw = item["raw"]
+            if raw.get("fixed") is None or not raw["onset"] <= raw["fixed"] < raw["end"]:
+                raw["fixed"] = default_fixed(raw["onset"], raw["end"])
+                if item.get("marks") and "fixed" in item["marks"]:
+                    item["marks"]["fixed"] = raw["fixed"]
     # Old colors shared one take list. Keep memberships, anchors and per-color
     # exclusions in storage for undo, without extending a local exclusion to all takes.
     if state.get("layouts") and "mergedColors" not in state:
@@ -374,14 +392,14 @@ class VoiceLibrary:
                 db.create_function("ordering", 1, lambda data: candidate_rank(loads(data), settings), deterministic=True)
                 ordering = "ordering(data)"
             rows = db.execute(f"SELECT data {where} AND fits(data) ORDER BY {ordering},id LIMIT ? OFFSET ?", (key, limit, offset))
-            items = [loads(row[0]) for row in rows]
+            items = [_search_cut(row[0]) for row in rows]
             filtered = total - count
             if not result.get("contextPool"):
                 old = db.execute("SELECT count FROM filtered WHERE entry=?", (key,)).fetchone()
                 filtered += old[0] if old else 0
             if p.get("selected") and p["selected"] not in hidden:
                 row = db.execute("SELECT data FROM candidate WHERE entry=? AND id=?", (key, p["selected"])).fetchone()
-                selected = loads(row[0]) if row else None
+                selected = _search_cut(row[0]) if row else None
         response = {"items": items, "count": count, "filtered": filtered, "coverage": coverage}
         if "selected" in p:
             response.update(selected=selected, outsideFilter=selected is not None and not passes(selected, key, settings))
@@ -400,7 +418,7 @@ class VoiceLibrary:
         _, path = self._result(role_id, ref["jobId"], key)
         with closing(connect(path, readonly=True)) as db:
             row = db.execute("SELECT data FROM candidate WHERE entry=? AND id=?", (key, ref["candidateId"])).fetchone()
-        raw = loads(_required(row, ref["candidateId"])[0])
+        raw = _search_cut(_required(row, ref["candidateId"])[0])
         self._validate_raw(raw, analysis=True)
         return raw
 
@@ -423,9 +441,10 @@ class VoiceLibrary:
         if p.get("sourceVersion") != (sample["version"] if sample else asset["version"]):
             raise CoreError("voice-library-stale", id=sample_id or asset_id)
         mapping = Mapping.of(loads(asset["mapping"]))
+        onset = p.get("onset", start)
         return {"id": _digest(asset_id, start, end), "assetId": asset_id, "assetVersion": asset["version"],
                 "sampleId": sample_id, "sampleVersion": sample["version"] if sample else None,
-                "start": start, "end": end, "onset": p.get("onset", start), "fixed": p.get("fixed", p.get("onset", start)),
+                "start": start, "end": end, "onset": onset, "fixed": p.get("fixed", default_fixed(onset, end)),
                 "contextStart": lo if sample else max(0, start - 0.5), "contextEnd": hi if sample else min(hi, end + 0.5),
                 "sourceId": asset["source_id"], "sourceStart": mapping.to_source(start), "sourceEnd": mapping.to_source(end),
                 "runId": None, "indexKey": None, "name": (sample or {}).get("name", asset["stem_name"] or asset_id),
@@ -443,9 +462,8 @@ class VoiceLibrary:
         asset = self.conn.execute("SELECT version,duration,content_id FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()
         if not asset or (not (retained and raw.get("soundKey")) and asset["version"] != raw["assetVersion"]):
             raise CoreError("voice-library-stale", id=raw["id"])
-        if not 0 <= raw["start"] <= raw["onset"] < raw["end"] <= asset["duration"]:
+        if not 0 <= raw["start"] <= raw["onset"] <= raw["fixed"] < raw["end"] <= asset["duration"]:
             raise invalid("markers")
-        # fixed is historical metadata only. It must never limit a new beat marker.
         if retained:
             key = self._take_key(raw, check_media=media)
             if raw.get("soundKey", key) != key:
@@ -483,6 +501,8 @@ class VoiceLibrary:
 
     def _marks(self, raw, marks, *, retained=True, media=False):
         updated = raw | marks
+        if "fixed" not in marks and not updated["onset"] <= updated["fixed"] < updated["end"]:
+            updated["fixed"] = max(updated["onset"], min(updated["fixed"], updated["end"] - 0.001))
         self._validate_raw(updated, media=media, retained=retained)
         mapping = Mapping.of(loads(self.conn.execute("SELECT mapping FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()[0]))
         updated.update(sourceStart=mapping.to_source(updated["start"]), sourceEnd=mapping.to_source(updated["end"]))
@@ -629,6 +649,42 @@ class VoiceLibrary:
             items.sort(key=distance)
         return items
 
+    def export_utau(self, p):
+        from ..jobs.voicebank_export import freeze_audio
+
+        role = self._role(p["id"])
+        _version(role, p["version"], role["id"])
+        name = p.get("name", role["name"]).strip()
+        try:
+            if not 0 < len(name) <= 120 or any(c in name for c in "\r\n\0") or name.encode("cp932").decode("cp932") != name:
+                raise invalid("utau-name")
+        except UnicodeError as exc:
+            raise invalid("utau-name") from exc
+        takes, counts, sources = [], {}, set()
+        rows = self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=? ORDER BY id", (role["id"],))
+        for row in rows:
+            cell = _recordings(loads(row["state"]))
+            key = cell["key"]
+            base = " ".join({"N": "\u3093", "cl": "\u3063"}.get(s, s.replace(".", "")) for s in key.split(">"))
+            for take in cell["takes"]:
+                counts[base] = counts.get(base, 0) + 1
+                parts = []
+                for part in ([take] if take["raw"] else take["parts"]):
+                    raw = part["raw"]
+                    self._validate_raw(raw, media=True, retained=True)
+                    sources.add(raw["sourceId"])
+                    bounds = {k: raw[k] for k in ("id", "assetId", "start", "onset", "fixed", "end")}
+                    parts.append(dict(**bounds, gainDb=part.get("gainDb", 0), joinMs=part.get("joinMs", 0),
+                                      audio=freeze_audio(self.conn, self.ws, raw)))
+                alias = base if counts[base] == 1 else f"{base}{counts[base]}"
+                takes.append(dict(key=key, alias=alias, takeId=take["id"],
+                                  revision=take["revision"], parts=parts))
+        if not takes:
+            raise invalid("empty-export")
+        return self.jobs.submit("voiceLibrary.exportUtau",
+                                dict(roleId=role["id"], name=name, takes=takes, cache=str(self.ws.data / "Cache")),
+                                affects={"source": sorted(sources), "voiceLibrary": [role["id"]]})
+
     def handoff(self, p):
         from .voice_handoff import export
         cell = self.entry(p["roleId"], p["key"])
@@ -673,30 +729,16 @@ class VoiceLibrary:
         return {"audio": None, "render": self._render(parts, mode == "loop")}
 
     def _mix(self, parts):
-        import numpy as np
-        from scipy.signal import resample_poly
+        from ..media.voice_mix import mix_parts
 
-        rate = 44100
-        decoded = []
-        for p in parts:
-            raw = p["raw"]
+        def read(part):
+            raw = part["raw"]
             self._validate_raw(raw, media=True, retained=True)
             pcm, sr, media = self.rhythm._audio(raw["assetId"], raw["start"], raw["end"])
             asset_store.check_media(media)
-            mono = np.asarray(pcm, dtype=np.float32).mean(axis=1)
-            divisor = math.gcd(sr, rate)
-            decoded.append(resample_poly(mono, rate // divisor, sr // divisor) * 10 ** (p.get("gainDb", 0) / 20))
-        offsets = [0]
-        out, first_join = decoded[0], len(decoded[0])
-        for pcm, p in zip(decoded[1:], parts[1:]):
-            n = min(round(rate * p.get("joinMs", 0) / 1000), len(out), len(pcm))
-            offsets.append(len(out) - n)
-            if n:
-                blend = np.arange(n, dtype=np.float32) / n
-                out = np.concatenate((out[:-n], out[-n:] * (1 - blend) + pcm[:n] * blend, pcm[n:]))
-            else:
-                out = np.concatenate((out, pcm))
-        return np.clip(out, -1, 1)[:, None], rate, first_join, offsets
+            return pcm, sr
+
+        return mix_parts(parts, read)
 
     def _render(self, parts, loop):
         plan = hashlib.sha1(dumps(["voice-library", 1, parts, loop]).encode()).hexdigest()

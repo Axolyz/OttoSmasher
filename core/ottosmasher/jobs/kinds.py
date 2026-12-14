@@ -21,8 +21,8 @@ KINDS: dict[str, str] = {
     "acoustic.measure": "model",
     "export.video": "light",
     "voicebank.export": "light",
-    "voicebank.search": "light",
     "search.pronunciation": "light",
+    "voiceLibrary.exportUtau": "light",
     "voiceLibrary.search": "light",
     "samples.independ": "light",
     # 原始能力（只算、不登记）

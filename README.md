@@ -124,7 +124,7 @@ PyMSS 模型处理（如人声分离）、截取片段、音高拉平、回导�
 
 ### 日语声库工作台
 
-开发版的采样库和角色声库共用日语发音检索。可按音素查找连读，从中收藏单音与过渡，调整切点和落拍点，交给 HiFiShifter。新版角色声库暂不支持 UTAU 导出。「工具」可选材并导出 WAV、WAV 配文字、GPT‑SoVITS 和 so‑vits‑svc 语料。见[操作指南](docs/user/how-to.md#制作日语声库)。
+开发版的采样库和活字声库共用日语发音检索。可按音素查找连读，从中收藏单音与过渡，调整切点、先行发音和固定区，交给 HiFiShifter，也可将全部收藏[导出为 UTAU 音源](docs/user/how-to.md#导出-utau-音源)。「工具」可选材并导出 WAV、WAV 配文字、GPT‑SoVITS 和 so‑vits‑svc 语料。见[操作指南](docs/user/how-to.md#制作日语声库)。
 
 ## 配合 LLM agent 使用
 

@@ -370,6 +370,11 @@ def scan(conn, speech, sample, segments, blocks, pauses, index_key, patterns, se
                            (identity, bucket, rank, dumps(data)))
 
 
+def default_fixed(onset, end):
+    """Initial fixed-region end in asset seconds (DECISIONS §13)."""
+    return onset + min(0.025, (end - onset) / 2)
+
+
 def resolve(data, index, key=None):
     hit = data["hit"]
     if not 0 <= index < len(hit["cuts"]):
@@ -383,7 +388,7 @@ def resolve(data, index, key=None):
     phones = hit["sounds"][data["spans"][index]:n+1]
     raw = dict(**data["raw"], id=occurrence(hit["assetId"], phones), name=hit["name"], sampleId=hit["sampleId"],
                 assetId=hit["assetId"], speaker=hit["speaker"], issues=hit["issues"], start=a, end=b,
-                sourceStart=mapping.to_source(a), sourceEnd=mapping.to_source(b), onset=cut["onset"], fixed=cut["onset"],
+                sourceStart=mapping.to_source(a), sourceEnd=mapping.to_source(b), onset=cut["onset"], fixed=default_fixed(cut["onset"], b),
                 midi=sound["midi"], spread=sound["spread"], transition=data["transitions"].get(str(index)),
                 effectiveMs=sound["effectiveMs"] if sound["effectiveMs"] is not None else (b-cut["onset"])*1000)
     raw.update(data.get("details", {}).get(str(index), {}))

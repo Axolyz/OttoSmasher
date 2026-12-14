@@ -2589,6 +2589,18 @@
    }
   },
   {
+   "name": "voiceLibrary.exportUtau",
+   "effect": "job",
+   "layer": "library",
+   "summary": "Export all saved role takes to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryExportUtau"
+   },
+   "result": {
+    "$ref": "#/$defs/JobSummary"
+   }
+  },
+  {
    "name": "voiceLibrary.handoff",
    "effect": "write",
    "layer": "library",
@@ -2706,7 +2718,7 @@
    "name": "voicebanks.archive",
    "effect": "write",
    "layer": "library",
-   "summary": "Archive or reopen a voicebank project.",
+   "summary": "Archive or reopen a training corpus project.",
    "params": {
     "$ref": "#/$defs/VoicebankArchiveParams"
    },
@@ -2730,7 +2742,7 @@
    "name": "voicebanks.create",
    "effect": "write",
    "layer": "library",
-   "summary": "Create a UTAU or training corpus project.",
+   "summary": "Create a training corpus project.",
    "params": {
     "$ref": "#/$defs/VoicebankCreateParams"
    },
@@ -2742,7 +2754,7 @@
    "name": "voicebanks.export",
    "effect": "job",
    "layer": "library",
-   "summary": "Write a target voicebank package using a current export preview token.",
+   "summary": "Write a training corpus package using a current export preview token.",
    "params": {
     "$ref": "#/$defs/VoicebankExportParams"
    },
@@ -2781,7 +2793,7 @@
    "name": "voicebanks.get",
    "effect": "read",
    "layer": "library",
-   "summary": "Read a voicebank project with its selected recordings and export metadata.",
+   "summary": "Read a training corpus project with its selected clips and export metadata.",
    "params": {
     "$ref": "#/$defs/IdParams"
    },
@@ -2793,7 +2805,7 @@
    "name": "voicebanks.list",
    "effect": "read",
    "layer": "library",
-   "summary": "List voicebank projects, including archived projects.",
+   "summary": "List training corpus projects, including archived projects.",
    "params": {
     "$ref": "#/$defs/NoParams"
    },
@@ -2802,18 +2814,6 @@
     "items": {
      "$ref": "#/$defs/VoicebankSummary"
     }
-   }
-  },
-  {
-   "name": "voicebanks.presets",
-   "effect": "read",
-   "layer": "library",
-   "summary": "Japanese vowel and standard CV alias presets.",
-   "params": {
-    "$ref": "#/$defs/NoParams"
-   },
-   "result": {
-    "$ref": "#/$defs/VoicebankPresets"
    }
   },
   {
@@ -2826,18 +2826,6 @@
    },
    "result": {
     "$ref": "#/$defs/VoicebankUpdatePreview"
-   }
-  },
-  {
-   "name": "voicebanks.search",
-   "effect": "job",
-   "layer": "library",
-   "summary": "Rank up to five indexed UTAU clips for each alias and capture register.",
-   "params": {
-    "$ref": "#/$defs/VoicebankVersionParams"
-   },
-   "result": {
-    "$ref": "#/$defs/JobSummary"
    }
   },
   {
@@ -3079,7 +3067,7 @@
   },
   {
    "name": "voicebanks.changed",
-   "summary": "A voicebank project changed; read its latest version.",
+   "summary": "A training corpus project changed; read its latest version.",
    "payload": {
     "$ref": "#/$defs/VoicebankVersionParams"
    }
@@ -4641,7 +4629,7 @@
     "expected",
     "actual"
    ],
-   "summary": "The voicebank project has changed since you opened it."
+   "summary": "The training corpus project has changed since you opened it."
   },
   {
    "code": "voicebank-export-invalid",
@@ -4649,28 +4637,28 @@
     "reason",
     "id"
    ],
-   "summary": "The selected clips cannot be exported as a valid voicebank package."
+   "summary": "The selected clips cannot be exported as a valid audio package."
   },
   {
    "code": "voicebank-invalid",
    "args": [
     "reason"
    ],
-   "summary": "The voicebank project operation or value is invalid."
+   "summary": "The training corpus project operation or value is invalid."
   },
   {
    "code": "voicebank-not-found",
    "args": [
     "id"
    ],
-   "summary": "No such voicebank project."
+   "summary": "No such training corpus project."
   },
   {
    "code": "voicebank-stale",
    "args": [
     "id"
    ],
-   "summary": "The saved audio or analysis for this entry has changed."
+   "summary": "The saved audio or transcript for this entry has changed."
   },
   {
    "code": "work-folder-exists",
@@ -20510,6 +20498,9 @@
     "file": {
      "type": "string"
     },
+    "fixed": {
+     "type": "number"
+    },
     "frames": {
      "type": "integer"
     },
@@ -20534,6 +20525,9 @@
     "savedBeat": {
      "type": "number"
     },
+    "savedFixed": {
+     "type": "number"
+    },
     "takeId": {
      "type": "string"
     }
@@ -20541,6 +20535,7 @@
    "required": [
     "beat",
     "file",
+    "fixed",
     "frames",
     "original",
     "padFrames",
@@ -20548,6 +20543,7 @@
     "rate",
     "revision",
     "savedBeat",
+    "savedFixed",
     "takeId"
    ]
   },
@@ -21012,6 +21008,25 @@
     "sourceStart"
    ]
   },
+  "VoiceLibraryExportUtau": {
+   "title": "VoiceLibraryExportUtau",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "version"
+   ]
+  },
   "VoiceLibraryFilter": {
    "title": "VoiceLibraryFilter",
    "type": "object",
@@ -21177,6 +21192,7 @@
   },
   "VoiceLibraryMarks": {
    "title": "VoiceLibraryMarks",
+   "description": "Asset seconds. start <= onset <= fixed < end.",
    "type": "object",
    "properties": {
     "end": {
@@ -21973,40 +21989,6 @@
     "start"
    ]
   },
-  "VoicebankAlias": {
-   "title": "VoicebankAlias",
-   "type": "object",
-   "properties": {
-    "alias": {
-     "type": "string"
-    },
-    "phones": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     }
-    }
-   },
-   "required": [
-    "alias",
-    "phones"
-   ]
-  },
-  "VoicebankApproval": {
-   "title": "VoicebankApproval",
-   "type": "object",
-   "properties": {
-    "actor": {
-     "type": "string"
-    },
-    "session": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "actor"
-   ]
-  },
   "VoicebankArchiveParams": {
    "title": "VoicebankArchiveParams",
    "type": "object",
@@ -22025,115 +22007,6 @@
     "archived",
     "id",
     "version"
-   ]
-  },
-  "VoicebankCandidate": {
-   "title": "VoicebankCandidate",
-   "description": "start/end/onset and contextRange are asset seconds. sourceRange is the original-source interval.",
-   "type": "object",
-   "properties": {
-    "analysisVersions": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
-    },
-    "assetId": {
-     "type": "string"
-    },
-    "contextRange": {
-     "type": "array",
-     "items": {
-      "type": "number"
-     }
-    },
-    "coverage": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "end": {
-     "type": "number"
-    },
-    "fingerprint": {
-     "type": "string"
-    },
-    "id": {
-     "type": "string"
-    },
-    "issues": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     }
-    },
-    "midi": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "onset": {
-     "type": "number"
-    },
-    "sampleId": {
-     "type": "string"
-    },
-    "sourceId": {
-     "type": "string"
-    },
-    "sourceRange": {
-     "type": "array",
-     "items": {
-      "type": "number"
-     }
-    },
-    "speaker": {
-     "type": "string"
-    },
-    "spread": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "start": {
-     "type": "number"
-    },
-    "text": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "analysisVersions",
-    "assetId",
-    "coverage",
-    "end",
-    "fingerprint",
-    "id",
-    "issues",
-    "midi",
-    "onset",
-    "sampleId",
-    "sourceId",
-    "sourceRange",
-    "speaker",
-    "spread",
-    "start",
-    "text"
    ]
   },
   "VoicebankClip": {
@@ -22312,8 +22185,7 @@
    "properties": {
     "kind": {
      "enum": [
-      "corpus",
-      "utau"
+      "corpus"
      ]
     },
     "name": {
@@ -22345,16 +22217,6 @@
    "title": "VoicebankExportItem",
    "type": "object",
    "properties": {
-    "alias": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "end": {
      "type": "number"
     },
@@ -22369,7 +22231,6 @@
     }
    },
    "required": [
-    "alias",
     "end",
     "id",
     "speaker",
@@ -22383,14 +22244,10 @@
     "id": {
      "type": "string"
     },
-    "partial": {
-     "type": "boolean"
-    },
     "target": {
      "enum": [
       "gpt-sovits",
       "so-vits-svc",
-      "utau",
       "wav",
       "wav-text"
      ]
@@ -22441,7 +22298,6 @@
      "enum": [
       "gpt-sovits",
       "so-vits-svc",
-      "utau",
       "wav",
       "wav-text"
      ]
@@ -22471,14 +22327,10 @@
     "id": {
      "type": "string"
     },
-    "partial": {
-     "type": "boolean"
-    },
     "target": {
      "enum": [
       "gpt-sovits",
       "so-vits-svc",
-      "utau",
       "wav",
       "wav-text"
      ]
@@ -22560,67 +22412,10 @@
     "text"
    ]
   },
-  "VoicebankOto": {
-   "title": "VoicebankOto",
-   "description": "UTAU 原音设定，全部以导出 WAV 起点为基准、毫秒。",
-   "type": "object",
-   "properties": {
-    "consonant": {
-     "type": "number"
-    },
-    "cutoff": {
-     "type": "number"
-    },
-    "offset": {
-     "type": "number"
-    },
-    "overlap": {
-     "type": "number"
-    },
-    "preutter": {
-     "type": "number"
-    }
-   },
-   "required": [
-    "consonant",
-    "cutoff",
-    "offset",
-    "overlap",
-    "preutter"
-   ]
-  },
-  "VoicebankPresets": {
-   "title": "VoicebankPresets",
-   "type": "object",
-   "properties": {
-    "cv": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankAlias"
-     }
-    },
-    "vowels": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankAlias"
-     }
-    }
-   },
-   "required": [
-    "cv",
-    "vowels"
-   ]
-  },
   "VoicebankProject": {
    "title": "VoicebankProject",
    "type": "object",
    "properties": {
-    "aliases": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankAlias"
-     }
-    },
     "archived": {
      "type": "boolean"
     },
@@ -22648,40 +22443,14 @@
     },
     "kind": {
      "enum": [
-      "corpus",
-      "utau"
+      "corpus"
      ]
     },
     "name": {
      "type": "string"
     },
-    "registers": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankRegister"
-     }
-    },
     "scope": {
      "$ref": "#/$defs/VoicebankScope"
-    },
-    "searchCoverage": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/VoicebankSearchCoverage"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "searchOptions": {
-     "$ref": "#/$defs/VoicebankSearchOptions"
-    },
-    "slots": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankSlot"
-     }
     },
     "updatedAt": {
      "type": "string"
@@ -22691,7 +22460,6 @@
     }
    },
    "required": [
-    "aliases",
     "archived",
     "canUndo",
     "clips",
@@ -22699,50 +22467,9 @@
     "id",
     "kind",
     "name",
-    "registers",
     "scope",
-    "searchCoverage",
-    "searchOptions",
-    "slots",
     "updatedAt",
     "version"
-   ]
-  },
-  "VoicebankRegister": {
-   "title": "VoicebankRegister",
-   "description": "Capture MIDI bounds filter source candidates. minMidi and maxMidi select the bank for score notes.",
-   "type": "object",
-   "properties": {
-    "captureMaxMidi": {
-     "type": "integer"
-    },
-    "captureMidi": {
-     "type": "integer"
-    },
-    "captureMinMidi": {
-     "type": "integer"
-    },
-    "id": {
-     "type": "string"
-    },
-    "maxMidi": {
-     "type": "integer"
-    },
-    "minMidi": {
-     "type": "integer"
-    },
-    "name": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "captureMaxMidi",
-    "captureMidi",
-    "captureMinMidi",
-    "id",
-    "maxMidi",
-    "minMidi",
-    "name"
    ]
   },
   "VoicebankScope": {
@@ -22837,190 +22564,6 @@
    },
    "required": []
   },
-  "VoicebankSearchCoverage": {
-   "title": "VoicebankSearchCoverage",
-   "type": "object",
-   "properties": {
-    "missing": {
-     "type": "integer"
-    },
-    "searched": {
-     "type": "integer"
-    },
-    "stale": {
-     "type": "integer"
-    },
-    "total": {
-     "type": "integer"
-    }
-   },
-   "required": [
-    "missing",
-    "searched",
-    "stale",
-    "total"
-   ]
-  },
-  "VoicebankSearchOptions": {
-   "title": "VoicebankSearchOptions",
-   "description": "UTAU candidate search preferences. The minimum applies to the vowel only.",
-   "type": "object",
-   "properties": {
-    "minVowelMs": {
-     "type": "integer"
-    },
-    "preferTargetPitch": {
-     "type": "boolean"
-    },
-    "priority": {
-     "enum": [
-      "duration",
-      "stability"
-     ]
-    }
-   },
-   "required": [
-    "minVowelMs",
-    "preferTargetPitch",
-    "priority"
-   ]
-  },
-  "VoicebankSlot": {
-   "title": "VoicebankSlot",
-   "type": "object",
-   "properties": {
-    "alias": {
-     "type": "string"
-    },
-    "approved": {
-     "type": "boolean"
-    },
-    "candidates": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankCandidate"
-     }
-    },
-    "id": {
-     "type": "string"
-    },
-    "oto": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/VoicebankOto"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "registerId": {
-     "type": "string"
-    },
-    "reviewer": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/VoicebankApproval"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "selected": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/VoicebankCandidate"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "stale": {
-     "type": "boolean"
-    }
-   },
-   "required": [
-    "alias",
-    "approved",
-    "candidates",
-    "id",
-    "oto",
-    "registerId",
-    "reviewer",
-    "selected",
-    "stale"
-   ]
-  },
-  "VoicebankSlotChange": {
-   "title": "VoicebankSlotChange",
-   "type": "object",
-   "properties": {
-    "after": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/VoicebankSlot"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "before": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/VoicebankSlot"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "id": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "after",
-    "before",
-    "id"
-   ]
-  },
-  "VoicebankSlotEdit": {
-   "title": "VoicebankSlotEdit",
-   "type": "object",
-   "properties": {
-    "approve": {
-     "type": "boolean"
-    },
-    "end": {
-     "type": "number"
-    },
-    "id": {
-     "type": "string"
-    },
-    "oto": {
-     "$ref": "#/$defs/VoicebankOto"
-    },
-    "selectedId": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "start": {
-     "type": "number"
-    }
-   },
-   "required": [
-    "id"
-   ]
-  },
   "VoicebankSummary": {
    "title": "VoicebankSummary",
    "type": "object",
@@ -23033,8 +22576,7 @@
     },
     "kind": {
      "enum": [
-      "corpus",
-      "utau"
+      "corpus"
      ]
     },
     "name": {
@@ -23060,12 +22602,6 @@
    "title": "VoicebankUpdateParams",
    "type": "object",
    "properties": {
-    "aliases": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankAlias"
-     }
-    },
     "clip": {
      "$ref": "#/$defs/VoicebankClipEdit"
     },
@@ -23084,23 +22620,8 @@
     "previewToken": {
      "type": "string"
     },
-    "refresh": {
-     "type": "boolean"
-    },
-    "registers": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankRegister"
-     }
-    },
     "scope": {
      "$ref": "#/$defs/VoicebankScope"
-    },
-    "searchOptions": {
-     "$ref": "#/$defs/VoicebankSearchOptions"
-    },
-    "slot": {
-     "$ref": "#/$defs/VoicebankSlotEdit"
     },
     "version": {
      "type": "integer"
@@ -23133,18 +22654,6 @@
     "id": {
      "type": "string"
     },
-    "slotIds": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     }
-    },
-    "slots": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoicebankSlotChange"
-     }
-    },
     "token": {
      "type": "string"
     },
@@ -23157,8 +22666,6 @@
     "clipIds",
     "clips",
     "id",
-    "slotIds",
-    "slots",
     "token",
     "version"
    ]

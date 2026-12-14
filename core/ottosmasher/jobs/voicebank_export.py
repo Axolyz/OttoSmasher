@@ -1,4 +1,4 @@
-"""Render selected voicebank clips in the job directory before Core publishes the package."""
+"""Render selected training corpus clips in the job directory before Core publishes the package."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from collections import defaultdict
 from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 from scipy.io import wavfile
@@ -28,9 +27,7 @@ if TYPE_CHECKING:
 
 JOB_KIND = "voicebank.export"
 RATE = 44_100
-TARGETS = ("utau", "wav", "wav-text", "gpt-sovits", "so-vits-svc")
-_NOTES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-_NO_ALIASES = re.compile(r"[,=\r\n\t]")
+TARGETS = ("wav", "wav-text", "gpt-sovits", "so-vits-svc")
 _COMPONENT = re.compile(r"[^a-zA-Z0-9_]+")
 
 
@@ -40,10 +37,6 @@ def _invalid(reason: str, item: dict[str, Any] | None = None) -> CoreError:
 
 def path_component(name: str) -> str:
     return _COMPONENT.sub("_", name).strip("_").lower()[:48] or "voice"
-
-
-def _note(midi: int) -> str:
-    return f"{_NOTES[midi % 12]}{midi // 12 - 1}"
 
 
 def _write_text(path: Path, content: str) -> None:
@@ -81,7 +74,7 @@ def _output_frames(audio: dict[str, Any]) -> int:
     return round((audio["b"] - audio["a"]) * RATE / audio["ref"]["sample_rate"])
 
 
-def _write_audio(path: Path, item: dict[str, Any], cache: Path) -> int:
+def _decode_audio(item: dict[str, Any], cache: Path) -> tuple[np.ndarray, int]:
     audio = item["audio"]
     ref = decode.StreamRef(**audio["ref"])
     probe.check_unchanged(ref.path, audio["snapshot"])
@@ -90,75 +83,39 @@ def _write_audio(path: Path, item: dict[str, Any], cache: Path) -> int:
     probe.check_unchanged(ref.path, audio["snapshot"])
     if len(pcm) != b - a or not np.isfinite(pcm).all():
         raise _invalid("wav-duration", item)
+    return pcm, ref.sample_rate
+
+
+def _write_audio(path: Path, item: dict[str, Any], cache: Path) -> int:
+    audio = item["audio"]
+    pcm, rate = _decode_audio(item, cache)
     mono = pcm.mean(axis=1)
-    if ref.sample_rate != RATE:
-        divisor = math.gcd(RATE, ref.sample_rate)
-        mono = resample_poly(mono, RATE // divisor, ref.sample_rate // divisor)
+    if rate != RATE:
+        divisor = math.gcd(RATE, rate)
+        mono = resample_poly(mono, RATE // divisor, rate // divisor)
     size = _output_frames(audio)
     if not size or len(mono) < size:
         raise _invalid("wav-duration", item)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    wavfile.write(path, RATE, np.rint(np.clip(mono[:size] * 32768.0, -32768, 32767)).astype("<i2"))
-    # PCM16, mono, no peak normalization or cropping of quiet material.
+    _write_mono(path, mono[:size])
     return size
 
 
-def _oto_values(item: dict[str, Any], frames: int) -> list[float]:
-    oto = item["oto"]
-    values = [float(oto[key]) for key in ("offset", "consonant", "cutoff", "preutter", "overlap")]
-    offset, fixed, cutoff, preutter, overlap = values
-    duration = frames / RATE * 1000
-    usable_end = offset - cutoff if cutoff < 0 else duration - cutoff
-    # OTO time marks are relative to offset, except a positive cutoff measured back from file end.
-    if (not all(math.isfinite(x) for x in values) or not 0 <= offset < usable_end <= duration + .5
-            or not 0 <= preutter <= fixed <= usable_end - offset + .5 or overlap > preutter):
-        raise _invalid("utau-oto", item)
-    return values
-
-
-def _pitch_map(registers: list[dict[str, Any]]) -> dict[int, str]:
-    capture = [reg["captureMidi"] for reg in registers]
-    if len(capture) != len(set(capture)):
-        raise _invalid("utau-pitch-duplicate")
-    pitch_map: dict[int, str] = {}
-    for reg in registers:
-        low, high = reg["minMidi"], reg["maxMidi"]
-        if not 0 <= low <= high <= 127 or not 0 <= reg["captureMidi"] <= 127:
-            raise _invalid("utau-pitch-range")
-        for midi in range(low, high + 1):
-            if midi in pitch_map:
-                raise _invalid("utau-pitch-overlap")
-            pitch_map[midi] = f'_{_note(reg["captureMidi"])}'
-    return pitch_map
+def _write_mono(path: Path, mono: np.ndarray) -> None:
+    # PCM16, mono, no peak normalization or cropping of quiet material.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wavfile.write(path, RATE, np.rint(np.clip(mono * 32768.0, -32768, 32767)).astype("<i2"))
 
 
 def export_issues(params: dict[str, Any]) -> list[CoreError]:
     """Report package and item errors using the exact bounds the worker will render."""
     target, items = params["target"], params["items"]
-    if target not in TARGETS or not items:
+    if target not in TARGETS:
+        return [_invalid("invalid-target")]
+    if not items:
         return [_invalid("empty-export")]
     if any(char in params["name"] for char in "\r\n"):
         return [_invalid("invalid-name")]
     issues: list[CoreError] = []
-    if target == "utau":
-        try:
-            _pitch_map(params["registers"])
-        except CoreError as exc:
-            issues.append(exc)
-        registers = {reg["id"] for reg in params["registers"]}
-        seen: set[tuple[str, str]] = set()
-        for item in items:
-            alias, reg = item["alias"], item["registerId"]
-            key = (alias.casefold(), reg)
-            if not alias.strip() or _NO_ALIASES.search(alias) or key in seen or reg not in registers:
-                issues.append(_invalid("utau-alias", item))
-                continue
-            seen.add(key)
-            try:
-                _oto_values(item, _output_frames(item["audio"]))
-            except CoreError as exc:
-                issues.append(exc)
-        return issues
     for item in items:
         if _output_frames(item["audio"]) <= 0:
             issues.append(_invalid("wav-duration", item))
@@ -175,28 +132,6 @@ def validate_export(params: dict[str, Any]) -> None:
         raise issues[0]
 
 
-def _write_utau(package: Path, params: dict[str, Any], rendered: list[dict[str, Any]]) -> None:
-    registers = {reg["id"]: reg for reg in params["registers"]}
-    multiple = len(registers) > 1
-    oto_rows: dict[str, list[str]] = defaultdict(list)
-    for item in rendered:
-        reg_id = item["registerId"]
-        suffix = f'_{_note(registers[reg_id]["captureMidi"])}' if multiple else ""
-        alias = item["alias"] + suffix
-        values = _oto_values(item, item["frames"])
-        numbers = ",".join(f"{value:.3f}" for value in values)
-        file = Path(item["file"])
-        oto_rows[str(file.parent)].append(f"{file.name}={alias},{numbers}")
-    for directory, rows in oto_rows.items():
-        _write_text(package / directory / "oto.ini", "\n".join(rows) + "\n")
-    _write_text(package / "character.txt", f'name={params["name"]}\n')
-    # Explicitly declare the text encoding to OpenUtau while retaining classic flat metadata.
-    _write_text(package / "character.yaml", "text_file_encoding: utf-8\n")
-    if multiple:
-        pitch_map = _pitch_map(params["registers"])
-        _write_text(package / "prefix.map", "".join(f"{_note(midi)}\t\t{suffix}\n" for midi, suffix in sorted(pitch_map.items())))
-
-
 def _write_gpt(package: Path, rendered: list[dict[str, Any]]) -> None:
     rows: dict[str, list[str]] = defaultdict(list)
     for item in rendered:
@@ -208,11 +143,8 @@ def _write_gpt(package: Path, rendered: list[dict[str, Any]]) -> None:
         _write_text(package / role / "annotation.list", "\n".join(lines) + "\n")
 
 
-def _destination(target: str, item: dict[str, Any], name: str, role: str,
-                 registers: dict[str, dict[str, Any]]) -> Path:
+def _destination(target: str, name: str, role: str) -> Path:
     wav = f"{name}.wav"
-    if target == "utau":
-        return Path(_note(registers[item["registerId"]]["captureMidi"])) / wav if len(registers) > 1 else Path(wav)
     if target == "gpt-sovits":
         return Path(role) / "wavs" / wav
     if target == "so-vits-svc":
@@ -227,14 +159,13 @@ def run_job(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     items = params["items"]
     package = ctx.job_dir / "voicebank"
     package.mkdir()
-    roles = {} if target == "utau" else _named_roles(items)
-    registers = {reg["id"]: reg for reg in params.get("registers", [])}
+    roles = _named_roles(items)
     rendered = []
     first_error = None
     for index, item in enumerate(items, start=1):
         ctx.progress("encoding", index - 1, len(items))
-        role = "" if target == "utau" else roles[item["speaker"].strip()]
-        relative = _destination(target, item, f"clip_{index:06d}", role, registers)
+        role = roles[item["speaker"].strip()]
+        relative = _destination(target, f"clip_{index:06d}", role)
         try:
             n = _write_audio(package / relative, item, Path(params["cache"]))
         except CoreError as exc:
@@ -250,11 +181,7 @@ def run_job(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
         rendered.append({**item, "file": relative.as_posix(), "role": role, "frames": n})
     if first_error is not None:
         raise first_error
-    metadata = {}
-    if target == "utau":
-        _write_utau(package, params, rendered)
-        metadata = {"registers": params["registers"], "partial": params["partial"]}
-    elif target == "gpt-sovits":
+    if target == "gpt-sovits":
         _write_gpt(package, rendered)
     elif target == "wav-text":
         for item in rendered:
@@ -268,19 +195,12 @@ def run_job(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     _write_json(package / "manifest.json", {
         "schema": 1, "name": params["name"], "target": target, "sampleRate": RATE,
         "projectId": params["projectId"], "projectVersion": params["version"], "scope": params["scope"],
-        **metadata,
         "items": [
             {key: value for key, value in item.items() if key not in {"audio", "phones", "original", "checkText", "approvals", "analysisVersions", "issues", "spotCheck", "validation"}}
             | {"mapping": _rendered_mapping(item)}
             for item in rendered
         ],
     })
-    if target == "utau":
-        files = sorted(path for path in package.rglob("*") if path.is_file())
-        prefix = Path(f'{path_component(params["name"])}-bank')
-        with ZipFile(package / "voicebank.zip", "w", compression=ZIP_DEFLATED) as archive:
-            for path in files:
-                archive.write(path, (prefix / path.relative_to(package)).as_posix())
     ctx.progress("encoding", len(items), len(items))
     return {"stage": str(package), "target": target, "count": len(items)}
 
@@ -291,6 +211,37 @@ def _rendered_mapping(item: dict[str, Any]) -> list[list[float]]:
     duration = item["frames"] / RATE
     inner = Mapping(((0.0, 0.0), (duration, mapping.duration)))
     return mapping.compose(inner).to_list()
+
+
+def run_utau(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+    """Render the saved takes in collection order, including assembled takes."""
+    from ..media.voice_mix import mix_parts
+
+    package = ctx.job_dir / "voicebank"
+    package.mkdir()
+    cache = Path(params["cache"])
+    rows, manifest = [], []
+    for index, item in enumerate(params["takes"], 1):
+        ctx.progress("encoding", index - 1, len(params["takes"]))
+        parts = item["parts"]
+        pcm, rate, _, offsets = mix_parts(parts, lambda part: _decode_audio(part, cache))
+        file = f"take_{index:06d}.wav"
+        _write_mono(package / file, pcm[:, 0])
+        # The PCM is already trimmed. OTO times are milliseconds from frame zero.
+        target = parts[-1]
+        offset = offsets[-1] / rate
+        onset = offset + (target["onset"] - target["start"])
+        fixed = offset + (target["fixed"] - target["start"])
+        duration = len(pcm) / rate
+        if not 0 <= onset <= fixed < duration:
+            raise CoreError("voice-library-invalid", reason="markers")
+        rows.append(f'{file}={item["alias"]},0,{fixed*1000:.6f},{-duration*1000:.6f},{onset*1000:.6f},0')
+        manifest.append({k: item[k] for k in ("key", "alias", "takeId", "revision")} | {"file": file})
+    (package / "character.txt").write_text(f'name={params["name"]}\n', encoding="cp932", newline="\r\n")
+    (package / "oto.ini").write_text("\n".join(rows) + "\n", encoding="cp932", newline="\r\n")
+    _write_json(package / "manifest.json", dict(roleId=params["roleId"], name=params["name"], takes=manifest))
+    ctx.progress("encoding", len(rows), len(rows))
+    return {"count": len(rows), "target": "utau"}
 
 
 def publish(job_dir: Path, destination: Path, result: dict[str, Any]) -> None:

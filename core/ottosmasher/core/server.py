@@ -450,33 +450,32 @@ class Core:
           lambda p: self.voice_library.manual(p))
         r("voiceLibrary.retained", "read", T.VoiceRetainedParams, list[T.VoiceLibraryTake], "Filter retained recordings and optionally order them by pitch distance.",
           lambda p: self.voice_library.retained(p))
+        r("voiceLibrary.exportUtau", "job", T.VoiceLibraryExportUtau, T.JobSummary,
+          "Export all saved role takes to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives.",
+          lambda p: self.voice_library.export_utau(p))
         r("voiceLibrary.handoff", "write", T.VoiceHandoffParams, T.VoiceHandoff, "Write original-speed WAVs, beat and phone metadata and one HiFiShifter clipboard item.",
           lambda p: self.voice_library.handoff(p))
         r("voiceLibrary.audition", "write", T.VoiceLibraryAudition, T.VoiceLibraryAudio, "Resolve cut or context audio, or cache an assembled audition.",
           lambda p: self.voice_library.audition(p))
-        r("voicebanks.list", "read", T.NoParams, list[T.VoicebankSummary], "List voicebank projects, including archived projects.",
+        r("voicebanks.list", "read", T.NoParams, list[T.VoicebankSummary], "List training corpus projects, including archived projects.",
           lambda p: self.voicebanks.list())
-        r("voicebanks.get", "read", T.IdParams, T.VoicebankProject, "Read a voicebank project with its selected recordings and export metadata.",
+        r("voicebanks.get", "read", T.IdParams, T.VoicebankProject, "Read a training corpus project with its selected clips and export metadata.",
           lambda p: self.voicebanks.get(p["id"]))
-        r("voicebanks.presets", "read", T.NoParams, T.VoicebankPresets, "Japanese vowel and standard CV alias presets.",
-          lambda p: self.voicebanks.presets())
-        r("voicebanks.create", "write", T.VoicebankCreateParams, T.VoicebankProject, "Create a UTAU or training corpus project.",
+        r("voicebanks.create", "write", T.VoicebankCreateParams, T.VoicebankProject, "Create a training corpus project.",
           lambda p: self.voicebanks.create(p["name"], p["kind"]))
         r("voicebanks.previewUpdate", "read", T.VoicebankUpdateParams, T.VoicebankUpdatePreview, "Validate an edit and freeze the changed item IDs without saving.",
           lambda p: voicebank_edits.preview_update(self.voicebanks, p))
         r("voicebanks.update", "write", T.VoicebankUpdateParams, T.VoicebankProject, "Edit a project at the stated version, with an optional token from previewUpdate.",
           lambda p: voicebank_edits.update(self.voicebanks, p))
-        r("voicebanks.archive", "write", T.VoicebankArchiveParams, T.VoicebankProject, "Archive or reopen a voicebank project.",
+        r("voicebanks.archive", "write", T.VoicebankArchiveParams, T.VoicebankProject, "Archive or reopen a training corpus project.",
           lambda p: self.voicebanks.archive(p["id"], p["version"], p["archived"]))
         r("voicebanks.undo", "write", T.VoicebankVersionParams, T.VoicebankProject, "Undo the last saved project change.",
           lambda p: self.voicebanks.undo(p["id"], p["version"]))
-        r("voicebanks.search", "job", T.VoicebankVersionParams, T.JobSummary, "Rank up to five indexed UTAU clips for each alias and capture register.",
-          lambda p: self.voicebanks.search(p["id"], p["version"]))
         r("voicebanks.collect", "write", T.VoicebankCollectParams, T.VoicebankProject, "Collect sample or caption ranges with available text and speaker metadata.",
           lambda p: self.voicebanks.collect(p["id"], p["version"], p.get("sampleIds")))
         r("voicebanks.exportPreview", "read", T.VoicebankExportPreviewParams, T.VoicebankExportPreview, "Preview the contents, blockers, and skipped items of a target package.",
           lambda p: self.voicebank_exports.preview(p))
-        r("voicebanks.export", "job", T.VoicebankExportParams, T.JobSummary, "Write a target voicebank package using a current export preview token.",
+        r("voicebanks.export", "job", T.VoicebankExportParams, T.JobSummary, "Write a training corpus package using a current export preview token.",
           lambda p: self.voicebank_exports.submit(p))
         r("voicebanks.exportResults", "read", T.JobIdParams, list[T.VoicebankExportResultRow], "Read each frozen export item's encoding status and error.",
           lambda p: self.voicebank_exports.results(p["jobId"]))
@@ -666,7 +665,7 @@ class Core:
         from .voicebank_exports import VoicebankExportService
         from .voicebanks import VoicebankService
 
-        self.voicebanks = VoicebankService(self.conn, self.ws, self.jobs, self.samples, self.speech, self.edits, self.emit)
+        self.voicebanks = VoicebankService(self.conn, self.ws, self.samples, self.speech, self.edits, self.emit)
         self.voicebank_exports = VoicebankExportService(self.conn, self.ws, self.jobs, self.voicebanks)
         from .hits import HitService
 

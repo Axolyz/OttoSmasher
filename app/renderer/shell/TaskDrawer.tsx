@@ -68,6 +68,8 @@ function JobRow({ job }: { job: JobSummary }) {
   const [open, setOpen] = useState(false);
   // 单个拉平：「打开结果」= 选中成品采样并回到采样库（03 §3.1.3）
   const singleFlatten = job.kind === "flatten" && !(job.result as { batch?: boolean } | null)?.batch && job.items?.total === 1;
+  const utauPath = job.kind === "voiceLibrary.exportUtau" && job.status === "succeeded"
+    ? (job.result as { path?: unknown } | null)?.path : undefined;
   const voicebankExport = job.kind === "voicebank.export";
   const openFlatten = async () => {
     const rows = await call("flatten.results", { jobId: job.id });
@@ -145,6 +147,8 @@ function JobRow({ job }: { job: JobSummary }) {
             {t("tasks.cancel")}
           </Button>
         ) : null}
+        {typeof utauPath === "string" && <Button size="sm" data-testid="utau-folder"
+          onPress={() => void window.otto.files.reveal(utauPath)}>{t("voicebank.revealExport")}</Button>}
         {singleFlatten && job.status === "succeeded" ? (
           <Button size="sm" variant="flat" onPress={() => void openFlatten()} data-testid="job-results">
             {t("tasks.openResults")}

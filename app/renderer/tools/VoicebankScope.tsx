@@ -27,7 +27,7 @@ export function VoicebankScope({ project, busy, update, collect }: WorkbenchProp
   return (
     <section className={s.section}>
       <h3>{t("voicebank.scope")}</h3>
-      <p className={s.hint}>{t(project.kind === "utau" ? "voicebank.scopeHint" : "voicebank.scopeCorpusHint")}</p>
+      <p className={s.hint}>{t("voicebank.scopeCorpusHint")}</p>
       {changed ? <Callout tone="warn">{t("voicebank.changed")}</Callout> : null}
       <div className={s.fields}>
         <div>

@@ -457,6 +457,12 @@ def _samples_independ(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     return run_job(params, ctx)
 
 
+def _utau_export(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
+    from .voicebank_export import run_utau
+
+    return run_utau(params, ctx)
+
+
 def _voicebank_export(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     from .voicebank_export import run_job
 
@@ -472,12 +478,6 @@ def _primitive(name: str) -> Callable[[dict[str, Any], Ctx], dict[str, Any]]:
     return run
 
 
-def _voicebank_search(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
-    from ..core.voicebank_search import run
-
-    return run(params, ctx)
-
-
 def _voice_library_search(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     from ..core.voice_library_search import run
 
@@ -489,8 +489,8 @@ HANDLERS: dict[str, Callable[[dict[str, Any], Ctx], dict[str, Any]]] = {
     "text.analyze": _primitive("text_analyze"),
     "f0.track": _primitive("f0_track"),
     "export.video": _export_video,
+    "voiceLibrary.exportUtau": _utau_export,
     "voicebank.export": _voicebank_export,
-    "voicebank.search": _voicebank_search,
     "search.pronunciation": _voice_library_search,
     "voiceLibrary.search": _voice_library_search,
     "samples.independ": _samples_independ,
