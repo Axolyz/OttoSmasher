@@ -37,19 +37,25 @@ export class CoreClient extends EventEmitter {
     const args = ["-m", "ottosmasher", "--workspace", this.opts.workspace];
     if (this.opts.supportDir) args.push("--support-dir", this.opts.supportDir);
     if (this.opts.dev) args.push("--dev");
-    const proc = spawn(this.opts.python, args, { cwd: this.opts.cwd, env: { ...process.env, PYTHONUTF8: "1" }, stdio: ["pipe", "pipe", "pipe"] });
+    const proc = spawn(this.opts.python, args, { cwd: this.opts.cwd, env: { ...process.env, OTTO_WORKSPACE: this.opts.workspace, PYTHONUTF8: "1" }, stdio: ["pipe", "pipe", "pipe"] });
     this.proc = proc;
     this.buf = Buffer.alloc(0);
     // Core 退出的瞬间写入会 EPIPE。没有这个监听，主进程就是未捕获异常（弹错误框）；等待中的请求由下面的 exit 统一结束
     proc.stdin!.on("error", (err) => process.stderr.write(`[core] stdin: ${String(err)}\n`));
     proc.stdout!.on("data", (chunk: Buffer) => this.onData(chunk));
     proc.stderr!.on("data", (chunk: Buffer) => process.stderr.write(`[core] ${chunk.toString()}`));
-    proc.on("exit", (code) => {
+    const ended = (code: number | null) => {
+      if (this.proc !== proc) return;
       this.proc = null;
       for (const p of this.pending.values()) p.resolve({ ok: false, e: { code: "core-exited", args: {} } });
       this.pending.clear();
       if (this.status.state !== "fatal") this.setStatus({ state: "exited", exitCode: code });
       if (!this.stopping) this.emit("unexpected-exit", code);
+    };
+    proc.once("exit", ended);
+    proc.once("error", (error) => {
+      process.stderr.write(`[core] ${String(error)}\n`);
+      if (!proc.pid) ended(null);
     });
   }
 

@@ -128,7 +128,8 @@ Windows 还要在所有者的电脑上过一遍真实素材、DirectML、PyMSS S
 - **在真实资料上复现 bug**：`tools/clone-workspace [名字]` 把日常工作区 APFS 克隆到 `dev-workspace-clones/<名字>/`（几秒、几乎不占空间；数据库用在线备份，应用开着也一致；
   删掉原实例的 agent 端点与锁），再按它打印的命令用 `OTTO_WORKSPACE=… tools/npm run dev` 启动开发版。用完删掉那个文件夹。
   `--from` 换源、`--to` 换目标（例如 `tools/clone-workspace --from dev-workspace --to ~/Documents/OttoSmasher\ Workspace` 把开发用的工作区整个变成发布版的日常工作区）。
-- **`otto`**：仓库里一律用 `tools/otto`（连正在运行的开发版的工作区，没开就是 `dev-workspace`）；`~/.local/bin/otto`（发布版启动时自动安装）指向发布版。两者不交叉。先 `otto status` 看 `workspace`。
+- **切换与测试**：顶栏工作区名可新建、打开或复制。开发版与发布版分别记最近目录。测试用 `OTTO_USER_DATA` 隔开历史与语言设置。用 `OTTO_WORKSPACE` 指定启动工作区可覆盖上次选择。应用内副本会把内部原素材路径改到新目录，外部引用仍共用。
+- **`otto`**：仓库里一律用 `tools/otto`，日用版用 `~/.local/bin/otto`。多库同时运行时显式传 `--workspace`。例如 `tools/otto --workspace "$PWD/dev-workspace" status`，接着用同一路径调用。应用内切换后旧连接会断开。
 - **流程**：日常遇到 bug → 记下日志（`Data/Logs/`、任务的 `Data/Jobs/<id>/log.txt`、agent 的 `otto session`）→ 克隆工作区、开发版复现、修好、测试 → 提交 → `tools/package_mac.py`（版本加一）
   → 替换“应用程序”里的旧版。新版第一次打开日常工作区会升级数据库，升级前自动备份到 `Data/Backups/`；保留上一版 ZIP 以便换回（换回时连同备份一起恢复）。
 - **回退原始对齐结果**：只读逐条 JSON 的旧版需要先恢复 `Data/Jobs/<id>/items/<序号>.json`。新版的 `alignment-results.zip` 每个条目是一个 MessagePack `dict[int, bytes]`，键是结果序号，值是原 JSON 字节。恢复时保持已有 JSON，写回缺少的文件。也可直接还原升级前的完整工作区快照。

@@ -73,7 +73,13 @@ export interface OttoInfo {
   conflict: boolean;
 }
 
+export type WorkspaceAction = "open" | "new" | "copy" | "recent";
+
 export interface OttoApi {
+  workspace: {
+    list(): Promise<{ current: string; recent: string[] }>;
+    switch(action: WorkspaceAction, recent?: string): Promise<void>;
+  };
   core: {
     request<T = unknown>(method: string, params?: Record<string, unknown>): Promise<CoreResult<T>>;
     onEvent(cb: (ev: CoreEvent) => void): () => void;

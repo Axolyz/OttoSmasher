@@ -11,6 +11,7 @@ import s from "./Settings.module.css";
 
 export function AgentPanel() {
   const [info, setInfo] = useState<OttoInfo | null>(null);
+  const workspace = useApp((st) => st.hello?.workspace);
   const toast = useApp((st) => st.toast);
   const [skills, setSkills] = useState<AgentSkills | null>(null);
   useEffect(() => void window.otto.agent.ottoInfo().then(setInfo), []);
@@ -42,7 +43,7 @@ export function AgentPanel() {
             {t("agentPanel.copyPath")}
           </Button>
         ) : null}
-        <Button variant="flat" onPress={() => void copy(t("agentPanel.prompt", { otto: command }))} data-testid="agent-copy-prompt">
+        <Button variant="flat" isDisabled={!workspace} onPress={() => void copy(t("agentPanel.prompt", { otto: command, workspace }))} data-testid="agent-copy-prompt">
           {t("agentPanel.copyPrompt")}
         </Button>
       </div>

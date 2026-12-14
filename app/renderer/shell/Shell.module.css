@@ -62,3 +62,9 @@
 .wsTag > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .devMark { color: var(--accent2); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; font-weight: 600; }
 
+.wsCurrent { overflow-wrap: anywhere; color: var(--sub); font-size: var(--fs-sm); padding: 0 2px 10px; }
+.wsActions { max-height: min(270px, 34vh); overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.wsHeading { border-top: 1px solid var(--line); margin: 8px 0 4px; padding: 10px 2px 2px; color: var(--muted); font-size: var(--fs-xs); }
+.wsPath { text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wsPath small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); }
+@media (max-width: 1180px) { .wsTag { max-width: 110px; } }

@@ -25,6 +25,7 @@ export async function launch(
     /** 界面语言。null = 不固定：按真实流程来（上次用的语言、设置里切换），这时必须同时给 userData */
     locale?: string | null;
     workspace?: string;
+    restoreWorkspace?: boolean;
     /** 界面缓存文件夹（语言选择存在这里）：不碰开发版自己的 */
     userData?: string;
     /** 这条测试就是要让界面报错 */
@@ -37,7 +38,8 @@ export async function launch(
   if (!process.env.OTTO_E2E_FOREGROUND) env.OTTO_TEST_BACKGROUND = "1";
   if (opts.locale === null) delete env.OTTO_LOCALE;
   else env.OTTO_LOCALE = opts.locale ?? "zh-CN";
-  if (opts.userData) env.OTTO_USER_DATA = opts.userData;
+  env.OTTO_USER_DATA = opts.userData ?? mkdtempSync(join(tmpdir(), "otto-profile-"));
+  if (opts.restoreWorkspace) delete env.OTTO_WORKSPACE;
   // 测试实例不登记到真正的位置，不然这台电脑上的 otto 会看到它（cli/instances.py）
   const registry = mkdtempSync(join(tmpdir(), "otto-registry-"));
   env.OTTO_REGISTRY_DIR = registry;

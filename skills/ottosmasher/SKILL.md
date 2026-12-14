@@ -18,7 +18,7 @@ Try these in order:
 
 ## Start
 
-1. Run `otto status`. If the app is not running, run `otto open`.
+1. Run `otto status`. If the app is not running, run `otto open`. Honor an explicit workspace on both commands. Check the absolute path and pin it with `OTTO_WORKSPACE` or `--workspace` for all subsequent calls. Multiple workspaces of the same build require a choice. A desktop switch disconnects clients, so verify the path before resuming.
 2. Run `otto guide`: the overview, the ground rules and the list of skills. Read it before your first command.
 3. Read a skill only when your task matches its description in that list. Those skills are files in the workspace, and the user may have edited them.
 

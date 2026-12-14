@@ -388,8 +388,12 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ## 6. 用户可见存储布局（目录名一律英文）
 
+桌面端先看显式 `OTTO_WORKSPACE`，其次是该版本 Electron `userData/workspaces.json` 中上次成功启动的目录，首次启动使用下表默认值。主进程负责系统选目录、任务确认、关闭旧 Core、启动目标 Core、清空旧页面和重新登记实例。目标启动失败时尝试重新打开原工作区。恢复时找不到库会让用户选择，不自动重建缺失的库。
+
+`store/workspace_ops.py` 是主进程调用的离线文件操作。应用内复制在旧 Core 退出后持工作区锁，用 SQLite 在线备份和空目录暂存，最后发布 Data。库内媒体绝对路径随副本调整，外部素材保留原引用。不会复制缓存、暂存区、运行锁或 Agent 端点。开发诊断工具 `tools/clone-workspace` 仍按原路径引用原素材。
+
 ```
-<Workspace>/                         工作区：用户数据。源码运行 = 仓库内 dev-workspace/；发布版默认 ~/Documents/OttoSmasher Workspace/；OTTO_WORKSPACE 可改
+<Workspace>/                         初次默认目录：源码运行用仓库内 dev-workspace/，发布版用 ~/Documents/OttoSmasher Workspace/
 ├── Library/                         素材库：用户可见，不是缓存，不自动清理
 │   ├── Tracks/
 │   │   └── <作品 集数> [<id8>]/      每个原片一个目录，名字可读（建立时按作品与集数取名，之后不随改名移动）
@@ -666,6 +670,8 @@ Windows：`tools/package_win.py` 由云端构建，免安装文件夹 + ZIP，�
 定：**只在应用开着时**可用；撤销不了的操作要所有者在应用里确认；只做命令行、不做 MCP；说明书中英双语。
 
 ### 15.1 通道
+
+- CLI 按 `--workspace`、`OTTO_WORKSPACE`、同版本类型唯一运行工作区选择连接。多个同类工作区并存时要求显式指定。读取端点时核对登记路径，防止复制出来的端点连回原库。设置页的 Agent 开场白带当前库绝对路径。
 
 - Core 在 `serve`（即应用里真正运行）时开本机端点（`core/agent_link.py`，标准库 `multiprocessing.connection`）：macOS 套接字放系统临时目录
   `otto-<工作区哈希>.sock`（避开 104 字节路径上限），Windows 命名管道 `\\.\pipe\ottosmasher-<哈希>`；地址、pid、随机密钥写 `Data/agent-endpoint.json`（0600），关闭时删除。

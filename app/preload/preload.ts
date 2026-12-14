@@ -28,6 +28,10 @@ const player: PlayerApi = {
 };
 
 const api: OttoApi = {
+  workspace: {
+    list: () => ipcRenderer.invoke("workspace:list"),
+    switch: (action, recent) => ipcRenderer.invoke("workspace:switch", action, recent),
+  },
   core: {
     request: (method, params) => ipcRenderer.invoke("core:request", method, params ?? {}),
     onEvent(cb) {

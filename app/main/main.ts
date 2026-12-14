@@ -7,11 +7,12 @@ import { BrowserWindow, ClipboardItem, Menu, app, clipboard, dialog, ipcMain, na
 import en from "../renderer/i18n/locales/en.json";
 import zhCN from "../renderer/i18n/locales/zh-CN.json";
 import { PSEUDO, createT, englishPlurals } from "../shared/i18n";
-import type { CoreEvent, CoreStatus, OttoInfo } from "../shared/protocol";
+import type { CoreEvent, CoreStatus, OttoInfo, WorkspaceAction } from "../shared/protocol";
 import { type PickKind, type PickMode, needsChoice, pickProperties } from "./file-pick";
 import { CoreClient } from "./core-client";
 import { OTTO_SHIM_MARK, ensureOttoLink, ottoShim } from "./otto-link";
 import { resolvePaths } from "./paths";
+import { WorkspaceHistory, workspaceOperation, workspacePath } from "./workspaces";
 
 const paths = resolvePaths();
 // 界面语言：环境变量（测试）优先；否则上次用的语言，第一次跟随系统。工作区的设置 general.ui_language 打开后由界面告诉这里（app:setLanguage）。
@@ -70,13 +71,13 @@ if (paths.repo) {
   process.env.OTTO_RUBBERBAND = join(paths.resources, "bin", `rubberband${exe}`);
 }
 
-const core = new CoreClient({
-  python: paths.python,
-  workspace: paths.workspace,
-  supportDir: paths.supportDir,
-  dev: isDev,
-  cwd: paths.resources,
-});
+const history = new WorkspaceHistory(process.env.OTTO_REGISTRY_DIR && !process.env.OTTO_USER_DATA
+  ? join(process.env.OTTO_REGISTRY_DIR, "profile") : app.getPath("userData"));
+const defaultWorkspace = paths.workspace;
+function makeCore(workspace: string) {
+  return new CoreClient({ python: paths.python, workspace, supportDir: paths.supportDir, dev: isDev, cwd: paths.resources });
+}
+let core: CoreClient;
 
 function logDesktopEvent(kind: string, detail: Record<string, unknown>): void {
   // 规格 13 §13.5：桌面端事件（渲染进程崩溃、无响应）写进工作区日志
@@ -146,9 +147,20 @@ function createWindow(): BrowserWindow {
   win.webContents.on("will-navigate", (e, url) => {
     if (!devServer || !url.startsWith(devServer)) e.preventDefault();
   });
-  if (devServer) void win.loadURL(devServer);
-  else void win.loadFile(paths.rendererIndex);
+  win.on("close", (event) => { if (switching) event.preventDefault(); });
+  void loadRenderer(win);
   return win;
+}
+
+function loadRenderer(win: BrowserWindow, transition?: WorkspaceAction) {
+  // A separate document tears down mpv, timers and subscriptions while the old Core is still alive.
+  const query = transition ? { workspaceTransition: transition } : undefined;
+  if (devServer) {
+    const url = new URL(devServer);
+    if (transition) url.searchParams.set("workspaceTransition", transition);
+    return win.loadURL(url.href);
+  }
+  return win.loadFile(paths.rendererIndex, { query });
 }
 
 function installCsp(): void {
@@ -366,22 +378,145 @@ async function copyMedia(method: string, params: Record<string, unknown>) {
 ipcMain.handle("core:request", (e, method: string, params: Record<string, unknown>) => core.request(method, params ?? {}, e.sender.id));
 ipcMain.handle("core:status", () => core.status);
 ipcMain.handle("core:restart", async () => {
-  if (core.status.state === "ready") return;
+  if (switching || core.status.state === "ready" || core.status.state === "starting") return;
   core.start();
 });
-// 资料变化：发请求的那个窗口收到 own = true（自己的操作不提示“资料已更新”，P8 / L13）
-core.on("event", (ev: CoreEvent) => {
-  if (ev.origin === undefined) return broadcast("core:event", ev);
-  const { origin, ...rest } = ev;
-  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("core:event", { ...rest, own: w.webContents.id === origin });
-});
-core.on("status", (st: CoreStatus) => broadcast("core:status", st));
-core.on("unexpected-exit", (code) => logDesktopEvent("core-exited", { code }));
-
+// Each window talks to exactly one Core. Do not deliver a new library to an old renderer.
+let switching = false;
 let quitting = false;
+
+function rememberWorkspace() {
+  try {
+    history.remember(paths.workspace);
+  } catch (error) {
+    logDesktopEvent("workspace-history-failed", { error: String(error) });
+    void dialog.showMessageBox({ type: "warning", message: t("workspace.historyFailed"), detail: String(error) });
+  }
+}
+
+function connectCore(client: CoreClient) {
+  client.on("event", (ev: CoreEvent) => {
+    if (core !== client) return;
+    if (ev.origin === undefined) return broadcast("core:event", ev);
+    const { origin, ...rest } = ev;
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send("core:event", { ...rest, own: w.webContents.id === origin });
+  });
+  client.on("status", (st: CoreStatus) => {
+    if (client !== core) return;
+    if (st.state === "ready") {
+      rememberWorkspace();
+      registerInstance();
+    }
+    broadcast("core:status", st);
+  });
+  client.on("unexpected-exit", (code) => logDesktopEvent("core-exited", { code }));
+}
+
+async function checkFolder(action: "empty" | "open" | "new" | "copy", target: string) {
+  const result = await workspaceOperation(paths, action, target);
+  if (result.error) {
+    const message = result.error === "workspace-locked" ? t("error.workspace-locked", { path: target }) : t(`workspace.${result.error}`);
+    throw new Error([message, result.detail].filter(Boolean).join("\n"));
+  }
+}
+
+async function selectWorkspace(win: BrowserWindow, action: WorkspaceAction, recent?: string) {
+  if (action === "recent") return recent && history.list().includes(recent) ? recent : null;
+  if (action !== "open" && action !== "new" && action !== "copy") return null;
+  const result = await dialog.showOpenDialog(win, {
+    title: t(`workspace.pick.${action}`),
+    buttonLabel: t(`workspace.${action}`),
+    properties: action === "open" ? ["openDirectory"] : ["openDirectory", "createDirectory"],
+  });
+  return result.canceled ? null : result.filePaths[0];
+}
+
+async function switchWorkspace(win: BrowserWindow, action: WorkspaceAction, target: string) {
+  const original = paths.workspace;
+  const make = action === "new" || action === "copy";
+  if (!make && workspacePath(original) === target) return;
+  await checkFolder(make ? "empty" : "open", target);
+  if (action === "copy" && core.status.state !== "ready") throw new Error(t("workspace.copyUnavailable"));
+  const jobs = await core.request<{ active: number }>("app.prepareQuit");
+  const active = jobs.ok ? jobs.r.active : 0;
+  const detail = [target, action === "copy" ? t("workspace.copyInfo") : "", t("workspace.unsaved"),
+    active ? t("workspace.active", { n: active }) : ""].filter(Boolean).join("\n\n");
+  const confirm = await dialog.showMessageBox(win, {
+    type: active ? "warning" : "question",
+    message: t(`workspace.confirm.${make ? action : "open"}`),
+    detail, buttons: [t(active ? "workspace.cancelSwitch" : "workspace.proceed"), t("common.cancel")],
+    cancelId: 1, defaultId: active ? 1 : 0,
+  });
+  if (confirm.response !== 0) return;
+  const latest = await core.request<{ active: number }>("app.prepareQuit");
+  if (latest.ok && latest.r.active > active) throw new Error(t("workspace.jobsChanged"));
+
+  if (action === "new") await checkFolder("new", target);
+  await loadRenderer(win, action);
+  unregisterInstance();
+  await core.stop(true);
+  let next: CoreClient | undefined;
+  try {
+    if (action === "copy") await checkFolder("copy", target);
+    next = makeCore(target);
+    const status = await startCandidate(next);
+    if (status.state !== "ready") {
+      const error = status.error;
+      throw new Error(error ? t(`error.${error.code}`, error.args as Record<string, string | number>) : t("core.exited"));
+    }
+    paths.workspace = target;
+    core = next;
+    connectCore(core);
+    rememberWorkspace();
+    registerInstance();
+  } catch (error) {
+    await next?.stop(true);
+    core = makeCore(original);
+    connectCore(core);
+    core.start();
+    throw error;
+  } finally {
+    await loadRenderer(win);
+  }
+}
+
+function startCandidate(client: CoreClient): Promise<CoreStatus> {
+  return new Promise((resolve) => {
+    const onStatus = (status: CoreStatus) => {
+      if (status.state === "starting") return;
+      client.off("status", onStatus);
+      resolve(status);
+    };
+    client.on("status", onStatus);
+    client.start();
+  });
+}
+
+ipcMain.handle("workspace:list", () => ({
+  current: paths.workspace, recent: history.list().filter((p) => p !== paths.workspace),
+}));
+ipcMain.handle("workspace:switch", async (event, action: WorkspaceAction, recent?: string) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || switching || quitting || core.status.state === "starting") return;
+  switching = true;
+  let selected: string | null | undefined;
+  try {
+    selected = await selectWorkspace(win, action, recent);
+    if (selected) await switchWorkspace(win, action, workspacePath(selected));
+  } catch (err) {
+    await dialog.showMessageBox(win, {
+      type: "error", message: t("workspace.failed"),
+      detail: [selected, err instanceof Error ? err.message : String(err)].filter(Boolean).join("\n"),
+    });
+  } finally {
+    switching = false;
+  }
+});
+
 app.on("before-quit", (e) => {
-  if (quitting) return;
+  if (quitting || !core) return;
   e.preventDefault();
+  if (switching) return;
   void (async () => {
     let cancel = true;
     const r = await core.request<{ active: number }>("app.prepareQuit");
@@ -406,7 +541,7 @@ app.on("before-quit", (e) => {
   })();
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Windows 上 Electron 默认在窗口顶部放一条 File / Edit / View 菜单；应用的操作都在界面里，不要它（macOS 的菜单在系统栏，保留）
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
   // 开发期 Dock 图标用所有者的 logo（发布版的 .icns/.ico 在阶段 10 生成）
@@ -416,8 +551,35 @@ app.whenReady().then(() => {
   }
   loadLocale();
   installCsp();
+  const saved = !process.env.OTTO_WORKSPACE && history.list()[0];
+  if (saved) {
+    try {
+      await checkFolder("open", saved);
+      paths.workspace = saved;
+    } catch (error) {
+      const result = await dialog.showMessageBox({
+        type: "warning", message: t("workspace.restoreFailed"),
+        detail: [saved, error instanceof Error ? error.message : String(error), defaultWorkspace].join("\n"),
+        buttons: [t("workspace.default"), t("workspace.open"), t("workspace.quit")], cancelId: 2, defaultId: 1,
+      });
+      if (result.response === 2) return app.quit();
+      if (result.response === 1) {
+        const picked = await dialog.showOpenDialog({ properties: ["openDirectory"] });
+        if (picked.canceled || !picked.filePaths[0]) return app.quit();
+        try {
+          await checkFolder("open", picked.filePaths[0]);
+          paths.workspace = picked.filePaths[0];
+        } catch (e) {
+          dialog.showErrorBox(t("workspace.failed"), String(e));
+          return app.quit();
+        }
+      }
+    }
+  }
+  paths.workspace = resolve(paths.workspace);
   autoInstallOtto();
-  registerInstance();
+  core = makeCore(paths.workspace);
+  connectCore(core);
   core.start();
   createWindow();
   app.on("activate", () => {

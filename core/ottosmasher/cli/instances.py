@@ -15,6 +15,7 @@ from typing import Any
 
 from .. import resources
 from ..core import agent_link
+from ..core.errors import CoreError
 
 
 def registry_dir() -> Path:
@@ -52,12 +53,12 @@ def running() -> list[dict[str, Any]]:
 
 
 def workspace_of_running() -> Path | None:
-    """没指定工作区时用哪个：同一种应用里默认工作区优先，其次最新启动的；没有同一种的就不猜。"""
-    mine = [Path(i["workspace"]) for i in running() if i.get("build") == build() and i.get("workspace")]
-    if not mine:
-        return None
-    default = resources.default_workspace()
-    return default if default in mine else mine[0]
+    """多个同类实例时，要求明确指定路径，避免把编辑提交给另一份库。"""
+    mine = {Path(i["workspace"]) for i in running() if i.get("build") == build() and i.get("workspace")}
+    if len(mine) > 1:
+        paths = ", ".join(sorted(map(str, mine)))
+        raise CoreError("agent-link-failed", reason=f"Multiple workspaces are open. Specify --workspace or OTTO_WORKSPACE: {paths}")
+    return next(iter(mine), None)
 
 
 def app_location() -> Path:
