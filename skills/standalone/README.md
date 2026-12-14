@@ -1,6 +1,6 @@
 # 音 MAD 素材预处理 skills
 
-两个独立的 [Agent Skills](https://agentskills.io/specification)，给番剧这类日语语音素材做预处理。不需要安装任何软件，能运行命令的 agent（Claude Code、Codex 等）都能用。
+两个独立的 [Agent Skills](https://agentskills.io/specification)，给番剧这类日语语音素材做预处理。可独立于 OttoSmasher 使用，能运行命令的 agent（Claude Code、Codex 等）都能用。
 
 | Skill | 做什么 |
 |---|---|
@@ -13,7 +13,7 @@
 
 ## 需要什么
 
-- **查看音频的工具：** 比如 [audio-mcp](https://pypi.org/project/audio-mcp/)。没有听觉的 agent 全靠它判断声音。
+- 有音频输入时优先原生听辨。收不到音频时可用转写或测量初筛，保留待听项。[audio-mcp](https://pypi.org/project/audio-mcp/) 仅按需辅助。
 - **ffmpeg。**
 - **强制对齐器：** `preparing-subtitles` 要用。这些数字是用 [pydomino](https://github.com/DwangoMediaVillage/pydomino) 测的，只支持日语。
 - **分离好的人声：** 推荐先分离，比如用 PyMSS Studio。

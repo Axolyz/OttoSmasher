@@ -108,6 +108,7 @@ def test_join_lines_numbers_morae_and_words_across_lines():
 def test_agent_skills_command_seeds_the_workspace_folder(core):
     r = call(core, "agent.skills", lang="en")
     assert r["ok"], r
+    assert "playbook" not in r["r"]
     names = {x["name"] for x in r["r"]["skills"]}
     assert {"preparing-subtitles", "finding-op-ed"} <= names and r["r"]["path"].endswith("skills")
     assert all(x["builtin"] and x["update"] == [] and x["description"] for x in r["r"]["skills"])

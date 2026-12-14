@@ -49,6 +49,8 @@ OP/ED 类型可在 `options` 中显式指定：`{"opedConfirm": [{"index": 0, "k
 
 ## 检查一集的台词边界
 
+先只运行第一条扫描。后面三条分别用于显式指定混音、恢复默认轨、登记实际听过的行，按需单独使用。听辨路径见 `otto guide audio`。
+
 ```sh
 otto call subtitleQuality.scan '{"sourceId":"SOURCE","level":"normal"}'
 otto call subtitleQuality.configure '{"sourceId":"SOURCE","mixId":"STREAM_ASSET"}'
@@ -99,7 +101,7 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
 - 默认人声 / 音效轨必须盖住整个原素材，局部声部不能当默认轨。但需要指定音轨的地方都能直接给它：
   `speech.preview` / `speech.submit` 加 `"assetId"` 就用那条轨分析（只分析落在它范围里的段），`samples.create`、`exports.wav`、原始能力也都收 `assetId`。
 - 音素按组保存。音频流和回导成品分别分析。每个版本归 `measuredOn` 的测量轨。`assets.deletePreview` 和 `assets.unused` 提供 `activeGroups` 和 `manualVersions`。`assets.delete` 会同时删除该轨的音素版本，其他轨的历史版本仍需显式采用。
-- 库内改轴先用 `edits.preview`。`alignmentImpacts` 给出 `runId`、`manual` 和改后的 `review`。编辑不会切换或停用音素。提交 `edits.apply` 时将 `alignmentVersions` 原样带回同一条操作，同时保留段的 `version`。冲突时重新读取再判断。外部字幕文件不改。
+- 质检改轴用上面的 `subtitleQuality.preview` 和 `subtitleQuality.apply`。单独改文字等常规编辑先用 `edits.preview`。`alignmentImpacts` 给出 `runId`、`manual` 和改后的 `review`。编辑不会切换或停用音素。提交 `edits.apply` 时将 `alignmentVersions` 原样带回同一条操作，同时保留段的 `version`。冲突时重新读取再判断。外部字幕文件不改。
 - 一个文件有多条流时，查看 `assets.tracks`，按实际配音选择测量轨。
 
 ## 任务与队列

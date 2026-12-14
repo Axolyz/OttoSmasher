@@ -1,27 +1,21 @@
 # 核对与收尾
 
-## 理解当前字幕
+## 库内先查覆盖
 
-先读原文及有关样式／轨道信息，选几段对照声音，弄清当前来源怎样表示名字、换人、读音和音效。cleaning.md 列了一些常见写法，可以从那里开始，再补上这份字幕特有的形式。
+按 `otto guide prepare` 对每集调用 `subtitleQuality.scan`，记录 sourceId 和实际检测的 assetId。修改后重新查。分开报告三项。
 
-需要统计或收集候选时，根据观察写临时脚本。遇到暂时读不懂的写法，留出来结合上下文再看，随后调整统计办法。最终产物可用应用的解析规则检查。
+- **检测覆盖**。核对 timelineChecked、audioChecked 与 totalEndpoints。仅 ready 且两项齐全才表示端点检测完成。empty 表示没有台词，waiting 等默认人声，pending 等测量，partial 有未测端点，failed 记录错误。必要时重查。仅在明确选择原混音时用 `subtitleQuality.configure`，不要静默切轨。
+- **范围内已听**。rows 含全部台词，按每行 selected 取队列，汇总 selectedListened / selected。strong、normal、wide 从严到宽，wide 包括弱疑点。完全位于同一个 OP/ED 内的句子默认收起，跨界句保留。逐句全听用 level 为 all 且 includeOped 为 true。
+- **全集疑点**。flagged 为全部疑点句数，remaining 为其中未听句数。已听不消除疑点。按 `references/retiming.md` 保留或修正，另记听过仍待定的问题。
 
-库内任务在修改前后都读 `subtitleQuality.scan`。先核对检测轨和两类端点覆盖，再查本档疑点，抽查未报警处。只对已听的行提交 `subtitleQuality.listened`。分别报告覆盖、当前范围已听及全片未听的疑点。缺轨、失败或端点未测要明确列出。参数见 `otto guide prepare`。
+## 听审与查漏
 
-精校预览检查 `affected` 里的邻句、新增重叠和手修影响。每次提交后重新扫描本句及邻句，复验失败时报告已经提交的 editId，避免重复移动。已听只针对听过的原始依据，不能把预览当作新轴的听审记录。
+用 `exports.wav` 取整句及邻句，保留 mapping。相邻窗口可合并，记录每个片段对应的台词 ID、原片秒和试听文件秒。按 `otto guide audio` 核实实际听到的内容。只把确实听过的行的非空 token 交给 `subtitleQuality.listened`。依据变动后重新读、重新听，不能给新 token 沿用旧判断。
 
-整句处于同一个片头片尾区间时，行的 `oped` 为 OP 或 ED，默认不进 `selected`，跨界句照常筛选。要听完整一集，给 `subtitleQuality.scan` 同时传 `level: "all"` 和 `includeOped: true`。展开不影响检测覆盖和全集疑点。
+端点检查无法发现全部漏句。需要查漏时另查字幕空档的人声活动和已有台词中的叠声。联听前后文，区分漏句、邻句拖尾、呼吸和背景声。保留能确认的短促感叹，无法辨认的内容记录区间和疑问。逐句听过也不能宣称查完所有空档。
 
-## 按选定精度核对
+## 写后复查与导入前验收
 
-检查句子首尾、先后换人及重叠，也看看没有静音间隙的相邻发言。筛查办法和阈值根据素材选择；精细档核完发现的全部可疑项，并按场景抽查其他条目。
+提交后复查改句及邻句。复验失败时保留 editId，避免重复提交。对 review 为 text 或 timing 的音素按需补算。在 `speech.groups` 查版本，用 `speech.switchHead` 采用经核实的结果。遇到 linked 时对照 segmentIds 中所有台词。boundaryFit 为 extended 时核对新增范围。
 
-用 `exports.wav` 取得完整句子及足够上下文，保留 mapping，再用 audio-mcp 看曲线、核内容。边缘声音的归属不清时扩大上下文，需要时加对齐或声纹。轮次已经清楚、名字还未知的，可以先拆开，分别保留已知身份。
-
-长任务记下输入版本、实际覆盖、处理决定和未决项，形式以方便继续工作为准。每项核过后留下简短结论和必要的证据位置。
-
-## 写回并检查结果
-
-库内校对按版本用 `edits.apply` 写回。检查 `review` 为 `text` 或 `timing` 的项目，按需补算。在 `speech.groups` 查版本，用 `speech.switchHead` 采用经核实的结果。遇到 `linked` 时对照 `segmentIds` 中的所有台词，避免把沿用的发音当成漏句。`boundaryFit` 为 `extended` 时核对新增范围是否漏音。若单独在导入前准备字幕，用 `subtitles.parse` 核对最终说话人、问题、OP/ED 配对，再检查重叠、覆盖和姓名一致性。
-
-查看逐项分析结果，刷新受修订影响的部分。输入或编排有变化时一起更新相关记录。收尾汇报实际检查的范围、保存的结果和仍待确认的条目。
+单独准备文件时，先从原文、样式和声音弄清名字、换人、读音和音效写法。用 `subtitles.parse` 查格式、说话人、问题和 OP/ED 配对，再核对重叠、覆盖和姓名一致性。汇报实际产物、核验范围和未决项。

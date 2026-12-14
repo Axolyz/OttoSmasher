@@ -1,41 +1,31 @@
 ---
 name: preparing-subtitles
-description: "为 OttoSmasher 准备字幕：清洗文字、修正时间、拆开两人条目、用声纹标说话人，或者在没有字幕时生成带时间的字幕。用于字幕杂乱、中日双语、CC 字幕、段的时间不准、要标说话人，或素材没有字幕时。字幕已经干净就不需要。"
+description: "为 OttoSmasher 准备字幕或质检库内台词。用于整季或单句校轴、查漏、拆分换人、标说话人，也可在明确需要时整理导入前的字幕文件。"
 ---
 
-# 准备字幕
+# 字幕质检与准备
 
-目标：每个视频一个完全同名的 UTF-8 `.srt`，每条写一个人连续说出口的话，时间准确；同时发言可重叠，未知名字留空。应用怎么读字幕见 `otto guide prepare`。下面的路径都相对于这个 skill 的文件夹。
+先看 `otto guide prepare`。已经入库就读库内台词，外部文件保持原样。未入库时先确认任务是否包含导入。只做用户指定的部分，文字已确认就保留原文。下列路径相对于这个技能。
 
-留空时区分尚未处理与处理后仍不确定；尚未处理的说话人标注属于未完成的工作。
+## 听辨与范围
 
-如果任务是校对已经入库的台词，直接从 `subtitleQuality.scan` 开始，按 `references/verification.md` 核对覆盖。只改库内台词，跳过下面的文件制作和导入步骤。
+按 `otto guide audio` 用短片确认本次会话的输入。优先原生听辨，听整句与邻句，再核局部。单模态或收不到音频时继续检查、整理证据和待听片段，不能用转写或测量冒充听过，也不凭数字自行改轴。
 
-库内微调按 `references/retiming.md` 先调用 `subtitleQuality.preview`，听审确认后用 `subtitleQuality.apply` 提交。
+按 `otto guide workflow` 沿用商定精度。快速查明显问题，标准全范围筛查、重点听审并抽查其他场景，精细核完所有可疑边界、换人和重叠，再抽查正常处。全量逐句听辨另按要求执行。精度决定听审投入，应用仍检测整集。
 
-## 范围与精度
+## 库内校对
 
-沿用用户要求和适用偏好；精度还没定时，按 `otto guide workflow` 问一次快速／标准／精细。这会决定核验范围和投入，细节见 `references/verification.md`。
+1. 按集调用 `subtitleQuality.scan`，按 `references/verification.md` 核对检测轨、覆盖和当前范围。已有检查直接复用，跳过旧的本地边界筛查脚本。对不确定的整体错位保留疑点，其他区间继续。
+2. 把接话两侧、疑似漏句、说话人冲突并到同一次听审。按 `references/retiming.md` 对照原句和草稿，先 `subtitleQuality.preview`，获授权且听审确认后才 `subtitleQuality.apply`。改文字、补句和改轴分别处理。
+3. 重读受影响的句子与邻句。只对实际听过的当前依据调用 `subtitleQuality.listened`。按集交接已完成范围、修改和未决项。
 
-- **快速**：清格式、查明显偏移，核对代表片段。
-- **标准**：全范围筛查，核重点疑点，再抽查其他场景。
-- **精细**：逐项核完全部可疑起止、换人和重叠，抽查正常场景；也可追加逐句全检。
+## 导入前整理
 
-## 推荐顺序
+需要清晰人声时先用 `tracks.separatedVocals` 查已有结果。按约定分离，只有明确要设置默认时才用 `tracks.defaultFromSeparation`。改外部文件前保留原件，已有备份不覆盖。
 
-做完整流程时，放在同一轮做完，最后只产出一份字幕，因为后面的步骤依赖前面的结果。下面是参考路线，工具和顺序可按素材调整：
+核对版本偏移、清文字、拆分先后换人，再按需核对时间和声纹。保留同时发声，区分未处理和听后仍未知的身份。需要 SRT 时保存为视频同名 UTF-8 文件，按 `references/verification.md` 验收。约定导入时只导入一次，后续修订在库内完成。
 
-1. 约定的处理需要清晰人声时，复用已有的人声，缺失时再分离。
-2. 核对这个版本的时间轴，修正整体偏移，并按约定精度检查句子首尾，因为对齐要求窗口离语音足够近。读 `references/retiming.md`。
-3. 把文字洗到只剩说出口的话，因为它就是对齐用的文字。读 `references/cleaning.md`。
-4. 给说话人标注做体检。读 `references/cleaning.md`。
-5. 拆开先后换人的条目，因为声纹要求每段只有一个人。换人确定后可以先拆，名字稍后补。读 `references/cleaning.md`。
-6. 对拆好的句子算声纹，标上说话人。读 `references/speakers.md`。
-7. 写成一份最终字幕，检查后按约定保存；需要写入 Otto 时只导入一次。之后重新导入不会更新没变的段的说话人；后续小修正可直接编辑已有段。
-
-## 如果只要其中一部分
-
-只读任务需要的部分：
+## 按需查阅
 
 | 任务 | 读 |
 |---|---|
@@ -44,9 +34,3 @@ description: "为 OttoSmasher 准备字幕：清洗文字、修正时间、拆�
 | 字幕来自别的版本 | `references/cleaning.md`（“核对这个版本的时间轴”） |
 | 标每句是谁说的 | `references/cleaning.md`（标注体检），再读 `references/speakers.md` |
 | 给没有字幕的素材做字幕 | `references/no-subtitles.md` |
-
-## 开工前
-
-1. 用 `tracks.separatedVocals {"sourceIds"}` 查已有的人声并直接用。需要在 Otto 中使用默认轨时，用 `tracks.defaultFromSeparation` 设好。约定的处理需要清晰人声而目前没有时，再分离。
-2. 按总览的要求检查音频工具，接法见 `otto guide audio`。
-3. 改字幕前都留一份 `backup_` 原件。同名的 `.ass` 可以留着。

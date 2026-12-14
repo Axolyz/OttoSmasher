@@ -68,7 +68,6 @@ export interface AgentSkill {
 
 export interface AgentSkills {
   path: string;
-  playbook: string;
   skills: AgentSkill[];
 }
 

@@ -19,7 +19,7 @@ Use VAD for candidate timing, then decide sentence breaks and check content and 
 3. **Run ASR per piece.** Start from the VAD windows, include context and refine the sentence boundaries.
 4. **Merge into sentences.** Join pieces into complete sentences, one person's continuous speech per cue. Merging changes only boundaries and grouping; do not rewrite the recognized words along the way.
 5. **Flag low-confidence parts.** For example, words the tool marks as uncertain, very short pieces, places where the meaning does not connect, and places where people may overlap. List them for the user with times and reasons. Review these at the chosen precision and ask the user about unresolved identities or decisions.
-6. **Write back.** Write a UTF-8 `.srt` with the same name as the video, then bring it into the app as the last section of `references/cleaning.md` describes.
+6. **Write back.** For file output use UTF-8 `.srt` with the video basename. Only import if requested, following the last section of `references/cleaning.md`.
 
 For the limits of transcripts, see `otto guide combine`: high-pitched exclamations and crowd chanting are easily missed, and a prompt can produce text nobody said.
 

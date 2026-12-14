@@ -172,7 +172,7 @@ core/
     jobs/                任务进程入口（worker.py 按任务种类分发）
     store/               db.py（连接、迁移、备份）、migrations/（只增不改）、workspace.py（工作区布局与锁）
     platform/            进程组 / 作业对象
-    cli/                 命令行 otto：main.py、client.py、skills.py、guide/（说明书、内置 skill、playbook 模板）
+    cli/                 命令行 otto：main.py、client.py、skills.py、guide/（说明书、内置 skill）
     resources.py         “仓库还是 Resources”的统一判断（源码运行 / 发布版）
   tests/                 unit/、integration/（真实进程与模型；带 OTTO_FIXTURES 时跑真实素材）、perf/（3 万条合成库）
 e2e/                     Playwright 驱动 Electron 的端到端测试（含伪语言、发布包冒烟）
@@ -403,7 +403,6 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 │   └── REAPER/
 │       └── 2026-10-05/              REAPER 原声 WAV、交接清单、.RTrackTemplate（试验）
 ├── Models/                          可选：用户放置或下载的模型权重（pydomino/ tsqyomi/ features/ flatten/）；有同名文件时优先于随包的模型
-├── Agent/playbook.md                 可选：所有者给 agent 的约定（§15.5）
 └── Data/                            应用数据（不给用户直接改）
     ├── library.sqlite3              数据库（WAL）
     ├── Measurements/                F0 帧、音高索引（永不当缓存删）
@@ -693,24 +692,24 @@ Windows：`tools/package_win.py` 由云端构建，免安装文件夹 + ZIP，�
 
 - `docs/api/commands.json`（目录版本 3：每条带 `layer`）：命令（作用类别、danger、参数与返回 Schema）、**事件**（`api/events.py`：名称 + 负载 Schema；测试扫描源码里的 `emit` 检查登记齐全）、错误码表。
 - 命令行 `otto`（`core/ottosmasher/cli/`；开发期 `tools/otto` / `tools/otto.cmd`；发布包里是 `Contents/Resources/bin/otto`）：`status`、`commands`、`describe`、`errors`、`call`（`--wait` 跟到任务 / 检索 / 视频导出结束）、
-  `wait`、`events`、`run`（用应用的 Python 跑 agent 自己的脚本，`LinkClient.from_env()` 取工作区与会话）、`guide`、`session`、`setup`（`playbook` / `skills` / `audio`）。stdout 只写 JSON；退出码 0 成功 / 1 业务错误 / 2 用法、连接、参数 / 3 所有者拒绝或超时。导出文件名的固定词取界面同一组文案。
-- agent 通过 `otto`／`LinkClient` 经本地端点调用 Otto Core；外部音频工具通过 agent 宿主的 MCP 功能接入。Otto 提供音频导出及时间映射，宿主管理音频工具的连接和依赖。
+  `wait`、`events`、`run`（用应用的 Python 跑 agent 自己的脚本，`LinkClient.from_env()` 取工作区与会话）、`guide`、`session`、`setup`（`skills` / `audio`）。stdout 只写 JSON；退出码 0 成功 / 1 业务错误 / 2 用法、连接、参数 / 3 所有者拒绝或超时。导出文件名的固定词取界面同一组文案。
+- agent 通过 `otto`／`LinkClient` 经本地端点调用 Otto Core；优先通过宿主将实际音频送入模型，按需接入外部测量工具。Otto 提供音频导出及时间映射，宿主管理音频工具的连接和依赖。
 - `LinkClient.from_env()` 优先用 OTTO_WORKSPACE，未设置时复用 CLI 的同种运行实例发现规则；工作区名称和路径由运行实例提供。
 - 返回形状沿用命令目录：speech.align 直接返回 JobSummary，separation.submit 的摘要位于 job 字段，sources.prep 是七个各含 ok 的顶层项。CLI JSON 中的二进制为 base64，Python 客户端为 bytes。
 - 轻量读取：`jobs.summaries` 分页返回无大结果的任务与同通道排队数，`jobs.get` 取完整单项；`samples.metrics` 只读带有效性状态的声学缓存；创建物按已有 actor_session 查询。拉平沿用原 open / estimate / submit / submitBatch，任务脚本可组合这些命令。
 - 为外部调用挪进 Core 的业务（原来在界面里拼）：`tracks.setDefault`、`tracks.setRole`、`visuals.bind`。语音检索查询的默认值 Core 本来就有（`parse_query`），没有挪。
 
-### 15.5 agent 的说明（三处，所有者 2026-11-04）
+### 15.5 agent 的说明书与技能
 
 - **说明书** `core/ottosmasher/cli/guide/reference/`（`otto guide --lang en|zh-CN`，中英双语；中文在 `zh-CN/`）：只讲怎么正确操作应用——对象、命令、应用会怎样、硬规定。随版本走，测试核对提到的命令存在、示例参数合法。
 - **skill** `guide/skills/{en,zh-CN}/<名字>/` 加 `guide/skills/common/<名字>/`（语言无关的文件，如 `scripts/speaker_embed.py`）：不确定的流程，格式是 Agent Skills。`cli/skills.py` 把它们同步到 `<工作区>/Agent/skills/`，清单是其中的 `.otto-skills.json`（语言、每个文件装入时和提示过的哈希）。更新规则见 DECISIONS §12。
   `otto status`、`otto guide`、设置 › 命令行与 agent（`agent.skills`）都会同步。`otto guide` 末尾列出每个 skill 的名字、用途和路径，agent 用到时才读全文。`otto setup skills` 同步并列出 skill 里提到、应用已没有的命令。`otto guide notes` 是旧名字的别名。
   带外部模型依赖的脚本由 agent 用自己的环境跑（PEP 723 内联依赖，`uv run`）；依赖应用包的机械助手用 `otto run` 的 Python 客户端连接 Core，不在 Core 或界面主进程中执行。字幕统计和核验方法由 agent 根据当前来源选择。测试核对两种语言逐节对应、符合规范、提到的命令存在，以及不需要模型的那部分脚本。
-- **用户的约定** `<工作区>/Agent/playbook.md`（`otto guide playbook`；`otto setup playbook` 从 `guide/playbook/<lang>.md` 模板生成）：优先于 skill，改不了说明书的硬规定。
+- 个人偏好由用户选择的宿主管理。0.3.0 移除内置 Playbook，旧约定文件留在原处，应用不再读取。
 - 交付（所有者 2026-10-30）：仓库托管 `skills/ottosmasher/SKILL.md`——只是入口（怎么找到 otto、先看 `otto guide`），不抄说明书正文，所以不会过期；
   可选，想装时 agent 按自己工具的方式装到**项目级**（不装全局，避免污染别的项目的 skill 列表）。设置 › 命令行与 agent 显示 otto 的位置、手动重装 otto 和「复制给 agent 的开场白」（让 agent 先跑 `otto status`、`otto guide`，不用下载）。
   发布版启动时自动安装 otto（`app/main/otto-link.ts`；macOS 是 `~/.local/bin/otto` 链接，Windows 是 `WindowsApps/otto.cmd` 转发脚本），运行中的应用登记到 `Application Support/OttoSmasher/instances/<pid>.json`（`cli/instances.py` 读；`otto open` 打开应用）。
-  `otto status` 的 `environment` 报 otto 的位置、模型、PyMSS Studio、有没有 playbook、skill 与待合并的新版本，并给出 `hints`；`otto setup audio` 只打印接 audio-mcp 的命令 / 配置。
+  `otto status` 的 `environment` 报 otto 的位置、模型、PyMSS Studio、skill 与待合并的新版本，并给出 `hints`；`otto setup audio` 只打印接 audio-mcp 的命令 / 配置。
 - `otto session`：分页收齐本会话摘要任务，另列修改摘要及新建采样／资产数量与最近 ID，长任务之后接着干用；`--details` 才取完整任务。`wait` 默认静默，`--progress` 输出进度，最终结果保持完整格式。
 
 ### 15.6 两层命令与引擎边界（所有者 2026-10-30）

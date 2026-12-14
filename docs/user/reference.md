@@ -223,5 +223,5 @@ character:京子 AND NOT topic:game
 |---|---|
 | `Library/` | 生成的音轨、导出的 WAV 和视频、REAPER 文件，可以在文件管理器里使用 |
 | `Models/` | 模型 |
-| `Agent/` | 你的 agent 约定（`playbook.md`）和 skill（`skills/`），可以直接改 |
+| `Agent/skills/` | agent 按任务选读的技能，可以直接改 |
 | `Data/` | 数据库与缓存，不要手动改 |

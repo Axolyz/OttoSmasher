@@ -64,8 +64,8 @@
 `♪～` / `～♪` 也会标插入曲和卡拉 OK 场景，所以正确的字幕也可能报 OP/ED 错误，例如配出三对，或者有一个落单的结尾标记。
 真正的 OP、ED 留着。其他音乐改写成音效行，例如 `（音楽）`。音效提示最长 120 秒，更长的拆成首尾相接的几条。
 
-## 放回应用
+## 仅在明确要求导入时放回应用
 
 1. 用 `subtitles.parse {"path", "duration"}` 检查文件。看 `speakers`（出现台词片段、读音或奇怪的名字，说明括号没清干净）、`withheld` 为真的条目（有标注但没记）、`problems`、`oped`。
 2. 已登记的原素材运行 `sources.rescan --wait`，再到 `sources.list` 确认 `subtitle_path`。手动选过字幕的原素材不会自动换，要换就用 `edits.apply`（实体 `source`，字段 `subtitle_path`）。
-3. 按 `otto guide prepare` 导入。时间和文字都没变的段不会更新说话人，要从头来就先运行 `subtitles.clear`。
+3. 按 `otto guide prepare` 显式导入。时间和文字都没变的段不会更新说话人。已有台词直接按版本编辑，勿清空重导。

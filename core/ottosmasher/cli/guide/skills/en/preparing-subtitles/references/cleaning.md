@@ -64,8 +64,8 @@ A transcript can miss words or invent them (see `otto guide combine`). When it d
 `♪～` / `～♪` also mark insert songs and karaoke scenes, so a correct subtitle file can report OP/ED errors, such as three pairs or an unpaired end mark.
 Keep the real OP and ED pairs. Rewrite other music as a sound line such as `（音楽）`. A sound hint is limited to 120 s, so split a longer one into consecutive cues.
 
-## Bring it into the app
+## Import only when requested
 
 1. Check the file with `subtitles.parse {"path", "duration"}`. Look at `speakers` (pieces of speech, readings or odd names mean brackets are left), cues with `withheld` true (labels present but not recorded), `problems`, and `oped`.
 2. For registered sources, run `sources.rescan --wait`, then confirm `subtitle_path` in `sources.list`. A source whose subtitle was chosen by hand keeps that choice; change it with `edits.apply` (entity `source`, field `subtitle_path`).
-3. Import as `otto guide prepare` describes. An existing segment with unchanged time and text keeps its old speakers; run `subtitles.clear` first to start over.
+3. Follow `otto guide prepare` for explicit import. Unchanged timing and text keep the existing speakers. Correct existing lines with versioned edits and avoid clearing and reimporting.

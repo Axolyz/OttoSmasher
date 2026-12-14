@@ -52,6 +52,8 @@ Set an OP/ED kind explicitly through `options`: `{"opedConfirm": [{"index": 0, "
 
 ## Checking one source for timing issues
 
+Start with the scan only. The remaining examples are separate actions for choosing the mix, restoring the default track or recording actual listening. See `otto guide audio`.
+
 ```sh
 otto call subtitleQuality.scan '{"sourceId":"SOURCE","level":"normal"}'
 otto call subtitleQuality.configure '{"sourceId":"SOURCE","mixId":"STREAM_ASSET"}'
@@ -104,7 +106,7 @@ In the `speech` item, segments that failed because their text has nothing to pro
 - The default vocal / sfx track must cover the whole source, so a partial stem cannot be the default. But wherever a track can be named, you can pass it:
   `speech.preview` / `speech.submit` with `"assetId"` analyse on that track (only segments inside its range), and `samples.create`, `exports.wav` and the primitives take an `assetId` too.
 - Phoneme groups use source time. Analyze each audio stream and re-import separately. Each version belongs to its `measuredOn` track. Check `activeGroups` and `manualVersions` in `assets.deletePreview` or `assets.unused`. `assets.delete` also removes versions measured on the deleted tracks. Versions on other tracks remain available for explicit adoption.
-- Preview library retiming with `edits.preview`. Inspect `runId`, `manual` and `review` in `alignmentImpacts`. Caption edits preserve active groups. In `edits.apply`, copy each change's `alignmentVersions` back onto its operation alongside the segment `version`. Reload and reassess on conflict. Leave external subtitles untouched.
+- Use `subtitleQuality.preview` and `subtitleQuality.apply` for timing review. Preview ordinary edits such as text changes with `edits.preview`. Inspect `runId`, `manual` and `review` in `alignmentImpacts`. Caption edits preserve active groups. In `edits.apply`, copy each change's `alignmentVersions` back onto its operation alongside the segment `version`. Reload and reassess on conflict. Leave external subtitles untouched.
 - For files with multiple streams, use `assets.tracks` to select the track containing the intended speech.
 
 ## Jobs and the queue

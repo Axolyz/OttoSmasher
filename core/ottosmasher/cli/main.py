@@ -306,7 +306,7 @@ def cmd_open(args: argparse.Namespace) -> None:
 
 
 def environment(args: argparse.Namespace, ws: Path, c: Any) -> dict[str, Any]:
-    """开工前的环境：otto 的位置、模型、PyMSS Studio、用户有没有 playbook、有哪些 skill。缺什么就在 hints 里说怎么补。"""
+    """开工前的环境：otto 的位置、模型、PyMSS Studio、有哪些 skill。缺什么就在 hints 里说怎么补。"""
     env: dict[str, Any] = {"otto": otto_command()}
     hints: list[str] = []
     if c is not None:
@@ -325,7 +325,6 @@ def environment(args: argparse.Namespace, ws: Path, c: Any) -> dict[str, Any]:
                 hints.append("PyMSS Studio is not available: separation will not run; ask the user to install it")
         except CoreError:
             pass
-    env["playbook"] = str(playbook_path(ws)) if playbook_path(ws).is_file() else None
     try:
         skills.sync(ws, skills_lang(args))
         rows = skills.listing(ws)
@@ -468,11 +467,6 @@ def cmd_run(args: argparse.Namespace) -> None:
     raise Exit(subprocess.run([sys.executable, args.script, *args.args], env=env).returncode)
 
 
-def playbook_path(ws: Path) -> Path:
-    """用户自己的约定（主题 ``playbook``）：放在工作区里，应用更新不覆盖、换 agent 工具也照样用。"""
-    return ws / "Agent" / "playbook.md"
-
-
 def otto_command() -> str:
     """agent 该怎么叫 otto：开发版 = 仓库里的 tools/otto；发布版的启动器见 ROADMAP L46。"""
     dev = resources.root() / ("bin" if resources.packaged() else "tools") / ("otto.cmd" if sys.platform == "win32" else "otto")
@@ -521,14 +515,6 @@ def cmd_guide(args: argparse.Namespace) -> None:
     if args.topic in ("skills", "notes"):  # notes = 旧版的第二层，已经装好的入口 skill 还可能这么叫
         print_skills(args)
         return
-    if args.topic == "playbook":
-        f = playbook_path(workspace_of(args))
-        if f.is_file():
-            sys.stdout.write(f"<!-- {f} -->\n" + f.read_text(encoding="utf-8"))
-        else:
-            sys.stdout.write(f"<!-- {f} does not exist yet: the user has no playbook. `otto setup playbook` creates it from this template. -->\n"
-                             + (GUIDE / "playbook" / f"{lang}.md").read_text(encoding="utf-8"))
-        return
     if args.topic:
         match = [p for p in topics if p.stem == args.topic or p.stem.split("-", 1)[-1] == args.topic]
         if match:
@@ -541,13 +527,13 @@ def cmd_guide(args: argparse.Namespace) -> None:
             sys.stdout.write(f"<!-- {f} -->\n" + f.read_text(encoding="utf-8"))
             return
         out({**error_wire("bad-request", {"method": "guide", "reason": f"no topic {args.topic}"}),
-             "topics": names + ["skills", "playbook"], "skills": [r["name"] for r in skills.listing(ws)]}, args.pretty)
+             "topics": names + ["skills"], "skills": [r["name"] for r in skills.listing(ws)]}, args.pretty)
         raise Exit(2)
     if args.all:
         sys.stdout.write("\n\n".join(p.read_text(encoding="utf-8").strip() for p in topics) + "\n")
         return
     sys.stdout.write(topics[0].read_text(encoding="utf-8").rstrip() + "\n\n")
-    sys.stdout.write("Topics: " + ", ".join(names[1:]) + ", skills, playbook\n\n")
+    sys.stdout.write("Topics: " + ", ".join(names[1:]) + ", skills\n\n")
     print_skills(args)
 
 
@@ -555,8 +541,7 @@ AUDIO_PKG = "audio-mcp[speech]==0.4.0"
 
 
 def cmd_setup(args: argparse.Namespace) -> None:
-    """安装帮手：``playbook`` 在工作区生成用户的约定模板；``skills`` 同步并检查工作区里的 skill；``audio`` 只打印接音频工具的命令 / 配置（写用户配置的事由用户决定）。"""
-    lang = lang_of(args)
+    """Check workspace skills or print optional audio tool setup instructions."""
     if args.what == "skills":
         report = sync_skills(args) or {}
         from ..core.settings import SPECS
@@ -565,15 +550,6 @@ def cmd_setup(args: argparse.Namespace) -> None:
         known = {c["name"] for c in cat["commands"]} | {e["name"] for e in cat["events"]} | set(SPECS)
         ws = workspace_of(args)
         out({**report, "skills": skills.listing(ws), "unknownCommands": skills.unknown_commands(ws, known)}, args.pretty)
-        return
-    if args.what == "playbook":
-        f = playbook_path(workspace_of(args))
-        if f.is_file():
-            out({"playbook": str(f), "created": False}, args.pretty)
-            return
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text((GUIDE / "playbook" / f"{lang}.md").read_text(encoding="utf-8"), encoding="utf-8")
-        out({"playbook": str(f), "created": True}, args.pretty)
         return
     # audio：只打印。audio-mcp 的转写只有经 MCP 才能用；它的命令行能做 analyze / view / melody 等
     env = {"AUDIO_MCP_WHISPER_MODEL": "turbo"}
@@ -668,13 +644,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("script")
     p.add_argument("args", nargs=argparse.REMAINDER)
     p.set_defaults(fn=cmd_run)
-    p = sub.add_parser("guide", parents=[common], help="the reference for agents (concepts, commands, rules); `otto guide skills` lists the editable procedures, `otto guide <skill>` prints one, `otto guide playbook` prints the user's conventions")
+    p = sub.add_parser("guide", parents=[common], help="the reference for agents (concepts, commands, rules); `otto guide skills` lists the editable procedures, `otto guide <skill>` prints one")
     p.add_argument("topic", nargs="?")
     p.add_argument("--lang", choices=LANGS, help="reference language; also selects the initial workspace skill language")
     p.add_argument("--all", action="store_true", help="print every reference topic")
     p.set_defaults(fn=cmd_guide)
-    p = sub.add_parser("setup", parents=[common], help="helpers: the user's playbook template, check the skills folder, how to connect an audio tool")
-    p.add_argument("what", choices=("audio", "playbook", "skills"))
+    p = sub.add_parser("setup", parents=[common], help="helpers: check the skills folder or show optional audio tool setup")
+    p.add_argument("what", choices=("audio", "skills"))
     p.add_argument("--for", dest="for_", choices=("claude-code", "codex", "other"))
     p.add_argument("--lang", choices=LANGS)
     p.set_defaults(fn=cmd_setup)
