@@ -8,6 +8,24 @@
 
 日常改动和验证结果记在提交说明里。需要长期维护的决定更新 DECISIONS，接口和进程关系更新 ARCHITECTURE，未结事项更新 ROADMAP；字幕与说话人方法的经验追加到现有 [研究记录](history/retiming-and-speakers-research.md)。
 
+## 接手 0.3.0 开发版
+
+先看 [DECISIONS §1](DECISIONS.md#1-产品定位与分工) 的产品分工，再看 [ROADMAP](ROADMAP.md) 区分已实现、待验证和暂缓事项。术语“角色声库”已更名为“活字声库”，内部 `voiceLibrary.*` 和已有工作区不改名。
+
+| 改动范围 | 应先核对 | 相关测试 |
+|---|---|---|
+| 导入、改轴、拆合 | ARCHITECTURE §4.3、§4.5。库内文字、声音上的标注和外部字幕分别维护 | `test_speech_service.py`、`test_subtitle_quality.py` |
+| 发音检索、活字声库 | §4.11。先看 `pronunciation.py` 的共享匹配，再看 `voice_library.py` 的收藏和版本。`VoiceCell` 负责听选，`VoiceRecordingWave` 负责标记 | `test_voice_library.py`、`e2e/voicebanks.spec.ts` |
+| 交给下游 | HiFiShifter 用 `voice_handoff.py`。UTAU 直接导出收藏。`voicebanks.*` 仅处理训练语料。两类包共用后台导出与发布目录的处理 | `test_voicebank_export.py`、`test_voicebanks.py`、`test_voice_library.py` |
+
+### 从 0.2.2 升级
+
+`store/db.py` 在升级前先将用户数据库备份到 `Data/Backups`。从结构 0020 顺序运行 0021–0026。前两步新增语料项目与角色录音，随后将对齐版本归入独立音素组、回填已知台词关联、保留旧核准记录，最后增加单集质检表。升级不要求重跑模型。旧开发版项目的隐藏和固定区兼容在读取时处理，无需删库或重建收藏。
+
+- 合成回归用 `tools/uv run python -m pytest core/tests/unit/test_db.py core/tests/unit/test_speech_service.py -k 'migration or 0023'`，覆盖直接升级、分步升级、原备份和再次打开。
+- 2026-12-13 在 macOS 上对真实开发克隆的 0020 备份再复制后迁移。升级前后对比逐行摘要，113,285 条文本段、18,974 条采样和 27,562 条对齐记录的内容一致。对齐比较 ID、音轨、状态、手修标识和结果，归属键按设计变更。启用的 20,538 条中含 6 条手修。SQLite 快速检查、外键检查、旧备份内容和二次打开均通过。仅验证数据库路径，未验证 Windows 或正式安装包。
+- 新增迁移后用最新克隆重验。需要退回旧版时先退出应用并保全当前工作区，使用升级前的完整工作区副本。自动数据库备份不包含媒体，不要让旧版直接打开升级后的库。
+
 ## 准备环境（macOS arm64）
 
 全部装在仓库内（AGENTS.md §4）：不用系统的 `uv` / `npm`，用 `tools/uv`、`tools/npm`，它们把缓存和安装目录设到仓库里。
@@ -15,7 +33,7 @@
 ```bash
 tools/uv sync                                         # Python 3.12 与 Core 依赖 → .venv/
 tools/npm install                                     # Node 依赖与 Electron → node_modules/
-.venv/bin/python tools/fetch_third_party.py           # libmpv、mpv 头文件、模型支持文件、pydomino 源码 → third_party/（校验 SHA-256）
+tools/uv run python tools/fetch_third_party.py           # libmpv、mpv 头文件、模型支持文件、pydomino 源码 → third_party/（校验 SHA-256）
 tools/uv run --with setuptools python tools/build_domino.py   # pydomino 的 Viterbi 解码扩展 → third_party/native/<平台>/
 node tools/build-native.mjs                           # mpv 渲染桥（Electron 原生扩展）
 ```
@@ -28,7 +46,7 @@ macOS 开发期使用本机已有的 Homebrew `ffmpeg` / `ffprobe` 与 `rubberba
 
 ### Windows（x64）
 
-日常不需要 Windows 电脑：推送后云端自动在 Windows 上构建、测试、打包（`.github/workflows/windows.yml`）。要在实机上开发时：装 [uv](https://docs.astral.sh/uv/)、Node 26、Git for Windows、Visual Studio 的 C++ 桌面开发组件，然后在 Git Bash 里运行上面同样的命令（把 `.venv/bin/python` 换成 `.venv/Scripts/python.exe`），再把媒体工具加进 PATH：`third_party/media-tools/ffmpeg/bin`、`third_party/media-tools/rubberband`。没有界面的机器用 `.venv/Scripts/python.exe tools/fetch_models.py` 下载模型。
+日常不需要 Windows 电脑：推送后云端自动在 Windows 上构建、测试、打包（`.github/workflows/windows.yml`）。要在实机上开发时：装 [uv](https://docs.astral.sh/uv/)、Node 26、Git for Windows、Visual Studio 的 C++ 桌面开发组件，然后在 Git Bash 里运行上面同样的命令，再把媒体工具加进 PATH：`third_party/media-tools/ffmpeg/bin`、`third_party/media-tools/rubberband`。没有界面的机器用 `tools/uv run python tools/fetch_models.py` 下载模型。
 
 **云端查问题**：`gh run list` / `gh run view <id> --log-failed` 看结果；`gh run download <id> -n e2e-results` 取失败截图（`failure.png`）和 Core、任务日志。卡死时单跑一个测试并导出全部线程的调用栈（写进工作区的 `Data/Logs/hang-dump.log`）：`gh workflow run windows.yml --ref <分支> -f spec=e2e/xxx.spec.ts`。
 
@@ -43,7 +61,7 @@ OTTO_DEV=1 tools/npm start          # 构建并启动（开发模式：工具页
 ## 测试
 
 ```bash
-.venv/bin/python -m pytest core/tests                 # Core 单元与进程级测试
+tools/uv run python -m pytest core/tests                 # Core 单元与进程级测试
 tools/npm test                                        # 前端单元测试（vitest）
 tools/npm run typecheck                               # TypeScript 类型检查
 tools/npm run i18n:check                              # 源码里没有写死的中日文、文案键齐全
@@ -53,8 +71,8 @@ tools/npm run e2e                                     # Playwright 驱动真实 
 - 真实素材（第三方版权内容，不复制进仓库、不进 Git，见 AGENTS §5）：设 `OTTO_FIXTURES=<素材目录>` 再跑
   pytest 或 `e2e/real-*.spec.ts`；需要模型的测试另要 `dev-workspace/Models`。
 - `OTTO_STRICT_API=1`：Core 核对每个命令的返回值与命令目录一致。
-- Core 命令改了之后：`.venv/bin/python -m ottosmasher.api.catalog` 重新生成 `docs/api/commands.json` 与 `app/renderer/api/generated.ts`。
-- 3 万条合成库的性能测试：`OTTO_PERF_WS=.cache/perf/ws .venv/bin/python -m pytest core/tests/perf -s`。
+- Core 命令改了之后：`tools/uv run python -m ottosmasher.api.catalog` 重新生成 `docs/api/commands.json` 与 `app/renderer/api/generated.ts`。
+- 3 万条合成库的性能测试：`OTTO_PERF_WS=.cache/perf/ws tools/uv run python -m pytest core/tests/perf -s`。
 
 ### Agent 接入相关回归
 
@@ -72,12 +90,12 @@ GitHub 已于 2026-11-02 停用 macOS 14 runner，现用 macOS 15。打包仍检
 
 **构建前先跑全量 e2e**（所有者 2026-11-04）：`tools/npm run e2e` 全部通过后才更新版本号。一般提交只跑相关的文件。
 
-**版本号**（所有者 2026-10-31）：每次构建自动把小版本号加一（`package.json`、`package-lock.json`、`pyproject.toml`、`core/ottosmasher/__init__.py`、`uv.lock` 一起改），
+**版本号**（所有者 2026-10-31）：默认递增修订号，`--bump-minor` 递增次版本号并将修订号归零（`package.json`、`package-lock.json`、`pyproject.toml`、`core/ottosmasher/__init__.py`、`uv.lock` 一起改），
 提交“版本 x.y.z（构建）”并打**本地**标签 `vx.y.z`；要求没有未提交的修改（包对应一个提交）。`--no-bump` 按当前版本重新构建。
 `RELEASE_NOTES.md` 由 `tools/release_notes.md` 模板生成，“这一版的改动”列出相对上一个版本的提交（上一个标签；没有标签时找上一个“版本 …”提交），发布前可以手改。
 
 **发到 GitHub**（所有者 2026-10-31：只在所有者明确说要发布时才做）：
-1. 全量 e2e 通过后，`.venv/bin/python tools/package_mac.py --bump-only` 升版本、提交并打本地标签。
+1. 获得发布授权且全量 e2e 通过后，0.2.2 → 0.3.0 用 `tools/uv run python tools/package_mac.py --bump-only --bump-minor` 升版本、提交并打本地标签。常规修订去掉 `--bump-minor`。
 2. 推 `main`，再**只推这一版的标签**：`git push origin vx.y.z`（不用 `--tags`）。标签会触发 `macos.yml` 和 `windows.yml`，打包和发布包冒烟都通过后，ZIP、`.sha256` 和自动生成的发布说明会进这个标签的 Release 草稿。已经发布的 Release 不会被覆盖。
 3. 发布说明里“这一版的改动”是按提交说明自动列的，改成用户看得懂的几条，填上 Windows 的 SHA-256，**发之前给所有者过目**。模板过时就改 `tools/release_notes.md`。
 4. 所有者过目后发布：`gh release edit vx.y.z --draft=false --latest`。

@@ -1,8 +1,8 @@
-"""本地构建 macOS 发布包（阶段 10，所有者 2026-10-30【基线变更】：只发 macOS、本地构建、Release 由所有者说了才发、除 PyMSS 外模型随包）。
+"""构建 macOS 包与准备本地版本标签。正式发布按 docs/DEVELOPMENT.md 在云端构建。
 
-用法（仓库根目录）：``.venv/bin/python tools/package_mac.py``（``--skip-build`` 跳过前端构建，``--no-zip`` 不打包 ZIP）。
+从仓库根目录运行 ``tools/uv run python tools/package_mac.py``（``--skip-build`` 跳过前端构建，``--no-zip`` 不打包 ZIP）。
 产物：``out/release/OttoSmasher.app``、``out/release/OttoSmasher-<版本>-macos-arm64.zip`` 与同名 ``.sha256``、``RELEASE_NOTES.md``。
-默认先把小版本号加一（提交“版本 x.y.z”、本地标签 vx.y.z），``--no-bump`` 按当前版本重新构建。
+默认先把修订号加一，指定 ``--bump-minor`` 则递增次版本号并将修订号归零（提交“版本 x.y.z”、本地标签 vx.y.z），``--no-bump`` 按当前版本重新构建。
 
 .app 的 Contents/Resources 布局（``app/main/paths.ts``、``core/ottosmasher/resources.py`` 按这个找）：
 - ``app/``：应用代码（``out/`` 的主进程、preload、界面；``app/renderer/i18n/locales``；mpv 渲染桥与 libmpv）
@@ -380,13 +380,13 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def bump_version() -> str:
-    """小版本号加一，写进全部版本位置，提交“版本 x.y.z”并打本地标签 vx.y.z。要求工作区干净：构建出来的包对应一个提交。"""
+def bump_version(*, bump_minor: bool = False) -> str:
+    """升版并写进全部版本位置，提交“版本 x.y.z”并打本地标签 vx.y.z。要求工作区干净：构建出来的包对应一个提交。"""
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit("有未提交的修改：先提交（构建要对应一个提交），或用 --no-bump 按当前版本重新构建")
     old = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     major, minor, patch = (int(x) for x in old.split("."))
-    new = f"{major}.{minor}.{patch + 1}"
+    new = f"{major}.{minor + 1}.0" if bump_minor else f"{major}.{minor}.{patch + 1}"
     for rel, pat in VERSION_FILES.items():
         f = ROOT / rel
         text = f.read_text(encoding="utf-8")
@@ -434,13 +434,16 @@ def main() -> None:
     ap.add_argument("--no-zip", action="store_true")
     ap.add_argument("--no-bump", action="store_true", help="不加版本号，按当前版本重新构建")
     ap.add_argument("--bump-only", action="store_true", help="只加版本号、提交并打标签，不构建（发版由标签触发云端构建）")
+    ap.add_argument("--bump-minor", action="store_true", help="次版本号加一，修订号归零")
     a = ap.parse_args()
+    if a.no_bump and (a.bump_only or a.bump_minor):
+        ap.error("--no-bump conflicts with --bump-only and --bump-minor")
     if a.bump_only:
-        bump_version()
+        bump_version(bump_minor=a.bump_minor)
         return
     need = preflight()
     if not a.no_bump:
-        bump_version()
+        bump_version(bump_minor=a.bump_minor)
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     if not a.skip_build:
         step("构建主进程、preload 与界面")
