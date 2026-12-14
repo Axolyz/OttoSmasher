@@ -2749,7 +2749,6 @@
   "voices.views": "Voice library view",
   "voices.pronunciations": "Pronunciations",
   "voices.transitions": "Transitions",
-  "voices.extensions": "Extended sounds",
   "voices.frontVowel": "Preceding vowel",
   "voices.addTarget": "Target phones (separated by dots)",
   "voices.custom": "Custom sound (phones separated by dots)",
@@ -2847,7 +2846,6 @@
   "voices.mark.start": "Trim in",
   "voices.mark.onset": "Vowel beat",
   "voices.mark.end": "Trim out",
-  "voices.transitionTarget": "Target sound",
   "voices.evidence.indexed": "Evidence from the main index and aligned phones.",
   "voices.evidence.alignment": "Evidence from aligned phones.",
   "voices.evidence.manual": "Manually selected boundaries.",
@@ -2916,5 +2914,15 @@
   "voices.minConsonant": "Min. consonant (ms)",
   "voices.currentView": "View settings",
   "voices.thisCell": "Cell settings",
-  "voices.scopeCustom": "Custom scope"
+  "voices.scopeCustom": "Custom scope",
+  "voices.customShort": "Custom",
+  "voices.expandGrid": "Expand sound matrix",
+  "voices.collapseGrid": "Collapse sound matrix",
+  "voices.matrixCounts": "{sound} · {retained} retained · {candidates} candidates",
+  "voices.batchSearch": "Batch search",
+  "voices.trackedTransitions": "Tracked transitions",
+  "voices.legend.raw": "Original saved",
+  "voices.legend.assembled": "Assembly saved",
+  "voices.legend.pending": "Candidates",
+  "voices.legend.missing": "No candidates"
 }

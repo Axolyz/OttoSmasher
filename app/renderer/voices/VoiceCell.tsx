@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Layers2, Play, Plus, Undo2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
 import type {
   JobSummary, VoiceLibraryEdit, VoiceLibraryEntry, VoiceLibraryFilter, VoiceLibraryRaw, VoiceLibraryResults,
@@ -23,8 +23,8 @@ type Choice = { id: string; take: VoiceLibraryTake } | { id: string; raw: VoiceL
 type Edit = Omit<VoiceLibraryEdit, "roleId" | "key" | "version">;
 type JobView = "local" | "presearch";
 
-export function VoiceCell({ role, cell, refresh, settings, changeFilters }: {
-  role: VoiceLibraryRole; cell: string; refresh: () => void;
+export function VoiceCell({ role, cell, refresh, settings, changeFilters, legend }: {
+  legend: ReactNode; role: VoiceLibraryRole; cell: string; refresh: () => void;
   settings: CandidateSettings; changeFilters: (value: CandidateSettings) => void;
 }) {
   const [entry, setEntry] = useState<VoiceLibraryEntry | null>(null);
@@ -150,7 +150,11 @@ export function VoiceCell({ role, cell, refresh, settings, changeFilters }: {
     </div>;
   return <section className={s.cell}>
     <div className={s.cellTitle}>
-      <h2 data-testid="voice-library-current" data-user-data>{label(cell)}</h2>
+      <div className={s.actions}>
+        <h2 data-testid="voice-library-current" data-user-data>{label(cell)}</h2>
+        {cell !== label(cell) && <span className="mono" data-user-data>{cell.replace(/[.>]/gu, " ")}</span>}
+      </div>
+      {legend}
       <div className={s.actions}>
         {cell.includes(">") && <Button size="sm" onPress={() => void edit({ op: "list", listed: !entry.listed })} isDisabled={disabled}>
           {t(entry.listed ? "voices.unlist" : "voices.watch")}

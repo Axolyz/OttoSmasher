@@ -2749,7 +2749,6 @@
   "voices.views": "声库视图",
   "voices.pronunciations": "发音",
   "voices.transitions": "过渡",
-  "voices.extensions": "扩展发音",
   "voices.frontVowel": "前元音",
   "voices.addTarget": "输入目标音素（用点分隔）",
   "voices.custom": "自定义发音（音素用点分隔）",
@@ -2847,7 +2846,6 @@
   "voices.mark.start": "切入",
   "voices.mark.onset": "元音拍点",
   "voices.mark.end": "切出",
-  "voices.transitionTarget": "目标音",
   "voices.evidence.indexed": "证据来自主库索引和逐音素对齐。",
   "voices.evidence.alignment": "证据来自现有逐音素对齐。",
   "voices.evidence.manual": "切点由你手动选择。",
@@ -2916,5 +2914,15 @@
   "voices.minConsonant": "最短辅音 (ms)",
   "voices.currentView": "沿用视图条件",
   "voices.thisCell": "本格已调整",
-  "voices.scopeCustom": "自定搜索范围"
+  "voices.scopeCustom": "自定搜索范围",
+  "voices.customShort": "自定义",
+  "voices.expandGrid": "展开发音矩阵",
+  "voices.collapseGrid": "收起发音矩阵",
+  "voices.matrixCounts": "{sound} · 已保留 {retained} 条 · 候选 {candidates} 条",
+  "voices.batchSearch": "批量预搜",
+  "voices.trackedTransitions": "过渡覆盖清单",
+  "voices.legend.raw": "已保留原声",
+  "voices.legend.assembled": "已保留拼合",
+  "voices.legend.pending": "有候选",
+  "voices.legend.missing": "暂无候选"
 }

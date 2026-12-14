@@ -9,7 +9,7 @@ export function report(error: unknown) {
 }
 
 export function label(key: string) {
-  return key.replaceAll(".", "").replace(">", " → ").replace(/^N$/u, "\u3093").replace(/^cl$/u, "\u3063");
+  return key.split(">").map((part) => part.replaceAll(".", "").replace(/^N$/u, "\u3093").replace(/^cl$/u, "\u3063")).join(" → ");
 }
 
 export function notes(midi: number) {
