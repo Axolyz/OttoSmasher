@@ -1,23 +1,25 @@
-import { Archive, ArrowLeft, Plus, Search, UsersRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Archive, ArrowLeft, ChevronDown, ChevronUp, Plus, Search, UsersRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
-import type { JobSummary, VoiceLibraryCount, VoiceLibraryGridRow, VoiceLibraryOverview, VoiceLibraryRole, VoiceLibraryScope } from "../api/types";
+import type { JobSummary, VoiceLibraryOverview, VoiceLibraryRole, VoiceLibraryScope } from "../api/types";
+import { Tip } from "../components/Overlay";
 import { Button } from "../components/Button";
 import { Disclosure, EmptyState, Segmented } from "../components/Controls";
-import { Select, TextField } from "../components/Fields";
+import { TextField } from "../components/Fields";
+import { AnchoredPanel } from "../components/Panel";
 import { PagedTable } from "../components/PagedTable";
 import { t } from "../i18n";
 import { Pronunciation } from "../library/search/Pronunciation";
 import { useApp } from "../state/store";
 import type { CandidateSettings } from "./CandidateFilters";
 import { PeopleField, ScopeFields } from "./ScopeFields";
+import { CellButton, MatrixLegend, VoiceMatrix } from "./VoiceMatrix";
 import { VoiceCell } from "./VoiceCell";
 import { label, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
 type View = "pronunciations" | "transitions";
 const phoneKey = /^[A-Za-z]{1,12}(?:\.[A-Za-z]{1,12}){0,3}$/u;
-const vowels = ["a", "i", "u", "e", "o"];
 const emptySettings: CandidateSettings = {};
 
 export function VoiceLibraryPage({ active }: { active: boolean }) {
@@ -86,11 +88,16 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const [transition, setTransition] = useState("i>k");
   const [restore, setRestore] = useState(false);
   const [draftScope, setDraftScope] = useState<VoiceLibraryScope | null>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [folded, setFolded] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [editingScope, setEditingScope] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [add, setAdd] = useState("");
   const [job, setJob] = useState<JobSummary | null>(null);
   const [filters, setFilters] = useState<Record<string, CandidateSettings>>({});
   const next = useGeneration();
-  const transitionVowel = transition.split(">")[0] ?? "i";
+  const [transitionVowel = "i", transitionTarget = "k"] = transition.split(">");
   const key = view === "pronunciations" ? pronunciation : transition;
   const role = overview?.role;
   const rolePage = `voiceLibrary.${id}`;
@@ -109,6 +116,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     let current = true;
     void call("ui.get", { page: rolePage }).then((state) => {
       if (!current) return;
+      setFolded(state.matrixFolded === true);
       if (state.view === "transitions") setView("transitions");
       if (typeof state.pronunciation === "string") setPronunciation(state.pronunciation);
       if (typeof state.transition === "string") setTransition(state.transition);
@@ -132,6 +140,9 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     void call("ui.set", { page: rolePage, key: "transition", value: transition }).catch(report);
   }, [restore, rolePage, view, pronunciation, transition]);
   useEffect(() => {
+    if (restore) void call("ui.set", { page: rolePage, key: "matrixFolded", value: folded }).catch(report);
+  }, [restore, rolePage, folded]);
+  useEffect(() => {
     if (restore) void call("ui.set", { page: rolePage, key: "criteria", value: filters }).catch(report);
   }, [restore, rolePage, filters]);
   useCoreEvent("voiceLibrary.changed", (value) => { if ((value as { id: string }).id === id) refresh(); });
@@ -142,16 +153,14 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     if (update.finished_at) refresh();
   });
   if (!overview || !role || !restore) return <Button variant="flat" onPress={close}>{t("voices.back")}</Button>;
-  const found = new Map(overview.entries.map((row) => [row.key, row]));
-  const transitions = overview.entries.filter((row) => row.key.startsWith(`${transitionVowel}>`) && (row.listed || row.suggestions));
-  const watched = overview.entries.filter((row) => row.listed && row.key.includes(">"));
-  const extras = overview.grid.extras;
+  const selectCell = view === "pronunciations" ? setPronunciation : setTransition;
   const listed = (v: string) => {
     if (!phoneKey.test(v.trim())) return;
     const cell = view === "pronunciations" ? v.trim() : `${transitionVowel}>${v.trim()}`;
     void call("voiceLibrary.entry", { roleId: id, key: cell }).then((entry) =>
       call("voiceLibrary.edit", { roleId: id, key: cell, version: entry.version, op: "list" })).then(() => {
-      (view === "pronunciations" ? setPronunciation : setTransition)(cell);
+      selectCell(cell);
+      setAdding(false);
       setAdd("");
       refresh();
     }, report);
@@ -159,93 +168,87 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const presearch = () => {
     void call("voiceLibrary.search", { roleId: id, mode: view }).then(setJob, report);
   };
-  const selectCell = (key: string) => {
-    (view === "pronunciations" ? setPronunciation : setTransition)(key);
+  const prefix = view === "transitions" ? transitionVowel + ">" : "";
+  const special = (sound: string) => {
+    const cell = prefix + sound;
+    return <CellButton cell={cell} item={overview.entries.find((item) => item.key === cell)}
+      selected={key === cell} onPress={() => selectCell(cell)} />;
   };
-  const gridKeys = new Set([...overview.grid.vowels, ...[...overview.grid.rows, ...overview.grid.extendedRows].flatMap((row) => [row.head, ...row.cells])]);
-  const cell = (key_: string) => <CellButton key={key_} item={found.get(key_)} cell={key_} selected={view === "pronunciations" ? key_ === pronunciation : key_ === transition}
-    onPress={() => selectCell(key_)} />;
-  const rows = (items: VoiceLibraryGridRow[]) => items.map((row) => <tr key={row.head}><th scope="row">{cell(row.head)}</th>
-    {row.cells.map((key, i) => <td key={i}>{key ? cell(key) : null}</td>)}</tr>);
+  const showTop = () => content.current?.scrollTo({ top: 0 });
+  const foldTitle = t(folded ? "voices.expandGrid" : "voices.collapseGrid");
   return <div className={s.workbench}>
-    <header className={s.toolbar}>
-      <div className={s.actions}><Button variant="flat" icon={<ArrowLeft />} onPress={close}>{t("voices.back")}</Button><h2 data-user-data>{role.name}</h2></div>
-      <Segmented<View> value={view} onChange={setView} label={t("voices.views")} options={[
-        { id: "pronunciations", label: t("voices.pronunciations") }, { id: "transitions", label: t("voices.transitions") },
-      ]} testId="voice-library-views" />
-    </header>
-    <Disclosure title={t("search.kind.pronunciation")} testId="role-pron">
-      <small>{t("pron.saveHint")}</small>
-      <Pronunciation key={role.version} roleId={id} onSave={role.archived ? undefined : async (dest, pronunciation) => {
-        try {
-          const ref = { roleId: id, key: dest };
-          const entry = await call("voiceLibrary.entry", ref);
-          await call("voiceLibrary.edit", { ...ref, version: entry.version, op: "adopt", pronunciation });
-          if (dest.includes(">")) { setView("transitions"); setTransition(dest); }
-          else { setView("pronunciations"); setPronunciation(dest); }
-          useApp.getState().toast({ text: t("pron.saved", { key: label(dest) }) });
-          refresh();
-        } catch (err) { report(err); }
-      }} />
-    </Disclosure>
-    <div className={s.layout}>
-      <aside className={s.navigator}>
-        {view === "pronunciations" ? <>
-          <table className={s.grid} aria-label={t("voices.pronunciations")}>
-            <thead><tr><td />{overview.grid.vowels.map((v) => <th scope="col" key={v}>{cell(v)}</th>)}</tr></thead>
-            <tbody>{rows(overview.grid.rows)}</tbody>
-            <tbody>
-              <tr><th colSpan={6} scope="rowgroup" className={s.gridHeading}>{t("voices.extensions")}</th></tr>
-              {rows(overview.grid.extendedRows)}
-            </tbody>
-          </table>
-          {extras.length > 0 && <div className={s.extensions}>{extras.map(cell)}</div>}
-        </> : <>
-          <h3>{t("voices.frontVowel")}</h3>
-          <Segmented value={transitionVowel} label={t("voices.frontVowel")} options={vowels.map((v) => ({ id: v, label: v }))}
-            onChange={(v) => selectCell(`${v}>${transition.split(">")[1] ?? "k"}`)} />
-          <div className={s.summary}>{(["raw", "assembled", "pending", "missing"] as const).map((state, i) => {
-            const counts = watched.filter((v) => (v.raw ? 0 : v.assembled ? 1 : v.suggestions ? 2 : 3) === i).length;
-            return <span key={state}>{t(`voices.${state}`)} <b className="num">{counts}</b></span>;
-          })}</div>
-          <Select label={t("voices.transitionTarget")} value={transition.split(">")[1] ?? "k"}
-            onChange={(key) => selectCell(`${transitionVowel}>${key}`)}
-            options={[...new Set([...gridKeys, ...extras, transition.split(">")[1]])].flatMap((key) => key ? [{ id: key, label: label(key) }] : [])} />
-          <div className={s.extensions}>{[...new Set([transition, ...transitions.map((v) => v.key)])].map(cell)}</div>
+    <header className={s.matrixBar} data-testid="voice-matrix-tools">
+      <div className={s.actions}>
+        <Button size="sm" variant="flat" icon={<ArrowLeft />} onPress={close}>{t("voices.back")}</Button>
+        <h2 title={role.name} data-user-data>{role.name}</h2>
+      </div>
+      <div className={s.actions}>
+        <Segmented<View> value={view} onChange={(mode) => { setView(mode); showTop(); }} label={t("voices.views")} options={[
+          { id: "pronunciations", label: t("voices.pronunciations") }, { id: "transitions", label: t("voices.transitions") },
+        ]} testId="voice-library-views" />
+        {prefix && <>
+          <small>{t("voices.frontVowel")}</small>
+          <Segmented value={transitionVowel} size="sm" label={t("voices.frontVowel")} testId="voice-front-vowel"
+            options={overview.grid.vowels.map((v) => ({ id: v, label: v }))}
+            onChange={(v) => selectCell(v + ">" + transitionTarget)} />
         </>}
-        <div className={s.actions}>
-          <TextField value={add} onChange={setAdd} onSubmit={() => listed(add)} label={t(view === "transitions" ? "voices.addTarget" : "voices.custom")} placeholder="ts.a" testId="voice-library-custom" />
-          <Button icon={<Plus />} size="sm" isDisabled={role.archived || !phoneKey.test(add.trim())} onPress={() => listed(add)} data-testid="voice-library-add-key">{t("voices.add")}</Button>
-        </div>
-        <div className={s.actions}>
-          <Button icon={<Search />} isDisabled={role.archived || job?.status === "running" || job?.status === "queued"} onPress={presearch} data-testid="voice-library-presearch">{t("voices.presearch")}</Button>
-          {job && !job.finished_at && <Button variant="flat" onPress={() => useApp.getState().setTasksOpen(true)}>{t("tasks.title")}</Button>}
-        </div>
-        <Disclosure title={t("voices.defaultScope")}>
+      </div>
+      <div className={s.actions}>
+        {special("N")}{special("cl")}
+        <AnchoredPanel isOpen={adding} onOpenChange={setAdding} width={320}
+          title={t(prefix ? "voices.addTarget" : "voices.custom")}
+          trigger={<Button icon={<Plus />} size="sm" isDisabled={role.archived} data-testid="voice-open-custom">{t("voices.customShort")}</Button>}>
+          <div className={s.actions}>
+            <TextField value={add} onChange={setAdd} onSubmit={() => listed(add)} autoFocus
+              label={t(prefix ? "voices.addTarget" : "voices.custom")} placeholder="ts.a" testId="voice-library-custom" />
+            <Button variant="primary" size="sm" isDisabled={role.archived || !phoneKey.test(add.trim())} onPress={() => listed(add)} data-testid="voice-library-add-key">{t("voices.add")}</Button>
+          </div>
+        </AnchoredPanel>
+      </div>
+      <div className={s.matrixActions}>
+        <Button size="sm" variant={showSearch ? "secondary" : "flat"} aria-expanded={showSearch} data-testid="voice-open-pron"
+          onPress={() => { setShowSearch(!showSearch); showTop(); }}>{t("search.kind.pronunciation")}</Button>
+        <AnchoredPanel isOpen={editingScope} onOpenChange={setEditingScope} title={t("voices.defaultScope")}
+          placement="bottom end" width={540} testId="voice-scope-panel"
+          trigger={<Button size="sm" data-testid="voice-default-scope">{t("voices.defaultScope")}<ChevronDown size={13} /></Button>}
+          footer={<Button size="sm" variant="primary" isDisabled={(!draftScope && !scopePersonCleared) || role.archived} onPress={() => {
+            void call("voiceLibrary.updateRole", {
+              id, version: role.version, ...(draftScope ? { scope: draftScope } : {}), ...(scopePersonCleared ? { character: null } : {}),
+            }).then(() => { setDraftScope(null); setScopePersonCleared(false); setEditingScope(false); refresh(); }, report);
+          }}>{t("voices.saveScope")}</Button>}>
           {role.character && !scopePersonCleared && <div className={s.actions}>
             <small data-user-data>{t("voices.fixedCharacter", { name: role.character.slice(10) })}</small>
             <Button size="sm" variant="flat" isDisabled={role.archived} onPress={() => setScopePersonCleared(true)}>{t("voices.clearCharacter")}</Button>
           </div>}
           <ScopeFields scope={draftScope ?? role.scope ?? {}} change={setDraftScope} />
-          <Button size="sm" isDisabled={(!draftScope && !scopePersonCleared) || role.archived} onPress={() => {
-            void call("voiceLibrary.updateRole", {
-              id, version: role.version, ...(draftScope ? { scope: draftScope } : {}), ...(scopePersonCleared ? { character: null } : {}),
-            }).then(() => { setDraftScope(null); setScopePersonCleared(false); refresh(); }, report);
-          }}>{t("voices.saveScope")}</Button>
-        </Disclosure>
-      </aside>
-      <div className={s.detail}>
-        <VoiceCell key={key} role={role} cell={key} refresh={refresh}
-          settings={settings} changeFilters={changeFilters} />
+        </AnchoredPanel>
+        <Button size="sm" icon={<Search />} isDisabled={role.archived || job?.status === "running" || job?.status === "queued"}
+          onPress={presearch} data-testid="voice-library-presearch">{t("voices.batchSearch")}</Button>
+        {job && !job.finished_at && <Button size="sm" variant="flat" onPress={() => useApp.getState().setTasksOpen(true)}>{t("tasks.title")}</Button>}
+        <Tip content={foldTitle}>
+          <Button size="sm" icon={folded ? <ChevronDown /> : <ChevronUp />} aria-label={foldTitle}
+            aria-expanded={!folded} data-testid="voice-fold" onPress={() => { setFolded(!folded); showTop(); }} />
+        </Tip>
       </div>
+    </header>
+    <div className={s.workspaceBody} ref={content}>
+      <section hidden={!showSearch} className={s.panel} data-testid="role-pron">
+        <small>{t("pron.saveHint")}</small>
+        <Pronunciation key={role.version} roleId={id} onSave={role.archived ? undefined : async (dest, pronunciation) => {
+          try {
+            const ref = { roleId: id, key: dest };
+            const entry = await call("voiceLibrary.entry", ref);
+            await call("voiceLibrary.edit", { ...ref, version: entry.version, op: "adopt", pronunciation });
+            if (dest.includes(">")) { setView("transitions"); setTransition(dest); }
+            else { setView("pronunciations"); setPronunciation(dest); }
+            useApp.getState().toast({ text: t("pron.saved", { key: label(dest) }) });
+            refresh();
+          } catch (err) { report(err); }
+        }} />
+      </section>
+      {!folded && <VoiceMatrix overview={overview} selected={key} select={selectCell} />}
+      <VoiceCell key={key} role={role} cell={key} refresh={refresh} settings={settings} changeFilters={changeFilters}
+        legend={!folded && <MatrixLegend entries={overview.entries} transitions={view === "transitions"} />} />
     </div>
   </div>;
-}
-
-function CellButton({ item, cell, selected, onPress }: {
-  item?: VoiceLibraryCount; cell: string; selected: boolean; onPress: () => void;
-}) {
-  const state = item?.raw ? "raw" : item?.assembled ? "assembled" : item?.suggestions ? "pending" : "missing";
-  return <Button onPress={onPress} variant={selected ? "primary" : "flat"} size="sm" aria-pressed={selected}
-    aria-label={`${label(cell)}, ${t(`voices.${state}`)}`} title={t(`voices.${state}`)} data-status={state} data-testid={`voice-cell-${cell}`}><span data-user-data>{label(cell)}</span></Button>;
 }
