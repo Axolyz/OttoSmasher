@@ -23,3 +23,7 @@
 | UI_PLAN §0–§10、§11 | `UI_PLAN.md`（§11 = 原 §23“命令行与 agent”） |
 | UI_PLAN §11–§22（2026-10-31 以前的旧编号） | `UI_PLAN-rounds.md` |
 | 规格 NN、P、R、S、A 编号 | 不在这里，见 [`../spec/`](../spec/README.md) |
+
+## 实曲验证
+
+- 2026-12-14 [《夜に駆ける》发音检索、拼字与逐段听审复盘](pronunciation-singing-study.md) 记录起音返工、跨休止写入、VC 与 VCV 选材、预检回测及后续验证方法。
