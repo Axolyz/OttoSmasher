@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,7 +17,7 @@ describe.skipIf(process.platform === "win32")("ensureOttoLink：链接", () => {
   it("自己的旧位置、失效的链接：换成新的", () => {
     const d = dir();
     const old = join(d, "OttoSmasher-old");
-    writeFileSync(old, "");
+    writeFileSync(old, '#!/bin/sh\n# OttoSmasher CLI\nexec python -m ottosmasher.cli "$@"\n');
     const link = join(d, "otto");
     symlinkSync(old, link);
     expect(ensureOttoLink("/new/otto", link, false)).toBe("installed");
@@ -32,7 +32,8 @@ describe.skipIf(process.platform === "win32")("ensureOttoLink：链接", () => {
     writeFileSync(file, "other");
     expect(ensureOttoLink("/new/otto", file, false)).toBe("conflict");
     expect(readFileSync(file, "utf8")).toBe("other");
-    const tool = join(d, "another-tool");
+    mkdirSync(join(d, "OttoSmasher Workspace"));
+    const tool = join(d, "OttoSmasher Workspace", "another-tool");
     writeFileSync(tool, "");
     const link = join(d, "otto2");
     symlinkSync(tool, link);
