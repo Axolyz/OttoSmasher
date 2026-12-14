@@ -37,7 +37,7 @@ Users choose how to provide preferences. Follow their instructions when choosing
 The app must be running. `otto status` reports the workspace, the app, the environment (models, PyMSS Studio, skills) and hints about anything missing.
 If it says `"running": false` (exit code 2), run `otto open`, which starts the app with its normal window and returns once it is ready.
 
-The installed `otto` talks to the installed app and `tools/otto` to the development version. To use another workspace, set `OTTO_WORKSPACE` or pass `--workspace`.
+The installed `otto` finds the installed app and `tools/otto` finds the development version. Verify the absolute path returned by `otto status` in the `workspace` field and pin it for the task with `OTTO_WORKSPACE` or `--workspace` on every call. An explicit path is required when multiple workspaces of the same build are running. Switching in the desktop disconnects existing clients. Recheck the path before resuming, since copies can share the same sample and role IDs.
 
 ### Set a session id once per task
 

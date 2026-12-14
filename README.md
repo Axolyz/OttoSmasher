@@ -199,7 +199,7 @@ PyMSS 模型处理（如人声分离）、截取片段、音高拉平、回导�
 
 ### 数据存放在哪里？
 
-都在工作区中，默认是“Documents”下的 `OttoSmasher Workspace`。生成的音轨和导出文件在其中的 `Library/`。
+数据库在工作区的 `Data/`，生成的音轨和导出在 `Library/`。首次启动默认使用“Documents”下的 `OttoSmasher Workspace`。点击顶栏的工作区名称可[切换、新建或复制工作区](docs/user/how-to.md#管理工作区)。普通导入的外部素材仍在原位置。
 
 ### 更新会丢失数据吗？
 

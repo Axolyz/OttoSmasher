@@ -298,6 +298,12 @@ def cmd_open(args: argparse.Namespace) -> None:
         raise Exit(2) from e
     end = time.monotonic() + args.timeout
     while agent_link.read_endpoint(data) is None:
+        # The desktop may restore a different last-used workspace on launch.
+        if not explicit and (opened := instances.workspace_of_running()) and opened != ws:
+            ws = opened
+            data = Workspace(ws).data
+            base["workspace"] = str(ws)
+            continue
         if time.monotonic() >= end:
             out({**error_wire("agent-link-failed", {"reason": f"the app did not become ready in {args.timeout:g} s"}), **base}, args.pretty)
             raise Exit(2)

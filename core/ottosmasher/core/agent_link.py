@@ -60,6 +60,9 @@ def read_endpoint(data_dir: Path) -> dict[str, Any] | None:
         info = json.loads(endpoint_path(data_dir).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    # A copied live endpoint must never connect a clone to its parent.
+    if not isinstance(info, dict) or not isinstance(info.get("workspace"), str) or Path(info["workspace"]).resolve() != data_dir.parent.resolve():
+        return None
     pid = info.get("pid")
     if not isinstance(pid, int) or not _alive(pid):
         return None

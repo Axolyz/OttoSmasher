@@ -12,6 +12,7 @@ import { stopAudition } from "../state/audition";
 import { PROJECT_NAME_LIMIT, projectTag } from "../state/project";
 import { useApp } from "../state/store";
 import { HistoryButton } from "./History";
+import { WorkspaceTag } from "./WorkspaceTag";
 import { describeLabel } from "./labels";
 import { TopSlotHost } from "./TopSlot";
 import s from "./Shell.module.css";
@@ -191,22 +192,3 @@ function ProjectControl({ ready }: { ready: boolean }) {
     </div>
   );
 }
-
-/** 当前连的工作区（两个版本都显示：开发版和发布版可能同时开着，各连各的工作区）；源码运行另标 Dev。悬停看完整路径与版本 */
-function WorkspaceTag() {
-  const hello = useApp((st) => st.hello);
-  const dev = window.otto.app.build === "source";
-  if (!hello) return null;
-  const name = hello.workspace.split(/[\\/]/).filter(Boolean).pop() ?? hello.workspace;
-  return (
-    <span
-      className={s.wsTag}
-      data-testid="workspace-tag"
-      title={t("top.workspace.tip", { path: hello.workspace, version: hello.version, build: t(dev ? "top.build.source" : "top.build.packaged") })}
-    >
-      {dev ? <span className={s.devMark}>{t("top.build.devMark")}</span> : null}
-      <span data-user-data="">{name}</span>
-    </span>
-  );
-}
-

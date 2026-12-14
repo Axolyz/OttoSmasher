@@ -11,6 +11,7 @@ import pytest
 from ottosmasher import resources
 from ottosmasher.cli import instances
 from ottosmasher.cli.main import main, workspace_of
+from ottosmasher.core.errors import CoreError
 
 
 @pytest.fixture
@@ -47,10 +48,13 @@ def test_workspace_follows_the_running_app_of_the_same_kind(registry, monkeypatc
     put(registry, "other", build="packaged", workspace="/w/daily")
     assert workspace_of(Args).as_posix() == resources.default_workspace().as_posix()  # 开发版的 otto 不连发布版
     put(registry, "old", workspace="/w/old", startedAt="2026-11-01T00:00:00Z")
+    assert workspace_of(Args).as_posix() == "/w/old"
     put(registry, "new", workspace="/w/new", startedAt="2026-11-03T00:00:00Z")
-    assert workspace_of(Args).as_posix() == "/w/new"  # 最新启动的
+    with pytest.raises(CoreError, match="agent-link-failed"):
+        workspace_of(Args)
     put(registry, "default", workspace=str(resources.default_workspace()), startedAt="2026-10-01T00:00:00Z")
-    assert workspace_of(Args).as_posix() == resources.default_workspace().as_posix()  # 默认工作区优先
+    with pytest.raises(CoreError, match="agent-link-failed"):
+        workspace_of(Args)
     monkeypatch.setenv("OTTO_WORKSPACE", "/w/env")
     assert workspace_of(Args).as_posix() == "/w/env"  # 明确指定的优先
 
@@ -68,6 +72,14 @@ def test_packaged_otto_follows_the_packaged_app(registry, monkeypatch):
 def run_open(capsys, *args):
     code = main(["open", *args])
     return code, json.loads(capsys.readouterr().out)
+
+
+def test_open_waits_for_restored_workspace(registry, tmp_path, monkeypatch, capsys):
+    restored = tmp_path / "restored"
+    monkeypatch.setattr(instances, "launch", lambda _: put(registry, "restored", workspace=str(restored)))
+    monkeypatch.setattr("ottosmasher.core.agent_link.read_endpoint", lambda data: {"pid": 1} if data.parent == restored else None)
+    code, r = run_open(capsys)
+    assert code == 0 and r["workspace"] == str(restored)
 
 
 def test_open_waits_until_ready(registry, tmp_path, monkeypatch, capsys):
