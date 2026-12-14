@@ -1,72 +1,164 @@
-import { useState } from "react";
-import type { VoiceLibraryFilter } from "../api/types";
+import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { call } from "../api/core";
+import type { VoiceLibraryFilter, VoiceLibraryJob, VoiceLibraryRole, VoiceLibraryScope } from "../api/types";
 import { Button } from "../components/Button";
 import { Disclosure, Segmented } from "../components/Controls";
-import { OptionalNumber, Switch } from "../components/Fields";
+import { OptionalNumber, Switch, TextField } from "../components/Fields";
 import { t } from "../i18n";
+import { noteName, parseNote } from "../pitch";
+import { ScopeFields } from "./ScopeFields";
+import { report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
 export type CandidateSettings = { filter?: VoiceLibraryFilter; cellFilters?: Record<string, VoiceLibraryFilter> };
+type Rank = NonNullable<VoiceLibraryFilter["ranking"]>;
+type Props = { cell: string; value: VoiceLibraryFilter; change: (v: VoiceLibraryFilter) => void };
 
-export function CandidateFilterFields({ value, inherited, change, kind, saved }: {
-  saved?: boolean;
-  value: VoiceLibraryFilter;
-  inherited?: VoiceLibraryFilter;
-  change: (value: VoiceLibraryFilter) => void;
-  kind: "voiced" | "consonant" | "vc" | "vcv" | "pronunciations" | "transitions";
-}) {
-  type Metric = "minMs" | "minConsonantMs" | "minTailMs" | "maxSpread";
-  const number = (name: Metric, fallback: string) =>
-    <label key={name}>{t(`voices.candidateFilter.${name}`)}
-      <OptionalNumber value={value[name] ?? null} onChange={(n) => {
+function voiced(cell: string) {
+  return /(?:^|[.>])[aiueoN]$/u.test(cell);
+}
+
+function metric({ value, change }: Props, key: "minMs" | "minConsonantMs" | "minTailMs" | "maxSpread" | "minMidi" | "maxMidi",
+                label: string, placeholder = "—", compact = false) {
+  return <label>{label}
+    <OptionalNumber label={label} placeholder={placeholder} value={value[key] ?? null}
+      min={key === "maxMidi" ? value.minMidi ?? 0 : 0}
+      max={key === "minMidi" ? value.maxMidi ?? 127 : key === "maxMidi" ? 127 : 5000} width={compact ? 62 : undefined}
+      testId={`voice-library-filter-${key}`} onChange={(n) => {
         const next = { ...value };
-        if (n == null) delete next[name];
-        else next[name] = n;
+        if (n == null) delete next[key];
+        else next[key] = n;
         change(next);
-      }} label={t(`voices.candidateFilter.${name}`)}
-      placeholder={saved ? "—" : inherited?.[name] == null ? fallback : String(inherited[name])} min={0} max={5000}
-      testId={`voice-library-filter-${name}`} />
-    </label>;
-  const consonant = kind === "vc" || kind === "consonant";
-  const transition = kind === "vc" || kind === "vcv" || kind === "transitions";
+      }} />
+  </label>;
+}
+
+function length(props: Props, saved: boolean) {
+  const vowel = voiced(props.cell);
+  const name = vowel ? "minMs" : "minConsonantMs";
+  return metric(props, name, saved ? t(`voices.candidateFilter.${name}`) : t(vowel ? "voices.minVowel" : "voices.minConsonant"),
+    saved ? "—" : vowel ? "80" : props.cell.includes(">") ? "—" : "15", !saved);
+}
+
+// The handoff chooser filters saved takes independently of live search.
+export function CandidateFilterFields(props: Props & { saved?: boolean }) {
+  const { cell, value, change, saved = true } = props;
   return <>
-    <div className={s.fields}>
-      {!consonant && number("minMs", "80")}
-      {(consonant || kind === "transitions" || kind === "pronunciations") && number("minConsonantMs", kind === "consonant" ? "15" : "—")}
-      {transition && number("minTailMs", "—")}
-      {kind !== "consonant" && number("maxSpread", "—")}
+    <div className={s.criteriaFields}>
+      {saved && length(props, true)}
+      {cell.includes(">") && metric(props, "minTailMs", t("voices.candidateFilter.minTailMs"))}
+      {metric(props, "maxSpread", t("voices.candidateFilter.maxSpread"))}
+      {!saved && <>
+        {metric(props, "minMidi", t("voices.settings.minMidi"))}
+        {metric(props, "maxMidi", t("voices.settings.maxMidi"))}
+        {(["previous", "next"] as const).map((key) => {
+          const label = t(key === "previous" ? "voices.previous" : "voices.following");
+          return <label key={key}>{label}<TextField value={value[key] ?? ""} label={label} testId={`voice-library-filter-${key}`}
+            onChange={(text) => {
+              const next = { ...value };
+              if (text.trim()) next[key] = text.trim();
+              else delete next[key];
+              change(next);
+            }} /></label>;
+        })}
+      </>}
     </div>
     <div className={s.actions}>
-      <Switch label={t("voices.candidateFilter.includeIssues")} isSelected={value.includeIssues ?? inherited?.includeIssues ?? true}
+      <Switch label={t("voices.candidateFilter.includeIssues")} isSelected={value.includeIssues ?? true}
         onChange={(includeIssues) => change({ ...value, includeIssues })} />
+      <span>{t("voices.candidateFilter.includeIssues")}</span>
       {!!Object.keys(value).length && <Button variant="flat" size="sm" onPress={() => change({})}>{t("voices.candidateFilter.reset")}</Button>}
     </div>
   </>;
 }
 
-export function CellCandidateFilters({ cell, settings, change }: {
-  cell: string; settings: CandidateSettings; change: (settings: CandidateSettings) => void;
-}) {
-  const [scope, setScope] = useState<"cell" | "view">("cell");
-  const transition = cell.includes(">");
-  const voiced = /(?:^|[.>])[aiueoN]$/u.test(cell);
-  const kind = transition ? voiced ? "vcv" : "vc" : voiced ? "voiced" : "consonant";
-  const cellValue = settings.cellFilters?.[cell] ?? {};
-  const defaults = settings.filter ?? {};
-  return <Disclosure title={t("voices.candidateFilter.title")} testId="voice-library-candidate-filters">
-    <Segmented<"cell" | "view"> value={scope} onChange={setScope} label={t("voices.candidateFilter.scope")} options={[
-      { id: "cell", label: t("voices.candidateFilter.cell") }, { id: "view", label: t("voices.candidateFilter.view") },
-    ]} />
-    <CandidateFilterFields key={scope} value={scope === "cell" ? cellValue : defaults}
-      inherited={scope === "cell" ? defaults : undefined} kind={scope === "cell" ? kind : transition ? "transitions" : "pronunciations"}
-      change={(value) => {
-        if (scope === "view") change({ ...settings, filter: value });
-        else {
-          const cellFilters = { ...settings.cellFilters };
-          if (Object.keys(value).length) cellFilters[cell] = value;
-          else delete cellFilters[cell];
-          change({ ...settings, cellFilters });
+function readTarget(text: string) {
+  const n = Number(text);
+  if (!text.trim()) return null;
+  return Number.isFinite(n) && n >= 0 && n <= 127 ? n : parseNote(text);
+}
+
+function Target({ value, change }: Props) {
+  const [draft, setDraft] = useState("");
+  useEffect(() => {
+    setDraft((v) => value.targetMidi == null ? "" : readTarget(v) === value.targetMidi ? v :
+      Number.isInteger(value.targetMidi) ? noteName(value.targetMidi) : String(value.targetMidi));
+  }, [value.targetMidi]);
+  return <label>{t("voices.filterTarget")}<div className={s.pitch}>
+    <TextField label={t("voices.filterTarget")} value={draft} testId="voice-library-filter-targetMidi"
+      invalid={!!draft.trim() && readTarget(draft) == null} placeholder={t("voices.filterPitchHint")}
+      onChange={(text) => {
+        setDraft(text);
+        const pitch = readTarget(text);
+        if (text.trim() && pitch == null) return;
+        const next = { ...value };
+        if (pitch == null) {
+          delete next.targetMidi;
+          if (next.ranking === "pitch") delete next.ranking;
+        } else {
+          next.targetMidi = pitch;
+          if (value.targetMidi == null) next.ranking = "pitch";
         }
+        change(next);
       }} />
-  </Disclosure>;
+  </div></label>;
+}
+
+export function CellSearch({ role, cell, job, settings, value, change, onSearch }: {
+  role: VoiceLibraryRole; cell: string; job?: VoiceLibraryJob | null; settings: CandidateSettings; value: VoiceLibraryFilter;
+  change: (settings: CandidateSettings) => void; onSearch: () => void;
+}) {
+  const [scope, setScope] = useState<VoiceLibraryScope | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [more, setMore] = useState(false);
+  const base = job?.scope ?? role.scope ?? {};
+  const scopeValue = scope ?? base;
+  const dirty = JSON.stringify(scopeValue) !== JSON.stringify(base);
+  const custom = JSON.stringify(scopeValue) !== JSON.stringify(role.scope ?? {});
+  const submit = () => {
+    setSubmitting(true);
+    void call("voiceLibrary.search", { roleId: role.id, keys: [cell], scope: scopeValue }).then(() => {
+      setScope(null);
+      onSearch();
+    }, report).finally(() => setSubmitting(false));
+  };
+  const props: Props = { cell, value, change: (next) => change({ ...settings, cellFilters: { ...settings.cellFilters, [cell]: next } }) };
+  const view = settings.filter;
+  const own = settings.cellFilters?.[cell];
+  const extra = [value.minMidi, value.maxMidi, value.maxSpread, value.previous, value.next,
+    cell.includes(">") ? value.minTailMs : undefined, value.includeIssues === false ? true : undefined].filter((x) => x != null).length;
+  return <div className={s.search} data-testid="voice-library-candidate-filters">
+    <div className={s.searchBar}>
+      <Button size="sm" icon={<Search />} variant="primary" isDisabled={role.archived || submitting} onPress={submit}
+        data-testid="voice-library-search">{t("voices.searchCell")}</Button>
+      {length(props, false)}
+      <Target {...props} />
+      <Segmented<Rank> value={value.ranking ?? (value.targetMidi == null ? "duration" : "pitch")} label={t("voices.ranking")} size="sm" wrap
+        testId="voice-library-ranking" onChange={(ranking) => props.change({ ...value, ranking })} options={[
+          { id: "duration", label: t("voices.durationFirst") }, { id: "stable", label: t("voices.stableFirst") },
+          { id: "pitch", label: t("pron.near"), isDisabled: value.targetMidi == null },
+        ]} />
+      <Button variant="flat" size="sm" aria-expanded={more} icon={more ? <ChevronDown /> : <ChevronRight />}
+        onPress={() => setMore(!more)} data-testid="voice-more">{t("voices.moreFilters")}{extra ? ` · ${extra}` : ""}</Button>
+      {view && <small>{t(own ? "voices.thisCell" : "voices.currentView")}</small>}
+    </div>
+    {more && <div className={s.more}>
+      <CandidateFilterFields {...props} saved={false} />
+      <div className={s.actions}>
+        <Button size="sm" data-testid="voice-apply-view" onPress={() => change({ filter: value })}>{t("voices.applyView")}</Button>
+        {own && view && <Button size="sm" variant="flat" onPress={() => {
+          const cellFilters = { ...settings.cellFilters };
+          delete cellFilters[cell];
+          change({ ...settings, cellFilters });
+        }}>{t("voices.useView")}</Button>}
+        <small>{t("voices.viewHint")}</small>
+      </div>
+    </div>}
+    <Disclosure title={t(custom ? "voices.scopeCustom" : "voices.scopeSearch")} testId="voice-search-scope">
+      <ScopeFields scope={scopeValue} change={setScope} />
+      {custom && <Button size="sm" variant="flat" onPress={() => setScope(role.scope ?? {})}>{t("voices.scopeReset")}</Button>}
+    </Disclosure>
+    {dirty && <small role="status">{t("voices.scopePending")}</small>}
+  </div>;
 }

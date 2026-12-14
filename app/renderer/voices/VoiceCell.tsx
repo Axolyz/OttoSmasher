@@ -1,19 +1,17 @@
-import { ChevronLeft, ChevronRight, Layers2, Play, Plus, Search, Undo2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Layers2, Play, Plus, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
 import type {
-  JobSummary, VoiceLibraryEdit, VoiceLibraryEntry, VoiceLibraryFilter, VoiceLibraryJob, VoiceLibraryOptions, VoiceLibraryRaw, VoiceLibraryResults,
-  VoiceLibraryRole, VoiceLibraryScope, VoiceLibraryTake,
+  JobSummary, VoiceLibraryEdit, VoiceLibraryEntry, VoiceLibraryFilter, VoiceLibraryRaw, VoiceLibraryResults,
+  VoiceLibraryRole, VoiceLibraryTake,
 } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Disclosure, EmptyState, Segmented } from "../components/Controls";
-import { OptionalNumber, TextField } from "../components/Fields";
 import { t } from "../i18n";
 import { useApp } from "../state/store";
-import { CellCandidateFilters, type CandidateSettings } from "./CandidateFilters";
+import { CellSearch, type CandidateSettings } from "./CandidateFilters";
 import { VoiceHandoff } from "./VoiceHandoff";
 import { AssemblyEditor, ManualRecording } from "./VoiceEditors";
-import { ScopeFields } from "./ScopeFields";
 import { playVoice, RecordingWave } from "./VoiceRecordingWave";
 import { label, notes, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
@@ -41,7 +39,6 @@ export function VoiceCell({ role, cell, refresh, settings, changeFilters }: {
   const [busy, setBusy] = useState(false);
   const [rescanJob, setRescanJob] = useState<string | null>(null);
   const displayed = useRef<string | undefined>(undefined);
-  const criteria = useMemo(() => ({ ...settings.filter, ...settings.cellFilters?.[cell] }), [settings, cell]);
   const next = useGeneration();
   const savedSelection = useRef(false);
   const ref = { roleId: role.id, key: cell };
@@ -77,6 +74,7 @@ export function VoiceCell({ role, cell, refresh, settings, changeFilters }: {
   });
   const shown = jobView ?? (entry?.local ? "local" : "presearch");
   const job = entry?.[shown];
+  const criteria = useMemo(() => settings.cellFilters?.[cell] ?? settings.filter ?? job?.options ?? {}, [settings, cell, job?.options]);
   const pending = job?.status === "running" || job?.status === "queued";
   const jobId = (job?.status === "succeeded" ? job.id : pending && snapshot?.view === shown ? snapshot.jobId : null);
   const result = snapshot?.jobId === jobId ? snapshot.result : null;
@@ -167,9 +165,8 @@ export function VoiceCell({ role, cell, refresh, settings, changeFilters }: {
     {cell === "cl" && <Callout>{t("voices.clTiming")}</Callout>}
     {role.archived && <Callout>{t("voices.archived")}</Callout>}
     {!!entry.takes.length && <VoiceHandoff key={entry.version} roleId={role.id} entry={entry} />}
-    <CellSearch role={role} cell={cell} local={entry.local}
+    <CellSearch role={role} cell={cell} job={job} value={criteria} settings={settings} change={changeFilters}
       onSearch={() => { setJobView("local"); reload(); }} />
-    <CellCandidateFilters cell={cell} settings={settings} change={changeFilters} />
     <div className={s.review}>
       <div className={s.candidates} data-testid="voice-library-candidates" onKeyDown={keyboard} aria-label={t("voices.candidates")}>
         <Segmented<Filter> value={filter} onChange={setFilter} label={t("voices.candidates")} wrap options={[
@@ -279,42 +276,4 @@ function measured(ms: number | null | undefined) {
 function candidateDuration(raw: VoiceLibraryRaw) {
   return raw.transition?.kind === "vc" ? t("voices.candidateFilter.activeConsonant", { ms: measured(raw.transition.consonantMs) })
     : t("voices.duration", { ms: Math.round(raw.effectiveMs) });
-}
-
-function CellSearch({ role, cell, local, onSearch }: {
-  role: VoiceLibraryRole; cell: string; local: VoiceLibraryJob | null; onSearch: () => void;
-}) {
-  const [options, setOptions] = useState<VoiceLibraryOptions | null>(null);
-  const [scope, setScope] = useState<VoiceLibraryScope | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const current = options ?? { ...local?.options };
-  const scopeValue = scope ?? local?.scope ?? role.scope ?? {};
-  const number = (key: "minMs" | "minConsonantMs" | "minMidi" | "maxMidi" | "targetMidi", def: number | null, max: number) =>
-    <label key={key}>{t(`voices.settings.${key}`)}<OptionalNumber value={current[key] ?? def} min={0} max={max}
-      label={t(`voices.settings.${key}`)} onChange={(v) => {
-        const next = { ...current };
-        if (v == null) delete next[key];
-        else next[key] = v;
-        setOptions(next);
-      }} /></label>;
-  const submit = () => {
-    setSubmitting(true);
-    void call("voiceLibrary.search", { roleId: role.id, keys: [cell], options: current, scope: scopeValue }).then(onSearch, report).finally(() => setSubmitting(false));
-  };
-  return <div className={s.search}>
-    <Button size="sm" icon={<Search />} variant="primary" isDisabled={role.archived || submitting} onPress={submit} data-testid="voice-library-search">{t("voices.searchCell")}</Button>
-    <Disclosure title={t("voices.searchSettings")}>
-      <div className={s.fields}>
-        {number("minMs", 80, 5000)}{number("minConsonantMs", 15, 5000)}
-        {number("minMidi", null, 127)}{number("maxMidi", null, 127)}{number("targetMidi", null, 127)}
-        <label>{t("voices.previous")}<TextField label={t("voices.previous")} value={current.previous ?? ""} onChange={(previous) => setOptions({ ...current, previous })} /></label>
-        <label>{t("voices.following")}<TextField label={t("voices.following")} value={current.next ?? ""} onChange={(next) => setOptions({ ...current, next })} /></label>
-      </div>
-      <Segmented<"duration" | "stable"> value={current.ranking ?? "duration"} label={t("voices.ranking")} onChange={(ranking) => setOptions({ ...current, ranking })} options={[
-        { id: "duration", label: t("voices.durationFirst") }, { id: "stable", label: t("voices.stableFirst") },
-      ]} />
-      <ScopeFields scope={scopeValue} change={setScope} />
-      <Button size="sm" variant="flat" onPress={() => { setScope(role.scope ?? {}); setOptions({}); }}>{t("voices.defaults")}</Button>
-    </Disclosure>
-  </div>;
 }

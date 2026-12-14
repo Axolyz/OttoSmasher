@@ -3362,6 +3362,14 @@ export interface VisualPrepared {
   bindingId: string;
 }
 
+export interface VoiceAcousticFilter {
+  includeIssues?: boolean;
+  maxSpread?: number;
+  minConsonantMs?: number;
+  minMs?: number;
+  minTailMs?: number;
+}
+
 export interface VoiceExportClip {
   beat: number;
   file: string;
@@ -3486,10 +3494,16 @@ export interface VoiceLibraryExclusion {
 
 export interface VoiceLibraryFilter {
   includeIssues?: boolean;
+  maxMidi?: number;
   maxSpread?: number;
   minConsonantMs?: number;
+  minMidi?: number;
   minMs?: number;
   minTailMs?: number;
+  next?: string;
+  previous?: string;
+  ranking?: "duration" | "pitch" | "stable";
+  targetMidi?: number;
 }
 
 export interface VoiceLibraryGrid {
@@ -3506,7 +3520,7 @@ export interface VoiceLibraryGridRow {
 
 export interface VoiceLibraryJob {
   id: string;
-  options: VoiceLibraryOptions;
+  options: VoiceLibraryFilter;
   scope: VoiceLibraryScope;
   status: string;
 }
@@ -3526,17 +3540,6 @@ export interface VoiceLibraryMarks {
   fixed?: number;
   onset?: number;
   start?: number;
-}
-
-export interface VoiceLibraryOptions {
-  maxMidi?: number;
-  minConsonantMs?: number;
-  minMidi?: number;
-  minMs?: number;
-  next?: string;
-  previous?: string;
-  ranking?: "duration" | "stable";
-  targetMidi?: number;
 }
 
 export interface VoiceLibraryOverview {
@@ -3584,7 +3587,9 @@ export interface VoiceLibraryRaw {
   issues?: string[];
   midi: number | null;
   name: string;
+  next?: string;
   onset: number;
+  previous?: string;
   runId: string | null;
   sampleId: string | null;
   sampleVersion: number | null;
@@ -3645,7 +3650,7 @@ export interface VoiceLibrarySearch {
   fromJobId?: string;
   keys?: string[];
   mode?: "local" | "pronunciations" | "transitions";
-  options?: VoiceLibraryOptions;
+  options?: VoiceLibraryFilter;
   roleId: string;
   scope?: VoiceLibraryScope;
 }
@@ -3688,7 +3693,7 @@ export interface VoiceLibraryVersion {
 }
 
 export interface VoiceRetainedParams {
-  filter?: VoiceLibraryFilter;
+  filter?: VoiceAcousticFilter;
   key: string;
   roleId: string;
   targetMidi?: number;

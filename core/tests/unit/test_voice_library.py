@@ -366,9 +366,9 @@ def test_transition_evidence_preserves_stop_closure_and_measures_consonant_tail(
     assert info.previous_tail_ms == pytest.approx(80)
     raw = {"effectiveMs": 130, "transition": {"consonantMs": info.consonant_ms, "previousTailMs": info.previous_tail_ms},
            "spread": 10, "issues": []}
-    assert not passes(raw, "o>k", {"minConsonantMs": 40}, {})
-    assert passes(raw, "o>k", {"minConsonantMs": 30, "minTailMs": 75}, {})
-    assert not passes(raw, "o>k", {"minConsonantMs": 30, "minTailMs": 85}, {})
+    assert not passes(raw, "o>k", {"minConsonantMs": 40})
+    assert passes(raw, "o>k", {"minConsonantMs": 30, "minTailMs": 75})
+    assert not passes(raw, "o>k", {"minConsonantMs": 30, "minTailMs": 85})
 
 
 def test_matrix_lists_rare_and_custom_combinations_without_duplicate_cells(core):
@@ -542,3 +542,75 @@ def test_role_sequence_saves_only_selected_targets_and_validates_identity(core):
     h = rows[0]["hits"][0]
     idx = next(i for i,v in enumerate(h["cuts"]) if v["key"]=="i>k.y.a")
     assert edit(core,rid,"i>k.y.a","adopt",pronunciation=dict(jobId=job,hitId=h["id"],cut=idx))["takes"]
+
+
+def test_live_filters_and_ranking_reuse_one_snapshot(core):
+    long = seed(core, 1, [("s", 0, .06), ("a", .06, .48), ("k", .48, .54)], pitch=55)
+    near = seed(core, 2, [("k", 0, .08), ("a", .08, .23), ("n", .23, .28)], pitch=61)
+    unknown = seed(core, 3, [("a", 0, .30)])
+    rid = role(core, [long, near, unknown])
+    job = search(core, rid, keys=["a"], options={"minMidi": 60, "previous": "k", "next": "n"})
+
+    def ids(**params):
+        page = results(core, rid, job, "a", **params)
+        assert not page.get("needsRescan")
+        return [r["sampleId"] for r in page["items"]]
+
+    assert ids() == [near]
+    assert ids(filter={}) == [long, unknown, near]
+    pitch = {"ranking": "pitch", "targetMidi": 62}
+    assert ids(filter=pitch) == [near, long, unknown]
+    assert ids(filter=pitch, offset=1, limit=1) == [long]
+    assert ids(filter={"next": "k", "maxMidi": 59}) == [long]
+    assert ids(filter={"previous": "k"}) == [near]
+    assert ids(filter={"minMidi": 0}) == [long, near]
+    assert ids(filter={"minMs": 200, "maxSpread": 12}) == [long]
+    assert get(core, rid, "a")["local"]["id"] == job
+    coverage = call(core, "overview", id=rid, filter={"previous": "k"}, cellFilters={"a": {"minMs": 200}})
+    assert next(x for x in coverage["entries"] if x["key"] == "a")["suggestions"] == 2
+    with closing(sqlite3.connect(core.jobs.jobs_dir / job / RESULT_DB)) as db:
+        db.execute("CREATE TABLE filtered(entry TEXT PRIMARY KEY, count INTEGER NOT NULL)")
+    core.conn.execute("UPDATE job SET result=json_remove(result,'$.contextPool') WHERE id=?", (job,))
+    assert results(core, rid, job, "a", filter={})["needsRescan"]
+
+
+def test_sequence_and_batch_share_cuts_context_and_order(core):
+    phones = [("s", 0, .04), ("i", .04, .17), ("ky", .17, .24), ("a", .24, .48), ("t", .48, .52)]
+    a = seed(core, 1, phones, pitch=55)
+    b = seed(core, 2, phones, pitch=61)
+    rid = role(core, [a, b])
+    keys = ["i>k.y.a", "k.y.a"]
+    bulk = search(core, rid, mode="transitions", keys=keys)
+    seq, rows = pronounce(core, "i k y a", roleId=rid, rank="pitch", conditions=[{}, {}, {}, {"targetMidi": 62}])
+    assert [row["hits"][0]["sampleId"] for row in rows] == [b, a]
+    for key in keys:
+        criteria = {"ranking": "pitch", "targetMidi": 62}
+        local = search(core, rid, keys=[key])
+        items = results(core, rid, bulk, key, filter=criteria)["items"]
+        assert items == results(core, rid, local, key, filter=criteria)["items"]
+        assert [row["sampleId"] for row in items] == [b, a]
+        for item, row in zip(items, rows, strict=True):
+            hit = row["hits"][0]
+            cut = next(i for i, c in enumerate(hit["cuts"]) if c["key"] == key)
+            resolved = core.dispatch({"id": 1, "m": "search.pronunciationClip", "p": {
+                "jobId": seq, "hitId": hit["id"], "cut": cut,
+            }})
+            assert resolved["ok"] and resolved["r"] == item
+            assert item["previous"] == ("s" if ">" in key else "i")
+            assert item["next"] == "t"
+
+
+def test_grid_distinguishes_phone_pairs_across_partial_presearches(core):
+    pairs = [("sh", "i"), ("s", "i"), ("ts", "u"), ("t", "u")]
+    samples = {f"{c}.{v}": seed(core, i+1, [(c, 0, .09), (v.upper(), .09, .36)])
+               for i, (c, v) in enumerate(pairs)}
+    rid = role(core, list(samples.values()))
+    for keys in (["sh.i", "s.i"], ["ts.u", "t.u"]):
+        job = search(core, rid, keys=keys, mode="pronunciations")
+        for key in keys:
+            items = results(core, rid, job, key)["items"]
+            assert [r["sampleId"] for r in items] == [samples[key]]
+            _, rows = pronounce(core, key.replace(".", " "), roleId=rid)
+            assert [h["hits"][0]["sampleId"] for h in rows] == [samples[key]]
+    counts = {r["key"]: r["suggestions"] for r in call(core, "overview", id=rid)["entries"]}
+    assert counts == dict.fromkeys(samples, 1)

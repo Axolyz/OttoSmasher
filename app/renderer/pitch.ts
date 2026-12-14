@@ -10,3 +10,12 @@ export function readPitch(midi: number): { name: string; cents: number } {
   const n = Math.round(midi);
   return { name: noteName(n), cents: Math.round((midi - n) * 100) };
 }
+
+export const parseNote = (v: string): number | null => {
+  const m = /^\s*([A-Ga-g])\s*([#♯b♭]?)\s*(-?\d+)\s*$/.exec(v);
+  if (!m) return null;
+  const pc = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]!.toUpperCase() as "C"]!;
+  const acc = m[2] === "#" || m[2] === "♯" ? 1 : m[2] === "b" || m[2] === "♭" ? -1 : 0;
+  const n = (Number(m[3]) + 1) * 12 + pc + acc;
+  return n >= 0 && n <= 127 ? n : null;
+};

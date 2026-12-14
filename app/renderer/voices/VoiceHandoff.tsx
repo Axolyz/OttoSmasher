@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { call } from "../api/core";
-import type { VoiceLibraryEntry, VoiceLibraryTake, VoiceLibraryFilter } from "../api/types";
+import type { VoiceLibraryEntry, VoiceLibraryTake, VoiceAcousticFilter } from "../api/types";
 import { Button } from "../components/Button";
 import { Checkbox, Disclosure } from "../components/Controls";
 import { OptionalNumber } from "../components/Fields";
@@ -13,7 +13,7 @@ import s from "./VoiceLibrary.module.css";
 
 export function VoiceHandoff({ roleId, entry }: { roleId: string; entry: VoiceLibraryEntry }) {
   const key = entry.key;
-  const [filter, setFilter] = useState<VoiceLibraryFilter>({});
+  const [filter, setFilter] = useState<VoiceAcousticFilter>({});
   const [pitch, setPitch] = useState<number | null>(null);
   const [rows, setRows] = useState<VoiceLibraryTake[]>(entry.takes);
   const [picked, pick] = useState<Record<string, number>>({});
@@ -42,7 +42,7 @@ export function VoiceHandoff({ roleId, entry }: { roleId: string; entry: VoiceLi
     <div className={s.detail}>
       <small>{t("voices.snapHint")} {!multi && t("voices.singleOnly")}</small>
       <Disclosure title={t("voices.retainedFilter")}>
-        <CandidateFilterFields value={filter} change={setFilter} kind={key.includes(">") ? "transitions" : "pronunciations"} saved />
+        <CandidateFilterFields value={filter} change={setFilter} cell={key} />
         <label>{t("voices.sortPitch")}<OptionalNumber value={pitch} label={t("voices.sortPitch")} onChange={setPitch} min={0} max={127} /></label>
       </Disclosure>
       {!rows.length && <small>{t("voices.noMatch")}</small>}

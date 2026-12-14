@@ -83,7 +83,14 @@
   container-type: inline-size;
 }
 .cellTitle { flex-wrap: wrap; margin-bottom: 8px; }
-.search { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; margin: 0 0 10px; align-items: start; }
+.search { display: grid; gap: 6px; margin-bottom: 10px; }
+.searchBar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.searchBar > label { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--sub); }
+.criteriaFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 8px; }
+.criteriaFields label { display: grid; align-content: end; min-width: 0; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
+.pitch { width: 82px; }
+.more { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-block: 6px; }
+.more small, .searchBar small { color: var(--muted); }
 .review { display: grid; grid-template-columns: minmax(200px, 0.76fr) minmax(0, 1.5fr); gap: 10px; align-items: start; }
 .candidates, .inspector { min-width: 0; display: grid; gap: 8px; }
 .candidates { max-height: calc(100vh - 255px); overflow: auto; scrollbar-width: thin; padding-right: 4px; }
