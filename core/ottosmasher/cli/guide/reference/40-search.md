@@ -3,7 +3,7 @@
 Both searches run over a **scope** (the same filter as `samples.ids`) and end in a **fixed result** that does not change when data
 changes later.
 
-Rhythm search works on **samples**. To search a whole season for rhythm, first create samples from its segments in bulk. To find where a line is in the **raw material** (which episode, what time), use `textLayer.search`:
+Rhythm search works on **samples**. For a season, reuse existing samples or enable subtitle candidates and run speech analysis as needed (see `otto guide samples`). To find where a line is in the **raw material** (which episode, what time), use `textLayer.search`:
 it searches the text layer's segments and sound hints (normalised text substring or reading substring, the same rules as the samples' "line" filter); hits are positions on sources (source seconds), not samples, and nothing is stored.
 `sourceIds` omitted = all sources; `notImported` = sources with an associated subtitle but an empty text layer (not searchable); `readingPending` = segments whose reading is not computed yet (matched by text only).
 

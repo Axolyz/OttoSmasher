@@ -7,7 +7,7 @@
 | 你的结论 | 写回 |
 |---|---|
 | 这些采样属于某一类（话题、角色、语气……） | `samples.batchEdit {"ids", "fields": {"addTags": [...]}}` → `edits.apply` |
-| 这句台词该建成采样 | `samples.plan` → `samples.createPlanned`（主题 `samples`） |
+| 保留这句台词的当前范围 | 已有字幕候选就用 `edits.apply` 将 `candidate_state` 设为 0。需要新建时用 `samples.plan` → `samples.createPlanned`（主题 `samples`） |
 | OP / ED 在这里 | `oped.add {"sourceId", "kind": "OP" / "ED", "start", "end"}`（原素材秒） |
 | 补上已确认的漏句 | `segments.checkAdd` → `segments.add`，真实同时发声用 `resolve: "keep"` |
 | 核对并修正库内时间 | `subtitleQuality.scan` → 听辨 → `subtitleQuality.preview` → 确认后 `subtitleQuality.apply`（见 `otto guide prepare`） |

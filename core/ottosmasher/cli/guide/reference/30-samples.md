@@ -1,6 +1,8 @@
 # Samples: creating, speech analysis, tags, finding
 
-With a default vocal track set, apply a source edit with `fields: {"subtitle_candidates": true}` and the source version to include the current transcript in the sample library. Set it to false to remove the candidates from browsing. Sample rows expose `subtitle_candidate`. Adding local tags saves the candidate in place. To save one without adding a tag, apply a sample edit with `fields: {"candidate_state": 0}` and its version.
+Reuse existing samples first. For season-wide search, enable subtitle candidates for the requested sources so they follow the imported script. Read `version` and `subtitle_candidates` with `sources.get`. Each source starts with candidates off. Import the lines and set a default vocal track. Pass `{"subtitle_candidates":true}` as the fields of a versioned `source` edit via `edits.apply`. Enabling records the current track and padding. Skip bulk sample creation. Submit speech analysis separately when needed.
+
+Rows with `subtitle_candidate` set in `samples.list` can be searched and auditioned immediately. Rerun a query if a line change invalidates a hit. Starring or tagging a candidate saves it in place. To keep it without tags, use a versioned `sample` edit with `{"candidate_state":0}`. Disabling the source setting removes unsaved candidates and keeps saved ranges.
 
 ## Read the lines
 
@@ -12,6 +14,8 @@ otto call textLayer.list '{"sourceId": "<id>"}'
 Text search over existing samples (names, segment text and readings): `samples.list {"text": "..."}`.
 
 ## Create samples from chosen segments
+
+Use this for fixed ranges when no suitable sample or candidate already exists.
 
 ```sh
 otto call samples.plan '{"from": {"kind": "segments", "sourceId": "<id>", "ids": ["<segId>", ...], "track": "default"}}'
