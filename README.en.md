@@ -19,7 +19,7 @@ Need a character to sing “ka” on D4? Search a season of dialogue for `k a`, 
 
 [Quick start](#recommended-workflow) · [Pronunciation search](#pronunciation-search) · [Voice Typecase](#voice-typecase-and-sample-based-singing) · [Agent setup](#using-llm-agents) · [User guide in Chinese](docs/user/README.md)
 
-**Version note**　This page covers the **0.3.0 development build**. The current [release](https://github.com/Axolyz/OttoSmasher/releases) is **0.2.2**. Timing checks, pronunciation search, Voice Typecase and workspace switching require the development build. Read the [upgrade notes](#will-updating-lose-my-data) before switching.
+**Version note**　This page covers [**0.3.0**](https://github.com/Axolyz/OttoSmasher/releases/tag/v0.3.0). Read the [upgrade notes](#will-updating-lose-my-data) before updating from 0.2.2.
 
 The app runs on Apple silicon Macs and Windows 10 / 11 x64. Development testing focused on macOS. The new features have yet to be verified on Windows hardware. See [Installation](#installation). The UI and CLI guides are available in English and Chinese. The longer tutorials are in Chinese.
 
@@ -36,7 +36,7 @@ For a season of Japanese dialogue, start with searchable clips and save individu
 
 1. **Register the sources and import the subtitles.** Put each video next to a subtitle file with the same base name. Register the folder, check the associations and import the lines. Correct any large timing offsets before import.
 2. **Choose the default vocal track.** For a mix with music, separate vocals with PyMSS Studio first. For dry speech, mark the original mix as vocals and use it as the default.
-3. **Enable subtitle candidates.** Right-click an episode or a series group. Open **Work and input settings**, turn on **Include subtitle clips in the sample library** and save. The library now follows the imported lines. You can skip bulk sample creation. Version 0.2.2 has the per-source switch. The group switch is available in the 0.3.0 development build.
+3. **Enable subtitle candidates.** Right-click an episode or a series group. Open **Work and input settings**, turn on **Include subtitle clips in the sample library** and save. The library now follows the imported lines. You can skip bulk sample creation. Version 0.2.2 has the per-source switch. Version 0.3.0 adds the group switch.
 4. **Check timing and analyze speech.** Audition a few flagged boundaries. Run speech analysis on the episodes you want to search by Japanese pronunciation or rhythm. You can search the script by text immediately.
 5. **Take a sound into your project.** Drag a WAV out directly, save a clip to keep its current range or collect several deliveries in [Voice Typecase](#voice-typecase-and-sample-based-singing).
 
