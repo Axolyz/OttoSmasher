@@ -117,12 +117,15 @@ def query(p):
             raise invalid()
         rule = conditions[len(specs)] if len(specs) < len(conditions) else {}
         if (any(not math.isfinite(v) or v < 0 for v in rule.values()) or rule.get("targetMidi", 0) > 127
-                or rule.get("minMs", 0) > rule.get("maxMs", math.inf)):
+                or rule.get("targetMs", 1) <= 0 or rule.get("minMs", 0) > rule.get("maxMs", math.inf)):
             raise invalid()
         specs.append(dict(labels=labels, initial=initial, rule=rule))
         initial = False
-    rank = p.get("rank", "duration")
-    if not specs or initial or len(conditions) > len(specs) or rank == "pitch" and not any("targetMidi" in c for c in conditions):
+    timed = any("targetMs" in c for c in conditions)
+    pitched = any("targetMidi" in c for c in conditions)
+    rank = p.get("rank", "target" if timed else "duration")
+    if (not specs or initial or len(conditions) > len(specs)
+            or rank == "pitch" and not pitched or rank == "target" and not (timed or pitched)):
         raise invalid()
     return dict(specs=specs, rank=rank, role=bool(p.get("roleId")))
 
@@ -214,8 +217,9 @@ def score(sounds, q):
             ms = (s["end"] - chunk[0]["start"]) * 1000
         if not matches_measure(ms, s["midi"], s["spread"], rule):
             return None
-        if not vowels or spec["labels"][-1] in SONORANT or q["rank"] == "pitch":
-            metrics.append((ms, s["spread"], s["midi"], rule.get("targetMidi")))
+        voiced = spec["labels"][-1] in SONORANT
+        if not vowels or voiced or q["rank"] in ("pitch", "target"):
+            metrics.append((ms, s, rule, voiced))
     return rank_metrics(q["rank"], metrics)
 
 

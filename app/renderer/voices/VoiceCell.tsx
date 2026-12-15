@@ -242,7 +242,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
               r && (r.midi == null ? t("voices.unknownPitch") : notes(r.midi)),
               r && candidateDuration(r),
               run ? t("voices.voicedLength", { ms: Math.round((run.end - run.start) * 1000) })
-                : r?.voicedRun === null && criteria.ranking === "voiced" && t("voices.noRun"),
+                : r?.voicedRun === null && t("voices.noRun"),
               kept?.stale && t("voices.stale"), kept?.actor === "agent" && t("voices.agent"),
               r?.issues?.length ? t("voices.pending") : "", r?.speaker,
               !kept && result?.newlyVisible?.includes(c.id) && t("voices.candidateFilter.new"),

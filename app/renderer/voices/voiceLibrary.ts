@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { call, CoreFailure } from "../api/core";
 import type { VoiceLibraryMarks, VoiceLibraryRaw } from "../api/types";
-import { errorText } from "../i18n";
+import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
 
 export function report(error: unknown) {
   useApp.getState().toast({ text: error instanceof CoreFailure ? errorText(error.wire) : String(error), tone: "error" });
+}
+
+export function runDetails(run: VoiceLibraryRaw["voicedRun"], onset: number) {
+  if (run === undefined) return null;
+  if (!run) return t("voices.noRun");
+  return t("voices.runDetails", {
+    ms: Math.round((run.end - run.start) * 1000), offset: Math.round((run.start - onset) * 1000),
+  });
 }
 
 export function label(key: string) {

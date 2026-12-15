@@ -69,4 +69,5 @@
 .pron section { min-width: 0; }
 .pronHit { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
 .pronPhone { background: var(--s2); padding: 4px 6px; border-radius: 5px; font-variant-numeric: tabular-nums; }
+.pronPhone .run { display: block; color: var(--sub); }
 .pronPhone b { color: var(--accent); }

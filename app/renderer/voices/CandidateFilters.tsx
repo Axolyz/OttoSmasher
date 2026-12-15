@@ -19,16 +19,20 @@ function voiced(cell: string) {
   return /(?:^|[.>])[aiueoN]$/u.test(cell);
 }
 
-function metric({ value, change }: Props, key: "minMs" | "minConsonantMs" | "minTailMs" | "maxSpread" | "minMidi" | "maxMidi",
+function metric({ value, change }: Props, key: "targetMs" | "minMs" | "minConsonantMs" | "minTailMs" | "maxSpread" | "minMidi" | "maxMidi",
                 label: string, placeholder = "—", compact = false) {
   return <label>{label}
     <OptionalNumber label={label} placeholder={placeholder} value={value[key] ?? null}
-      min={key === "maxMidi" ? value.minMidi ?? 0 : 0}
-      max={key === "minMidi" ? value.maxMidi ?? 127 : key === "maxMidi" ? 127 : 5000} width={compact ? 62 : undefined}
+      min={key === "targetMs" ? 1 : key === "maxMidi" ? value.minMidi ?? 0 : 0}
+      max={key === "targetMs" ? undefined : key === "minMidi" ? value.maxMidi ?? 127 : key === "maxMidi" ? 127 : 5000} width={compact ? 62 : undefined}
       testId={`voice-library-filter-${key}`} onChange={(n) => {
         const next = { ...value };
         if (n == null) delete next[key];
         else next[key] = n;
+        if (key === "targetMs") {
+          if (n != null && value.targetMs == null) next.ranking = "target";
+          if (n == null && next.ranking === "target" && next.targetMidi == null) delete next.ranking;
+        }
         change(next);
       }} />
   </label>;
@@ -95,10 +99,10 @@ function Target({ value, change }: Props) {
         const next = { ...value };
         if (pitch == null) {
           delete next.targetMidi;
-          if (next.ranking === "pitch") delete next.ranking;
+          if (next.ranking === "pitch" || (next.ranking === "target" && next.targetMs == null)) delete next.ranking;
         } else {
           next.targetMidi = pitch;
-          if (value.targetMidi == null) next.ranking = "pitch";
+          if (value.targetMidi == null) next.ranking = value.targetMs == null ? "pitch" : "target";
         }
         change(next);
       }} />
@@ -124,6 +128,7 @@ export function CellSearch({ role, cell, job, pending, settings, value, change, 
     }, report).finally(() => setSubmitting(false));
   };
   const props: Props = { cell, value, change: (next) => change({ ...settings, cellFilters: { ...settings.cellFilters, [cell]: next } }) };
+  const ranking = value.ranking ?? (value.targetMs != null ? "target" : value.targetMidi != null ? "pitch" : "duration");
   const view = settings.filter;
   const own = settings.cellFilters?.[cell];
   const extra = [value.minMidi, value.maxMidi, value.maxSpread, value.previous, value.next,
@@ -133,18 +138,21 @@ export function CellSearch({ role, cell, job, pending, settings, value, change, 
       <Button size="sm" icon={<Search />} variant="primary" isDisabled={role.archived || submitting || pending} onPress={submit}
         data-testid="voice-library-search">{t("voices.searchCell")}</Button>
       {length(props, false)}
+      {metric(props, "targetMs", t("pron.targetMs"), "—", true)}
       <Target {...props} />
-      <Segmented<Rank> value={value.ranking === "voiced" && !voiced(cell) ? "duration" : value.ranking ?? (value.targetMidi == null ? "duration" : "pitch")} label={t("voices.ranking")} size="sm" wrap
+      <Segmented<Rank> value={ranking === "voiced" && !voiced(cell) ? "duration" : ranking} label={t("voices.ranking")} size="sm" wrap
         testId="voice-library-ranking" onChange={(ranking) => props.change({ ...value, ranking })} options={[
           { id: "duration", label: t("voices.durationFirst") },
           ...(voiced(cell) ? [{ id: "voiced" as const, label: t("voices.voicedFirst") }] : []),
           { id: "stable", label: t("voices.stableFirst") },
+          { id: "target", label: t("pron.target"), isDisabled: value.targetMs == null && value.targetMidi == null },
           { id: "pitch", label: t("pron.near"), isDisabled: value.targetMidi == null },
         ]} />
       <Button variant="flat" size="sm" aria-expanded={more} icon={more ? <ChevronDown /> : <ChevronRight />}
         onPress={() => setMore(!more)} data-testid="voice-more">{t("voices.moreFilters")}{extra ? ` · ${extra}` : ""}</Button>
       {view && <small>{t(own ? "voices.thisCell" : "voices.currentView")}</small>}
     </div>
+    {ranking === "target" && <small className={s.keys}>{t("pron.targetHint")}</small>}
     {voiced(cell) && value.ranking === "voiced" && <small className={s.keys}>{t("voices.steadyHint")}</small>}
     {more && <div className={s.more}>
       <CandidateFilterFields {...props} saved={false} />

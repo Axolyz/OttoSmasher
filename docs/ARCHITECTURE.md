@@ -355,9 +355,11 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 `search.pronunciation`、单格搜索和批量搜索共用 `pronunciation.py`。提交时冻结范围内的采样和分析身份。worker 将目标编成前缀树，在同一音素组的实测边界上匹配，按命中位置检查人物与标签。重叠命中复用逐音测量，单音与过渡共用切点和证据。VC 保存对齐长度、辅音证据和低能量区，VCV 另计算后元音有效时长。索引过期时读取现有对齐和测量，结果注明证据。
 
-连续检索逐音过滤，按有效时长、目标音高偏差或基频波动合计排序，缺测排后。任务库按采样分组，指定角色时按同源发音去重。界面和 CLI 提交命中及切片编号，Core 按快照解析资产区间并复验来源。
+连续检索逐音过滤，`pronunciation.score` 与单格候选共用 `voice_library_filters.rank_metrics`，先比缺测项数，再比各音合计，分页前排序。`duration` 按有效时长，`voiced` 按稳定段长，`stable` 按基频波动。这三项在混合序列中只看元音和 ん，纯辅音时 `voiced` 沿用时长。`pitch` 只累计已指定的 MIDI 绝对偏差。任务库按采样分组，指定角色时按同源发音去重。界面和 CLI 提交命中及切片编号，Core 按快照解析资产区间并复验来源。
 
-`Frames.voiced_run` 复用已有 10 ms 帧中的能量与基频置信度，按 DECISIONS §13 估计最长稳定段。`voicedRun` 在目标元音或 ん 的有效范围内，以资产局部秒保存起止，未知为 null。`voicedPool` 区分已测的任务和旧快照。调整录音切点后保存时重新计算，排序和展示不改音素或切点。
+`target` 在已填的音高偏差上加时长代价。令 `r = log2(targetMs / measuredMs)`。元音和 ん 用稳定段，代价 `6 × max(0, r)`。辅音用实测时长（声库 VC 用 `consonantMs`），代价 `6 × abs(r)`。只设时长也可排序。缺测或无正时长不计算比值，计一个缺测项。明确指定排序优先，传 `targetMs` 未指定排序时用 `target`。无此参数保留原行为。目标不改变有效时长筛选。
+
+`Frames.voiced_run` 复用已有 10 ms 帧中的能量与基频置信度，按 DECISIONS §13 估计最长稳定段。`voicedRun` 在目标元音或 ん 的有效范围内，以资产局部秒保存起止，未知为 null。长度取 `end - start`，起点偏移取 `start` 减音素起点或单格录音的 `onset`，界面乘 1000 显示毫秒。`voicedPool` 区分已测的任务和旧快照。调整录音切点后保存时重新计算，排序和展示不改音素或切点。
 
 声库任务的 SQLite 保存范围内的匹配和前后音素。`candidatePool` 标明保留了短音，`contextPool` 标明支持读取时调整音高和上下文。`voice_library_filters` 统一概览和分页条件，按单格、视图、任务默认值的顺序选一套完整条件。排除和已保留记录按格子生效。默认时长排序用索引，其他排序在整格筛选后、分页前计算。`voiceLibrary.entry.current` 按提交顺序选本格最近成功的快照，`pending` 表示待完成的替换。旧任务保留原单格优先规则。`local` 和 `presearch` 只为旧调用保留。`overview.searched` 包含零命中，`pending` 单独列出。批量补搜跳过已有结果和在途格。批量刷新按各格原范围和默认条件分组，在同一任务内冻结、扫描并分组报告覆盖。界面按需追加候选，`selected` 可携带筛选范围外的当前录音。旧结果缺数据时用 `voiceLibrary.search` 的 `fromJobId` 配合 `keys` 补扫指定格。界面通过 `ui.*` 按角色和视图保存条件。
 

@@ -127,9 +127,15 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await page.getByTestId("composer-pronunciation").click();
     await page.getByTestId("pron-input").fill("k a");
     await page.getByTestId("pron-rules").getByRole("button").click();
+    const sorts = page.getByTestId("pron-rank");
+    await sorts.getByText("稳定段优先").click();
+    await page.getByTestId("pron-targetMs-1").fill("200");
+    await page.getByTestId("pron-targetMidi-1").fill("57");
+    await expect(sorts.getByText("目标匹配")).toHaveAttribute("aria-checked", "true");
     await page.getByTestId("pron-find").click();
     await page.getByTestId("pron-sample").first().getByRole("button").first().click({ timeout: 12000 });
     await expect(page.getByTestId("pron-hit").first()).toContainText("A3");
+    await expect(page.getByTestId("pron-hit").first()).toContainText("稳定段");
     await page.getByTestId("composer-close").click();
     await page.getByTestId("nav-voices").click();
     await page.getByTestId("voice-library-new").click();
@@ -320,6 +326,11 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     const target = filters.getByTestId("voice-library-filter-targetMidi");
     await target.fill("D4");
     await expect(filters.getByTestId("voice-library-ranking").getByText("接近目标音高")).toHaveAttribute("aria-checked", "true");
+    const duration = filters.getByTestId("voice-library-filter-targetMs");
+    await duration.fill("200");
+    await expect(filters.getByTestId("voice-library-ranking").getByText("目标匹配")).toHaveAttribute("aria-checked", "true");
+    await expect(wave.getByTestId("voice-run-details")).toContainText("稳定段");
+    await duration.clear();
     await filters.getByTestId("voice-more").click();
     await expect(filters.getByText("显示有疑点的候选", { exact: true })).toBeVisible();
     const previous = filters.getByTestId("voice-library-filter-previous");

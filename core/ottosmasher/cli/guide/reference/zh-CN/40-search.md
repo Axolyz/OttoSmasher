@@ -51,6 +51,10 @@ otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 
 ## 发音检索
 
-`otto call search.pronunciation '{"phones":"d a k a r a","conditions":[{},{},{},{},{},{"minMs":200}]}' --wait` 在同组内找连读。可用 `scope` 中的 `filters` 或 `sampleIds` 限定范围，`character` 形如 `character:One`。逐音条件不计零辅音占位符 `-`。可设 `minMs`、`maxMs`、`maxSpread`（音分）、`targetMidi`。用 `rank` 选择 `duration`、`pitch` 或 `stable`。全段只用一种排序。
+`otto call search.pronunciation '{"phones":"d a k a r a","conditions":[{},{},{},{},{},{"minMs":200}]}' --wait` 在同组内找连读。可用 `scope` 中的 `filters` 或 `sampleIds` 限定范围，`character` 形如 `character:One`。逐音条件不计零辅音占位符 `-`。硬筛选用 `minMs`、`maxMs`（毫秒）和 `maxSpread`（音分）。全段共用一种 `rank`。`duration` 默认按有效时长，`stable` 按基频波动从小到大，`pitch` 只看与已填 `targetMidi` 的距离。`voiced` 按元音和 ん 的稳定段总长排序，纯辅音按时长排序。
 
-用 `search.pronunciationResults` 按 `jobId`、`offset`、`limit` 翻页，逐行查看 `hits`、`sounds`、`issues` 和 `cuts`。用 `search.pronunciationClip` 传 `jobId`、`hitId` 与从零开始的 `cut` 下标核验选区。用返回的 `assetId`、`start`、`end` 调用 `exports.range`。时间为资产局部秒。
+`{"phones":"k a","rank":"target","conditions":[{},{"targetMs":200,"targetMidi":62}]}` 只给元音设目标。`target` 逐音合计已填的 `targetMs`（正数，毫秒）和 `targetMidi`（0–127），两项可单独使用。传 `targetMs` 且未指定排序时自动用 `target`。伸缩按对数计，拉长到 2 倍相当于偏离 6 个半音。元音和 ん 看稳定段，够长不扣分。辅音按实测时长计，压缩也扣分。缺测排后。目标不淘汰候选、不改切点。
+
+用 `search.pronunciationResults` 按 `jobId` 翻页。`offset` 从 0 起，默认 0，`limit` 为 1–100，默认 20。`count` 统计行数。普通检索每条采样一行，按最佳命中排序。传 `roleId` 后每个去重发音一行。逐行查看 `hits`、`sounds`、`issues` 和 `cuts`。用 `search.pronunciationClip` 传 `jobId`、`hitId` 与从零开始的 `cut` 下标核验选区。用返回的 `assetId`、`start`、`end` 调用 `exports.range`。时间为资产局部秒。
+
+`sounds` 中元音和 ん 的 `voicedRun` 与音素使用同一资产时钟。稳定段长度为 `1000 × (voicedRun.end - voicedRun.start)` 毫秒，起点偏移为 `1000 × (voicedRun.start - sound.start)` 毫秒。null 表示缺测，辅音没有该字段。`effectiveMs` 单列有效时长，`midi` 为 MIDI 音高，`spread` 为音分。
