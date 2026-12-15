@@ -48,7 +48,8 @@ def test_snapshot_rebases_only_internal_paths(original, tmp_path):
     assert not (target.data / "Cache" / "cache").exists()
     assert (target.root / "AGENTS.md").read_text() == "local"
     moved = target.root / internal.name
-    assert json.loads((target.jobs / "sample/input.json").read_text())["plan"][0]["file"] == str(moved)
+    rebased_job = json.loads((target.jobs / "sample/input.json").read_text(encoding="utf-8"))
+    assert rebased_job["plan"][0]["file"] == str(moved)
     moved.write_bytes(b"other")
     assert internal.read_bytes() == b"test"
     for file in [target.db_path, target.backups / "baseline.sqlite3"]:
