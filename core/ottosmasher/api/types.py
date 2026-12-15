@@ -7,7 +7,9 @@
 - msgspec 不支持“多个字典类型的联合”，按情况返回不同形状的结果写成一个类型、可能缺的键用 ``NotRequired``。
 """
 
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
+
+from msgspec import Meta
 
 Nature = Literal["speech", "pitched", "unpitched", "unclassified", "music"]
 Role = Literal["vocal", "sfx"]
@@ -3706,11 +3708,19 @@ class VoiceAcousticFilter(TypedDict):
     includeIssues: NotRequired[bool]
 
 
+TargetMidi = Annotated[float, Meta(description="Target MIDI note number (0..127).",
+                                   extra_json_schema={"minimum": 0, "maximum": 127})]
+TargetMs = Annotated[float, Meta(description="Target duration in milliseconds. Selects target ranking unless overridden.",
+                                 extra_json_schema={"exclusiveMinimum": 0})]
+ResultOffset = Annotated[int, Meta(extra_json_schema={"minimum": 0, "default": 0})]
+
+
 class VoiceLibraryFilter(VoiceAcousticFilter):
     minMidi: NotRequired[float]
     maxMidi: NotRequired[float]
-    targetMidi: NotRequired[float]
-    ranking: NotRequired[Literal["duration", "stable", "pitch", "voiced"]]
+    targetMidi: NotRequired[TargetMidi]
+    targetMs: NotRequired[TargetMs]
+    ranking: NotRequired[Literal["duration", "stable", "pitch", "voiced", "target"]]
     previous: NotRequired[str]
     next: NotRequired[str]
 
@@ -3778,14 +3788,19 @@ class VoiceLibraryTransition(TypedDict):
     leadingQuietMs: NotRequired[float | None]
 
 
+AssetSeconds = Annotated[float, Meta(description="Asset-local seconds.")]
+
+
 class VoiceVoicedRun(TypedDict):
     # Asset-local seconds, clipped to the target phone.
-    start: float
-    end: float
+    start: AssetSeconds
+    end: AssetSeconds
 
 
 class VoiceLibraryRaw(TypedDict):
-    voicedRun: NotRequired[VoiceVoicedRun | None]
+    voicedRun: NotRequired[Annotated[VoiceVoicedRun | None, Meta(
+        description="In seconds. Length = end - start. Offset = start - recording onset. Null if unmeasured."
+    )]]
     previous: NotRequired[str]
     next: NotRequired[str]
     soundKey: NotRequired[str]
@@ -3800,20 +3815,20 @@ class VoiceLibraryRaw(TypedDict):
     runId: str | None
     indexKey: str | None
     midi: float | None
-    spread: float | None
-    effectiveMs: float
+    spread: Annotated[float | None, Meta(description="Pitch spread in cents.")]
+    effectiveMs: Annotated[float, Meta(description="Effective duration in milliseconds.")]
     evidence: Literal["indexed", "alignment", "manual"]
     speaker: NotRequired[str | None]
     issues: NotRequired[list[str]]
     transition: NotRequired[VoiceLibraryTransition | None]
-    start: float
-    end: float
-    onset: float
-    fixed: float
-    contextStart: float
-    contextEnd: float
-    sourceStart: float
-    sourceEnd: float
+    start: AssetSeconds
+    end: AssetSeconds
+    onset: AssetSeconds
+    fixed: AssetSeconds
+    contextStart: AssetSeconds
+    contextEnd: AssetSeconds
+    sourceStart: Annotated[float, Meta(description="Source timeline seconds.")]
+    sourceEnd: Annotated[float, Meta(description="Source timeline seconds.")]
 
 
 class VoiceSelection(TypedDict):
@@ -3921,8 +3936,8 @@ class VoiceLibraryEntry(TypedDict):
 
 class VoiceLibraryResultParams(VoiceLibraryCell):
     jobId: str
-    offset: NotRequired[int]
-    limit: NotRequired[int]
+    offset: NotRequired[ResultOffset]
+    limit: NotRequired[Annotated[int, Meta(extra_json_schema={"minimum": 1, "maximum": 100, "default": 5})]]
     selected: NotRequired[str]
     filter: NotRequired[VoiceLibraryFilter]
     previousFilter: NotRequired[VoiceLibraryFilter]
@@ -3939,21 +3954,22 @@ class PronunciationCondition(TypedDict):
     minMs: NotRequired[float]
     maxMs: NotRequired[float]
     maxSpread: NotRequired[float]
-    targetMidi: NotRequired[float]
+    targetMidi: NotRequired[TargetMidi]
+    targetMs: NotRequired[TargetMs]
 
 
 class PronunciationParams(TypedDict):
     phones: str
     conditions: NotRequired[list[PronunciationCondition]]
-    rank: NotRequired[Literal["duration", "pitch", "stable"]]
+    rank: NotRequired[Literal["duration", "pitch", "stable", "voiced", "target"]]
     character: NotRequired[str]
     scope: NotRequired[VoiceLibraryScope]
     roleId: NotRequired[str]
 
 
 class PronunciationPageParams(JobIdParams):
-    offset: NotRequired[int]
-    limit: NotRequired[int]
+    offset: NotRequired[ResultOffset]
+    limit: NotRequired[Annotated[int, Meta(extra_json_schema={"minimum": 1, "maximum": 100, "default": 20})]]
 
 
 class PronunciationRef(JobIdParams):
@@ -3962,18 +3978,20 @@ class PronunciationRef(JobIdParams):
 
 
 class PronunciationMeasure(AlignedPhone):
-    voicedRun: NotRequired[VoiceVoicedRun | None]
-    effectiveMs: float | None
+    voicedRun: NotRequired[Annotated[VoiceVoicedRun | None, Meta(
+        description="In seconds. Length = end - start. Offset = start - phone start. Null if unmeasured."
+    )]]
+    effectiveMs: Annotated[float, Meta(description="Effective duration in milliseconds.")] | None
     midi: float | None
-    spread: float | None
+    spread: Annotated[float | None, Meta(description="Pitch spread in cents.")]
 
 
 class PronunciationCut(TypedDict):
     kind: Literal["whole", "block", "sound", "transition", "context"]
     key: str | None
-    start: float
-    onset: float
-    end: float
+    start: AssetSeconds
+    onset: AssetSeconds
+    end: AssetSeconds
     index: int
 
 

@@ -17,7 +17,7 @@ from .clock import now_iso
 from .edits import dumps, loads, new_id
 from .errors import CoreError
 from .search_index import speech_keys
-from .voice_library_filters import candidate_rank, needs_rescan, passes, validate_filter
+from .voice_library_filters import candidate_rank, needs_rescan, passes, ranking_for, validate_filter
 from .voice_library_phones import VOWELS, all_pronunciations, grid, split
 from .voice_library_search import KIND, RESULT_DB
 from .pronunciation import Frames, default_fixed, query, resolve
@@ -388,8 +388,10 @@ class VoiceLibrary:
             total, count = db.execute(f"SELECT count(*),count(*) FILTER (WHERE fits(data)) {where}", (key,)).fetchone()
             # The default order is already indexed. Other sorts must cover all matches before paging.
             ordering = "rank"
-            if not result.get("contextPool") or settings.get("ranking") in ("pitch", "stable", "voiced") or "targetMidi" in settings:
-                db.create_function("ordering", 1, lambda data: candidate_rank(loads(data), settings), deterministic=True)
+            if not result.get("contextPool") or ranking_for(settings) != "duration":
+                voiced = split(key)[0][-1] in (*VOWELS, "N")
+                db.create_function("ordering", 1, lambda data: candidate_rank(loads(data), settings, voiced=voiced),
+                                   deterministic=True)
                 ordering = "ordering(data)"
             rows = db.execute(f"SELECT data {where} AND fits(data) ORDER BY {ordering},id LIMIT ? OFFSET ?", (key, limit, offset))
             items = [_search_cut(row[0]) for row in rows]

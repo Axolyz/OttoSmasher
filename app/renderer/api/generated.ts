@@ -1352,6 +1352,7 @@ export interface PronunciationCondition {
   maxSpread?: number;
   minMs?: number;
   targetMidi?: number;
+  targetMs?: number;
 }
 
 export interface PronunciationCut {
@@ -1400,7 +1401,7 @@ export interface PronunciationParams {
   character?: string;
   conditions?: PronunciationCondition[];
   phones: string;
-  rank?: "duration" | "pitch" | "stable";
+  rank?: "duration" | "pitch" | "stable" | "target" | "voiced";
   roleId?: string;
   scope?: VoiceLibraryScope;
 }
@@ -3512,8 +3513,9 @@ export interface VoiceLibraryFilter {
   minTailMs?: number;
   next?: string;
   previous?: string;
-  ranking?: "duration" | "pitch" | "stable" | "voiced";
+  ranking?: "duration" | "pitch" | "stable" | "target" | "voiced";
   targetMidi?: number;
+  targetMs?: number;
 }
 
 export interface VoiceLibraryGrid {
@@ -4154,11 +4156,11 @@ export interface Commands {
   "search.pitchCheck": { params: PitchCheckParams; result: PitchChecked; effect: "read" };
   /** Queue a job that prepares the search index for a scope (speech: rhythm index; pitch: F0). Does not search. */
   "search.prepare": { params: SearchCoverageParams; result: JobSummary; effect: "job" };
-  /** Find contiguous phones in one active group per sample, with per-phone constraints. */
+  /** Find contiguous phones using per-phone bounds. Rank by voiced for longest steady runs or target for targetMs and/or targetMidi. */
   "search.pronunciation": { params: PronunciationParams; result: JobSummary; effect: "job" };
   /** Validate a hit and resolve its selected cut in asset seconds. */
   "search.pronunciationClip": { params: PronunciationRef; result: VoiceLibraryRaw; effect: "read" };
-  /** Read ranked pronunciation hits grouped by sample or deduplicated for a role. */
+  /** Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are asset-local seconds. */
   "search.pronunciationResults": { params: PronunciationPageParams; result: PronunciationPage; effect: "read" };
   /** Start a speech/rhythm search on a scope; finishes with event search.finished and a fixed result (all hits kept). */
   "search.speech": { params: SearchSpeechParams; result: SearchStarted; effect: "write" };
@@ -4342,7 +4344,7 @@ export interface Commands {
   "voiceLibrary.manual": { params: VoiceLibraryManual; result: VoiceLibraryRaw; effect: "read" };
   /** Read the Japanese grid and role coverage. */
   "voiceLibrary.overview": { params: VoiceLibraryOverviewParams; result: VoiceLibraryOverview; effect: "read" };
-  /** Page ranked suggestions for one pronunciation or transition. */
+  /** Page suggestions by recording (offset >= 0, limit 1..100, default 5). Use filter.ranking=target with targetMs and/or targetMidi, voiced for longest steady run. */
   "voiceLibrary.results": { params: VoiceLibraryResultParams; result: VoiceLibraryResults; effect: "read" };
   /** Filter retained recordings and optionally order them by pitch distance. */
   "voiceLibrary.retained": { params: VoiceRetainedParams; result: VoiceLibraryTake[]; effect: "read" };

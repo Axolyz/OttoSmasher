@@ -1437,7 +1437,7 @@
    "name": "search.pronunciation",
    "effect": "job",
    "layer": "library",
-   "summary": "Find contiguous phones in one active group per sample, with per-phone constraints.",
+   "summary": "Find contiguous phones using per-phone bounds. Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
    "params": {
     "$ref": "#/$defs/PronunciationParams"
    },
@@ -1461,7 +1461,7 @@
    "name": "search.pronunciationResults",
    "effect": "read",
    "layer": "library",
-   "summary": "Read ranked pronunciation hits grouped by sample or deduplicated for a role.",
+   "summary": "Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are asset-local seconds.",
    "params": {
     "$ref": "#/$defs/PronunciationPageParams"
    },
@@ -2640,7 +2640,7 @@
    "name": "voiceLibrary.results",
    "effect": "read",
    "layer": "library",
-   "summary": "Page ranked suggestions for one pronunciation or transition.",
+   "summary": "Page suggestions by recording (offset >= 0, limit 1..100, default 5). Use filter.ranking=target with targetMs and/or targetMidi, voiced for longest steady run.",
    "params": {
     "$ref": "#/$defs/VoiceLibraryResultParams"
    },
@@ -10780,6 +10780,14 @@
      "type": "number"
     },
     "targetMidi": {
+     "description": "Target MIDI note number (0..127).",
+     "minimum": 0,
+     "maximum": 127,
+     "type": "number"
+    },
+    "targetMs": {
+     "description": "Target duration in milliseconds. Selects target ranking unless overridden.",
+     "exclusiveMinimum": 0,
      "type": "number"
     }
    },
@@ -10790,6 +10798,7 @@
    "type": "object",
    "properties": {
     "end": {
+     "description": "Asset-local seconds.",
      "type": "number"
     },
     "index": {
@@ -10815,9 +10824,11 @@
      ]
     },
     "onset": {
+     "description": "Asset-local seconds.",
      "type": "number"
     },
     "start": {
+     "description": "Asset-local seconds.",
      "type": "number"
     }
    },
@@ -10893,6 +10904,7 @@
     "effectiveMs": {
      "anyOf": [
       {
+       "description": "Effective duration in milliseconds.",
        "type": "number"
       },
       {
@@ -10917,6 +10929,7 @@
      ]
     },
     "spread": {
+     "description": "Pitch spread in cents.",
      "anyOf": [
       {
        "type": "number"
@@ -10930,6 +10943,7 @@
      "type": "number"
     },
     "voicedRun": {
+     "description": "In seconds. Length = end - start. Offset = start - phone start. Null if unmeasured.",
      "anyOf": [
       {
        "$ref": "#/$defs/VoiceVoicedRun"
@@ -10980,9 +10994,14 @@
      "type": "string"
     },
     "limit": {
+     "minimum": 1,
+     "maximum": 100,
+     "default": 20,
      "type": "integer"
     },
     "offset": {
+     "minimum": 0,
+     "default": 0,
      "type": "integer"
     }
    },
@@ -11010,7 +11029,9 @@
      "enum": [
       "duration",
       "pitch",
-      "stable"
+      "stable",
+      "target",
+      "voiced"
      ]
     },
     "roleId": {
@@ -21059,10 +21080,19 @@
       "duration",
       "pitch",
       "stable",
+      "target",
       "voiced"
      ]
     },
     "targetMidi": {
+     "description": "Target MIDI note number (0..127).",
+     "minimum": 0,
+     "maximum": 127,
+     "type": "number"
+    },
+    "targetMs": {
+     "description": "Target duration in milliseconds. Selects target ranking unless overridden.",
+     "exclusiveMinimum": 0,
      "type": "number"
     }
    },
@@ -21337,15 +21367,19 @@
      "type": "integer"
     },
     "contextEnd": {
+     "description": "Asset-local seconds.",
      "type": "number"
     },
     "contextStart": {
+     "description": "Asset-local seconds.",
      "type": "number"
     },
     "effectiveMs": {
+     "description": "Effective duration in milliseconds.",
      "type": "number"
     },
     "end": {
+     "description": "Asset-local seconds.",
      "type": "number"
     },
     "evidence": {
@@ -21356,6 +21390,7 @@
      ]
     },
     "fixed": {
+     "description": "Asset-local seconds.",
      "type": "number"
     },
     "id": {
@@ -21394,6 +21429,7 @@
      "type": "string"
     },
     "onset": {
+     "description": "Asset-local seconds.",
      "type": "number"
     },
     "previous": {
@@ -21443,12 +21479,14 @@
      "type": "string"
     },
     "sourceEnd": {
+     "description": "Source timeline seconds.",
      "type": "number"
     },
     "sourceId": {
      "type": "string"
     },
     "sourceStart": {
+     "description": "Source timeline seconds.",
      "type": "number"
     },
     "speaker": {
@@ -21462,6 +21500,7 @@
      ]
     },
     "spread": {
+     "description": "Pitch spread in cents.",
      "anyOf": [
       {
        "type": "number"
@@ -21472,6 +21511,7 @@
      ]
     },
     "start": {
+     "description": "Asset-local seconds.",
      "type": "number"
     },
     "transition": {
@@ -21485,6 +21525,7 @@
      ]
     },
     "voicedRun": {
+     "description": "In seconds. Length = end - start. Offset = start - recording onset. Null if unmeasured.",
      "anyOf": [
       {
        "$ref": "#/$defs/VoiceVoicedRun"
@@ -21549,9 +21590,14 @@
      "type": "string"
     },
     "limit": {
+     "minimum": 1,
+     "maximum": 100,
+     "default": 5,
      "type": "integer"
     },
     "offset": {
+     "minimum": 0,
+     "default": 0,
      "type": "integer"
     },
     "previousFilter": {
@@ -21974,9 +22020,11 @@
    "type": "object",
    "properties": {
     "end": {
+     "description": "Asset-local seconds.",
      "type": "number"
     },
     "start": {
+     "description": "Asset-local seconds.",
      "type": "number"
     }
    },

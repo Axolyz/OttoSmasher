@@ -10,7 +10,7 @@ import { t } from "../i18n";
 import { Timeline, type Curve, type Layer, type TimelineHandle } from "../sources/Timeline";
 import { auditionPosition, startAudition, stopAudition, useAudition } from "../state/audition";
 import { useApp } from "../state/store";
-import { MARK_NAMES, MARK_STEP, marks, report, useDraft } from "./voiceLibrary";
+import { MARK_NAMES, MARK_STEP, marks, report, runDetails, useDraft } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
 export async function playVoice(p: VoiceLibraryAudition, id: string, name: string) {
@@ -98,7 +98,7 @@ export function RecordingWave({ secondary, controls, preview, raw, request, draf
       play(preview.mode);
     }
   }, [preview, draft.ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  const run = onset === raw.onset && end === raw.end ? raw.voicedRun : null;
+  const run = onset === raw.onset && end === raw.end ? raw.voicedRun : undefined;
   const lanes = useMemo(() => {
     const rows: Layer[] = media?.layer?.bands.length ? [media.layer] : [];
     if (run) rows.push({ id: "voiced", label: t("voices.voicedLane"), bands: [{
@@ -132,6 +132,7 @@ export function RecordingWave({ secondary, controls, preview, raw, request, draf
     selection={null}
     process={<><Button size="sm" variant="primary" isDisabled={disabled || !draft.ready || !media} data-testid="voice-library-save-take"
       onPress={commit}>{action}</Button>{secondary}</>}>
+    {run !== undefined && <small data-testid="voice-run-details">{runDetails(run, onset)}</small>}
     <Disclosure title={t("voices.precise")}><div className={s.fields}>
       {MARK_NAMES.map((id) => <label key={id}>{t(`voices.mark.${id}`)}<NumberField label={t(`voices.mark.${id}`)} value={v[id]} step={MARK_STEP} minValue={0} maxValue={duration} onChange={(value) => marker(id, value)} /></label>)}
     </div><small>{t("voices.fixedHint")}</small></Disclosure>

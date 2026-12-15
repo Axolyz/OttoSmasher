@@ -1,6 +1,6 @@
 """Candidate filters shared by voice-library pagination and the overview."""
 
-from math import isfinite
+from math import isfinite, log2
 
 from .errors import CoreError
 from .voice_library_phones import VOWELS, split
@@ -13,6 +13,8 @@ def validate_filter(settings):
             if not isfinite(value) or not 0 <= value <= (127 if name.endswith("Midi") else 5000):
                 raise CoreError("voice-library-invalid", reason="search-options")
     if (settings.get("minMidi", 0) > settings.get("maxMidi", 127)
+            or "targetMs" in settings and not (isfinite(settings["targetMs"]) and settings["targetMs"] > 0)
+            or settings.get("ranking") == "target" and not ("targetMs" in settings or "targetMidi" in settings)
             or settings.get("ranking") == "pitch" and "targetMidi" not in settings):
         raise CoreError("voice-library-invalid", reason="search-options")
     return settings
@@ -34,23 +36,41 @@ def pitch_matches(midi, spread, rule):
     )
 
 
+def ranking_for(settings):
+    default = "target" if "targetMs" in settings else "pitch" if "targetMidi" in settings else "duration"
+    return settings.get("ranking", default)
+
+
 def rank_metrics(ranking, measures):
-    """Aggregate the requested metric over (duration, spread, pitch, target) tuples."""
+    """Compare missing measurements first, then sum costs over requested phones (DECISIONS §13)."""
     missing = 0
     total = 0.0
-    for duration, spread, midi, target in measures:
-        if ranking == "pitch":
-            if target is None:
-                continue
-            value = abs(midi - target) if midi is not None else None
+    for duration, sound, rule, voiced in measures:
+        if voiced and (ranking == "voiced" or ranking == "target" and "targetMs" in rule):
+            run = sound.get("voicedRun")
+            duration = (run["end"] - run["start"]) * 1000 if run else None
+        if ranking in ("pitch", "target"):
+            if "targetMidi" in rule:
+                if sound["midi"] is None:
+                    missing += 1
+                else:
+                    total += abs(sound["midi"] - rule["targetMidi"])
+            if ranking == "target" and "targetMs" in rule:
+                if duration is None or duration <= 0:
+                    missing += 1
+                else:
+                    # A vowel can be trimmed. For consonants both stretching and compression matter.
+                    ratio = log2(rule["targetMs"]) - log2(duration)
+                    total += 6 * (max(0, ratio) if voiced else abs(ratio))
         elif ranking == "stable":
-            value = spread
-        else:
-            value = -duration if duration is not None else None
-        if value is None:
+            if sound["spread"] is None:
+                missing += 1
+            else:
+                total += sound["spread"]
+        elif duration is None:
             missing += 1
         else:
-            total += value
+            total -= duration
     return missing, total
 
 
@@ -58,15 +78,10 @@ def rank_key(order, sid, start, identity):
     return f"{order[0]:08d}:{order[1]+1e10:024.7f}:{sid}:{start:020.8f}:{identity}"
 
 
-def candidate_rank(raw, settings):
+def candidate_rank(raw, settings, *, voiced=False):
     transition = raw.get("transition") or {}
     duration = transition.get("consonantMs") if transition.get("kind") == "vc" else raw["effectiveMs"]
-    if settings.get("ranking") == "voiced":
-        run = raw.get("voicedRun")
-        # Consonants keep their duration order even when a whole view uses voiced ranking.
-        duration = run["end"] - run["start"] if run else None if "voicedRun" in raw else duration
-    order = rank_metrics(settings.get("ranking", "pitch" if "targetMidi" in settings else "duration"),
-                         [(duration, raw["spread"], raw["midi"], settings.get("targetMidi"))])
+    order = rank_metrics(ranking_for(settings), [(duration, raw, settings, voiced)])
     return rank_key(order, raw["sampleId"], raw["start"], raw["id"])
 
 
@@ -94,7 +109,9 @@ def passes(raw, key, settings, *, retained=False):
 
 
 def needs_rescan(key, settings, options, result):
-    if settings.get("ranking") == "voiced" and split(key)[0][-1] in (*VOWELS, "N") and not result.get("voicedPool"):
+    ranking = ranking_for(settings)
+    needs_run = ranking == "voiced" or ranking == "target" and "targetMs" in settings
+    if needs_run and split(key)[0][-1] in (*VOWELS, "N") and not result.get("voicedPool"):
         return True
     if not result.get("contextPool"):
         if any(settings.get(k) or options.get(k) for k in ("previous", "next")):

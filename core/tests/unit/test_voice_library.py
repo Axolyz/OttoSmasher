@@ -14,7 +14,7 @@ import pytest
 
 from analysis_helpers import add_analysis, add_segment
 from ottosmasher.core.clock import now_iso
-from ottosmasher.core.pronunciation import Frames
+from ottosmasher.core.pronunciation import Frames, query, score
 from ottosmasher.core.search_index import speech_keys
 from ottosmasher.core.server import Core
 from ottosmasher.core.voice_library_search import RESULT_DB, run
@@ -648,6 +648,8 @@ def test_live_filters_and_ranking_reuse_one_snapshot(core):
     pitch = {"ranking": "pitch", "targetMidi": 62}
     assert ids(filter=pitch) == [near, long, unknown]
     assert ids(filter=pitch, offset=1, limit=1) == [long]
+    # Pitch is indexed but no frame data exists. Never silently use effective length as a steady run.
+    assert ids(filter={"targetMs": 400, "targetMidi": 62}) == [near, long, unknown]
     assert ids(filter={"next": "k", "maxMidi": 59}) == [long]
     assert ids(filter={"previous": "k"}) == [near]
     assert ids(filter={"minMidi": 0}) == [long, near]
@@ -759,8 +761,38 @@ def test_voiced_run_uses_level_changes_and_gaps_not_pitch_jumps():
     assert run["start"] < .14 < run["end"] < .23
 
 
+def test_target_cost_only_uses_requested_phones_and_measured_runs():
+    k = dict(label="k", effectiveMs=50, midi=None, spread=None)
+    vowel = dict(label="a", effectiveMs=600, midi=60, spread=22, voicedRun=dict(start=.12, end=.22))
+    def cost(ms, pitch=60, consonant=None):
+        return score([k, vowel], query(dict(phones="k a", rank="target", conditions=[
+            {} if consonant is None else {"targetMs": consonant}, {"targetMs": ms, "targetMidi": pitch},
+        ])))
+
+    assert cost(200) == pytest.approx((0, 6))
+    assert cost(50, 66) == pytest.approx((0, 6))
+    assert cost(200, 63, 25) == pytest.approx((0, 15))
+    assert cost(200, 63, 100) == pytest.approx((0, 15))
+    assert cost(100) == pytest.approx((0, 0))
+    assert score([k], query(dict(phones="k", rank="voiced"))) == (0, -50)
+    assert score([k, vowel], query(dict(phones="k a", conditions=[{}, {"maxMs": 500, "targetMs": 100}]))) is None
+    vowel.update(voicedRun=None, label="N")
+    assert score([vowel], query(dict(phones="N", conditions=[{"targetMs": 100}]))) == (1, 0)
+    assert score([vowel], query(dict(phones="N", rank="target", conditions=[{"targetMidi": 61}]))) == (0, 1)
+
+
+@pytest.mark.parametrize("rule", [{}, {"targetMs": 0}, {"targetMs": -1}])
+def test_invalid_target_rejected(core, rule):
+    for method, params in [
+        ("search.pronunciation", dict(phones="a", conditions=[rule], rank="target")),
+        ("voiceLibrary.overview", dict(id=role(core, []), filter=dict(rule, ranking="target"))),
+    ]:
+        response = core.dispatch(dict(id=1, m=method, p=params))
+        assert not response["ok"] and response["e"]["code"] == "voice-library-invalid", response
+
+
 def test_voiced_sort_recut_unknown_and_old_snapshot(core, monkeypatch):
-    ids = [seed(core, 1. + i, [("a", .0, d)], pitch=57) for i, d in enumerate((.60, .48, .39))]
+    ids = [seed(core, 1. + i, [("a", .0, d)], pitch=51 if i == 2 else 57) for i, d in enumerate((.60, .48, .39))]
     rid = role(core, ids)
     def measured(self, start, end):
         if start < 2:
@@ -773,10 +805,22 @@ def test_voiced_sort_recut_unknown_and_old_snapshot(core, monkeypatch):
     ranked = results(core, rid, job, "a", filter=criteria)
     assert [r["sampleId"] for r in ranked["items"]] == ids[::-1]
     assert results(core, rid, job, "a", filter=criteria, limit=1, offset=2)["items"][0]["voicedRun"] is None
+    # The 160 ms run wins at 200 ms. For 400 ms, shifting the longer take by six semitones costs less.
+    target = {"targetMs": 400, "targetMidi": 57}
+    shorter = dict(target, targetMs=200)
+    assert results(core, rid, job, "a", filter=shorter, limit=1)["items"][0]["sampleId"] == ids[1]
+    assert results(core, rid, job, "a", filter=dict(target, ranking="pitch"))["items"][0]["midi"] == 57
+    assert results(core, rid, job, "a", filter=target, limit=1)["items"][0]["sampleId"] == ids[-1]
+    for rank, conditions in (("voiced", []), ("target", [target])):
+        _, groups = pronounce(core, "a", rank=rank, conditions=conditions)
+        assert [g["hits"][0]["sampleId"] for g in groups] == ids[::-1]
+        assert groups[-1]["hits"][0]["sounds"][0]["voicedRun"] is None
     row = ranked["items"][0]
     take = edit(core, rid, "a", "adopt", candidate={"jobId": job, "candidateId": row["id"]},
                 marks={"start": row["start"], "onset": row["onset"], "end": 3.22})["takes"][0]
     assert take["raw"]["voicedRun"]["end"] == 3.22
     core.conn.execute("UPDATE job SET result=json_remove(result,'$.voicedPool') WHERE id=?", (job,))
     assert results(core, rid, job, "a", filter=criteria)["needsRescan"]
+    assert results(core, rid, job, "a", filter=target)["needsRescan"]
+    assert not results(core, rid, job, "a", filter={"ranking": "target", "targetMidi": 62}).get("needsRescan")
     assert not results(core, rid, job, "k", filter=criteria).get("needsRescan")

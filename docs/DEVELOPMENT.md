@@ -10,12 +10,14 @@
 
 ## 接手 0.3.0 开发版
 
-先看 [DECISIONS §1](DECISIONS.md#1-产品定位与分工) 的产品分工，再看 [ROADMAP](ROADMAP.md) 区分已实现、待验证和暂缓事项。术语“角色声库”已更名为“活字声库”，内部 `voiceLibrary.*` 和已有工作区不改名。
+先看 [DECISIONS §1](DECISIONS.md#1-产品定位与分工) 的产品分工，再看 [ROADMAP](ROADMAP.md) 区分已实现、待验证和暂缓事项。优先完善能被人直接使用、也能由 Agent 组合调用的工具。新增检索指标要说清单位、缺测、适用对象和是否影响筛选。创作策略留给使用者，不把特定角色或歌曲的处理经验固化成应用流程。
+
+术语“角色声库”已更名为“活字声库”，内部 `voiceLibrary.*` 和已有工作区不改名。
 
 | 改动范围 | 应先核对 | 相关测试 |
 |---|---|---|
 | 导入、改轴、拆合 | ARCHITECTURE §4.3、§4.5。库内文字、声音上的标注和外部字幕分别维护 | `test_speech_service.py`、`test_subtitle_quality.py` |
-| 发音检索、活字声库 | §4.11。先看 `pronunciation.py` 的共享匹配，再看 `voice_library.py` 的收藏和版本。`VoiceCell` 负责听选，`VoiceRecordingWave` 负责标记 | `test_voice_library.py`、`e2e/voicebanks.spec.ts` |
+| 发音检索、活字声库 | §4.11。先看 `pronunciation.py` 的共享匹配，排序看 `voice_library_filters.py`，收藏和版本看 `voice_library.py`。`VoiceCell` 负责听选，`VoiceRecordingWave` 负责标记 | `test_voice_library.py`、`e2e/voicebanks.spec.ts` |
 | 交给下游 | HiFiShifter 用 `voice_handoff.py`。UTAU 直接导出收藏。`voicebanks.*` 仅处理训练语料。两类包共用后台导出与发布目录的处理 | `test_voicebank_export.py`、`test_voicebanks.py`、`test_voice_library.py` |
 
 ### 从 0.2.2 升级

@@ -21,7 +21,9 @@
 
 旧库的独有录音和共享录音都按原 ID 列出一次。默认列表排除继续生效，其他音色的局部排除只保留记录。
 
-`voiceLibrary.search` 的 `scope` 决定素材范围，`options` 只设读取时的默认条件。`voiceLibrary.results` 和 `voiceLibrary.overview` 的 `filter` 整体替换默认条件，`{}` 恢复基础条件。概览可用 `cellFilters` 为指定键替换整套条件。可传 `minMs`、`minConsonantMs`、`minTailMs`、`minMidi`、`maxMidi`、`maxSpread`、`previous`、`next` 和 `includeIssues`。`ranking` 可选 `duration`、`voiced`（最长稳定段）、`stable`（基频波动）或 `pitch`，按音高接近度排序要传 `targetMidi`。排序在分页前完成。用 `selected` 传当前候选 ID 可在筛选时继续编辑它。传 `previousFilter` 可查刚进入列表的 ID。旧快照返回 `needsRescan` 时，用 `voiceLibrary.search` 传 `fromJobId` 和 `keys` 并加 `--wait` 补扫指定格的原范围。元音和 ん 的 `voicedRun` 为资产局部秒起止，未知排后。按连续有声和强弱变化估计，只辅助挑选。
+`voiceLibrary.search` 的 `scope` 决定素材范围，`options` 只设读取时的默认条件。`voiceLibrary.results` 和 `voiceLibrary.overview` 的 `filter` 整体替换默认条件，`{}` 恢复基础条件。概览可用 `cellFilters` 为指定键替换整套条件。可传 `minMs`、`minConsonantMs`、`minTailMs`、`minMidi`、`maxMidi`、`maxSpread`、`previous`、`next` 和 `includeIssues`。`ranking` 可选 `duration`、`voiced`（最长稳定段）、`stable`（基频波动）或 `pitch`，按音高接近度排序要传 `targetMidi`。排序在分页前完成。`voiceLibrary.results` 按录音计数，`offset` 从 0 起，默认 0，`limit` 为 1–100，默认 5。用 `selected` 传当前候选 ID 可在筛选时继续编辑它。传 `previousFilter` 可查刚进入列表的 ID。旧快照返回 `needsRescan` 时，用 `voiceLibrary.search` 传 `fromJobId` 和 `keys` 并加 `--wait` 补扫指定格的原范围。元音和 ん 的 `voicedRun` 为资产局部秒起止，未知排后。按连续有声和强弱变化估计。长度为 `1000 × (voicedRun.end - voicedRun.start)` 毫秒，起点偏移为 `1000 × (voicedRun.start - onset)` 毫秒。null 表示缺测。
+
+`voiceLibrary.results` 可传 `"filter":{"ranking":"target","targetMs":200,"targetMidi":62}` 联合排序。两个目标可单填，传正数 `targetMs` 且未指定排序时自动用 `target`。与 `search.pronunciation` 共用算法，只看该格目标音。元音和 ん 的稳定段够长不扣分，辅音过长和过短都计入（VC 用 `consonantMs`）。拉长到 2 倍相当于偏离 6 个半音。`Ms` 后缀表示毫秒，音高用 MIDI，波动用音分。目标只影响顺序。
 
 用 `voiceLibrary.retained` 按 `roleId`、`key` 查收藏，`filter` 选实测条件，`targetMidi` 按音高距离排序。用 `voiceLibrary.handoff` 传同一格的版本和 `takes`，每条含 `takeId`、`revision`，可传 `adjustMs` 临时调整拍点。仅 macOS 开放多选。原始切片 `original` 的拍点、固定区末端为 `savedBeat`、`savedFixed`，交接文件 `file` 的 `beat`、`fixed`、`phones` 含前导静音，均用文件秒。无可用来源标注时音素为空。返回清单路径和 REAPERMedia 字符串，命令本身不写剪贴板。
 

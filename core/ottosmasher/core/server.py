@@ -440,7 +440,7 @@ class Core:
           lambda p: self.voice_library.components(p["id"]))
         r("voiceLibrary.search", "job", T.VoiceLibrarySearch, T.JobSummary, "Search specific cells, initialize missing ones or refresh existing results with their original scopes.",
           lambda p: self.voice_library.search(p))
-        r("voiceLibrary.results", "read", T.VoiceLibraryResultParams, T.VoiceLibraryResults, "Page ranked suggestions for one pronunciation or transition.",
+        r("voiceLibrary.results", "read", T.VoiceLibraryResultParams, T.VoiceLibraryResults, "Page suggestions by recording (offset >= 0, limit 1..100, default 5). Use filter.ranking=target with targetMs and/or targetMidi, voiced for longest steady run.",
           lambda p: self.voice_library.results(p))
         r("voiceLibrary.edit", "write", T.VoiceLibraryEdit, T.VoiceLibraryEntry, "Apply an explicit, versioned recording or cell edit.",
           lambda p: self.voice_library.edit(p))
@@ -529,9 +529,9 @@ class Core:
         r("metrics.prepare", "job", T.MetricsPrepareParams, T.JobSummary,
           "Queue a job that measures missing F0 and computes the single-sound metrics for a scope.",
           lambda p: self.acoustic.prepare(p.get("scope")))
-        r("search.pronunciation", "job", T.PronunciationParams, T.JobSummary, "Find contiguous phones in one active group per sample, with per-phone constraints.",
+        r("search.pronunciation", "job", T.PronunciationParams, T.JobSummary, "Find contiguous phones using per-phone bounds. Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
           lambda p: self.voice_library.pronunciation(p))
-        r("search.pronunciationResults", "read", T.PronunciationPageParams, T.PronunciationPage, "Read ranked pronunciation hits grouped by sample or deduplicated for a role.",
+        r("search.pronunciationResults", "read", T.PronunciationPageParams, T.PronunciationPage, "Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are asset-local seconds.",
           lambda p: self.voice_library.pronunciation_results(p))
         r("search.pronunciationClip", "read", T.PronunciationRef, T.VoiceLibraryRaw, "Validate a hit and resolve its selected cut in asset seconds.",
           lambda p: self.voice_library.pronunciation_clip(p))
