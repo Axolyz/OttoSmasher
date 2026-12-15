@@ -474,7 +474,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
 
 test("活字声库连续试听跨过加载边界，键盘保留和排除后接着听", async () => {
   const workspace = join(mkdtempSync(join(tmpdir(), "otto-takes-")), "takes");
-  execFileSync("tools/uv", ["run", "python", "-c", seed, workspace, "many"], { timeout: 30_000 });
+  execFileSync(python, ["-c", seed, workspace, "many"], { timeout: 30_000 });
   const { page, app } = await launch({ workspace });
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1430, 900));
@@ -530,7 +530,7 @@ test("活字声库连续试听跨过加载边界，键盘保留和排除后接�
 
 function reviewWorkspace(shortVowel = false) {
   const workspace = join(mkdtempSync(join(tmpdir(), "otto-voicebank-review-")), "声库审核");
-  execFileSync("tools/uv", ["run", "python", "-c", seed, workspace, ...(shortVowel ? ["short-vowel"] : [])], { timeout: 30_000 });
+  execFileSync(python, ["-c", seed, workspace, ...(shortVowel ? ["short-vowel"] : [])], { timeout: 30_000 });
   return workspace;
 }
 
