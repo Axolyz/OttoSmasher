@@ -1,6 +1,8 @@
 # 采样：建立、语音分析、标签、查找
 
-指定默认人声轨后，对原素材发带版本的编辑 `fields: {"subtitle_candidates": true}`，即可把当前台词加入采样库。设成 false 会移除候选。采样行的 `subtitle_candidate` 标记候选。添加本地标签会就地保存。仅保存时，对采样发带版本的编辑 `fields: {"candidate_state": 0}`。
+整季检索先复用已有采样。需要让台词随库内字幕变化时，在用户指定的范围开启字幕候选。先用 `sources.get` 核对原素材的 `version` 和 `subtitle_candidates`。开关默认关闭，开启时记录当时的默认人声轨和字幕留白。需先导入台词、设置默认人声轨。通过 `edits.apply` 对 `source` 发带版本的编辑，字段为 `{"subtitle_candidates":true}`。不必再把全部台词创建为普通采样。语音分析按需另行提交。
+
+`samples.list` 返回的 `subtitle_candidate` 为真时，可以直接检索和试听。候选会随台词改变，旧命中失效时重新查询。只保存选中的片段。打星或添加本地标签会将其就地保存。仅保存时，对 `sample` 发带版本的编辑，字段为 `{"candidate_state":0}`。关闭原素材的开关会移除未保存的候选，已保存的区间保留。
 
 ## 读台词
 
@@ -12,6 +14,8 @@ otto call textLayer.list '{"sourceId": "<id>"}'
 在已有采样里做文字搜索（名称、段的原文与读音）：`samples.list {"text": "..."}`。
 
 ## 从选中的段建采样
+
+需要直接创建固定区间、且没有可复用的采样或候选时再用。
 
 ```sh
 otto call samples.plan '{"from": {"kind": "segments", "sourceId": "<id>", "ids": ["<段ID>", ...], "track": "default"}}'

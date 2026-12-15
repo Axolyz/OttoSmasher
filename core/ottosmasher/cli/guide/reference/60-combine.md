@@ -8,7 +8,7 @@ and write back the conclusions that should stay.
 | your conclusion | write it back with |
 |---|---|
 | these samples belong to a class (topic, character, tone…) | `samples.batchEdit {"ids", "fields": {"addTags": [...]}}` → `edits.apply` |
-| this line should become a sample | `samples.plan` → `samples.createPlanned` (topic `samples`) |
+| keep the current range for a line | save a subtitle candidate via `edits.apply` with `candidate_state` set to 0, or use `samples.plan` → `samples.createPlanned` for a new sample (topic `samples`) |
 | the OP / ED is here | `oped.add {"sourceId", "kind": "OP" / "ED", "start", "end"}` (source seconds) |
 | confirmed missing speech | `segments.checkAdd` → `segments.add`, using `resolve: "keep"` for genuine simultaneous speech |
 | library timing review | `subtitleQuality.scan` → listen → `subtitleQuality.preview` → confirm before `subtitleQuality.apply` (see `otto guide prepare`) |
