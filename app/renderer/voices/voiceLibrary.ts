@@ -1,11 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { call, CoreFailure } from "../api/core";
-import type { VoiceLibraryMarks, VoiceLibraryRaw } from "../api/types";
+import type { PronunciationParams, VoiceLibraryMarks, VoiceLibraryRaw } from "../api/types";
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
 
 export function report(error: unknown) {
   useApp.getState().toast({ text: error instanceof CoreFailure ? errorText(error.wire) : String(error), tone: "error" });
+}
+
+export type SearchRank = Exclude<NonNullable<PronunciationParams["rank"]>, "pitch">;
+
+export function rankOptions(hasTarget: boolean, showVoiced = true) {
+  return [
+    { id: "duration" as const, label: t("voices.durationFirst") },
+    ...(showVoiced ? [{ id: "voiced" as const, label: t("voices.voicedFirst") }] : []),
+    { id: "stable" as const, label: t("voices.stableFirst") },
+    { id: "target" as const, label: t("pron.target"), isDisabled: !hasTarget },
+  ];
+}
+
+export function targetHint(timed: boolean, pitched: boolean) {
+  return t(timed ? pitched ? "pron.targetHint" : "pron.durationHint" : "pron.pitchHint");
 }
 
 export function runDetails(run: VoiceLibraryRaw["voicedRun"], onset: number) {
