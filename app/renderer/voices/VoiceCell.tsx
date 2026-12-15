@@ -74,7 +74,9 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   });
   const job = entry?.current;
   const jobId = job?.id;
-  const criteria = settings.cellFilters?.[cell] ?? settings.filter ?? job?.options ?? {};
+  const savedFilter = settings.cellFilters?.[cell] ?? settings.filter ?? job?.options ?? {};
+  // Older UI settings could select pitch alone even when a duration was present.
+  const criteria = savedFilter.ranking === "pitch" ? { ...savedFilter, ranking: "target" as const } : savedFilter;
   const { result, more, failed } = useCandidates(role.id, cell, jobId, entry?.version, criteria, displayed);
   const saved = useHandoff(role.id, cell, entry);
   const view = tab ?? (entry?.takes.length ? "saved" : "candidates");

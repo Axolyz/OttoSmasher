@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { call, useCoreEvent } from "../../api/core";
-import type { JobSummary, PronunciationCondition, PronunciationHit, PronunciationPage, PronunciationParams, PronunciationRef, SampleFilter } from "../../api/types";
+import type { JobSummary, PronunciationCondition, PronunciationHit, PronunciationPage, PronunciationRef, SampleFilter } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Disclosure, Segmented } from "../../components/Controls";
 import { OptionalNumber, Select, TextField } from "../../components/Fields";
@@ -9,17 +9,16 @@ import { exportWords } from "../../exportWords";
 import { errorText, t } from "../../i18n";
 import { startAudition } from "../../state/audition";
 import { useApp } from "../../state/store";
-import { label, notes, report, runDetails } from "../../voices/voiceLibrary";
+import { label, notes, rankOptions, report, runDetails, type SearchRank, targetHint } from "../../voices/voiceLibrary";
 import s from "./Search.module.css";
 
 const PAGE = 20;
 type Props = { scope?: SampleFilter; roleId?: string; onSave?: (key: string, ref: PronunciationRef) => void };
-type Rank = NonNullable<PronunciationParams["rank"]>;
 
 export function Pronunciation({ scope, roleId, onSave }: Props) {
   const [text, setText] = useState("");
   const [who, setWho] = useState("");
-  const [rank, setRank] = useState<Rank>("duration");
+  const [selection, setRank] = useState<SearchRank>("duration");
   const [rules, setRules] = useState<PronunciationCondition[]>([]);
   const [job, setJob] = useState<JobSummary>();
   const [busy, setBusy] = useState(false);
@@ -30,7 +29,8 @@ export function Pronunciation({ scope, roleId, onSave }: Props) {
   const running = busy || !!job && !job.finished_at;
   const pitched = rules.some((r) => r.targetMidi != null);
   const timed = rules.some((r) => r.targetMs != null);
-  const ready = tokens.length && (rank !== "pitch" || pitched) && (rank !== "target" || timed || pitched);
+  const rank = selection === "target" && !timed && !pitched ? "duration" : selection;
+  const ready = tokens.length > 0;
   useCoreEvent("job.updated", (data) => {
     const next = data as JobSummary;
     if (next.id === job?.id && next.finished_at) setJob(next);
@@ -68,19 +68,15 @@ export function Pronunciation({ scope, roleId, onSave }: Props) {
           setRules(v.trim().split(/\s+/u).filter((x) => x && x !== "-").map((x, i) => x === tokens[i] ? rules[i] ?? {} : {}));
         }} />
       {!roleId && <TextField label={t("voices.character")} placeholder={t("voices.anyCharacter")} value={who} onChange={setWho} />}
-      <Segmented<Rank> wrap testId="pron-rank" label={t("voices.ranking")} value={rank} onChange={setRank} size="sm" options={[
-        { id: "duration", label: t("voices.durationFirst") }, { id: "pitch", label: t("pron.near") },
-        { id: "stable", label: t("voices.stableFirst") },
-        { id: "voiced", label: t("voices.voicedFirst") }, { id: "target", label: t("pron.target") },
-      ]} />
+      <Segmented<SearchRank> wrap testId="pron-rank" label={t("voices.ranking")} value={rank} onChange={setRank}
+        size="sm" options={rankOptions(timed || pitched)} />
       <Button size="sm" variant="primary" isDisabled={!ready || running} onPress={() => void find()} data-testid="pron-find">{t("search.find")}</Button>
       {running && <span>{t("search.running")}</span>}
       {running && job && <Button size="sm" onPress={() => void call("jobs.cancel", { id: job.id }).then(setJob, report)}>{t("search.cancel")}</Button>}
     </div>
     <small>{t("pron.hint")}</small>
-    {rank === "target" && <small>{t("pron.targetHint")}</small>}
+    {rank === "target" && <small>{targetHint(timed, pitched)}</small>}
     {rank === "voiced" && <small>{t("pron.voicedHint")}</small>}
-    {!!tokens.length && !ready && <small role="status">{t(rank === "pitch" ? "pron.needPitch" : "pron.needTarget")}</small>}
     {tokens.length > 0 && <Disclosure title={t("pron.rules")} testId="pron-rules">
       {tokens.map((token, i) => <div key={i} className={s.row}>
         <b className="num">{i+1} · {token}</b>
@@ -92,7 +88,7 @@ export function Pronunciation({ scope, roleId, onSave }: Props) {
               if (v == null) delete next[k]; else next[k] = v;
               updated[i] = next;
               setRules(updated);
-              if (k === "targetMs" && v != null && !timed) setRank("target");
+              if ((k === "targetMs" || k === "targetMidi") && v != null) setRank("target");
             }} />
         </label>)}
       </div>)}

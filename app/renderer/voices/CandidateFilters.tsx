@@ -8,11 +8,10 @@ import { OptionalNumber, Switch, TextField } from "../components/Fields";
 import { t } from "../i18n";
 import { noteName, parseNote } from "../pitch";
 import { ScopeFields } from "./ScopeFields";
-import { report } from "./voiceLibrary";
+import { rankOptions, report, targetHint } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
 export type CandidateSettings = { filter?: VoiceLibraryFilter; cellFilters?: Record<string, VoiceLibraryFilter> };
-type Rank = NonNullable<VoiceLibraryFilter["ranking"]>;
 type Props = { cell: string; value: VoiceLibraryFilter; change: (v: VoiceLibraryFilter) => void };
 
 function voiced(cell: string) {
@@ -30,7 +29,7 @@ function metric({ value, change }: Props, key: "targetMs" | "minMs" | "minConson
         if (n == null) delete next[key];
         else next[key] = n;
         if (key === "targetMs") {
-          if (n != null && value.targetMs == null) next.ranking = "target";
+          if (n != null) next.ranking = "target";
           if (n == null && next.ranking === "target" && next.targetMidi == null) delete next.ranking;
         }
         change(next);
@@ -99,10 +98,10 @@ function Target({ value, change }: Props) {
         const next = { ...value };
         if (pitch == null) {
           delete next.targetMidi;
-          if (next.ranking === "pitch" || (next.ranking === "target" && next.targetMs == null)) delete next.ranking;
+          if (next.ranking === "target" && next.targetMs == null) delete next.ranking;
         } else {
           next.targetMidi = pitch;
-          if (value.targetMidi == null) next.ranking = value.targetMs == null ? "pitch" : "target";
+          next.ranking = "target";
         }
         change(next);
       }} />
@@ -128,7 +127,8 @@ export function CellSearch({ role, cell, job, pending, settings, value, change, 
     }, report).finally(() => setSubmitting(false));
   };
   const props: Props = { cell, value, change: (next) => change({ ...settings, cellFilters: { ...settings.cellFilters, [cell]: next } }) };
-  const ranking = value.ranking ?? (value.targetMs != null ? "target" : value.targetMidi != null ? "pitch" : "duration");
+  const hasTarget = value.targetMs != null || value.targetMidi != null;
+  const ranking = value.ranking ?? (hasTarget ? "target" : "duration");
   const view = settings.filter;
   const own = settings.cellFilters?.[cell];
   const extra = [value.minMidi, value.maxMidi, value.maxSpread, value.previous, value.next,
@@ -140,19 +140,14 @@ export function CellSearch({ role, cell, job, pending, settings, value, change, 
       {length(props, false)}
       {metric(props, "targetMs", t("pron.targetMs"), "—", true)}
       <Target {...props} />
-      <Segmented<Rank> value={ranking === "voiced" && !voiced(cell) ? "duration" : ranking} label={t("voices.ranking")} size="sm" wrap
-        testId="voice-library-ranking" onChange={(ranking) => props.change({ ...value, ranking })} options={[
-          { id: "duration", label: t("voices.durationFirst") },
-          ...(voiced(cell) ? [{ id: "voiced" as const, label: t("voices.voicedFirst") }] : []),
-          { id: "stable", label: t("voices.stableFirst") },
-          { id: "target", label: t("pron.target"), isDisabled: value.targetMs == null && value.targetMidi == null },
-          { id: "pitch", label: t("pron.near"), isDisabled: value.targetMidi == null },
-        ]} />
+      <Segmented value={ranking === "voiced" && !voiced(cell) ? "duration" : ranking} label={t("voices.ranking")} size="sm" wrap
+        testId="voice-library-ranking" onChange={(ranking) => props.change({ ...value, ranking })}
+        options={rankOptions(hasTarget, voiced(cell))} />
       <Button variant="flat" size="sm" aria-expanded={more} icon={more ? <ChevronDown /> : <ChevronRight />}
         onPress={() => setMore(!more)} data-testid="voice-more">{t("voices.moreFilters")}{extra ? ` · ${extra}` : ""}</Button>
       {view && <small>{t(own ? "voices.thisCell" : "voices.currentView")}</small>}
     </div>
-    {ranking === "target" && <small className={s.keys}>{t("pron.targetHint")}</small>}
+    {ranking === "target" && <small className={s.keys}>{targetHint(value.targetMs != null, value.targetMidi != null)}</small>}
     {voiced(cell) && value.ranking === "voiced" && <small className={s.keys}>{t("voices.steadyHint")}</small>}
     {more && <div className={s.more}>
       <CandidateFilterFields {...props} saved={false} />

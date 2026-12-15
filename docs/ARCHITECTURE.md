@@ -357,7 +357,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 连续检索逐音过滤，`pronunciation.score` 与单格候选共用 `voice_library_filters.rank_metrics`，先比缺测项数，再比各音合计，分页前排序。`duration` 按有效时长，`voiced` 按稳定段长，`stable` 按基频波动。这三项在混合序列中只看元音和 ん，纯辅音时 `voiced` 沿用时长。`pitch` 只累计已指定的 MIDI 绝对偏差。任务库按采样分组，指定角色时按同源发音去重。界面和 CLI 提交命中及切片编号，Core 按快照解析资产区间并复验来源。
 
-`target` 在已填的音高偏差上加时长代价。令 `r = log2(targetMs / measuredMs)`。元音和 ん 用稳定段，代价 `6 × max(0, r)`。辅音用实测时长（声库 VC 用 `consonantMs`），代价 `6 × abs(r)`。只设时长也可排序。缺测或无正时长不计算比值，计一个缺测项。明确指定排序优先，传 `targetMs` 未指定排序时用 `target`。无此参数保留原行为。目标不改变有效时长筛选。
+`target` 在已填的音高偏差上加时长代价。令 `r = log2(targetMs / measuredMs)`。元音和 ん 用稳定段，代价 `6 × max(0, r)`。辅音用实测时长（声库 VC 用 `consonantMs`），代价 `6 × abs(r)`。只设时长也可排序。缺测或无正时长不计算比值，计一个缺测项。明确指定排序优先，传 `targetMs` 未指定排序时用 `target`。无此参数保留原行为。目标不改变有效时长筛选。界面填入任一目标就显式选 `target`。旧界面保存的 `pitch` 在声库界面按 `target` 读取，两项都填时都会参与。Core 仍接受显式 `pitch`，保留旧脚本只比较音高的语义。
 
 `Frames.voiced_run` 复用已有 10 ms 帧中的能量与基频置信度，按 DECISIONS §13 估计最长稳定段。`voicedRun` 在目标元音或 ん 的有效范围内，以资产局部秒保存起止，未知为 null。长度取 `end - start`，起点偏移取 `start` 减音素起点或单格录音的 `onset`，界面乘 1000 显示毫秒。`voicedPool` 区分已测的任务和旧快照。调整录音切点后保存时重新计算，排序和展示不改音素或切点。
 
