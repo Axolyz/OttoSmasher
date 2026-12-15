@@ -1,6 +1,6 @@
 # OttoSmasher 用户说明
 
-本页按 **0.3.0 开发版** 编写。[发布页](https://github.com/Axolyz/OttoSmasher/releases)当前版本为 0.2.2。找不到字幕质检、发音检索或活字声库时，先核对版本。
+本页适用于 [**0.3.0**](https://github.com/Axolyz/OttoSmasher/releases/tag/v0.3.0)。找不到字幕质检、发音检索或活字声库时，先核对版本。
 
 | 你想           | 看这里                                 |
 | ------------ | ----------------------------------- |
