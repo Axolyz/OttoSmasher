@@ -528,9 +528,10 @@ def test_hifi_clip_and_native_takes(core, monkeypatch):
     assert one["clips"][0]["fixed"] == pytest.approx(.155)
     assert one["clips"][0]["phones"][2]["start"] == pytest.approx(.13)
     assert one["clips"][0]["original"] == one["files"][0]
-    monkeypatch.setattr("sys.platform", "darwin")
     refs[0]["adjustMs"] = 10
-    hand = call(core, "handoff", **p, takes=refs)
+    with monkeypatch.context() as patch:
+        patch.setattr("sys.platform", "darwin")
+        hand = call(core, "handoff", **p, takes=refs)
     lines = hand["clipboard"].split(chr(0))
     assert lines.count("TAKE") == 2 and lines.count("<ITEM") == 1
     assert not any(line.startswith("SM ") for line in lines)

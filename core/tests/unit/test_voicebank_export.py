@@ -166,7 +166,7 @@ def test_retry_keeps_frozen_selection_when_project_changes(params, db, ws, monke
         output = Path(harness.s.summary(job["id"])["result"]["path"])
         assert len(list(output.rglob("*.wav"))) == 3
         assert output.parent == ws.library / "Exports" / "Voicebanks"
-        manifest = json.loads((output / "manifest.json").read_text())
+        manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
         assert manifest["projectVersion"] == 1 and manifest["items"][0]["text"] == "か"
         assert [row["status"] for row in service.results(job["id"])] == ["ok"] * 3
     finally:
