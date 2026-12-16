@@ -14,7 +14,8 @@ import { useApp } from "../state/store";
 import { CellSearch, type CandidateSettings } from "./CandidateFilters";
 import { useCandidates } from "./useCandidates";
 import { useHandoff } from "./VoiceHandoff";
-import { AssemblyEditor, ManualRecording } from "./VoiceEditors";
+import { AssemblyEditor } from "./AssemblyEditor";
+import { ManualRecording } from "./VoiceEditors";
 import { playVoice, RecordingWave, type WaveActions } from "./VoiceRecordingWave";
 import { label, notes, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
@@ -36,6 +37,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   const list = useRef<HTMLDivElement>(null);
   const focusRow = useRef(false);
   const [editor, setEditor] = useState<"manual" | "assembly" | null>(null);
+  const [headId, setHeadId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [rescanJob, setRescanJob] = useState<string | null>(null);
   const displayed = useRef<string | undefined>(undefined);
@@ -60,6 +62,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   const select = (id: string) => {
     savedSelection.current = true;
     setSelection(id);
+    setHeadId(undefined);
     setEditor(null);
     void call("ui.set", { page: draftPage, key: "selection", value: id }).catch(report);
   };
@@ -99,6 +102,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   const candidate = choice && "jobId" in choice ? { jobId: choice.jobId, candidateId: choice.raw.id } : undefined;
   const changeTab = (value: Tab) => {
     setTab(value);
+    setHeadId(undefined);
     setEditor(null);
     setSelection(null);
     displayed.current = undefined;
@@ -191,7 +195,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
           {t(entry.listed ? "voices.unlist" : "voices.watch")}
         </Button>}
         <Button size="sm" icon={<Plus />} data-testid="voice-library-manual" isDisabled={disabled} onPress={() => setEditor(editor === "manual" ? null : "manual")}>{t("voices.manual")}</Button>
-        <Button size="sm" icon={<Layers2 />} data-testid="voice-library-compose" isDisabled={disabled} onPress={() => setEditor(editor === "assembly" ? null : "assembly")}>{t("voices.compose")}</Button>
+        <Button size="sm" icon={<Layers2 />} data-testid="voice-library-compose" isDisabled={disabled} onPress={() => { setHeadId(undefined); setEditor(editor === "assembly" ? null : "assembly"); }}>{t("voices.compose")}</Button>
         <Button size="sm" variant="flat" icon={<Undo2 />} isDisabled={disabled || !entry.version} onPress={() => {
           void call("voiceLibrary.undo", { ...ref, version: entry.version }).then(() => { reload(); refresh(); }, report);
         }}>{t("voices.undo")}</Button>
@@ -245,6 +249,11 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
               r && candidateDuration(r),
               run ? t("voices.voicedLength", { ms: Math.round((run.end - run.start) * 1000) })
                 : r?.voicedRun === null && t("voices.noRun"),
+              kept && `#${kept.id.slice(0, 6)}`,
+              kept && r && `${r.sourceStart.toFixed(3)}s`,
+              kept?.whole && t(`voices.whole.${kept.whole}`),
+              kept?.regions?.map((x) => t(`voices.use.${x.use}`)).join(" / "),
+              kept?.kind === "assembled" && kept.parts.map((p) => label(p.key)).join(" + "),
               kept?.stale && t("voices.stale"), kept?.actor === "agent" && t("voices.agent"),
               r?.issues?.length ? t("voices.pending") : "", r?.speaker,
               !kept && result?.newlyVisible?.includes(c.id) && t("voices.candidateFilter.new"),
@@ -285,15 +294,19 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
       <div className={s.inspector}>
         {!editor && choice && <small className={s.keys}>{t(candidate ? "voices.reviewKeys" : raw ? "voices.savedKeys" : "voices.assemblyKeys")}</small>}
         {pinned && pinned.id === choice?.id && result?.outsideFilter && <Callout tone="warn">{t("voices.candidateFilter.outside")}</Callout>}
+        {!editor && take?.raw && !cell.includes(">") && /\.[aiueo]$/.test(cell) &&
+          take.regions?.filter((r) => r.use === "head" && take.regionMarks?.[r.id]).map((r) =>
+            <div key={r.id} className={s.actions}><Button size="sm" data-testid="voice-head-template" isDisabled={disabled || take.stale}
+              onPress={() => { setHeadId(r.id); setEditor("assembly"); }}>{t("voices.headTemplate")} · {r.start.toFixed(3)}–{r.end.toFixed(3)}</Button></div>)}
         {editor === "manual" ? <ManualRecording key={draftPage} roleId={role.id} cell={cell} page={draftPage} scope={role.scope ?? {}} disabled={disabled} edit={edit} />
-          : editor === "assembly" || take?.kind === "assembled" ? <AssemblyEditor key={`${draftPage}.${editor === "assembly" ? "new" : `${take?.id}:${take?.revision}`}`}
-            roleId={role.id} cell={cell} page={draftPage} take={editor === "assembly" ? null : take} disabled={disabled} edit={edit} />
-          : raw ? <RecordingWave controls={wave} secondary={remove}
+          : editor === "assembly" || take?.kind === "assembled" ? <AssemblyEditor key={`${draftPage}.${editor === "assembly" && !headId ? "new" : `${take?.id}:${take?.revision}:${headId ?? ""}`}`}
+            head={headId && take ? { take, id: headId } : undefined} roleId={role.id} cell={cell} page={draftPage} take={editor === "assembly" ? null : take} disabled={disabled} edit={edit} />
+          : raw ? <RecordingWave take={take} controls={wave} secondary={remove}
             preview={preview && preview.id === choice?.id ? preview : undefined}
-            key={`${choice?.id}:${take?.revision ?? 0}`} raw={raw} request={{ ...ref, ...(take ? { takeId: take.id } : { candidate }) }}
+            key={`${choice?.id}:${take?.revision ?? 0}`} raw={raw} request={{ ...ref, ...(take ? { takeId: take.id, revision: take.revision } : { candidate }) }}
             draftKey={`${draftPage}.recording.${raw.id}`} revision={String(take?.revision ?? raw.runId)} disabled={disabled || (take?.stale ?? false)}
             action={t(take ? "voices.saveRecording" : "voices.retain")}
-            save={(marks) => edit(take ? { op: "revise", takeId: take.id, marks } : { op: "adopt", candidate, marks })} />
+            save={(marks, usage) => edit(take ? { op: "revise", takeId: take.id, marks, ...usage } : { op: "adopt", candidate, marks, ...usage })} />
           : <EmptyState size="inline" title={t("voices.selectTake")} />}
         {!editor && take?.kind === "assembled" && <div className={s.actions}>{remove}</div>}
         {!editor && take?.stale && <Callout tone="warn">{t("voices.stale")}</Callout>}

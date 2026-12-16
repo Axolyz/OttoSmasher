@@ -73,6 +73,11 @@ def _recordings(state):
     # Three-marker builds let edits move past the unused fixed point.
     # Repair only the read snapshot, preserving every usable manual mark.
     for take in state["takes"]:
+        if "timing" in take:
+            # These were saved with four marks. Never auto-repair a damaged anchor.
+            if not isinstance(take["timing"], dict):
+                raise invalid("anchor")
+            continue
         for item in ([take] if take["raw"] else take["parts"]):
             raw = item["raw"]
             if raw.get("fixed") is None or not raw["onset"] <= raw["fixed"] < raw["end"]:
@@ -85,6 +90,40 @@ def _recordings(state):
         state["listed"] |= any(layout["listed"] for layout in state["layouts"].values())
         state["mergedColors"] = True
     return state
+
+
+def _region_marks(raw, region):
+    """Keep reusable intervals in asset seconds, independent of the four ordinary marks."""
+    a, b = region["start"], region["end"]
+    use = region["use"]
+    if not (math.isfinite(a) and math.isfinite(b) and 0 <= a < b):
+        raise invalid("range")
+    if use in ("lead", "vowel") and region.get("vowel") not in VOWELS:
+        raise invalid("vowel")
+    if use == "lead":
+        if b > raw["onset"]:
+            raise invalid("range")
+    elif not raw["start"] <= a < b <= raw["end"]:
+        raise invalid("range")
+    if use == "head" and not a <= raw["onset"] < b:
+        raise invalid("markers")
+    onset = raw["onset"] if a <= raw["onset"] < b else a
+    fixed = raw["fixed"] if onset == raw["onset"] and raw["fixed"] < b else default_fixed(onset, b)
+    return dict(start=a, end=b, onset=onset, fixed=fixed)
+
+
+def _matches_usage(take, key, p):
+    if not take["raw"]:
+        return p.get("use", "assembled") == "assembled" and "whole" not in p and (
+            "vowel" not in p or split(key)[0][-1] == p["vowel"])
+    if "whole" in p and take.get("whole", "unknown") != p["whole"]:
+        return False
+    use, vowel = p.get("use"), p.get("vowel")
+    target = split(key)[0][-1]
+    if use in (None, "whole") and (not vowel or vowel == target):
+        return True
+    return any((not use or r["use"] == use) and (not vowel or r.get("vowel", target) == vowel)
+               and r["id"] in take.get("regionMarks", {}) for r in take.get("regions", []))
 
 
 def _filters(p):
@@ -102,6 +141,7 @@ class VoiceLibrary:
     def __init__(self, conn, ws, jobs, samples, speech, rhythm, edits):
         self.conn, self.ws, self.jobs = conn, ws, jobs
         self.samples, self.speech, self.rhythm, self.edits = samples, speech, rhythm, edits
+        self._last_mix = None
 
     def _role(self, role_id: str, writable: bool = False):
         row = _required(self.conn.execute("SELECT * FROM voice_library_role WHERE id=?", (role_id,)).fetchone(), role_id)
@@ -119,6 +159,15 @@ class VoiceLibrary:
 
     def _record(self, take):
         public = {k: v for k, v in take.items() if k not in ("memberships", "anchor", "universal")}
+        if take.get("regions"):
+            windows = {}
+            for region in take["regions"]:
+                try:
+                    windows[region["id"]] = self._window(take["raw"], region)
+                except CoreError:
+                    # Keep the annotation visible for repair without making the ordinary cut unusable.
+                    continue
+            public["regionMarks"] = windows
         return {**public, "stale": self._stale(take)}
 
     def roles(self):
@@ -490,7 +539,7 @@ class VoiceLibrary:
         asset = self.conn.execute("SELECT version,duration,content_id FROM sound_asset WHERE id=?", (raw["assetId"],)).fetchone()
         if not asset or (not (retained and raw.get("soundKey")) and asset["version"] != raw["assetVersion"]):
             raise CoreError("voice-library-stale", id=raw["id"])
-        if not 0 <= raw["start"] <= raw["onset"] <= raw["fixed"] < raw["end"] <= asset["duration"]:
+        if raw.get("fixed") is None or not 0 <= raw["start"] <= raw["onset"] <= raw["fixed"] < raw["end"] <= asset["duration"]:
             raise invalid("markers")
         if retained:
             key = self._take_key(raw, check_media=media)
@@ -519,10 +568,10 @@ class VoiceLibrary:
     def _stale(self, take):
         try:
             if take["raw"]:
-                self._validate_raw(take["raw"], retained=True)
+                self._validate_raw(take["raw"], retained=True, media=True)
             else:
                 for part in take["parts"]:
-                    self._validate_raw(part["raw"], retained=True)
+                    self._validate_raw(part["raw"], retained=True, media=True)
             return False
         except CoreError:
             return True
@@ -554,25 +603,97 @@ class VoiceLibrary:
             updated["effectiveMs"] = (updated["end"] - duration_start) * 1000
         return updated
 
-    def components(self, role_id):
+    def _window(self, raw, region, *, media=False):
+        marks = _region_marks(raw, region)
+        self._validate_raw(raw | marks, retained=True, media=media)
+        return marks
+
+    def _annotate(self, take, p):
+        if "timing" in p:
+            raise invalid("anchor")
+        if "whole" in p:
+            take["whole"] = p["whole"]
+        if "regions" not in p:
+            return
+        old = {r["id"]: r for r in take.get("regions", [])}
+        seen = set()
+        for region in p["regions"]:
+            identity = region["id"]
+            if not identity.strip() or identity in seen:
+                raise invalid("region")
+            seen.add(identity)
+            if old.get(identity) != region:
+                self._window(take["raw"], region, media=True)
+        take["regions"] = p["regions"]
+
+    def components(self, role_id, p=None):
         self._role(role_id)
         rows = self.conn.execute("SELECT state FROM voice_library_entry WHERE role_id=?", (role_id,))
-        return [{"key": s["key"], "take": self._record(t)}
-                for row in rows for s in (_recordings(loads(row["state"])),) for t in s["takes"] if t["raw"]]
+        result = []
+        for row in rows:
+            cell = _recordings(loads(row["state"]))
+            for take in cell["takes"]:
+                if take["raw"]:
+                    donor = self._record(take)
+                    if _matches_usage(donor, cell["key"], p or {}):
+                        result.append(dict(key=cell["key"], take=donor))
+        return result
 
-    def _parts(self, role_id, refs):
+    def _take(self, role_id, key, ref):
+        _, _, state = self._entry(role_id, key)
+        take = _required(next((t for t in state["takes"] if t["id"] == ref["takeId"]), None), ref["takeId"])
+        _version({"version": take["revision"]}, ref["revision"], take["id"])
+        return take
+
+    def _parts(self, role_id, key, refs):
         if not 2 <= len(refs) <= 8:
             raise invalid("parts")
         parts = []
         for ref in refs:
-            _, _, state = self._entry(role_id, ref["key"])
-            take = _required(next((t for t in state["takes"] if t["id"] == ref["takeId"]), None), ref["takeId"])
-            _version({"version": take["revision"]}, ref["revision"], take["id"])
-            if not take["raw"] or abs(ref.get("gainDb", 0)) > 24 or not 0 <= ref.get("joinMs", 0) <= 100:
+            if not -24 <= ref.get("gainDb", 0) <= 24 or not 0 <= ref.get("joinMs", 0) <= 100:
                 raise invalid("parts")
-            raw = self._marks(take["raw"], ref.get("marks", {}), media=True)
-            parts.append({**ref, "raw": raw})
+            region = None
+            if snap := ref.get("snapshot"):
+                saved = self._take(role_id, key, snap)
+                if not 0 <= snap["part"] < len(saved["parts"]):
+                    raise invalid("parts")
+                source = saved["parts"][snap["part"]]
+                if any(source.get(k) != ref.get(k) for k in ("key", "takeId", "revision", "regionId")):
+                    raise invalid("parts")
+                base, region = source["raw"], source.get("region")
+            else:
+                take = self._take(role_id, ref["key"], ref)
+                base = take["raw"]
+                if not base:
+                    raise invalid("parts")
+                if "regionId" in ref:
+                    region = _required(next((r for r in take.get("regions", []) if r["id"] == ref["regionId"]), None),
+                                       ref["regionId"])
+                    base = base | self._window(base, region, media=True)
+            raw = self._marks(base, ref.get("marks", {}), media=True)
+            if region and not region["start"] <= raw["start"] < raw["end"] <= region["end"]:
+                raise invalid("range")
+            # A newly trimmed component carries no measurements from the full recording.
+            if region or any(raw[k] != base[k] for k in ("start", "onset", "end")):
+                for field in ("transition", "voicedRun"):
+                    raw.pop(field, None)
+                raw.update(midi=None, spread=None, effectiveMs=(raw["end"] - raw["start"]) * 1000)
+            part = {k: v for k, v in ref.items() if k != "snapshot"}
+            if region:
+                part["region"] = region
+            parts.append(part | {"raw": raw})
         return parts
+
+    def _recipe(self, take, p):
+        if "regions" in p or "whole" in p:
+            raise invalid("parts")
+        if "parts" in p:
+            take["parts"] = self._parts(p["roleId"], p["key"], p["parts"])
+        elif not take["parts"] or "timing" not in p:
+            raise invalid("parts")
+        if "timing" in p:
+            take["timing"] = p["timing"]
+        self._mix(take["parts"]).markers(take["parts"], take.get("timing"))
 
     def _save(self, entity, identity, version, state, name):
         self.edits.apply({"label": {"code": "voice-library-edit", "args": {"name": name}}, "ops": [
@@ -608,9 +729,13 @@ class VoiceLibrary:
                 state["takes"].remove(take)
             elif op == "revise":
                 if take["raw"]:
-                    take["raw"] = self._recut(key, take["raw"], p.get("marks", {}))
+                    if "marks" in p:
+                        take["raw"] = self._recut(key, take["raw"], p["marks"])
+                    else:
+                        self._validate_raw(take["raw"], media=True, retained=True)
+                    self._annotate(take, p)
                 else:
-                    take["parts"] = self._parts(role_id, p.get("parts", []))
+                    self._recipe(take, p)
                 take["revision"] = row["version"] + 1
                 take["actor"], take["session"] = actor.current(self.conn)
             else:
@@ -639,7 +764,6 @@ class VoiceLibrary:
             if "manual" not in p:
                 raise invalid("recording")
             raw = self._manual(p["manual"])
-        parts = self._parts(role_id, p.get("parts", [])) if op == "assemble" else []
         if raw:
             raw = self._recut(key, raw, p.get("marks", {}))
             raw["soundKey"] = self._take_key(raw)
@@ -648,8 +772,13 @@ class VoiceLibrary:
             if any(t["raw"] and t["raw"]["id"] == raw["id"] for t in state["takes"]):
                 raise invalid("duplicate")
         kind, session = actor.current(self.conn)
-        state["takes"].append({"id": new_id(), "revision": 1, "kind": "raw" if raw else "assembled", "raw": raw,
-                               "parts": parts, "actor": kind, "session": session})
+        take = {"id": new_id(), "revision": 1, "kind": "raw" if raw else "assembled", "raw": raw,
+                "parts": [], "actor": kind, "session": session}
+        if raw:
+            self._annotate(take, p)
+        else:
+            self._recipe(take, p)
+        state["takes"].append(take)
         state["listed"] = True
 
     def undo(self, p):
@@ -669,7 +798,8 @@ class VoiceLibrary:
         if target is not None and not 0 <= target <= 127:
             raise invalid("search-options")
         takes = self.entry(p["roleId"], key)["takes"]
-        items = [t for t in takes if not settings or t["raw"] and passes(t["raw"], key, settings, retained=True)]
+        items = [t for t in takes if _matches_usage(t, key, p)
+                 and (not settings or t["raw"] and passes(t["raw"], key, settings, retained=True))]
         if target is not None:
             def distance(t):
                 pitch = (t["raw"] or {}).get("midi")
@@ -702,11 +832,14 @@ class VoiceLibrary:
                     self._validate_raw(raw, media=True, retained=True)
                     sources.add(raw["sourceId"])
                     bounds = {k: raw[k] for k in ("id", "assetId", "start", "onset", "fixed", "end")}
+                    bounds.update({k: part[k] for k in ("key", "takeId", "revision", "region") if k in part})
                     parts.append(dict(**bounds, gainDb=part.get("gainDb", 0), joinMs=part.get("joinMs", 0),
                                       audio=freeze_audio(self.conn, self.ws, raw)))
                 alias = base if counts[base] == 1 else f"{base}{counts[base]}"
                 takes.append(dict(key=key, alias=alias, takeId=take["id"],
                                   revision=take["revision"], parts=parts))
+                if "timing" in take:
+                    takes[-1]["timing"] = take["timing"]
         if not takes:
             raise invalid("empty-export")
         return self.jobs.submit("voiceLibrary.exportUtau",
@@ -730,56 +863,97 @@ class VoiceLibrary:
         self._role(role_id)
         if sum(bool(p.get(field)) for field in ("candidate", "manual", "parts", "takeId")) != 1:
             raise invalid("recording")
-        raw, parts = None, []
+        raw, parts, timing = None, [], p.get("timing")
         if p.get("candidate"):
             raw = self._candidate(role_id, key, p["candidate"])
         elif p.get("manual"):
             raw = self._manual(p["manual"])
         elif p.get("parts"):
-            parts = self._parts(role_id, p["parts"])
+            parts = self._parts(role_id, key, p["parts"])
         elif p.get("takeId"):
             _, _, state = self._entry(role_id, key)
             take = _required(next((t for t in state["takes"] if t["id"] == p["takeId"]), None), p["takeId"])
+            if "revision" in p:
+                _version({"version": take["revision"]}, p["revision"], take["id"])
             raw, parts = take["raw"], take["parts"]
+            timing = p.get("timing", take.get("timing"))
+            if "regionId" in p:
+                region = _required(next((r for r in take.get("regions", []) if r["id"] == p["regionId"]), None),
+                                   p["regionId"])
+                raw = raw | self._window(raw, region, media=True)
         else:
             raise invalid("recording")
+        if "revision" in p and not p.get("takeId"):
+            raise invalid("recording")
+        if "regionId" in p and (not p.get("takeId") or "marks" in p):
+            raise invalid("region")
         mode = p.get("mode", "cut")
         if raw:
+            if timing or "seam" in p or "solo" in p:
+                raise invalid("parts")
             raw = self._marks(raw, p.get("marks", {}), retained=bool(p.get("takeId")), media=True)
             start, end = raw["start"], raw["end"]
             if mode == "context":
                 start, end = raw["contextStart"], raw["contextEnd"]
+                if "regionId" in p:
+                    start, end = min(start, raw["start"]), max(end, raw["end"])
+                    self._validate_raw(raw | dict(start=start, end=end), media=True, retained=True)
             if mode in ("loop", "seam"):
                 estimate = (raw.get("transition") or {}).get("consonantStart") if mode == "seam" else None
                 center = raw["onset"] if estimate is None else min(end, max(start, estimate))
                 start, end = max(start, center - 0.09), min(end, center + 0.16)
             return {"audio": {"assetId": raw["assetId"], "start": start, "end": end}, "render": None}
-        return {"audio": None, "render": self._render(parts, mode == "loop")}
+        return {"audio": None, "render": self._render(parts, timing, p)}
 
     def _mix(self, parts):
         from ..media.voice_mix import mix_parts
 
+        # Preview, loop, save and handoff commonly reuse the same PCM. Check media
+        # even on a hit. Changing only the beat never requires another decode.
+        for part in parts:
+            self._validate_raw(part["raw"], media=True, retained=True)
+        key = _digest([(p["raw"]["assetId"], p["raw"].get("soundKey"), p["raw"]["assetVersion"],
+                        p["raw"]["start"], p["raw"]["end"], p.get("gainDb", 0), p.get("joinMs", 0)) for p in parts])
+        if self._last_mix is not None and key == self._last_mix[0]:
+            return self._last_mix[1]
+
         def read(part):
             raw = part["raw"]
-            self._validate_raw(raw, media=True, retained=True)
             pcm, sr, media = self.rhythm._audio(raw["assetId"], raw["start"], raw["end"])
             asset_store.check_media(media)
             return pcm, sr
 
-        return mix_parts(parts, read)
+        mix = mix_parts(parts, read)
+        if mix.pcm.nbytes + sum(track.nbytes for track in mix.tracks) <= 8 * 1024 * 1024:
+            self._last_mix = (key, mix)
+        return mix
 
-    def _render(self, parts, loop):
-        plan = hashlib.sha1(dumps(["voice-library", 1, parts, loop]).encode()).hexdigest()
+    def _render(self, parts, timing, p):
+        import numpy as np
+
+        seam = p.get("seam", 1) if p.get("mode") in ("loop", "seam") else None
+        solo = p.get("solo")
+        if "seam" in p and seam is None:
+            raise invalid("parts")
+        if solo is not None and (seam is not None or not 0 <= solo < len(parts)):
+            raise invalid("parts")
+        mix = self._mix(parts)
+        beat, fixed = mix.markers(parts, timing)
+        out, rate = mix.pcm, mix.rate
+        result = dict(beat=beat, fixed=fixed, rate=rate, frames=len(out))
+        if p.get("waveform"):
+            result["tracks"] = mix.waveform()
+        if seam is not None:
+            a, b = mix.seam(seam)
+            center = (a + b) // 2
+            start = max(0, center - rate // 8)
+            out = out[start:center + rate // 6]
+            result["loopStart"] = start / rate
+        elif solo is not None:
+            out = np.clip(mix.tracks[solo], -1, 1)[:, None]
+        plan = hashlib.sha1(dumps(["voice-library", 2, parts, seam, solo]).encode()).hexdigest()
         path = self.rhythm.render_dir / f"{plan}.wav"
-        if path.is_file():
-            for part in parts:
-                self._validate_raw(part["raw"], media=True, retained=True)
-        else:
-            mix = self._mix(parts)
-            out, rate = mix.pcm, mix.rate
-            first_join = mix.seam(1)[1]
-            if loop:
-                out = out[max(0, first_join - rate // 8):first_join + rate // 6]
+        if not path.is_file():
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_suffix(f".{new_id()}.tmp")
             try:
@@ -787,5 +961,4 @@ class VoiceLibrary:
                 os.replace(tmp, path)
             finally:
                 tmp.unlink(missing_ok=True)
-        sr, _, _, frames = wavfile.info(path)
-        return {"key": plan, "duration": frames / sr}
+        return dict(result, key=plan, duration=len(out) / rate)

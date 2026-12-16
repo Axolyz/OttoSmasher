@@ -895,3 +895,135 @@ def test_legacy_ni_last_part(core):
     _, oto, info = utau_files(core, call(core, "exportUtau", id=rid, version=1))["ni2"]
     assert oto == pytest.approx([0, 218, -1000, 200, 0], abs=1000/44100 + 1e-6)
     assert info[-1] == clip["frames"] == pytest.approx(44100, abs=1)
+
+
+def test_regions_recut_filter_version_and_undo(core):
+    rid = role(core)
+    head, vowel = ni_pair(core, rid)
+    ref = dict(roleId=rid, key="n.i")
+    regions = [dict(id="a", use="lead", vowel="a", start=.95, end=1.),
+               dict(id="ni", use="head", start=1., end=1.15),
+               dict(id="i", use="vowel", vowel="i", start=1.11, end=1.225),
+               dict(id="end", use="tail", start=1.2, end=1.234)]
+    def revise(**patch):
+        return edit(core, rid, "n.i", "revise", takeId=head["takeId"], **patch)["takes"][0]
+    original = get(core, rid, "n.i")["takes"][0]
+    assert call(core, "retained", **ref, whole="unknown") == [original]
+    for bad in [regions[:1]*2, [regions[0] | dict(start=-.01)], [regions[1] | dict(end=1.)],
+                [regions[2] | dict(end=1.3)], [dict(id="v", use="vowel", start=1., end=1.1)]]:
+        assert not core.dispatch({"id": 1, "m": "voiceLibrary.edit", "p": dict(
+            **ref, version=get(core, rid, "n.i")["version"], op="revise", takeId=head["takeId"], regions=bad)})["ok"]
+    raw = revise(regions=regions, whole="no")
+    assert raw["raw"] == original["raw"]
+    assert raw["regionMarks"]["ni"]["fixed"] == 1.079
+    assert raw["regionMarks"]["i"]["onset"] == 1.11
+    assert raw["regionMarks"]["end"]["fixed"] < 1.234
+    assert call(core, "components", id=rid, use="vowel", vowel="i", whole="no") == [dict(key="n.i", take=raw)]
+    assert not call(core, "retained", **ref, use="lead", vowel="i")
+    assert call(core, "retained", **ref, use="lead", vowel="a") == [raw]
+    assert call(core, "audition", **ref, takeId=raw["id"], regionId="a")["audio"]["start"] == .95
+    assert call(core, "audition", **ref, takeId=raw["id"])["audio"]["start"] == 1.
+    def attempt(part):
+        return core.dispatch({"id": 1, "m": "voiceLibrary.audition", "p": dict(**ref, parts=[part, vowel])})
+    assert attempt(head)["e"]["code"] == "voice-library-changed"
+    cut = revise(marks={"end": 1.18})
+    assert cut["regions"] == regions and cut["whole"] == "no"
+    assert set(cut["regionMarks"]) == {"a", "ni"}
+    assert not attempt(head | dict(revision=cut["revision"], regionId="i"))["ok"]
+    assert not revise(regions=[], whole="unknown").get("regions")
+    restored = call(core, "undo", **ref, version=get(core, rid, "n.i")["version"])
+    assert restored["takes"][0] == cut
+    call(core, "updateRole", id=rid, version=1, archived=True)
+    call(core, "updateRole", id=rid, version=2, archived=False)
+    assert get(core, rid, "n.i")["takes"][0] == cut
+
+
+def test_ni_timing_frozen_regions_alignment_and_loops(core, monkeypatch):
+    rid = role(core)
+    pair = ni_pair(core, rid)
+    head, vowel = pair
+    timing = dict(part=0, takeId=head["takeId"])
+    ref = dict(roleId=rid, key="n.i")
+    old = edit(core, rid, "n.i", "assemble", parts=pair)["takes"][-1]
+    ni = edit(core, rid, "n.i", "revise", takeId=head["takeId"], whole="no",
+              regions=[dict(id="h", use="head", start=1., end=1.234)])["takes"][0]
+    pair[0] = head | dict(revision=ni["revision"], regionId="h")
+    cell = edit(core, rid, "n.i", "assemble", parts=pair, timing=timing)
+    new = cell["takes"][-1]
+    assert new["parts"][0]["region"]["use"] == "head"
+    job = call(core, "exportUtau", id=rid, version=1)
+    def preview(**kwargs):
+        return call(core, "audition", **ref, **kwargs)["render"]
+    assert preview(takeId=new["id"])["beat"] == pytest.approx(.054)
+    assert preview(parts=pair, timing=timing)["fixed"] == pytest.approx(.079)
+    alt = edit(core, rid, "m.i", "add", manual=dict(assetId=core.aid, sourceVersion=1, start=3., end=4.),
+               regions=[dict(id="v", use="vowel", vowel="i", start=3.1, end=3.7)])["takes"][0]
+    mi = dict(key="m.i", takeId=alt["id"], revision=1, regionId="v", joinMs=10)
+    assert preview(parts=[pair[0], mi], timing=timing)["beat"] == pytest.approx(.054)
+    triple = [vowel, pair[0], mi]
+    middle = timing | dict(part=1, beatMs=5, fixedMs=1)
+    plan = preview(parts=triple, timing=middle)
+    assert plan["beat"] == pytest.approx(.859)
+    assert plan["fixed"] == pytest.approx(.880)
+    loop = preview(parts=triple, timing=middle, mode="loop", seam=2)
+    assert loop["loopStart"] == pytest.approx(1.029 - .125, abs=2/44100)
+    assert loop["key"] != preview(parts=triple, timing=middle, mode="loop", seam=1)["key"]
+    for parts, bad in [([vowel, mi], timing), (pair, timing | dict(part=-1)), (pair, timing | dict(beatMs=50)),
+                       (pair, timing | dict(fixedMs=1200)), (pair, timing | dict(part=4))]:
+        assert not core.dispatch({"id": 1, "m": "voiceLibrary.edit", "p": dict(**ref,
+            version=cell["version"], op="assemble", parts=parts, timing=bad)})["ok"]
+    for part in [dict(key="n.i", takeId=new["id"], revision=1), ni_pair(core, role(core))[0]]:
+        assert not core.dispatch({"id": 1, "m": "voiceLibrary.audition", "p": dict(**ref, parts=[part, mi])})["ok"]
+    edit(core, rid, "n.i", "revise", takeId=ni["id"], marks={"end": 1.2})
+    saved = get(core, rid, "n.i")
+    with monkeypatch.context() as patch:
+        patch.setattr("sys.platform", "darwin")
+        a, b = call(core, "handoff", **ref, version=saved["version"], takes=[
+            dict(takeId=old["id"], revision=1), dict(takeId=new["id"], revision=1, adjustMs=10)])["clips"]
+    assert Path(a["original"]).read_bytes() == Path(b["original"]).read_bytes()
+    assert b["savedBeat"] == pytest.approx(.054) and b["savedFixed"] == pytest.approx(.079)
+    assert b["beat"] == a["beat"] == pytest.approx(.2, abs=1/44100)
+    assert b["fixed"] == pytest.approx(.079 + b["padFrames"]/44100)
+    assert b["padFrames"] / 44100 == pytest.approx(a["beat"] - .064, abs=1/44100)
+    changed = edit(core, rid, "n.i", "revise", takeId=new["id"], timing=timing | dict(beatMs=2))
+    assert changed["takes"][-1]["parts"] == new["parts"]
+    assert preview(takeId=new["id"])["beat"] == pytest.approx(.056)
+    files = utau_files(core, job)
+    assert "ni" in files and files["ni2"][1][3] == pytest.approx(200, abs=.023)
+    item, oto, info = files["ni3"]
+    assert item["timing"] == timing
+    assert oto == pytest.approx([0, 79, -1000, 54, 0], abs=.023)
+    assert info[-1] == wavfile.info(a["original"])[-1]
+
+
+def test_snapshot_copy_keeps_recut_donors_and_rejects_stale_or_broken_anchors(core):
+    rid = role(core)
+    head, vowel = ni_pair(core, rid)
+    timing = dict(part=0, takeId=head["takeId"])
+    ref = dict(roleId=rid, key="n.i")
+    cell = edit(core, rid, "n.i", "assemble", parts=[head, vowel], timing=timing)
+    source = cell["takes"][-1]
+    saved = dict(takeId=source["id"], revision=1)
+    parts = [part | dict(snapshot=saved | dict(part=i)) for i, part in enumerate((head, vowel))]
+    edit(core, rid, "i", "revise", takeId=vowel["takeId"], marks={"end": 2.3})
+    call_args = dict(**ref, parts=parts, timing=timing)
+    def rejected(**p):
+        return core.dispatch(dict(id=1, m="voiceLibrary.audition", p=call_args | p))
+    assert rejected(parts=[head, vowel])["e"]["code"] == "voice-library-changed"
+    assert rejected(parts=[parts[0], parts[1] | dict(snapshot=saved | dict(part=0))])["e"]["code"] == "voice-library-invalid"
+    render = call(core, "audition", **call_args, waveform=True)["render"]
+    assert render["tracks"][1]["offset"] == 8821
+    assert render["tracks"][1]["frames"] == 35280
+    assert render["frames"] == 44101
+    assert call(core, "audition", **call_args, solo=1)["render"]["duration"] == pytest.approx(.8)
+    alternate = call(core, "audition", **ref, parts=parts, timing=timing | dict(beatMs=1))["render"]
+    assert alternate["key"] == render["key"] and alternate["beat"] == pytest.approx(.055)
+    copied = edit(core, rid, "n.i", "assemble", parts=parts, timing=timing)
+    assert copied["takes"][-1]["parts"] == source["parts"]
+    assert get(core, rid, "i")["takes"][0]["raw"]["end"] == 2.3
+    edit(core, rid, "n.i", "revise", takeId=source["id"], timing=timing | dict(beatMs=1))
+    assert rejected()["e"]["code"] == "voice-library-changed"
+    core.conn.execute("UPDATE voice_library_entry SET state=json_set(state,'$.takes[1].timing.part',7) WHERE id=?",
+                      (cell["id"],))
+    bad = core.dispatch(dict(id=1, m="voiceLibrary.audition", p=ref | dict(takeId=source["id"])))
+    assert bad["e"]["args"]["reason"] == "anchor"

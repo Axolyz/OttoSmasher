@@ -7,15 +7,17 @@ import { OptionalNumber } from "../components/Fields";
 import { t, errorText } from "../i18n";
 import { useApp } from "../state/store";
 import { CandidateFilterFields } from "./CandidateFilters";
-import { report } from "./voiceLibrary";
+import { UsageFields, type UsageFilter } from "./VoiceRegions";
+import { defined, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
 export function useHandoff(roleId: string, key: string, entry: VoiceLibraryEntry | null) {
   const [filter, setFilter] = useState<VoiceAcousticFilter>({});
+  const [usage, setUsage] = useState<UsageFilter>({});
   const [pitch, setPitch] = useState<number | null>(null);
   const [kind, setKind] = useState<"all" | "raw" | "assembled">("all");
   const [matches, setMatches] = useState<VoiceLibraryTake[]>([]);
-  const filtered = !!Object.keys(filter).length || pitch != null;
+  const filtered = Object.values(usage).some(Boolean) || !!Object.keys(filter).length || pitch != null;
   const rows = (filtered ? matches : entry?.takes ?? []).filter((r) => kind === "all" || kind === r.kind);
   const [picked, pick] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
@@ -26,10 +28,10 @@ export function useHandoff(roleId: string, key: string, entry: VoiceLibraryEntry
     pick({});
     setMatches([]);
     if (!filtered) return;
-    void call("voiceLibrary.retained", { roleId, key, filter, ...(pitch == null ? {} : { targetMidi: pitch }) })
+    void call("voiceLibrary.retained", { roleId, key, filter, ...defined(usage), ...(pitch == null ? {} : { targetMidi: pitch }) })
       .then((items) => { if (active) setMatches(items); }, report);
     return () => { active = false; };
-  }, [roleId, key, filter, pitch, filtered, entry?.version]);
+  }, [roleId, key, filter, usage, pitch, filtered, entry?.version]);
   const selected = rows.filter((row) => row.id in picked);
   const copy = async () => {
     if (!entry) return;
@@ -45,6 +47,7 @@ export function useHandoff(roleId: string, key: string, entry: VoiceLibraryEntry
     <Segmented<typeof kind> value={kind} onChange={(value) => { setKind(value); pick({}); }} label={t("voices.retained")} options={[
       { id: "all", label: t("voices.all") }, { id: "raw", label: t("voices.raw") }, { id: "assembled", label: t("voices.assembled") },
     ]} />
+    <UsageFields value={usage} change={setUsage} />
     <CandidateFilterFields value={filter} change={setFilter} cell={key} />
     <label className={s.actions}>{t("voices.sortPitch")}<OptionalNumber value={pitch} label={t("voices.sortPitch")} onChange={setPitch} min={0} max={127} /></label>
   </Disclosure>;

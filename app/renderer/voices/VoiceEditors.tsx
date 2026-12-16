@@ -1,19 +1,18 @@
-import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call } from "../api/core";
 import type {
-  AssetInfo, SampleRow, SourceRow, VoiceLibraryComponent, VoiceLibraryEdit, VoiceLibraryManual, VoiceLibraryPartRef,
-  VoiceLibraryRaw, VoiceLibraryScope, VoiceLibraryTake,
+  AssetInfo, SampleRow, SourceRow, VoiceLibraryEdit, VoiceLibraryManual,
+  VoiceLibraryRaw, VoiceLibraryScope,
 } from "../api/types";
 import { Button } from "../components/Button";
-import { Callout, Disclosure, Segmented } from "../components/Controls";
+import { Callout, Segmented } from "../components/Controls";
 import { NumberField, Select, TextField } from "../components/Fields";
 import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { sourceOption } from "./ScopeFields";
 import { ScopePicker } from "./ScopePicker";
-import { label, MARK_NAMES, MARK_STEP, marks, report, useDraft } from "./voiceLibrary";
-import { playVoice, RecordingWave } from "./VoiceRecordingWave";
+import { report, useDraft } from "./voiceLibrary";
+import { RecordingWave } from "./VoiceRecordingWave";
 import s from "./VoiceLibrary.module.css";
 
 type Edit = Omit<VoiceLibraryEdit, "roleId" | "key" | "version">;
@@ -115,103 +114,10 @@ export function ManualRecording({ roleId, cell, page, scope, disabled, edit }: {
     {failure && <Callout tone="warn">{t("voices.stale")}</Callout>}
     {selection && preview && <RecordingWave key={preview.id} raw={preview} revision={String(selection.sourceVersion)}
       draftKey={`${page}.manual.${preview.id}`} request={{ roleId, key: cell, manual: selection }} action={t("voices.retain")} disabled={disabled}
-      save={async (marks) => {
-        const ok = await edit({ op: "add", manual: selection, marks });
+      save={async (marks, usage) => {
+        const ok = await edit({ op: "add", manual: selection, marks, ...usage });
         if (ok) draft.clear();
         return ok;
       }} />}
-  </section>;
-}
-
-function refOf(part: VoiceLibraryPartRef): VoiceLibraryPartRef {
-  return { key: part.key, takeId: part.takeId, revision: part.revision, gainDb: part.gainDb, joinMs: part.joinMs, marks: part.marks };
-}
-
-export function AssemblyEditor({ roleId, cell, page, take, disabled, edit }: {
-  roleId: string; cell: string; page: string; take: VoiceLibraryTake | null; disabled: boolean;
-  edit: (p: Edit) => Promise<boolean>;
-}) {
-  const draft = useDraft<{ parts: VoiceLibraryPartRef[] }>(`${page}.assembly.${take?.id ?? "new"}`, String(take?.revision ?? 0), {
-    parts: take?.parts.map(refOf) ?? [],
-  });
-  const parts = draft.value.parts;
-  const [components, setComponents] = useState<VoiceLibraryComponent[]>([]);
-  const [selected, setSelected] = useState("");
-  const [listened, setListened] = useState(false);
-  useEffect(() => { void call("voiceLibrary.components", { id: roleId }).then(setComponents, report); }, [roleId, take?.revision]);
-  const current = components.find((c) => c.take.id === selected);
-  const ref = { roleId, key: cell };
-  const name = label(cell);
-  const update = (next: VoiceLibraryPartRef[]) => {
-    setListened(false);
-    draft.save({ parts: next });
-  };
-  const change = (index: number, patch: Partial<VoiceLibraryPartRef>) => update(parts.map((part, i) => i === index ? { ...part, ...patch } : part));
-  const withKey = (k: string) => {
-    const available = components.filter((c) => c.key === k && !c.take.stale && c.take.raw);
-    return available[0];
-  };
-  const [front, target] = cell.includes(">") ? cell.split(">") as [string, string] : ["", cell];
-  const phones = target.split(".");
-  const templates = [
-    ...(front ? [[front, target], ...(phones.length > 1 ? [[`${front}>${phones[0]}`, phones.slice(1).join(".")]] : [])] : []),
-    ...(phones.length > 2 && !front ? [[phones.slice(0, -1).join("."), phones.at(-1)!]] : []),
-    ...(phones.length > 1 ? [[...(front ? [front] : []), ...phones]] : []),
-  ].filter((row) => row.every((k) => withKey(k)));
-  const usable = draft.ready && parts.length >= 2;
-  return <section className={s.panel} aria-label={t("voices.compose")}>
-    <h3>{t("voices.compose")}</h3>
-    {!components.length && <Callout>{t("voices.needComponents")}</Callout>}
-    {templates.length > 0 && <div className={s.actions}>
-      {templates.map((row) => <Button size="sm" key={row.join("+")} onPress={() => update(row.map((key, i) => {
-        const part = withKey(key)!.take;
-        return { key, takeId: part.id, revision: part.revision, joinMs: i === 0 ? 0 : 5 };
-      }))}>{row.map(label).join(" + ")}</Button>)}
-    </div>}
-    <div className={s.actions}>
-      <Select label={t("voices.component")} value={selected} onChange={setSelected} options={[{ id: "", label: t("voices.chooseComponent") },
-        ...components.filter((c) => !c.take.stale).map((c) => ({
-          id: c.take.id, label: `${label(c.key)} · ${c.take.raw?.name ?? ""}`,
-        }))]} testId="voice-library-component" />
-      <Button size="sm" icon={<Plus />} isDisabled={!current || parts.length >= 8 || disabled} onPress={() => {
-        if (current) update([...parts, { key: current.key, takeId: current.take.id, revision: current.take.revision, joinMs: parts.length ? 5 : 0 }]);
-      }}>{t("voices.addPart")}</Button>
-    </div>
-    {parts.map((part, i) => {
-      const raw = components.find((c) => c.take.id === part.takeId && c.take.revision === part.revision)?.take.raw
-        ?? take?.parts.find((p) => p.takeId === part.takeId && p.revision === part.revision)?.raw;
-      const currentMarks = raw && marks(raw, part.marks);
-      return <div className={s.part} key={`${part.takeId}:${i}`}>
-        <div className={s.actions}>
-          <b data-user-data>{label(part.key)} · {raw?.name ?? part.takeId.slice(0, 8)}</b>
-          <Button size="sm" variant="flat" aria-label={t("voices.remove")} icon={<Trash2 />} isDisabled={disabled}
-            onPress={() => update(parts.filter((_, j) => j !== i))} />
-        </div>
-        <div className={s.fields}>
-          {raw && currentMarks && MARK_NAMES.map((side) => <label key={side}>{t(`voices.mark.${side}`)}<NumberField
-            value={currentMarks[side]} minValue={raw.start} maxValue={raw.end}
-            step={MARK_STEP} label={t(`voices.mark.${side}`)} isDisabled={disabled}
-            onChange={(n) => {
-              const next = marks(currentMarks, { [side]: n });
-              if (next.end - next.start >= 0.002) change(i, { marks: next });
-            }} /></label>)}
-          <label>{t("voices.gain")}<NumberField value={part.gainDb ?? 0} minValue={-24} maxValue={24} step={0.5}
-            label={t("voices.gain")} isDisabled={disabled} onChange={(gainDb) => change(i, { gainDb })} /></label>
-          {i > 0 && <label>{t("voices.join")}<NumberField value={part.joinMs ?? 0} minValue={0} maxValue={100}
-            label={t("voices.join")} isDisabled={disabled} onChange={(joinMs) => change(i, { joinMs })} /></label>}
-        </div>
-      </div>;
-    })}
-    <div className={s.actions}>
-      <Button size="sm" isDisabled={!usable} onPress={() => {
-        void playVoice({ ...ref, ...(take && !listened && JSON.stringify(parts) === JSON.stringify(take.parts.map(refOf)) ? { takeId: take.id } : { parts }) }, take?.id ?? name, name)
-          .then((ok) => { if (ok) setListened(true); });
-      }} data-testid="voice-library-play-assembly">{t("voices.listen")}</Button>
-      <Button size="sm" isDisabled={!usable} onPress={() => void playVoice({ ...ref, parts, mode: "loop" }, take?.id ?? name, name)}>{t("voices.loopJoin")}</Button>
-      <Button size="sm" variant="primary" isDisabled={!usable || disabled || !listened} data-testid="voice-library-save-assembly" onPress={() =>
-        void edit(take ? { op: "revise", takeId: take.id, parts } : { op: "assemble", parts }).then((ok) => { if (ok) draft.clear(); })
-      }>{t(take ? "voices.saveRecording" : "voices.retainAssembly")}</Button>
-    </div>
-    {take && <Disclosure title={t("voices.provenance")}>{take.parts.map((p, i) => <div key={i} data-user-data>{label(p.key)} · {p.raw.name} · r{p.revision}</div>)}</Disclosure>}
   </section>;
 }
