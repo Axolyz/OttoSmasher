@@ -11,7 +11,7 @@ from typing import Any
 
 from ..domain.mapping import Mapping
 from ..media import wavfile
-from ..store.db import connect
+from ..store.db import connect, transaction
 from . import actor, assets as asset_store
 from .clock import now_iso
 from .edits import dumps, loads, new_id
@@ -149,6 +149,32 @@ class VoiceLibrary:
             state["archived"] = p["archived"]
         self._save("voice_library_role", role["id"], role["version"], state, role["name"])
         return self._role(role["id"])
+
+    def delete_role(self, p):
+        rid = p["id"]
+        with transaction(self.conn):
+            role = self._role(rid)
+            _version(role, p["version"], rid)
+            if not role["archived"]:
+                raise invalid("not-archived")
+            if self.conn.execute(
+                """SELECT 1 FROM job WHERE status IN ('queued','running')
+                   AND json_extract(affects,'$.voiceLibrary[0]')=? LIMIT 1""", (rid,),
+            ).fetchone():
+                raise CoreError("voice-library-busy")
+            # _save records one entity per edit. Delete undo pairs together before
+            # dropping the entries that identify this role's history.
+            self.conn.execute(
+                """DELETE FROM edit WHERE id IN (
+                     SELECT edit_id FROM edit_change
+                     WHERE (entity='voice_library_role' AND entity_id=?)
+                        OR (entity='voice_library_entry' AND entity_id IN
+                            (SELECT id FROM voice_library_entry WHERE role_id=?))
+                   )""", (rid, rid),
+            )
+            self.conn.execute("DELETE FROM ui_state WHERE page=?", (f"voiceLibrary.{rid}",))
+            self.conn.execute("DELETE FROM voice_library_entry WHERE role_id=?", (rid,))
+            self.conn.execute("DELETE FROM voice_library_role WHERE id=?", (rid,))
 
     def _scope(self, scope):
         exact = scope.get("sampleIds")

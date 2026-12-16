@@ -566,3 +566,31 @@ test("语料只编辑导出元数据，Agent 修改后旧稿不能覆盖", async
     await app.close();
   }
 });
+
+test("活字声库仅归档后可永久删除，取消确认仍可恢复", async () => {
+  const { page, app } = await launch();
+  try {
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.getByTestId("nav-voices").click();
+    await page.getByTestId("voice-library-new").click();
+    await page.getByTestId("voice-library-name").fill("Temporary");
+    await page.getByTestId("voice-library-create").click();
+    await expect(page.getByTestId("voice-library-presearch")).toBeVisible();
+    await button("角色列表").click();
+    await expect(button("永久删除")).toHaveCount(0);
+    await button("归档").click();
+    await expect(button("Temporary")).toHaveCount(0);
+    await button("显示归档").click();
+    await button("永久删除").click();
+    await expect(page.getByRole("dialog")).toContainText("Temporary");
+    await button("取消").click();
+    await button("恢复").click();
+    await expect(button("永久删除")).toHaveCount(0);
+    await button("归档").click();
+    await button("永久删除").click();
+    await page.getByTestId("confirm-ok").click();
+    await expect(page.getByTestId("page-voices")).toContainText("还没有创建角色库");
+  } finally {
+    await app.close();
+  }
+});

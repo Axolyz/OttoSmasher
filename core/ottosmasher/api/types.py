@@ -3692,9 +3692,12 @@ class VoiceLibraryExportUtau(TypedDict):
     name: NotRequired[str]  # CP932 character name, defaults to the role name
 
 
-class VoiceLibraryUpdateRole(TypedDict):
+class VoiceLibraryRoleVersion(TypedDict):
     id: str
     version: int
+
+
+class VoiceLibraryUpdateRole(VoiceLibraryRoleVersion):
     scope: NotRequired[VoiceLibraryScope]
     archived: NotRequired[bool]
     character: NotRequired[str | None]

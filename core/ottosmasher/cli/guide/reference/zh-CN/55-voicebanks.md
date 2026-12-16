@@ -8,6 +8,7 @@
 
 | 步骤 | 做法 |
 |---|---|
+| 永久删除声库 | 归档后等该库任务结束，和用户核对要删除的声库。用 `voiceLibrary.deleteRole` 传入 `id` 和当前角色 `version`。本库选音、收藏和编辑历史会永久删除，保留素材、采样、其他声库和导出文件。 |
 | 打开角色 | 用 `voiceLibrary.roles`、`voiceLibrary.create` 和 `voiceLibrary.overview`。用 `voiceLibrary.updateRole` 携带角色版本来更新默认范围或归档。范围沿用主采样库筛选，也可限定采样 ID。 |
 | 搜索 | 用 `voiceLibrary.search` 加 `--wait`。只传角色 ID 补搜未搜发音，传 `mode: "transitions"` 补搜过渡。传 `keys` 单独重搜这些格子。`batch: "initialize"` 跳过已成功或在搜的格，`batch: "refresh"` 按已搜各格的原范围刷新并跳过在搜的格。用 “k.a” 表示 CV，用 `i>k.a` 表示 VCV。局部搜索可覆盖默认范围。素材人物可留空，范围可包含多个人物标签。提交时冻结实际采样与分析身份。 |
 | 读取匹配 | 用 `voiceLibrary.entry` 看录音。`current` 中的 `id` 指向本格当前结果，`pending` 是在途任务。`voiceLibrary.overview` 返回的 `searched` 含零命中。向 `voiceLibrary.results` 传 `roleId`、`key`、`jobId`、`offset` 和 `limit`。`items` 是本页，`count` 为符合条件的总数。默认目标元音至少 80 ms，时长优先。 |
