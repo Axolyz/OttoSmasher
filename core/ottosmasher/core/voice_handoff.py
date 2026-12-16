@@ -20,9 +20,12 @@ def _read(library, take):
         pcm, rate, media = library.rhythm._audio(raw["assetId"], raw["start"], raw["end"])
         assets.check_media(media)
         parts = [(raw, 0)]
+        beat, fixed = raw["onset"] - raw["start"], raw["fixed"] - raw["start"]
     else:
-        pcm, rate, _, offsets = library._mix(take["parts"])
-        parts = [(p["raw"], offset / rate) for p, offset in zip(take["parts"], offsets, strict=True)]
+        mix = library._mix(take["parts"])
+        pcm, rate = mix.pcm, mix.rate
+        beat, fixed = mix.markers(take["parts"])
+        parts = [(p["raw"], offset / rate) for p, offset in zip(take["parts"], mix.offsets, strict=True)]
     phones = []
     for source, offset in parts:
         start, end = source["start"], source["end"]
@@ -34,10 +37,6 @@ def _read(library, take):
                     a, b = max(start, phone["start"]), min(end, phone["end"])
                     if a < b:
                         phones.append(dict(label=phone["label"], start=offset + (a-start), end=offset + (b-start)))
-    # The final component carries the target sound in an assembly.
-    target, offset = parts[-1]
-    beat = offset + (target["onset"] - target["start"])
-    fixed = offset + (target["fixed"] - target["start"])
     return pcm, rate, beat, min(fixed, len(pcm) / rate), phones
 
 

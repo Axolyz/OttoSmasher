@@ -193,3 +193,16 @@ def test_failed_export_records_each_clip_without_publishing_partial_pack(params,
         assert not (ws.jobs / job["id"] / "voicebank").exists()
     finally:
         harness.cleanup()
+
+
+def test_mix_offsets_follow_resampling_and_clipped_seams():
+    from ottosmasher.media.voice_mix import mix_parts
+
+    parts = [dict(frames=11232, rate=48000), dict(frames=8, rate=16000, joinMs=34),
+             dict(frames=4410, rate=44100, joinMs=5)]
+    mix = mix_parts(parts, lambda p: (np.ones((p["frames"], 2), np.float32), p["rate"]))
+    assert list(map(len, mix.tracks)) == [10320, 23, 4410]
+    assert mix.seam(1) == (10297, 10320)
+    assert mix.seam(2) == (10100, 10320)
+    assert mix.offsets == [0, 10297, 10100]
+    assert mix.pcm.shape == (14510, 1)
