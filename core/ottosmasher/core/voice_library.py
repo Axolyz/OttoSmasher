@@ -775,7 +775,9 @@ class VoiceLibrary:
             for part in parts:
                 self._validate_raw(part["raw"], media=True, retained=True)
         else:
-            out, rate, first_join, _ = self._mix(parts)
+            mix = self._mix(parts)
+            out, rate = mix.pcm, mix.rate
+            first_join = mix.seam(1)[1]
             if loop:
                 out = out[max(0, first_join - rate // 8):first_join + rate // 6]
             path.parent.mkdir(parents=True, exist_ok=True)

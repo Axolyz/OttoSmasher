@@ -224,14 +224,12 @@ def run_utau(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     for index, item in enumerate(params["takes"], 1):
         ctx.progress("encoding", index - 1, len(params["takes"]))
         parts = item["parts"]
-        pcm, rate, _, offsets = mix_parts(parts, lambda part: _decode_audio(part, cache))
+        mix = mix_parts(parts, lambda part: _decode_audio(part, cache))
+        pcm, rate = mix.pcm, mix.rate
         file = f"take_{index:06d}.wav"
         _write_mono(package / file, pcm[:, 0])
         # The PCM is already trimmed. OTO times are milliseconds from frame zero.
-        target = parts[-1]
-        offset = offsets[-1] / rate
-        onset = offset + (target["onset"] - target["start"])
-        fixed = offset + (target["fixed"] - target["start"])
+        onset, fixed = mix.markers(parts)
         duration = len(pcm) / rate
         if not 0 <= onset <= fixed < duration:
             raise CoreError("voice-library-invalid", reason="markers")

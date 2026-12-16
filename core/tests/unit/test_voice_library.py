@@ -855,3 +855,43 @@ def test_delete_archived_role_is_scoped_and_versioned(core):
     assert len(remaining["takes"]) == 1
     assert not call(core, "undo", roleId=other, key="a", version=remaining["version"])["takes"]
     assert not core.conn.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def ni_pair(core, rid):
+    def raw(key, start, onset, fixed, end):
+        take = edit(core, rid, key, "add", manual=dict(assetId=core.aid, sourceVersion=1,
+                    start=start, onset=onset, fixed=fixed, end=end))["takes"][-1]
+        return dict(key=key, takeId=take["id"], revision=take["revision"])
+    return [raw("n.i", 1., 1.054, 1.079, 1.234), raw("i", 2., 2., 2.018, 2.8) | dict(joinMs=34)]
+
+
+def utau_files(core, job):
+    from ottosmasher.jobs.worker import HANDLERS
+
+    path = core.jobs.jobs_dir / job["id"]
+    path.mkdir(parents=True, exist_ok=True)
+    HANDLERS[job["kind"]](loads_job(core, job["id"]), SimpleNamespace(job_dir=path, progress=lambda *_: None))
+    folder = path / "voicebank"
+    manifest = json.loads((folder / "manifest.json").read_text("utf8"))["takes"]
+    lines = (folder / "oto.ini").read_text("cp932").splitlines()
+    return {t["alias"]: (t, list(map(float, line.split(",")[1:])), wavfile.info(folder / t["file"]))
+            for t, line in zip(manifest, lines, strict=True)}
+
+
+def test_legacy_ni_last_part(core):
+    rid = role(core)
+    pair = ni_pair(core, rid)
+    other = edit(core, rid, "i", "add", manual=dict(assetId=core.aid, sourceVersion=1, start=3., end=3.8))
+    donors = call(core, "components", id=rid)
+    assert len({(d["key"], d["take"]["raw"]["name"]) for d in donors}) == 2
+    assert len(donors) == 3 and not any(d["key"] == "n" for d in donors)
+    assert other["takes"][0]["raw"]["sourceStart"] != other["takes"][1]["raw"]["sourceStart"]
+    cell = edit(core, rid, "n.i", "assemble", parts=pair)
+    take = cell["takes"][-1]
+    clip, = call(core, "handoff", roleId=rid, key="n.i", version=cell["version"],
+                 takes=[dict(takeId=take["id"], revision=1)])["clips"]
+    assert clip["savedBeat"] == pytest.approx(.2, abs=1/44100)
+    assert clip["savedFixed"] == pytest.approx(.218, abs=1/44100)
+    _, oto, info = utau_files(core, call(core, "exportUtau", id=rid, version=1))["ni2"]
+    assert oto == pytest.approx([0, 218, -1000, 200, 0], abs=1000/44100 + 1e-6)
+    assert info[-1] == clip["frames"] == pytest.approx(44100, abs=1)
