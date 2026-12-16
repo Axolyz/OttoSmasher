@@ -175,3 +175,13 @@
 .issue { color: var(--warn); }
 
 .detail { display: grid; min-width: 0; gap: 6px; }
+
+.panel > *, .part { min-width: 0; overflow-wrap: anywhere; }
+.mix { background: var(--s1); padding: 8px; border: 1px solid var(--line); border-radius: 7px; }
+.mix svg { display: block; margin-block: 6px; }
+.mix small, .part small, .panel > small { font-size: var(--fs-sm); color: var(--sub); }
+.part small.issue { color: var(--warn); }
+.donors { display: flex; max-height: 254px; min-width: 0; margin-top: 5px; }
+.donor { grid-column: 1 / -1; display: grid; gap: 3px; min-width: 0; }
+.donor strong { font-size: var(--fs-sm); font-weight: 550; }
+.part > .actions { margin-block: 6px; }

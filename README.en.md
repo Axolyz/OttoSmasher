@@ -109,6 +109,8 @@ Keep multiple takes of a sound or transition for each character. Use the arrow k
 
 ![Character grid, ka candidates and waveform markers](docs/images/voice-typecase-en.webp)
 
+The development build also lets you mark an attack, vowel, lead and release on one recording. Keep the attack while comparing vowels, loop a seam and choose which part sets the beat.
+
 Select retained takes from one cell and copy them into [HiFiShifter](https://github.com/ARounder-183/HiFiShifter). Align the preutterance point to the beat. On macOS you can send several takes at once and press T to switch between them after pasting. Other platforms offer one take at a time. UTAU export includes all retained takes, with aliases such as `ka`, `ka2` and `ka3`.
 
 ![Two takes ready to copy to HiFiShifter with independent beat offsets](docs/images/hifishifter-handoff-en.webp)

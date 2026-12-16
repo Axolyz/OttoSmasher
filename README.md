@@ -109,6 +109,8 @@ PyMSS 模型处理（如人声分离）、截取片段、音高拉平、回导�
 
 ![活字声库的发音矩阵、ka 备选与波形上的四个标记](docs/images/voice-typecase.webp)
 
+开发版还可在同一条原声上标出字头、元音、前导和收尾。[固定字头换元音](docs/user/how-to.md#用一个字的字头接另一个字的元音)，听过接缝后保存拼合，指定哪一段落拍。
+
 在「已保留」里勾选录音，复制到 [HiFiShifter](https://github.com/ARounder-183/HiFiShifter)，按先行发音对拍。macOS 支持把同一格的多个备选一起交过去，粘贴后按 T 换着听。其他平台一次选一条。也可以将整库[导出成 UTAU 音源](docs/user/how-to.md#导出-utau-音源)，同一发音的备选依次叫 `ka`、`ka2`、`ka3`。
 
 ![勾选两个 ka 交给 HiFiShifter，可分别微调本次落拍](docs/images/hifishifter-handoff.webp)

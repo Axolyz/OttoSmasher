@@ -594,3 +594,135 @@ test("活字声库仅归档后可永久删除，取消确认仍可恢复", async
     await app.close();
   }
 });
+
+test("活字声库从 ni 取头、跨格换 i、循环第二处接缝并重开导出", async () => {
+  test.setTimeout(100_000);
+  const workspace = reviewWorkspace();
+  const launched = await launch({ workspace });
+  const { app, page } = launched;
+  const otto = cli(launched);
+  try {
+    const role = await otto("voiceLibrary.create", { name: "Regions" });
+    const source = (await otto("sources.list"))[0]!;
+    const asset = (await otto("assets.listForSource", { sourceId: source.id }))[0]!;
+    const roleId = role.id;
+    const add = (key: string, start: number, end: number) => otto("voiceLibrary.edit", {
+      roleId, key, version: 0, op: "add", manual: { assetId: asset.id, sourceVersion: asset.version,
+        start, onset: start + .054, fixed: start + .079, end },
+    });
+    await add("n.i", 1, 1.4);
+    await add("m.i", 2, 2.8);
+    await add("i", 3, 3.7);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(850, 720));
+    await page.getByTestId("nav-voices").click();
+    await page.getByTestId("voice-library-open").click();
+    const region = async (key: string, use: string, end: string) => {
+      await page.getByTestId("voice-cell-" + key).click();
+      await expect(page.getByTestId("voice-library-current")).toHaveText(key.replace(".", ""));
+      await page.getByTestId("voice-regions").getByRole("button").first().click();
+      await page.getByTestId("voice-add-" + use).click();
+      const field = page.getByTestId("voice-region-fields").locator("input").last();
+      await field.fill(end);
+      await field.press("Enter");
+      await page.getByText("单听区间", { exact: true }).click();
+      await page.getByTestId("voice-library-save-take").click();
+      await expect(page.getByTestId("voice-add-" + use)).toBeHidden();
+    };
+    await region("m.i", "vowel", "2.76");
+    await region("n.i", "head", "1.234");
+    // A take can have overlapping uses. A temporary region survives navigation without changing the saved take.
+    await page.getByTestId("voice-regions").getByRole("button").first().click();
+    await page.getByTestId("voice-add-tail").click();
+    await page.getByTestId("voice-cell-m.i").click();
+    await expect(page.getByTestId("voice-library-current")).toHaveText("mi");
+    await page.getByTestId("voice-cell-n.i").click();
+    await expect(page.getByTestId("voice-regions")).toContainText("用途区间（2）");
+    await page.getByTestId("voice-regions").getByRole("button").first().click();
+    await page.getByTestId("voice-regions").getByText(/自然收尾.*1.079/).click();
+    await page.getByText("清除此区间", { exact: true }).click();
+    await expect(page.getByTestId("voice-regions")).toContainText("用途区间（1）");
+    await page.getByTestId("voice-head-template").click();
+    const donors = page.getByTestId("voice-donor");
+    await expect(donors).toHaveCount(2);
+    const use = page.getByTestId("voice-use-donor");
+    await expect(use).toBeDisabled();
+    await donors.filter({ hasText: "整条" }).click();
+    await use.click();
+    const mix = page.getByTestId("voice-mix");
+    await expect(mix).toContainText("54.0 ms");
+    const play = page.getByTestId("voice-library-play-assembly");
+    const save = page.getByTestId("voice-library-save-assembly");
+    await play.click();
+    await expect(save).toBeEnabled();
+    await donors.filter({ hasText: "mi" }).click();
+    await use.click();
+    await expect(save).toBeDisabled();
+    await expect(page.getByTestId("voice-part").nth(1)).toContainText("mi");
+    await expect(mix).toContainText("79.0 ms");
+    await page.getByText("换回上一版", { exact: true }).click();
+    await expect(page.getByTestId("voice-part").nth(1)).toContainText("3.000s");
+    await expect(mix).toContainText("54.0 ms");
+    await page.getByText("换回上一版", { exact: true }).click();
+    await expect(page.getByTestId("voice-part").nth(1)).toContainText("mi");
+    await expect(mix).toContainText("54.0 ms");
+    await page.getByTestId("voice-library-compose").click();
+    await page.getByTestId("voice-head-template").click();
+    await expect(mix).toContainText("54.0 ms");
+    await expect(page.getByTestId("voice-assembly")).toHaveJSProperty("scrollWidth",
+      await page.getByTestId("voice-assembly").evaluate((el) => el.clientWidth));
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1480, 920));
+    await page.getByText("加入一段", { exact: true }).click();
+    await donors.filter({ hasText: "3.000s" }).click();
+    await use.click();
+    await page.getByTestId("voice-seam").getByRole("button").click();
+    await page.getByRole("option", { name: "接缝 2–3" }).click();
+    await page.getByTestId("voice-loop").click();
+    await expect(page.getByTestId("voice-assembly").getByText("停止", { exact: true })).toBeVisible();
+    await expect(save).toBeDisabled();
+    await play.click();
+    await save.click();
+    await expect(page.getByTestId("voice-copy-assembly")).toBeVisible();
+    const cell = await otto("voiceLibrary.entry", { roleId, key: "n.i" });
+    const recipe = cell.takes[1]!;
+    expect(recipe.parts.map((p) => p.key)).toEqual(["n.i", "m.i", "i"]);
+    expect(recipe.timing?.part).toBe(0);
+    expect(recipe.parts[0]!.raw.end).toBe(1.234);
+    expect(recipe.parts[1]!.raw.end).toBe(2.76);
+    const heard = await otto("voiceLibrary.audition", { roleId, key: "n.i", takeId: recipe.id, mode: "loop", seam: 2 });
+    expect(heard.render?.beat).toBeCloseTo(.054);
+    expect(heard.render?.loopStart).toBeGreaterThan(.6);
+    const donorCell = await otto("voiceLibrary.entry", { roleId, key: "m.i" });
+    await otto("voiceLibrary.edit", { roleId, key: "m.i", version: donorCell.version, op: "revise",
+      takeId: donorCell.takes[0]!.id, marks: { end: 2.42 } });
+    const marked = await otto("voiceLibrary.components", { id: roleId, use: "vowel", vowel: "i" });
+    expect(marked).toHaveLength(0);
+  } finally {
+    await app.close();
+  }
+  const reopened = await launch({ workspace });
+  try {
+    const p = reopened.page;
+    await p.getByTestId("nav-voices").click();
+    await p.getByTestId("voice-library-open").click();
+    await p.getByTestId("voice-library-take").last().click();
+    await expect(p.getByTestId("voice-mix")).toContainText("54.0 ms");
+    await expect(p.getByTestId("voice-part")).toHaveCount(3);
+    await p.getByTestId("voice-library-play-assembly").click();
+    await p.getByTestId("voice-copy-assembly").click();
+    await expect(p.getByTestId("voice-library-take")).toHaveCount(3);
+    const query = cli(reopened);
+    const roleId = (await query("voiceLibrary.roles"))[0]!.id;
+    const cell = await query("voiceLibrary.entry", { roleId, key: "n.i" });
+    expect(cell.takes[2]!.parts[1]!.raw.end).toBe(2.76);
+    const recipe = cell.takes[2]!;
+    const revised = await query("voiceLibrary.edit", { roleId, key: "n.i", version: cell.version, op: "revise",
+      takeId: recipe.id, timing: { part: 1, takeId: recipe.parts[1]!.takeId } });
+    expect(revised.takes[2]!.parts).toEqual(recipe.parts);
+    await expect(p.getByTestId("voice-mix")).toContainText("229.0 ms");
+    await p.getByTestId("voice-utau").click();
+    await p.getByTestId("voice-utau-submit").click();
+    await expect(p.getByTestId("utau-folder")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await reopened.app.close();
+  }
+});

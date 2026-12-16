@@ -24,7 +24,7 @@ def _read(library, take):
     else:
         mix = library._mix(take["parts"])
         pcm, rate = mix.pcm, mix.rate
-        beat, fixed = mix.markers(take["parts"])
+        beat, fixed = mix.markers(take["parts"], take.get("timing"))
         parts = [(p["raw"], offset / rate) for p, offset in zip(take["parts"], mix.offsets, strict=True)]
     phones = []
     for source, offset in parts:

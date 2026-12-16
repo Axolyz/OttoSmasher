@@ -22,10 +22,31 @@ class VoiceMix:
             raise CoreError("voice-library-invalid", reason="parts")
         return self.offsets[right], self.offsets[right - 1] + len(self.tracks[right - 1])
 
-    def markers(self, parts):
-        target = parts[-1].get("raw", parts[-1])
-        offset = self.offsets[-1] / self.rate
-        return offset + (target["onset"] - target["start"]), offset + (target["fixed"] - target["start"])
+    def markers(self, parts, timing=None):
+        """Resolve the two unpadded file times from the actual resampled tracks."""
+        if timing is None:
+            i = len(parts) - 1
+            timing = {}
+        else:
+            i = timing.get("part")
+            if (type(i) is not int or not 0 <= i < len(parts)
+                    or not timing.get("takeId") or timing["takeId"] != parts[i].get("takeId")):
+                raise CoreError("voice-library-invalid", reason="anchor")
+        target = parts[i].get("raw", parts[i])
+        offset = self.offsets[i] / self.rate
+        beat = offset + (target["onset"] - target["start"]) + timing.get("beatMs", 0) / 1000
+        fixed = offset + (target["fixed"] - target["start"]) + timing.get("fixedMs", 0) / 1000
+        if not 0 <= beat <= fixed < len(self.pcm) / self.rate:
+            raise CoreError("voice-library-invalid", reason="markers")
+        return beat, fixed
+
+    def waveform(self):
+        result = []
+        for offset, track in zip(self.offsets, self.tracks, strict=True):
+            step = max(1, math.ceil(len(track) / 640))
+            peaks = np.maximum.reduceat(np.abs(track), np.arange(0, len(track), step))
+            result.append(dict(offset=offset, frames=len(track), peaks=peaks.tolist()))
+        return result
 
 
 def mix_parts(parts, read):

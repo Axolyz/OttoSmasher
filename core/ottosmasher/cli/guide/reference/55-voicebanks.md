@@ -32,6 +32,36 @@ Pass `roleId` to `search.pronunciation` to deduplicate occurrences in the role s
 
 Run `otto call voiceLibrary.exportUtau '{"id":"ROLE_ID","version":1}' --wait` with the current role version to export all saved takes. Optionally supply a CP932 bank `name`. Find the new folder at `result` → `path`. In collection order the first take uses the plain alias (`ka`, `i ka`). Alternatives get suffixes starting at 2 (`ka2`, `i ka2`). No pitch groups, 0 ms overlap. Check `./manifest.json` for alias, take ID and revision.
 
+### Reusable regions and assembly timing
+
+On a raw take, `voiceLibrary.edit` accepts `whole` (`unknown`, `yes`, `no`) and the full `regions` array for `add`, `adopt` and `revise`. Omit fields to preserve them. Send an empty array to clear regions. Give each region a stable unique `id` within the take, a `use` and asset-local `start` and `end` in seconds. A `lead` or `vowel` requires a `vowel` (a, i, u, e, o). A lead may precede trim-in and ends by onset. A `head` includes onset. Use `tail` for a release. Regions may overlap. Merge existing regions before writing. The sample times below illustrate the format.
+
+```bash
+otto call voiceLibrary.edit '{"roleId":"ROLE","key":"n.i","version":2,"op":"revise","takeId":"NI","whole":"no","regions":[{"id":"HEAD","use":"head","start":1,"end":1.234},{"id":"BODY","use":"vowel","vowel":"i","start":1.11,"end":1.35}]}'
+```
+
+Recutting keeps region positions. Check `stale` and use only IDs present in `regionMarks`. Filter `voiceLibrary.retained` within a cell or `voiceLibrary.components` across a role by `use`, `vowel` and `whole`. For `use`, you can also request `whole` or, for retained takes, `assembled`. Each matching take includes all its annotations. Measurements apply to the original cut. To hear a region, pass its cell, `takeId`, `revision` and `regionId` to `voiceLibrary.audition`. Whole-take assessments do not affect UTAU export.
+
+For a ni attack and the i from mi, substitute actual role, donor IDs, revisions, region IDs and target cell version. Resolve the render key with `playback.resolveRender` and audition before saving.
+
+```bash
+otto call voiceLibrary.entry '{"roleId":"ROLE","key":"n.i"}'
+otto call voiceLibrary.components '{"id":"ROLE","use":"vowel","vowel":"i"}'
+otto call voiceLibrary.audition '{"roleId":"ROLE","key":"n.i","parts":[{"key":"n.i","takeId":"NI","revision":3,"regionId":"HEAD"},{"key":"m.i","takeId":"MI","revision":4,"regionId":"BODY","joinMs":34}],"timing":{"part":0,"takeId":"NI"},"waveform":true}'
+otto call voiceLibrary.edit '{"roleId":"ROLE","key":"n.i","version":5,"op":"assemble","parts":[{"key":"n.i","takeId":"NI","revision":3,"regionId":"HEAD"},{"key":"m.i","takeId":"MI","revision":4,"regionId":"BODY","joinMs":34}],"timing":{"part":0,"takeId":"NI"}}'
+```
+
+Use 2–8 raw `parts` from the same role. Optional `marks` trim within a region, `gainDb` adjusts gain within ±24 dB and `joinMs` sets a 0–100 ms crossfade with the preceding part. Omit `regionId` for the full take. When revising or copying, add `"snapshot":{"takeId":"MIX","revision":1,"part":0}` to a part to reuse the frozen source in a saved assembly from the same cell. Include the original donor key, ID, revision, region ID when used, gain and overlap. Omit returned `raw` and `region` objects.
+
+Part indices start at zero. Without `timing`, new assemblies use the final part. The attack template explicitly selects part 0. Adjust onset and fixed end independently with `beatMs` and `fixedMs` inside `timing`. Audition with `solo: 0` for the first part or `mode: "loop", seam: 2` for the second seam. In `render`, `duration` is the playback length in seconds. Read `beat`, `fixed` and `loopStart` in full mix seconds and `frames` as the full frame count. Request `waveform: true` for peaks and actual start frames. The UTAU manifest includes file seconds and part offsets in frames.
+
+To change only the beat source of an old recipe, audition with the new `timing`, then submit with the current cell version. The outer `takeId` identifies the assembly, the inner one the raw anchor. Omit `parts` to preserve the snapshot. Undo the change or explicitly choose the last part to restore prior timing. Existing exports stay unchanged.
+
+```bash
+otto call voiceLibrary.audition '{"roleId":"ROLE","key":"n.i","takeId":"MIX","revision":1,"timing":{"part":0,"takeId":"NI"}}'
+otto call voiceLibrary.edit '{"roleId":"ROLE","key":"n.i","version":6,"op":"revise","takeId":"MIX","timing":{"part":0,"takeId":"NI"}}'
+```
+
 ## Training corpora
 
 Find projects with `voicebanks.list` or create a `corpus` with `voicebanks.create`. Read the version with `voicebanks.get`. Freeze the source and range with `voicebanks.collect` using the project scope or explicit `sampleIds`. No alignment or per-clip approval is required.

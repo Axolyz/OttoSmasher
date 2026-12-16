@@ -32,6 +32,36 @@
 
 用 `otto call voiceLibrary.exportUtau '{"id":"ROLE_ID","version":1}' --wait` 导出角色全部收藏。传实际角色版本，可用 `name` 指定 CP932 音源名。任务的 `result` → `path` 指向独立包。每种单音和过渡的第一条收藏用原别名，如 `ka`、`i ka`。其余从 2 编号，如 `ka2`、`i ka2`。无音阶分组，重叠 0 ms。在 `./manifest.json` 核对别名、录音 ID 和修订。
 
+### 用途区间和拼合落拍
+
+`voiceLibrary.edit` 的原声操作 `add`、`adopt`、`revise` 可带 `whole`（`unknown`、`yes`、`no`）和完整的 `regions`。省略保留原值，传空数组清除区间。每段有本条内唯一且稳定的 `id`、`use` 和资产局部秒 `start`、`end`。前置元音 `lead` 和元音主体 `vowel` 要带 `vowel`（a、i、u、e、o）。前导可在普通切入前，结束不晚于先行发音。字头 `head` 包含先行发音。自然收尾用 `tail`。不同用途允许重叠。先读取旧区间再合并。以下时间只用于说明格式。
+
+```bash
+otto call voiceLibrary.edit '{"roleId":"ROLE","key":"n.i","version":2,"op":"revise","takeId":"NI","whole":"no","regions":[{"id":"HEAD","use":"head","start":1,"end":1.234},{"id":"BODY","use":"vowel","vowel":"i","start":1.11,"end":1.35}]}'
+```
+
+重切保留原位置。只引用返回的 `regionMarks` 中有本段 ID 的区间，先检查录音 `stale`。用 `voiceLibrary.retained` 查本格、`voiceLibrary.components` 查同角色原声，可按 `use`、`vowel`、`whole` 筛选。`use` 还可选 `whole` 或在收藏中选 `assembled`。结果按录音返回，保留原有全部区间。原声测量不代表局部。单听用 `voiceLibrary.audition` 传原格、`takeId`、`revision`、`regionId`。整用判断不影响 UTAU 导出。
+
+从 ni 取头、从 mi 取 i 的示例如下。换成当前角色、实际原声 ID、修订、区间 ID 和目标格版本。用 `playback.resolveRender` 取回试听文件，确认后再保存。
+
+```bash
+otto call voiceLibrary.entry '{"roleId":"ROLE","key":"n.i"}'
+otto call voiceLibrary.components '{"id":"ROLE","use":"vowel","vowel":"i"}'
+otto call voiceLibrary.audition '{"roleId":"ROLE","key":"n.i","parts":[{"key":"n.i","takeId":"NI","revision":3,"regionId":"HEAD"},{"key":"m.i","takeId":"MI","revision":4,"regionId":"BODY","joinMs":34}],"timing":{"part":0,"takeId":"NI"},"waveform":true}'
+otto call voiceLibrary.edit '{"roleId":"ROLE","key":"n.i","version":5,"op":"assemble","parts":[{"key":"n.i","takeId":"NI","revision":3,"regionId":"HEAD"},{"key":"m.i","takeId":"MI","revision":4,"regionId":"BODY","joinMs":34}],"timing":{"part":0,"takeId":"NI"}}'
+```
+
+`parts` 为 2–8 条同角色原声。每段 `marks` 可在区间内再裁，`gainDb` 为 ±24 dB 内的增益，`joinMs` 为与前段交叠的 0–100 ms。省略 `regionId` 可用整条。修改或另存已有拼合时，可给某段附加 `"snapshot":{"takeId":"MIX","revision":1,"part":0}`，按同格原拼合的段号读取已冻结的原声。仍传该段原格、原声 ID、原修订、区间 ID 和需要保留的增益与重叠，勿传返回值里的 `raw` 或 `region`。
+
+段号从 0 开始。新建时省略 `timing` 按末段，字头模板显式指定第 0 段。落拍和固定区末端可在 `timing` 里用 `beatMs` 和 `fixedMs` 分别微调。试听时 `solo: 0` 单听首段，`mode: "loop", seam: 2` 循环第 2、3 段之间的接缝。返回的 `render` 中 `duration` 为本次播放秒数，`beat`、`fixed`、`loopStart` 属于整条拼合文件秒，`frames` 是总帧数。传 `waveform: true` 取得各段峰值与实际起始帧。UTAU 清单给出成品秒与组件帧偏移。
+
+旧配方只改拍点时，先传拼合 ID 和新 `timing` 试听，再用当前格版本提交。外层 `takeId` 是拼合，内层是落拍段的原声。省略 `parts` 保留快照。要还原可撤销本次修改或显式选回末段，已生成的文件不变。
+
+```bash
+otto call voiceLibrary.audition '{"roleId":"ROLE","key":"n.i","takeId":"MIX","revision":1,"timing":{"part":0,"takeId":"NI"}}'
+otto call voiceLibrary.edit '{"roleId":"ROLE","key":"n.i","version":6,"op":"revise","takeId":"MIX","timing":{"part":0,"takeId":"NI"}}'
+```
+
 ## 训练语料
 
 用 `voicebanks.list` 找项目，或用 `voicebanks.create` 建立 `corpus` 项目。用 `voicebanks.get` 读取版本。通过 `voicebanks.collect` 按项目范围或指定的 `sampleIds` 收集片段，固定音源和区间。无需音素或逐条审批。
