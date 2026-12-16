@@ -432,6 +432,8 @@ class Core:
           lambda p: self.voice_library.create(p))
         r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to role settings.",
           lambda p: self.voice_library.update_role(p))
+        r("voiceLibrary.deleteRole", "write", T.VoiceLibraryRoleVersion, T.Deleted,
+          "Permanently delete an archived role library and its cell history at the given role version.", self._delete_voice_role)
         r("voiceLibrary.overview", "read", T.VoiceLibraryOverviewParams, T.VoiceLibraryOverview, "Read the Japanese grid and role coverage.",
           lambda p: self.voice_library.overview(p["id"], p))
         r("voiceLibrary.entry", "read", T.VoiceLibraryCell, T.VoiceLibraryEntry, "Read a cell, retained recordings, the current result and any pending replacement.",
@@ -1041,6 +1043,11 @@ class Core:
         name = (h["name"] or self.samples.suggest(h["assetId"], h["start"], h["end"])["name"]) + words.get("fragment", "")
         return self.video_export.range(h["assetId"], float(h["start"]), float(h["end"]), name, audio=p.get("audio", True), words=words, sample_id=h["sampleId"],
                                        version=version, picture=picture, stretched=stretched)
+
+    def _delete_voice_role(self, p):
+        self.voice_library.delete_role(p)
+        self.emit("voiceLibrary.changed", {"id": p["id"]})
+        return {"deleted": 1}
 
     def _visual_prepare(self, p: dict[str, Any]) -> dict[str, Any]:
         with transaction(self.conn):

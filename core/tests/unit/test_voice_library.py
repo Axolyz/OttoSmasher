@@ -825,3 +825,33 @@ def test_voiced_sort_recut_unknown_and_old_snapshot(core, monkeypatch):
     assert results(core, rid, job, "a", filter=target)["needsRescan"]
     assert not results(core, rid, job, "a", filter={"ranking": "target", "targetMidi": 62}).get("needsRescan")
     assert not results(core, rid, job, "k", filter=criteria).get("needsRescan")
+
+
+def test_delete_archived_role_is_scoped_and_versioned(core):
+    sid = seed(core, 1., [("a", .05, .4)])
+    rid, other = role(core, [sid]), role(core, [sid])
+    for target in (rid, other):
+        edit(core, target, "a", "add", manual=dict(assetId=core.aid, sourceVersion=1,
+             start=1., onset=1.05, fixed=1.09, end=1.4))
+    entry = edit(core, rid, "a", "list")
+    call(core, "undo", roleId=rid, key="a", version=entry["version"])
+    eid = core.conn.execute("SELECT id FROM voice_library_entry WHERE role_id=?", (rid,)).fetchone()[0]
+
+    def rejected(version):
+        return core.dispatch({"id": 1, "m": "voiceLibrary.deleteRole", "p": {"id": rid, "version": version}})["e"]["code"]
+
+    assert rejected(1) == "voice-library-invalid"
+    job = call(core, "search", roleId=rid, keys=["a"])
+    archived = call(core, "updateRole", id=rid, version=1, archived=True)
+    assert rejected(1) == "voice-library-changed"
+    assert rejected(archived["version"]) == "voice-library-busy"
+    core.conn.execute("UPDATE job SET status='cancelled' WHERE id=?", (job["id"],))
+    assert call(core, "deleteRole", id=rid, version=archived["version"]) == {"deleted": 1}
+    assert [r["id"] for r in call(core, "roles")] == [other]
+    assert not core.conn.execute("SELECT 1 FROM edit_change WHERE entity_id IN (?,?)", (rid, eid)).fetchone()
+    assert not core.conn.execute("SELECT 1 FROM voice_library_entry WHERE role_id=?", (rid,)).fetchone()
+    assert sid in core.samples.rows_by_id([sid])
+    remaining = get(core, other, "a")
+    assert len(remaining["takes"]) == 1
+    assert not call(core, "undo", roleId=other, key="a", version=remaining["version"])["takes"]
+    assert not core.conn.execute("PRAGMA foreign_key_check").fetchall()

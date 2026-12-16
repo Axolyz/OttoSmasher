@@ -28,6 +28,7 @@ class CoreError(Exception):
 _RULE_ARGS = ("reason", "max", "detail", "group", "sample")
 
 ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
+    "voice-library-busy": ((), "Wait for this library’s jobs to finish before deleting it."),
     "voice-library-invalid": (("reason",), "The voice library operation or value is invalid."),
     "voice-library-not-found": (("id",), "The requested voice library item does not exist."),
     "voice-library-changed": (("id", "expected", "actual"), "The voice library item was edited elsewhere."),

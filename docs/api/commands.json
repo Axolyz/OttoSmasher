@@ -2565,6 +2565,18 @@
    }
   },
   {
+   "name": "voiceLibrary.deleteRole",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Permanently delete an archived role library and its cell history at the given role version.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryRoleVersion"
+   },
+   "result": {
+    "$ref": "#/$defs/Deleted"
+   }
+  },
+  {
    "name": "voiceLibrary.edit",
    "effect": "write",
    "layer": "library",
@@ -4592,6 +4604,11 @@
     "id"
    ],
    "summary": "This sample has no picture (bind one first)."
+  },
+  {
+   "code": "voice-library-busy",
+   "args": [],
+   "summary": "Wait for this library’s jobs to finish before deleting it."
   },
   {
    "code": "voice-library-changed",
@@ -21702,6 +21719,22 @@
     "archived",
     "id",
     "name",
+    "version"
+   ]
+  },
+  "VoiceLibraryRoleVersion": {
+   "title": "VoiceLibraryRoleVersion",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
     "version"
    ]
   },

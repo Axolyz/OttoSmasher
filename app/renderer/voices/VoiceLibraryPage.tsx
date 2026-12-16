@@ -2,7 +2,7 @@ import { Archive, ArrowLeft, ChevronDown, ChevronUp, Plus, Search, UsersRound } 
 import { useEffect, useRef, useState } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
 import type { JobSummary, VoiceLibraryOverview, VoiceLibraryRole, VoiceLibraryScope } from "../api/types";
-import { Tip } from "../components/Overlay";
+import { ConfirmDialog, Tip } from "../components/Overlay";
 import { Button } from "../components/Button";
 import { Disclosure, EmptyState, Segmented } from "../components/Controls";
 import { TextField } from "../components/Fields";
@@ -25,6 +25,7 @@ const emptySettings: CandidateSettings = {};
 export function VoiceLibraryPage({ active }: { active: boolean }) {
   const ready = useApp((st) => Boolean(st.hello));
   const [roles, setRoles] = useState<VoiceLibraryRole[]>([]);
+  const [deleting, setDeleting] = useState<VoiceLibraryRole | null>(null);
   const [creating, setCreating] = useState(false);
   const [archived, setArchived] = useState(false);
   const [role, setRole] = useState<string | null>(null);
@@ -72,10 +73,26 @@ export function VoiceLibraryPage({ active }: { active: boolean }) {
         columns={[
           { id: "name", label: t("voices.name"), isRowHeader: true, render: (row) => <Button variant="flat" data-testid="voice-library-open" onPress={() => setRole(row.id)}>{row.name}</Button> },
           { id: "character", label: t("voices.character"), render: (row) => <span data-user-data>{row.character?.slice(10) ?? row.scope?.filters?.tags?.facets?.find((facet) => facet.facet === "person")?.values.join(" · ") ?? t("voices.anyCharacter")}</span> },
-          { id: "archive", label: t("voices.archive"), render: (row) => <Button size="sm" icon={<Archive />} onPress={() => void call("voiceLibrary.updateRole", {
-            id: row.id, version: row.version, archived: !row.archived,
-          }).then(refresh, report)}>{t(row.archived ? "voices.restore" : "voices.archive")}</Button> },
+          { id: "archive", label: t("voices.archive"), render: (row) => <div className={s.actions}>
+            <Button size="sm" icon={<Archive />} onPress={() => void call("voiceLibrary.updateRole", {
+              id: row.id, version: row.version, archived: !row.archived,
+            }).then(refresh, report)}>{t(row.archived ? "voices.restore" : "voices.archive")}</Button>
+            {row.archived && <Button size="sm" variant="danger" onPress={() => setDeleting(row)}>{t("voices.delete")}</Button>}
+          </div> },
         ]} />
+      <ConfirmDialog isOpen={!!deleting} title={t("voices.deleteTitle", { name: deleting?.name ?? "" })}
+        confirmLabel={t("voices.delete")} danger busy={busy} onClose={() => setDeleting(null)}
+        onConfirm={() => {
+          if (!deleting || busy) return;
+          setBusy(true);
+          void call("voiceLibrary.deleteRole", { id: deleting.id, version: deleting.version }).catch(report).finally(() => {
+            setBusy(false);
+            setDeleting(null);
+            refresh();
+          });
+        }}>
+        {t("voices.deleteBody")}
+      </ConfirmDialog>
     </>}
   </div>;
 }

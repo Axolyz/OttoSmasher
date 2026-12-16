@@ -3657,6 +3657,11 @@ export interface VoiceLibraryRole {
   version: number;
 }
 
+export interface VoiceLibraryRoleVersion {
+  id: string;
+  version: number;
+}
+
 export interface VoiceLibraryScope {
   filters?: SampleFilter;
   sampleIds?: string[];
@@ -4332,6 +4337,8 @@ export interface Commands {
   "voiceLibrary.components": { params: IdParams; result: VoiceLibraryComponent[]; effect: "read" };
   /** Create an empty role library. */
   "voiceLibrary.create": { params: VoiceLibraryCreate; result: VoiceLibraryRole; effect: "write" };
+  /** Permanently delete an archived role library and its cell history at the given role version. */
+  "voiceLibrary.deleteRole": { params: VoiceLibraryRoleVersion; result: Deleted; effect: "write" };
   /** Apply an explicit, versioned recording or cell edit. */
   "voiceLibrary.edit": { params: VoiceLibraryEdit; result: VoiceLibraryEntry; effect: "write" };
   /** Read a cell, retained recordings, the current result and any pending replacement. */
@@ -4641,6 +4648,7 @@ export type ErrorCode =
   | "visual-changed"
   | "visual-invalid"
   | "visual-none"
+  | "voice-library-busy"
   | "voice-library-changed"
   | "voice-library-invalid"
   | "voice-library-not-found"
