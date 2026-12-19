@@ -112,8 +112,9 @@ def query(p):
         if token == "-" and not initial:
             initial = True
             continue
-        labels = normalize(token)
-        if not re.fullmatch("[A-Za-z]+", token) or labels[0] in PAUSE or initial and token not in VOWELS:
+        # Wildcards belong to the query only. Recorded labels and grid keys stay literal.
+        labels = (token,) if token in ("V", "C") else normalize(token)
+        if not re.fullmatch("[A-Za-z]+", token) or labels[0] in PAUSE or initial and token not in (*VOWELS, "V"):
             raise invalid()
         rule = conditions[len(specs)] if len(specs) < len(conditions) else {}
         if (any(not math.isfinite(v) or v < 0 for v in rule.values()) or rule.get("targetMidi", 0) > 127
@@ -134,22 +135,22 @@ def compile_patterns(keys, sequence):
     """Share prefixes across a whole grid. Only accept matches at measured phone boundaries."""
     root = {}
 
-    def add(labels, key, front, zero):
+    def add(labels, key, front):
         node = root
         for label in labels:
             node = node.setdefault(label, {})
-        node.setdefault(None, []).append((key, front, zero))
+        node.setdefault(None, []).append((key, front))
 
     if sequence:
-        labels, zero = [], set()
+        labels = []
         for spec in sequence["specs"]:
             if spec["initial"]:
-                zero.add(len(labels))
+                labels.append("-")
             labels.extend(spec["labels"])
-        add(labels, None, None, zero)
+        add(labels, None, None)
     for key in keys:
         target, front = split(key)
-        add((front, *target) if front else target, key, front, ())
+        add((front, *target) if front else target, key, front)
     return root
 
 
@@ -159,27 +160,28 @@ def windows(phones, labels, patterns, lo, hi):
         for j in range(i, len(phones)):
             if labels[j][0] in PAUSE or phones[j]["end"] <= phones[j]["start"]:
                 break
-            for token in labels[j]:
-                node = node.get(token)
-                if not node:
+            if "-" in node:
+                if j and labels[j-1][-1] not in (*SONORANT, *PAUSE):
                     break
+                node = node["-"]
+            # A sequence is a single path. Consume a whole measured phone for
+            # each wildcard, even when a literal like ky expands to k + y.
+            if "V" in node:
+                node = node["V"] if labels[j][0] in VOWELS else None
+            elif "C" in node:
+                node = node["C"] if labels[j][0] not in rh.CONSONANT_STOP else None
+            else:
+                for token in labels[j]:
+                    node = node.get(token)
+                    if not node:
+                        break
             if not node:
                 break
-            for key, front, zero in node.get(None, ()):
-                if zero and any(offset in zero and k and labels[k-1][-1] not in (*SONORANT, *PAUSE)
-                                for k, offset in offsets(labels, i, j+1)):
-                    continue
+            for key, front in node.get(None, ()):
                 start = _tail(phones[i]) if front else phones[i]["start"]
                 if start < lo - 1e-7 or phones[j]["end"] > hi + 1e-7:
                     continue
                 yield i, j+1, key, front, start
-
-
-def offsets(labels, i, j):
-    pos = 0
-    for k in range(i, j):
-        yield k, pos
-        pos += len(labels[k])
 
 
 def _tail(phone):
@@ -209,7 +211,8 @@ def score(sounds, q):
     pos = 0
     vowels = any(normalize(s["label"])[-1] in SONORANT for s in sounds)
     for spec in q["specs"]:
-        chunk = measures[pos:pos+len(spec["labels"])]
+        width = len(normalize(measures[pos]["label"])) if spec["labels"][0] == "C" else len(spec["labels"])
+        chunk = measures[pos:pos+width]
         pos += len(chunk)
         s, rule = chunk[-1], spec["rule"]
         ms = s["effectiveMs"]
@@ -217,7 +220,7 @@ def score(sounds, q):
             ms = (s["end"] - chunk[0]["start"]) * 1000
         if not matches_measure(ms, s["midi"], s["spread"], rule):
             return None
-        voiced = spec["labels"][-1] in SONORANT
+        voiced = normalize(s["label"])[-1] in SONORANT
         if not vowels or voiced or q["rank"] in ("pitch", "target"):
             metrics.append((ms, s, rule, voiced))
     return rank_metrics(q["rank"], metrics)

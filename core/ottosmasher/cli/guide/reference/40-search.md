@@ -52,6 +52,10 @@ A speech hit’s stretched handoff can use `wholePlan: true` to include the comp
 
 ## Pronunciation search
 
+Uppercase `V` matches one vowel (`a i u e o`), and `C` matches one consonant. Both exclude the moraic nasal, geminate closure and pauses. Lowercase `v` still matches `v`. Use `- V` for a vowel with no preceding consonant. Each wildcard takes one annotated phone and one condition slot. Mix them with literal phones as in `V k V`. Hits and cuts keep the actual phones.
+
+`otto call search.pronunciation '{"phones":"V","conditions":[{"minMs":300,"maxSpread":50}],"rank":"voiced"}' --wait` finds vowels with at least 300 ms of effective duration and at most 50 cents of pitch spread, longest steady runs first.
+
 `otto call search.pronunciation '{"phones":"d a k a r a","conditions":[{},{},{},{},{},{"minMs":200}]}' --wait` matches within one active group. Narrow by `filters` in `scope`, `sampleIds` in `scope` or `character` such as `character:One`. The zero-consonant marker `-` does not consume a condition. Use `minMs`, `maxMs` (milliseconds) and `maxSpread` (cents) as hard bounds. Choose one `rank` for the sequence. `duration` (default) favors effective length, `stable` favors smaller F0 spread and `pitch` uses only distance to supplied `targetMidi` notes. `voiced` favors longer steady runs on vowels and N, using duration for consonant-only sequences.
 
 `{"phones":"k a","rank":"target","conditions":[{},{"targetMs":200,"targetMidi":62}]}` targets only the vowel. `target` sums the specified goals across phones. Use a positive `targetMs`, `targetMidi` (0–127), or both. Supplying `targetMs` selects `target` unless overridden. A 2× stretch costs six semitones on a logarithmic scale. Vowels and N use the steady run and incur no cost for surplus time. Consonants use measured length and count compression too. Missing requested measurements sort last. Targets never filter or recut audio.

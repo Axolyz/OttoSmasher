@@ -2947,7 +2947,7 @@
   "tasks.kind.search.pronunciation": "检索连续发音",
   "pron.phones": "音素序列",
   "pron.count": "{n} 项 · 检查 {total} 条采样 · 缺标注或变化 {missing} 条",
-  "pron.hint": "用空格分开音素。- a 表示前面没有辅音的 a。可在逐音条件中填写目标时长和音高。— 表示缺测。",
+  "pron.hint": "用空格分开音素。大写 V 匹配任一元音，C 匹配任一辅音。- V 要求元音前没有辅音。可逐音设置目标时长和音高。— 表示缺测。",
   "pron.target": "目标匹配",
   "pron.targetMs": "目标时长 (ms)",
   "pron.pitchHint": "按与目标音高的距离排序，音高缺测的录音排后。",

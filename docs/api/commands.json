@@ -1437,7 +1437,7 @@
    "name": "search.pronunciation",
    "effect": "job",
    "layer": "library",
-   "summary": "Find contiguous phones using per-phone bounds. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
+   "summary": "Find contiguous phones using per-phone bounds. V matches one vowel, C one consonant, - V a vowel without a preceding consonant. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
    "params": {
     "$ref": "#/$defs/PronunciationParams"
    },

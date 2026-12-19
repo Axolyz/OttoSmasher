@@ -51,6 +51,10 @@ otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 
 ## 发音检索
 
+大写 `V` 匹配一个元音（`a i u e o`），`C` 匹配一个辅音，均排除拨音、促音和停顿。小写 `v` 仍匹配 `v`。`- V` 要求元音前没有辅音。通配符各占一个标注音素和一项逐音条件，可与具体音素组合，如 `V k V`。结果和取音保留实际音素。
+
+`otto call search.pronunciation '{"phones":"V","conditions":[{"minMs":300,"maxSpread":50}],"rank":"voiced"}' --wait` 找有效时长至少 300 ms、音高波动不超过 50 音分的元音，稳定段长的排在前面。
+
 `otto call search.pronunciation '{"phones":"d a k a r a","conditions":[{},{},{},{},{},{"minMs":200}]}' --wait` 在同组内找连读。可用 `scope` 中的 `filters` 或 `sampleIds` 限定范围，`character` 形如 `character:One`。逐音条件不计零辅音占位符 `-`。硬筛选用 `minMs`、`maxMs`（毫秒）和 `maxSpread`（音分）。全段共用一种 `rank`。`duration` 默认按有效时长，`stable` 按基频波动从小到大，`pitch` 只看与已填 `targetMidi` 的距离。`voiced` 按元音和 ん 的稳定段总长排序，纯辅音按时长排序。
 
 `{"phones":"k a","rank":"target","conditions":[{},{"targetMs":200,"targetMidi":62}]}` 只给元音设目标。`target` 逐音合计已填的 `targetMs`（正数，毫秒）和 `targetMidi`（0–127），两项可单独使用。传 `targetMs` 且未指定排序时自动用 `target`。伸缩按对数计，拉长到 2 倍相当于偏离 6 个半音。元音和 ん 看稳定段，够长不扣分。辅音按实测时长计，压缩也扣分。缺测排后。目标不淘汰候选、不改切点。

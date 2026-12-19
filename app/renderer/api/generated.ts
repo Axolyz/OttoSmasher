@@ -4228,7 +4228,7 @@ export interface Commands {
   "search.pitchCheck": { params: PitchCheckParams; result: PitchChecked; effect: "read" };
   /** Queue a job that prepares the search index for a scope (speech: rhythm index; pitch: F0). Does not search. */
   "search.prepare": { params: SearchCoverageParams; result: JobSummary; effect: "job" };
-  /** Find contiguous phones using per-phone bounds. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi. */
+  /** Find contiguous phones using per-phone bounds. V matches one vowel, C one consonant, - V a vowel without a preceding consonant. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi. */
   "search.pronunciation": { params: PronunciationParams; result: JobSummary; effect: "job" };
   /** Validate a hit and resolve its selected cut in asset seconds. */
   "search.pronunciationClip": { params: PronunciationRef; result: VoiceLibraryRaw; effect: "read" };

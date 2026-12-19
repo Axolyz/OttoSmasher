@@ -112,6 +112,32 @@ async function stage(page: Page, label: string) {
   await page.getByTestId("voicebank-steps").getByText(label, { exact: true }).click();
 }
 
+test("发音检索用 V 找长元音，试听从元音开始，再搜保留通配和条件", async () => {
+  const { app, page } = await launch({ workspace: reviewWorkspace(true) });
+  try {
+    await page.getByTestId("nav-library").click();
+    await page.getByTestId("hunt-open").click();
+    await page.getByTestId("composer-pronunciation").click();
+    await page.getByTestId("pron-input").fill("V");
+    await page.getByTestId("pron-rules").getByRole("button").click();
+    await page.getByTestId("pron-minMs-0").fill("300");
+    await page.getByTestId("pron-maxSpread-0").fill("50");
+    await page.getByTestId("pron-rank").getByText("稳定段优先").click();
+    await page.getByTestId("pron-find").click();
+    const tabs = page.getByTestId("result-tab");
+    await expect(tabs).toContainText("V", { timeout: 12000 });
+    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await page.getByTestId("sample-row").first().click();
+    await expect(page.getByTestId("stage-play-range")).toHaveAttribute("data-start", "1.15");
+    await page.getByTestId("search-again").click();
+    await expect(tabs).toHaveCount(2);
+    await expect(tabs.last()).toContainText("V");
+    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+  } finally {
+    await app.close();
+  }
+});
+
 test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四种输出", async () => {
   const workspace = reviewWorkspace(true);
   const launched = await launch({ workspace });
@@ -208,7 +234,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await fold.click();
     const roleSearch = page.getByTestId("role-pron");
     await page.getByTestId("voice-open-pron").click();
-    await roleSearch.getByTestId("pron-input").fill("k");
+    await roleSearch.getByTestId("pron-input").fill("C");
     await roleSearch.getByTestId("pron-find").click();
     await roleSearch.getByTestId("pron-save").first().click({ timeout: 12000 });
     await expect(page.getByTestId("voice-library-current")).toHaveText("k");

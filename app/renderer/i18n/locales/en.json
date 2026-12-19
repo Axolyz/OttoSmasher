@@ -2947,7 +2947,7 @@
   "tasks.kind.search.pronunciation": "Find pronunciations",
   "pron.phones": "Phone sequence",
   "pron.count": "{n} results · {total} samples · {missing} unavailable or changed",
-  "pron.hint": "Separate phones with spaces. Use - a for a without a preceding consonant. Set duration and pitch targets per phone. A dash means unmeasured.",
+  "pron.hint": "Separate phones with spaces. Use uppercase V for any vowel, C for any consonant, and - V for a vowel without a preceding consonant. Set duration and pitch targets per phone. A dash means unmeasured.",
   "pron.target": "Target match",
   "pron.targetMs": "Target length (ms)",
   "pron.pitchHint": "Rank by distance from the target pitch. Missing pitches sort last.",

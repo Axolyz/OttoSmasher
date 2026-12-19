@@ -591,6 +591,57 @@ def test_pronunciation_interior_zero_long_multiple_and_cut(core):
     assert stale["e"]["code"] == "voice-library-stale"
 
 
+def test_pronunciation_wildcards_at_measured_boundaries(core):
+    labels = ["a", "i", "N", "cl", "ky", "U", "pau", "v", "e", "br", "sh", "o", "spn"]
+    sid = seed(core, 1., [(label, i*.05, (i+1)*.05) for i, label in enumerate(labels)])
+
+    def matches(phones, **opts):
+        _, rows = pronounce(core, phones, scope={"sampleIds": [sid]}, **opts)
+        return sorted(" ".join(s["label"] for s in hit["sounds"]) for row in rows for hit in row["hits"])
+
+    assert matches("V") == ["U", "a", "e", "i", "o"]
+    assert matches("- V") == ["a", "i"]
+    assert matches("C") == ["ky", "sh", "v"]
+    assert matches("v") == ["v"]
+    assert matches("C V") == ["ky U", "sh o", "v e"]
+    assert matches("V C") == []  # No jumping over N, a pause or breath.
+    assert matches("V - V") == ["a i"]
+    assert matches("k y V") == matches("ky V") == ["ky U"]
+    for phones in ("- C", "V -", "- - V"):
+        assert not core.dispatch({"id": 1, "m": "search.pronunciation", "p": {"phones": phones}})["ok"]
+
+
+def test_wildcard_lead_search_and_role_adoption(core, monkeypatch):
+    a = seed(core, 1., [("a", 0, .6)], pitch=60)
+    i = seed(core, 2., [("a", 0, .1), ("k", .1, .16), ("i", .16, .56)], pitch=62)
+    seed(core, 3., [("a", 0, .25)], pitch=60)
+    seed(core, 4., [("a", 0, .55)])
+    monkeypatch.setattr(Frames, "voiced_run", lambda self, start, end:
+                        dict(start=start, end=min(start + .12, end) if start < 2 else end))
+    opts = dict(conditions=[dict(minMs=300, maxSpread=50)], rank="voiced", saveResult=True)
+    _, rows = pronounce(core, "V", **opts)
+    assert [r["hits"][0]["sampleId"] for r in rows] == [i, a]
+    header, = core.search.results()
+    assert header["query"]["phones"] == "V"
+    assert core.hits.resolve(header["id"], 0, 0)["start"] == pytest.approx(2.16)
+    assert not pronounce(core, "V", conditions=[dict(maxSpread=5)])[1]
+    assert pronounce(core, "k V")[1] == pronounce(core, "k i")[1]
+    rid = role(core, [i])
+    job, rows = pronounce(core, "V k V", roleId=rid, conditions=[{}, {}, {"minMs": 300}])
+    hit, = rows[0]["hits"]
+    cut = next(n for n, c in enumerate(hit["cuts"]) if c["key"] == "a>k.i")
+    ref = dict(jobId=job, hitId=hit["id"], cut=cut)
+    assert edit(core, rid, "a>k.i", "adopt", pronunciation=ref)["takes"]
+
+
+def test_consonant_wildcard_keeps_following_condition_on_vowel(core):
+    seed(core, 1., [("ky", 0, .08), ("a", .08, .48)], pitch=60)
+    opts = dict(conditions=[dict(maxMs=100), dict(minMs=300, targetMidi=60)], rank="target")
+    _, groups = pronounce(core, "C V", **opts)
+    assert groups and groups == pronounce(core, "ky a", **opts)[1]
+    assert not pronounce(core, "C V", conditions=[dict(minMs=100), {}])[1]
+
+
 def test_pronunciation_rank_missing_and_role(core):
     a = seed(core, 1., [("a",0,.1),("k",.16,.23),("a",.23,.47)], pitch=68)
     b = seed(core, 2., [("a",0,.2),("k",.2,.24),("a",.24,.45)], pitch=57)
@@ -815,6 +866,7 @@ def test_voiced_sort_recut_unknown_and_old_snapshot(core, monkeypatch):
     assert results(core, rid, job, "a", filter=target, limit=1)["items"][0]["sampleId"] == ids[-1]
     for rank, conditions in (("voiced", []), ("target", [target])):
         _, groups = pronounce(core, "a", rank=rank, conditions=conditions)
+        assert pronounce(core, "V", rank=rank, conditions=conditions)[1] == groups
         assert [g["hits"][0]["sampleId"] for g in groups] == ids[::-1]
         assert groups[-1]["hits"][0]["sounds"][0]["voicedRun"] is None
     row = ranked["items"][0]

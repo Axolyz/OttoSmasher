@@ -92,7 +92,11 @@ Align Japanese dialogue at the phoneme level. See where each consonant and vowel
 
 ### Pronunciation search
 
-Run Japanese speech analysis on material in your library, including subtitle candidates. In the library, open the ▾ menu next to the search button above the sample list and choose **Pronunciation**. Separate phonemes with spaces. Want a drawn-out 「し」? Search for `sh i` and set a minimum duration for `i`. For a whole phrase like 「だから」, try `d a k a r a`. Set conditions per phoneme and bring matches close to your preferred duration and pitch to the top.
+Run Japanese speech analysis on material in your library, including subtitle candidates. In the library, open the ▾ menu next to the search button above the sample list and choose **Pronunciation**. Separate phonemes with spaces.
+
+Need a long, pitch-stable vowel for a lead? Search for `V` to try all five vowels. Under **Per-phone conditions**, try a minimum of 300 ms and a maximum pitch spread of 50 cents, then choose **Longest steady run**. For just an “ah”, search for `a`.
+
+Want a drawn-out 「し」? Search for `sh i` and set a minimum duration for `i`. For a whole phrase like 「だから」, try `d a k a r a`. Set conditions per phoneme and bring matches close to your preferred duration and pitch to the top.
 
 ### Voice Typecase
 
@@ -109,8 +113,6 @@ Run phoneme alignment, then set a BPM to line up the onsets of vowels or moraic 
 **Optional REAPER handoff:** Paste analyzed speech with editable stretch markers, with or without beat-fit.
 
 ### Rhythm search
-
-Need a long, pitch-stable “ah” for a lead? Draw one block in Rhythm Search, set the first vowel, minimum original duration and maximum pitch spread, and audition matching analyzed samples.
 
 Draw the rhythm you want on a grid and find lines that can be spoken to it. Specify consonants, vowels, pitch, loudness and more for each block.
 
