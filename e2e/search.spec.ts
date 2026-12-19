@@ -152,6 +152,13 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(page.getByTestId("result-tab")).toHaveCount(3, { timeout: 30000 });
   await expect(page.getByTestId("result-status")).toContainText(/固定结果 · 2 个采样/);
 
+  // 进程预热后，小库检索可能在界面登记任务前完成。每次都应只新增一个结果。
+  for (let n = 4; n <= 6; n++) {
+    await page.getByTestId("search-again").click();
+    await expect(page.getByTestId("result-tab")).toHaveCount(n);
+    await expect(page.getByTestId("result-status")).toContainText(/固定结果 · 2 个采样/);
+  }
+
   // ---- 单音 · 瞬态：后台准备当前范围指标 → 勾指标填范围 → 浏览列表即时筛选
   await page.getByTestId("tab-browse").click();
   await page.getByTestId("hunt-open").click();
@@ -168,5 +175,5 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
 
   // ---- 关闭结果：只删结果集合
   await page.getByTestId("result-tab").first().getByTestId("tab-close").click();
-  await expect(page.getByTestId("result-tab")).toHaveCount(2);
+  await expect(page.getByTestId("result-tab")).toHaveCount(5);
 });

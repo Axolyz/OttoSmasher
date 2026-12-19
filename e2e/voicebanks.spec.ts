@@ -133,6 +133,15 @@ test("发音检索用 V 找长元音，试听从元音开始，再搜保留通�
     await expect(tabs).toHaveCount(2);
     await expect(tabs.last()).toContainText("V");
     await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await page.getByTestId("hunt-open").click();
+    await page.getByTestId("composer-pronunciation").click();
+    await page.getByTestId("pron-input").fill("sh i");
+    await page.getByTestId("pron-find").click();
+    await expect(tabs).toHaveCount(3);
+    await expect(page.getByText("本次检索没有命中")).toBeVisible();
+    await expect(page.getByText("还没有采样")).toHaveCount(0);
+    await page.getByTestId("tab-browse").click();
+    await expect(page.getByTestId("sample-row")).toHaveCount(2);
   } finally {
     await app.close();
   }

@@ -1196,7 +1196,9 @@ export function LibraryPage() {
           if (!marker) dragSamples(e, ids);
         }}
         empty={
-          data ? (
+          inResult ? (
+            resPage && <EmptyState icon={<SquareStack />} title={t("search.emptyResult")} />
+          ) : data ? (
             <EmptyState
               icon={<SquareStack />}
               title={t(total || filtered ? "library.noMatch" : "library.empty.title")}

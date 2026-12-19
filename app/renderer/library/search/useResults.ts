@@ -66,10 +66,10 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     }
   };
 
-  useCoreEvent("search.finished", (d) => {
-    const r = d as SearchFinished;
-    finish(r.searchId, r.resultId ?? undefined, r.error);
-  });
+  const onSearch = (r: SearchFinished) => {
+    if (r.status !== "running") finish(r.searchId, r.resultId ?? undefined, r.error);
+  };
+  useCoreEvent("search.finished", (d) => onSearch(d as SearchFinished));
 
   // Pronunciation uses the shared voice worker. Keep watching after the composer closes.
   const onJob = (job: JobSummary) => {
@@ -79,9 +79,13 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
   };
   useCoreEvent("job.updated", (d) => onJob(d as JobSummary));
   useEffect(() => {
-    if (running?.kind !== "pronunciation") return;
-    // A small query may already have finished before the submit reply.
-    void call("jobs.get", { id: running.searchId }).then(onJob, (e) => {
+    if (!running) return;
+    // A fast search can finish before React records its ID. Check once after
+    // registration. finish() ignores duplicates and replies for other searches.
+    const check = running.kind === "pronunciation"
+      ? call("jobs.get", { id: running.searchId }).then(onJob)
+      : call("search.status", { searchId: running.searchId }).then(onSearch);
+    void check.catch((e) => {
       if (e instanceof CoreFailure) finish(running.searchId, undefined, e.wire);
     });
   }, [running]);

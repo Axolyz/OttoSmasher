@@ -1762,6 +1762,7 @@
   "search.tab.pitch": "Pitch · {time} ({n})",
   "search.status": "Pinned result · samples: {n} · hits: {m} · {ms} ms · without valid analysis: {k}",
   "search.statusChanged": "{n} changed during search and were skipped",
+  "search.emptyResult": "No matches for this search",
   "search.statusStale": "Index not ready, skipped: {n}",
   "search.statusBpm": "BPM {bpm}",
   "search.prepare": "Prepare index for current scope ({n})",

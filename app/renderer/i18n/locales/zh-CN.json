@@ -1762,6 +1762,7 @@
   "search.tab.pitch": "音高 · {time} ({n})",
   "search.status": "固定结果 · {n} 个采样 · {m} 处命中 · {ms} ms · {k} 项缺少有效分析",
   "search.statusChanged": "{n} 项检索时已变化（跳过）",
+  "search.emptyResult": "本次检索没有命中",
   "search.statusStale": "{n} 项索引未就绪（没搜）",
   "search.statusBpm": "BPM {bpm}",
   "search.prepare": "准备当前范围索引（{n}）",
