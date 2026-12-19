@@ -13,17 +13,19 @@
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
 </p>
 
-OttoSmasher is a workstation for otoMAD material. It keeps lines, samples and sound effects from anime, videos, game voices and sample packs in one place, and handles cutting, vocal separation, flattening and beat-fitting. You can search the whole library by pronunciation, rhythm or pitch, then hand the results to a DAW or video editor. Agents such as Claude Code and Codex can also operate it from the command line, for work that needs judgement, such as cleaning subtitles, picking lines and choosing timbres. Without an agent, it is still a complete material workstation.
+OttoSmasher is a workstation for otoMAD material. It keeps lines, samples and sound effects from anime, videos, game voices and sample packs in one place, and handles cutting, vocal separation, flattening and beat-fitting. You can search the whole library by rhythm or pitch, then hand the results to a DAW or video editor. Agents such as Claude Code and Codex can also operate it from the command line, for work that needs judgement, such as cleaning subtitles, picking lines and choosing timbres. Without an agent, it is still a complete material workstation.
 
 With subtitle candidates enabled, a whole season of dialogue shows up in your library. Each candidate points to a range on the source track. Search by character or line, jump back to hear the context and reuse the same sample across projects.
 
-OttoSmasher does not generate music or create on your behalf. It cuts the repetitive work in processing and managing material. What to choose, how to arrange it and what to express stay with you.
+OttoSmasher does not generate music or create on your behalf. It cuts the repetitive work in processing and managing material; what to choose, how to arrange it and what to express stay with you.
 
 **The project is at an early stage, so expect bugs and rough edges.**
 
-I mainly use macOS. Windows has had basic hands-on testing, though I haven’t tested the latest changes on a Windows machine.
+The developer mainly uses macOS. Windows has had basic hands-on testing, but some bugs may remain.
 
-[Download a release](https://github.com/Axolyz/OttoSmasher/releases) for Apple silicon Macs or Windows 10 / 11 x64. See [Installation](#installation) and the [upgrade notes for 0.2.2](docs/user/README.md#从-022-升级).
+Download: [Releases](https://github.com/Axolyz/OttoSmasher/releases) (macOS on Apple silicon, Windows 10 / 11 x64). See [Installation](#installation) for the steps.
+
+The latest changes haven’t been tested on a Windows machine. See the [upgrade notes for 0.2.2](docs/user/README.md#从-022-升级).
 
 The user documentation is currently in Chinese only. The interface is available in English.
 
@@ -36,24 +38,25 @@ The user documentation is currently in Chinese only. The interface is available 
 
 ## Recommended workflow
 
-Here’s how I’d start with a season of anime and Japanese subtitles.
+For speech material such as anime and voiced videos, we recommend:
 
 0. If your subtitles are not ready, [prepare them first](docs/user/how-to.md#预处理字幕) (guide in Chinese)
 1. Organize the material into one folder per work, with a same-name subtitle file next to each video (see [folders and subtitle format](docs/user/reference.md), in Chinese)
-2. Register the folder in OttoSmasher. Same-name subtitles are linked automatically. Import them with one more click
+2. Register the folder in OttoSmasher. Same-name subtitles are linked automatically; import them with one more click
 3. Separate the vocals and set them as the default vocal track (requires PyMSS Studio and a manually downloaded model). If you skip this on material with background sound, speech analysis will be largely unusable
-4. Enable [subtitle candidates](docs/user/how-to.md#让字幕自动生成采样候选) to search the whole season in the library
-5. Listen to a few lines to check timing. Run speech analysis for pronunciation search, rhythm search or beat-fitting
-6. Drag samples into your DAW or export WAV files and video clips
+4. Enable [subtitle candidates](docs/user/how-to.md#让字幕自动生成采样候选), check timing and run speech analysis as needed
+5. Search samples by rhythm or pitch, and audition beat-fits at your BPM
+6. Drag original or beat-fitted WAVs into your DAW, or export WAV files and video clips
 
-You can also work in other ways.
+OttoSmasher also supports other ways of working:
 
 1. Review a source and hand-pick the lines you like, without creating samples in bulk
 2. Material without separated vocals or [subtitles](docs/user/how-to.md#处理没有字幕的视频), or in languages other than Japanese, can still be cut, separated, flattened and searched by pitch
 3. Import game voice packs, sample packs and instrument one-shots, and filter them by pitch, transient or timbre
-4. Ask an [LLM agent](#using-llm-agents) to help you sort through material
 
 For a first run, follow the [tutorial](docs/user/tutorial.md) (in Chinese). The full documentation is in the [user guide](docs/user/README.md) (in Chinese).
+
+Want help from an agent? See the [OttoSmasher harness](#using-llm-agents-with-the-ottosmasher-harness).
 
 ## Features
 
@@ -115,7 +118,7 @@ Set a BPM to line up the onsets of vowels or moraic nasals with the beat, then a
 
 ### Rhythm search
 
-Need a long, pitch-stable “ah” for a lead? Draw one block and set its first vowel, minimum original duration and maximum pitch spread.
+Need a long, pitch-stable “ah” for a lead? Draw one block in Rhythm Search, set the first vowel, minimum original duration and maximum pitch spread, and audition matching analyzed samples.
 
 Draw the rhythm you want on a grid and find lines that can be spoken to it. Specify consonants, vowels, pitch, loudness and more for each block.
 
@@ -135,24 +138,27 @@ If OttoSmasher doesn't do a particular kind of processing, do it elsewhere and p
 
 In Tools, pick samples by character or tag and export WAVs, WAVs with transcripts, or datasets for GPT-SoVITS and so-vits-svc.
 
-### Agent integration
+### Agent integration and harness
 
-Ask Codex or Claude Code to find lines or pick samples. Listen in the app and undo supported edits individually or by session. For a bit of fun, give the `picking-instruments` skill a MIDI file and see which samples it picks. Results vary.
+Use OttoSmasher as a material library and toolkit for LLM-assisted otoMAD. The human-in-the-loop CLI and skill harness lets agents call the same business commands as the desktop app as well as standalone audio computations. Ask Codex or Claude Code to find lines, run analysis or pick samples. Results appear in the app for you to audition and take over. Undo supported edits individually or by session; risky operations that can't be undone require your approval by default.
 
-## Using LLM agents
+- Built-in skills cover subtitle cleanup, timing and speaker labels. Edit them to suit your material. Connect audio-mcp to let the agent inspect spectrograms, measure loudness and make timed transcripts.
+- There's even a just-for-fun **“do it all” mode (都爆模式)** ([`picking-instruments`](docs/user/agents.md#修改-skill-和约定), guide in Chinese): give the agent MIDI and material, and let it find samples and make previews. The results are pretty rough; it's there for fun. The point is to help you create faster, not to create for you.
 
-Agents can use most of the app’s search, analysis and editing tools through the `otto` command line. You can edit the built-in skills for tasks like cleaning up subtitles and checking timing.
+## Using LLM agents with the OttoSmasher harness
 
-Try sending your agent this prompt.
+For example, ask an agent to pick a few opening lines for one character across episodes and leave the candidates in the sample library. Revisit the original scenes, audition the candidates, and add your picks to the current project.
+
+macOS is the recommended operating system for agent integration, with fewer setup issues in the author’s experience; Windows is also supported. On Windows, many agent hosts need Full Access to connect to Otto through the current local IPC setup.
+
+For audio work in Codex, I use a model that can listen directly. If your session can’t receive audio, have it shortlist clips by measurements and export them for you to hear. Audio-mcp is optional.
+
+Send this to your agent, followed by your task:
 
 ```
 Please operate OttoSmasher on my computer with its command line otto: first run otto status and otto guide; if the app is not open, run otto open.
-Task: Find short, ridiculously dramatic lines spoken by あかり. Give me a few clips to audition.
+Task: ...
 ```
-
-I’ve had better luck asking for individual sounds than handing over a whole MIDI file and asking for a finished rap or mix. Try a few bars first.
-
-For audio work in Codex, I use a model that can listen directly. If your session can’t receive audio, have it shortlist clips by measurements and export them for you to hear. Audio-mcp is optional.
 
 To [run audio computations without touching the library](docs/user/agents.md#只做音频计算) or learn more about setup, see [Using agents with OttoSmasher](docs/user/agents.md) (in Chinese).
 
