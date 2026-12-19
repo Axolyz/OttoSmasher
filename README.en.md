@@ -13,15 +13,19 @@
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
 </p>
 
-**OttoSmasher is a sample workstation for otoMAD and sample-based singing.** Organize anime dialogue, game voices and sound effects in one library. Find sounds by character, words, pronunciation, rhythm or pitch. Listen in context and send the parts you choose to a DAW or video editor.
+OttoSmasher is a workstation for otoMAD material. It keeps lines, samples and sound effects from anime, videos, game voices and sample packs in one place, and handles cutting, vocal separation, flattening and beat-fitting. You can search the whole library by pronunciation, rhythm or pitch, then hand the results to a DAW or video editor. Agents such as Claude Code and Codex can also operate it from the command line, for work that needs judgement, such as cleaning subtitles, picking lines and choosing timbres. Without an agent, it is still a complete material workstation.
 
-Need a character to sing “ka” on D4? Search a season of dialogue for `k a`, ask for a 200 ms vowel near D4 and compare the first few recordings. Keep two deliveries, trim them and switch between them against the melody in HiFiShifter.
+With subtitle candidates enabled, a whole season of dialogue shows up in your library. Each candidate points to a range on the source track. Search by character or line, jump back to hear the context and reuse the same sample across projects.
 
-[Quick start](#recommended-workflow) · [Pronunciation search](#pronunciation-search) · [Voice Typecase](#voice-typecase-and-sample-based-singing) · [Agent setup](#using-llm-agents) · [User guide in Chinese](docs/user/README.md)
+OttoSmasher does not generate music or create on your behalf. It cuts the repetitive work in processing and managing material. What to choose, how to arrange it and what to express stay with you.
 
-**Version note**　This page covers [**0.3.0**](https://github.com/Axolyz/OttoSmasher/releases/tag/v0.3.0). Read the [upgrade notes](#will-updating-lose-my-data) before updating from 0.2.2.
+**The project is at an early stage, so expect bugs and rough edges.**
 
-The app runs on Apple silicon Macs and Windows 10 / 11 x64. Development testing focused on macOS. The new features have yet to be verified on Windows hardware. See [Installation](#installation). The UI and CLI guides are available in English and Chinese. The longer tutorials are in Chinese.
+I mainly use macOS. Windows has had basic hands-on testing, though I haven’t tested the latest changes on a Windows machine.
+
+[Download a release](https://github.com/Axolyz/OttoSmasher/releases) for Apple silicon Macs or Windows 10 / 11 x64. See [Installation](#installation) and the [upgrade notes for 0.2.2](docs/user/README.md#从-022-升级).
+
+The user documentation is currently in Chinese only. The interface is available in English.
 
 <table>
   <tr>
@@ -32,40 +36,40 @@ The app runs on Apple silicon Macs and Windows 10 / 11 x64. Development testing 
 
 ## Recommended workflow
 
-For a season of Japanese dialogue, start with searchable clips and save individual takes as you go.
+Here’s how I’d start with a season of anime and Japanese subtitles.
 
-1. **Register the sources and import the subtitles.** Put each video next to a subtitle file with the same base name. Register the folder, check the associations and import the lines. Correct any large timing offsets before import.
-2. **Choose the default vocal track.** For a mix with music, separate vocals with PyMSS Studio first. For dry speech, mark the original mix as vocals and use it as the default.
-3. **Enable subtitle candidates.** Right-click an episode or a series group. Open **Work and input settings**, turn on **Include subtitle clips in the sample library** and save. The library now follows the imported lines. You can skip bulk sample creation. Version 0.2.2 has the per-source switch. Version 0.3.0 adds the group switch.
-4. **Check timing and analyze speech.** Audition a few flagged boundaries. Run speech analysis on the episodes you want to search by Japanese pronunciation or rhythm. You can search the script by text immediately.
-5. **Take a sound into your project.** Drag a WAV out directly, save a clip to keep its current range or collect several deliveries in [Voice Typecase](#voice-typecase-and-sample-based-singing).
+0. If your subtitles are not ready, [prepare them first](docs/user/how-to.md#预处理字幕) (guide in Chinese)
+1. Organize the material into one folder per work, with a same-name subtitle file next to each video (see [folders and subtitle format](docs/user/reference.md), in Chinese)
+2. Register the folder in OttoSmasher. Same-name subtitles are linked automatically. Import them with one more click
+3. Separate the vocals and set them as the default vocal track (requires PyMSS Studio and a manually downloaded model). If you skip this on material with background sound, speech analysis will be largely unusable
+4. Enable [subtitle candidates](docs/user/how-to.md#让字幕自动生成采样候选) to search the whole season in the library
+5. Listen to a few lines to check timing. Run speech analysis for pronunciation search, rhythm search or beat-fitting
+6. Drag samples into your DAW or export WAV files and video clips
 
-You can also select ranges manually [without subtitles](docs/user/how-to.md#处理没有字幕的视频) or filter game audio, sound effects and instrument samples by pitch, transients or timbre.
+You can also work in other ways.
+
+1. Review a source and hand-pick the lines you like, without creating samples in bulk
+2. Material without separated vocals or [subtitles](docs/user/how-to.md#处理没有字幕的视频), or in languages other than Japanese, can still be cut, separated, flattened and searched by pitch
+3. Import game voice packs, sample packs and instrument one-shots, and filter them by pitch, transient or timbre
+4. Ask an [LLM agent](#using-llm-agents) to help you sort through material
+
+For a first run, follow the [tutorial](docs/user/tutorial.md) (in Chinese). The full documentation is in the [user guide](docs/user/README.md) (in Chinese).
 
 ## Features
 
-### Sources and subtitle candidates
+### Browse your sources
 
-Search the script by text or reading across episodes. Switch between the mix and isolated vocals to check context. Subtitle candidates are off by default. Enabling them captures the current default vocal track and padding for each source. Candidates reference ranges in the audio and follow edits to the imported script. Lines intersecting a marked opening or ending are skipped.
+Import dialogue timings and optional speaker labels from subtitles, then jump around the original video from the script. Search by text or reading, including across episodes. After full-source separation, switch to the vocal track or another output, such as the backing track. Turn a line into a sample named after the dialogue.
 
-Choose **Save as sample**, add a star or apply a local tag to keep the current range. Saved samples survive timing edits and disabling candidates. If you already created a season of samples in bulk, try one episode first. Existing samples stay in place and can appear alongside new candidates.
-
-<details>
-<summary>Show the setting for a whole season</summary>
-
-<img src="docs/images/subtitle-candidates-en.webp" width="558" alt="Batch work and input settings with subtitle clips enabled">
-
-</details>
+Subtitle candidates follow timing edits in the library. Star one you like to keep its current range, even if you edit the subtitles later.
 
 ### Subtitle timing checks
 
-Open **Check timing** in the script to find possible cutoffs, gaps and overlaps. Press A or D to hear a boundary and H to mark the line heard and move on. In **Fine-tune**, compare the original with a draft and review changes before applying one or several. Edits stay in the library. External subtitle files remain unchanged.
+Caught the end of someone else’s line in your sample? Check the script for possible cutoffs, gaps and overlaps. Compare edits by ear and apply them in batches. The original subtitle files stay untouched.
 
 | Filter by evidence | Compare and adjust a draft |
 |---|---|
 | ![Timing coverage and flagged lines](docs/images/subtitle-inspection-en.webp) | ![Fine-tuning one line](docs/images/subtitle-review-en.webp) |
-
-Here all 756 edges have been measured, with 87 lines to audition in the current view. Complete coverage of existing lines can still miss uncaptioned speech.
 
 ### Process your material
 
@@ -93,29 +97,21 @@ Keep samples in one library and see the synchronized picture where available. No
 
 Align Japanese dialogue at the phoneme level. See where each consonant and vowel lands, along with pitch and relative loudness. These markings support pronunciation search, rhythm search and beat-fitting. Boundary corrections apply to the original mix and vocals separated from it.
 
-Phonemes stay on the source timeline when you split or merge captions. For an uncaptioned utterance, select its audio and enter Japanese text to align it directly. Users and agents can inspect the history, switch versions and deactivate a group.
+If a quick “えっ” never made it into the subtitles, select it and align it directly. Phoneme markers stay on the source timeline when you split or merge lines.
 
 ### Pronunciation search
 
-Enter `sh i` for し or `d a k a r a` for a sequence. Set conditions independently for each phone. The sample library groups hits by sample. Voice Typecase lists individual occurrences within a character’s scope.
-
-A **minimum** removes short sounds. A **target** changes audition order. Below, only the vowel in `k a` has a target length of 200 ms and a target MIDI note of 62. Target match favors less stretching and pitch shifting. Longer steady vowels carry no extra cost. Listen for a second syllable hidden inside an apparently long vowel.
+Search for `sh i` to find 「し」 or `d a k a r a` for a whole phrase. Set conditions per phoneme and bring matches close to your preferred duration and pitch to the top.
 
 ![Target duration and pitch for the vowel of ka](docs/images/pronunciation-en.webp)
 
-### Voice Typecase and sample-based singing
+### Voice Typecase
 
-Keep multiple takes of a sound or transition for each character. Use the arrow keys to switch recordings, Space to play the selection and Shift + Space to hear the original line. Adjust trim in, preutterance, fixed region end and trim out. Press S to keep a candidate. Saved takes keep their own markers across alignment changes.
+Keep sounds by character and pronunciation. Save several takes of the same sound, each with its own trim points, preutterance and fixed region. You can also splice takes and export a UTAU voicebank.
+
+This feature is experimental. If you make music with voice samples, I’d love to hear how you work.
 
 ![Character grid, ka candidates and waveform markers](docs/images/voice-typecase-en.webp)
-
-The development build also lets you mark an attack, vowel, lead and release on one recording. Keep the attack while comparing vowels, loop a seam and choose which part sets the beat.
-
-Select retained takes from one cell and copy them into [HiFiShifter](https://github.com/ARounder-183/HiFiShifter). Align the preutterance point to the beat. On macOS you can send several takes at once and press T to switch between them after pasting. Other platforms offer one take at a time. UTAU export includes all retained takes, with aliases such as `ka`, `ka2` and `ka3`.
-
-![Two takes ready to copy to HiFiShifter with independent beat offsets](docs/images/hifishifter-handoff-en.webp)
-
-Try the [three-note walkthrough](docs/user/singing.md) in Chinese. You can choose, trim and arrange sounds by hand before drawing pitch curves in HiFiShifter.
 
 ### Beat-fit
 
@@ -143,20 +139,26 @@ If OttoSmasher doesn't do a particular kind of processing, do it elsewhere and p
 
 ### Training clips
 
-In Tools, select recordings by character, tags or sample scope. Audition clips, exclude unsuitable takes and check transcripts in the export preview. Export WAV, WAV with text, GPT-SoVITS or so-vits-svc datasets. Phoneme alignment is optional.
+In Tools, pick samples by character or tag and export WAVs, WAVs with transcripts, or datasets for GPT-SoVITS and so-vits-svc.
+
+### Agent integration
+
+Ask Codex or Claude Code to find lines or pick samples. Listen in the app and undo supported edits individually or by session. For a bit of fun, give the `picking-instruments` skill a MIDI file and see which samples it picks. Results vary.
 
 ## Using LLM agents
 
-You can work entirely in the desktop app. Codex, Claude Code and other agents can use `otto` to call the same search, analysis and editing operations. Inspect results in the UI and undo supported edits individually or by session. When several workspaces are open, use `--workspace` to specify one.
+Agents can use most of the app’s search, analysis and editing tools through the `otto` command line. You can edit the built-in skills for tasks like cleaning up subtitles and checking timing.
 
-Editable skills cover caption review and pre-import cleanup. Agents with native audio input can listen directly. Other sessions can screen measurements and hand off clips for listening. Audio-mcp is optional. You choose how to direct an agent, select takes and arrange the song.
-
-Send this to your agent, followed by your task:
+Try sending your agent this prompt.
 
 ```
 Please operate OttoSmasher on my computer with its command line otto: first run otto status and otto guide; if the app is not open, run otto open.
-Task: Find three contrasting takes of k a in this character’s Japanese dialogue. Aim for a 200 ms vowel near D4. Reuse existing samples and subtitle candidates. Give me the source times and previews, and tell me which takes you heard. Leave my saved takes unchanged.
+Task: Find short, ridiculously dramatic lines spoken by あかり. Give me a few clips to audition.
 ```
+
+I’ve had better luck asking for individual sounds than handing over a whole MIDI file and asking for a finished rap or mix. Try a few bars first.
+
+For audio work in Codex, I use a model that can listen directly. If your session can’t receive audio, have it shortlist clips by measurements and export them for you to hear. Audio-mcp is optional.
 
 To [run audio computations without touching the library](docs/user/agents.md#只做音频计算) or learn more about setup, see [Using agents with OttoSmasher](docs/user/agents.md) (in Chinese).
 
