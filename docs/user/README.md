@@ -11,10 +11,10 @@
 | 手头没有任何字幕 | [处理没有字幕的视频](how-to.md#处理没有字幕的视频) |
 | 清洗、对轴、拆行和标说话人 | [预处理字幕](how-to.md#预处理字幕) |
 | 让整季台词自动出现在采样库 | [开启字幕候选](how-to.md#让字幕自动生成采样候选) · [校对边界](how-to.md#单集字幕质检) |
-| 从对白找音、拼一句人力 | [发音检索](how-to.md#发音检索) · [从对白拼出一句歌](singing.md) · [交给 HiFiShifter](how-to.md#交给-hifishifter) |
+| 按发音找素材 | [发音检索](how-to.md#发音检索) |
 | 切换素材库或做对照实验 | [管理工作区](how-to.md#管理工作区) |
 | 完成某件具体的事     | [操作指南](how-to.md)                   |
-| 整理日语录音 | [活字声库选材](how-to.md#制作日语声库) · [UTAU 音源](how-to.md#导出-utau-音源) · [训练语料导出](how-to.md#训练语料) |
+| 整理日语录音 | [活字声库](how-to.md#活字声库) · [交给 HiFiShifter](how-to.md#交给-hifishifter) · [UTAU 音源](how-to.md#导出-utau-音源) · [训练语料导出](how-to.md#训练语料) |
 | 让 agent 帮你做  | [让 agent 操作 OttoSmasher](agents.md) |
 | 查字幕写法、快捷键、设置 | [参考](reference.md)                  |
 | 弄清楚它是怎么工作的   | [概念](concepts.md)                   |

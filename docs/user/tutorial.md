@@ -88,6 +88,5 @@ otomad素材/
 你已经走完了完整流程。接下来可以：
 
 - 从一整季对白中找一个音或一串连读：[发音检索](how-to.md#发音检索)
-- 选同一角色的几个发音，切好再送进 HiFiShifter：[从对白拼出一句歌](singing.md)
 - 让 agent 帮你洗字幕、挑台词：[让 agent 操作 OttoSmasher](agents.md)
 - 了解这些对象之间的关系：[概念](concepts.md)

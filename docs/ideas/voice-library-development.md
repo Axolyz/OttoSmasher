@@ -6,7 +6,7 @@
 
 开发版已实现下列三包，版本号仍为 0.3.0，安装版未包含。三个分岔均按推荐方案确认，见 [DECISIONS §6](../DECISIONS.md#6-节奏卡拍与交接) 和 §13。继续创作从本页末尾的交接单进入，先核对开发版命令目录含 `VoiceRegion` 和 `VoiceTiming`。只在隔离副本验证。桥接暂缓。
 
-- [界面操作](../user/how-to.md#用一个字的字头接另一个字的元音)与[完整 CLI 示例](../../core/ottosmasher/cli/guide/reference/zh-CN/55-voicebanks.md#用途区间和拼合落拍)。开发版运行时明确指定副本路径，用 `OTTO_WORKSPACE="/绝对路径/副本" tools/otto call voiceLibrary.entry '{"roleId":"ROLE","key":"n.i"}'` 读实际 ID、修订和格版本。区间是资产局部秒。按 `regionMarks` 判断当前能否引用。
+- [界面操作](../user/how-to.md#拼合录音)与[完整 CLI 示例](../../core/ottosmasher/cli/guide/reference/zh-CN/55-voicebanks.md#用途区间和拼合落拍)。开发版运行时明确指定副本路径，用 `OTTO_WORKSPACE="/绝对路径/副本" tools/otto call voiceLibrary.entry '{"roleId":"ROLE","key":"n.i"}'` 读实际 ID、修订和格版本。区间是资产局部秒。按 `regionMarks` 判断当前能否引用。
 - 旧拼合默认末段。先给 `voiceLibrary.audition` 传旧拼合 ID 和 `timing`，将 `part` 设为字头的零起段号，`takeId` 设为该段的原声 ID。确认后在界面另存，或使用 `voiceLibrary.edit` 的 `revise` 只更新 `timing`。不传 `parts` 即保留原组件。需要回退时在格内撤销，或显式选回末段并将两项微调归零。无数据库迁移。代码回退时使用改动前的工作区副本，旧程序无法理解新拍点。
 - 合成 ni 的旧拍点约 200 / 218 ms，新拍点 54 / 79 ms。未补齐的 WAV 逐字节相同。已检查实际帧数、macOS 多 Take、UTAU 和重开另存。单独的真实对白小样来自 `hyperacev2_vocals.mp3`（SHA-256 `650415e31d8ad169fa87d6f9ce65f9cb193d0c4d93f4e4042f4a44ebfa7781f4`）。原句、原切、跨格拼合与导出 WAV 已听，成品 44.1 kHz、10,673 帧、70 / 90 ms。能辨认 ni，尾部音色有变化。未验证整句调声、Windows 或接收端实机。未操作绫乃工程。
 
