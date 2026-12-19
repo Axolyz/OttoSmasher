@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="clip-A-arrow"><polygon points="-901.2,1927.3 1927.3,-901.2 159.5,-2668.9 -2668.9,159.5" /></clipPath>
+    <clipPath id="clip-A-yz"><polygon points="-916.4,1912.1 1912.1,-916.4 144.3,-2684.1 -2684.1,144.3" /></clipPath>
+    <clipPath id="clip-B"><polygon points="-902.2,1926.2 1926.2,-902.2 3694.0,865.6 865.6,3694.0" /></clipPath>
+    <mask id="mask-arrow-A"><rect width="1024" height="1024" fill="white" /><g transform="translate(402.0 622.0) rotate(8.214)">
+        <path d="M 137.52 199.13 A 242.00 242.00 0 0 1 -206.23 -126.62 L -254.74 -175.13 L -80.67 -175.13 L -80.67 -67.93 L -111.56 -94.19 A 146.00 146.00 0 0 0 56.67 134.55 L 56.67 199.13 Z" fill="black" stroke="black" stroke-width="40.0" stroke-linejoin="round" stroke-linecap="round" />
+        <path d="M -137.52 -199.13 A 242.00 242.00 0 0 1 206.23 126.62 L 254.74 175.13 L 80.67 175.13 L 80.67 67.93 L 111.56 94.19 A 146.00 146.00 0 0 0 -56.67 -134.55 L -56.67 -199.13 Z" fill="black" stroke="black" stroke-width="40.0" stroke-linejoin="round" stroke-linecap="round" />
+        <path d="M -52.67 -234.20 Q -26.67 -246.20 -4.67 -270.20 L 74.88 -343.68 L 197.76 -324.48 Q 224.64 -301.44 203.52 -272.64 L 142.23 -157.09 L -38.67 -150.55 Z" fill="black" stroke="black" stroke-width="40.0" stroke-linejoin="round" stroke-linecap="round" />
+        <path d="M -103.7 -347.5 L 9.6 -437.8 L 178.6 -303.4" fill="none" stroke="black" stroke-width="118.0" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M 114.6 -176.2 L 331.2 -191.1 L 324.8 82.0" fill="none" stroke="black" stroke-width="132.0" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="276.0" cy="-410.9" r="74.0" fill="black" stroke="black" stroke-width="40.0" stroke-linejoin="round" stroke-linecap="round" />
+      </g></mask>
+    <mask id="mask-yz-B"><rect width="1024" height="1024" fill="white" /><polygon points="117.69,825.69 710.62,187.52 537.38,161.36 898.00,126.00 862.64,486.62 836.48,313.38 198.31,906.31 198.31,825.69" fill="black" stroke="black" stroke-width="40.0" stroke-linejoin="miter" stroke-miterlimit="6" /></mask>
+  </defs>
+  <g id="background">
+    <rect width="1024" height="1024" fill="#197bf2" />
+    <polygon points="0,1024 1024,0 1024,1024" fill="#1263cf" />
+  </g>
+  <g id="plane-A-arrow-behind" clip-path="url(#clip-A-arrow)" mask="url(#mask-arrow-A)">
+    <polygon points="117.69,825.69 710.62,187.52 537.38,161.36 898.00,126.00 862.64,486.62 836.48,313.38 198.31,906.31 198.31,825.69" fill="#ffffff" />
+  </g>
+  <g id="plane-A-yz-front" clip-path="url(#clip-A-yz)"><g transform="translate(402.0 622.0) rotate(8.214)">
+        <path d="M 137.52 199.13 A 242.00 242.00 0 0 1 -206.23 -126.62 L -254.74 -175.13 L -80.67 -175.13 L -80.67 -67.93 L -111.56 -94.19 A 146.00 146.00 0 0 0 56.67 134.55 L 56.67 199.13 Z" fill="#ffffff" />
+        <path d="M -137.52 -199.13 A 242.00 242.00 0 0 1 206.23 126.62 L 254.74 175.13 L 80.67 175.13 L 80.67 67.93 L 111.56 94.19 A 146.00 146.00 0 0 0 -56.67 -134.55 L -56.67 -199.13 Z" fill="#ffffff" />
+        <path d="M -52.67 -234.20 Q -26.67 -246.20 -4.67 -270.20 L 74.88 -343.68 L 197.76 -324.48 Q 224.64 -301.44 203.52 -272.64 L 142.23 -157.09 L -38.67 -150.55 Z" fill="#ffffff" />
+        <path d="M -103.7 -347.5 L 9.6 -437.8 L 178.6 -303.4" fill="none" stroke="#ffffff" stroke-width="78.0" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M 114.6 -176.2 L 331.2 -191.1 L 324.8 82.0" fill="none" stroke="#ffffff" stroke-width="92.0" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="276.0" cy="-410.9" r="74.0" fill="#ffffff" />
+      </g></g>
+  <g id="plane-B-yz-behind" clip-path="url(#clip-B)" mask="url(#mask-yz-B)"><g transform="translate(402.0 622.0) rotate(8.214)">
+        <path d="M 137.52 199.13 A 242.00 242.00 0 0 1 -206.23 -126.62 L -254.74 -175.13 L -80.67 -175.13 L -80.67 -67.93 L -111.56 -94.19 A 146.00 146.00 0 0 0 56.67 134.55 L 56.67 199.13 Z" fill="#ffffff" />
+        <path d="M -137.52 -199.13 A 242.00 242.00 0 0 1 206.23 126.62 L 254.74 175.13 L 80.67 175.13 L 80.67 67.93 L 111.56 94.19 A 146.00 146.00 0 0 0 -56.67 -134.55 L -56.67 -199.13 Z" fill="#ffffff" />
+        <path d="M -52.67 -234.20 Q -26.67 -246.20 -4.67 -270.20 L 74.88 -343.68 L 197.76 -324.48 Q 224.64 -301.44 203.52 -272.64 L 142.23 -157.09 L -38.67 -150.55 Z" fill="#ffffff" />
+        <path d="M -103.7 -347.5 L 9.6 -437.8 L 178.6 -303.4" fill="none" stroke="#ffffff" stroke-width="78.0" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M 114.6 -176.2 L 331.2 -191.1 L 324.8 82.0" fill="none" stroke="#ffffff" stroke-width="92.0" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="276.0" cy="-410.9" r="74.0" fill="#ffffff" />
+      </g></g>
+  <g id="plane-B-arrow-front" clip-path="url(#clip-B)">
+    <polygon points="117.69,825.69 710.62,187.52 537.38,161.36 898.00,126.00 862.64,486.62 836.48,313.38 198.31,906.31 198.31,825.69" fill="#ffffff" />
+  </g>
+</svg>
