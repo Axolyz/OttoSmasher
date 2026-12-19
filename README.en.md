@@ -67,10 +67,6 @@ Subtitle candidates follow timing edits in the library. Star one you like to kee
 
 Caught the end of someone else’s line in your sample? Check the script for possible cutoffs, gaps and overlaps. Compare edits by ear and apply them in batches. The original subtitle files stay untouched.
 
-| Filter by evidence | Compare and adjust a draft |
-|---|---|
-| ![Timing coverage and flagged lines](docs/images/subtitle-inspection-en.webp) | ![Fine-tuning one line](docs/images/subtitle-review-en.webp) |
-
 ### Process your material
 
 Run a PyMSS model (for example, to separate vocals), cut a passage, flatten its pitch, or reimport audio. Process the result again to make your own chain. No need to open four hundred apps and kickbox your way through eight hundred exports just to make a sample.
@@ -103,15 +99,11 @@ If a quick “えっ” never made it into the subtitles, select it and align it
 
 Search for `sh i` to find 「し」 or `d a k a r a` for a whole phrase. Set conditions per phoneme and bring matches close to your preferred duration and pitch to the top.
 
-![Target duration and pitch for the vowel of ka](docs/images/pronunciation-en.webp)
-
 ### Voice Typecase
 
 Keep sounds by character and pronunciation. Save several takes of the same sound, each with its own trim points, preutterance and fixed region. You can also splice takes and export a UTAU voicebank.
 
 This feature is experimental. If you make music with voice samples, I’d love to hear how you work.
-
-![Character grid, ka candidates and waveform markers](docs/images/voice-typecase-en.webp)
 
 ### Beat-fit
 
