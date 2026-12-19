@@ -94,7 +94,7 @@ Align Japanese dialogue at the phoneme level. See where each consonant and vowel
 
 Run Japanese speech analysis on material in your library, including subtitle candidates. In the library, open the ▾ menu next to the search button above the sample list and choose **Pronunciation**. Separate phonemes with spaces.
 
-Need a long, pitch-stable vowel for a lead? Search for `V` to try all five vowels. Under **Per-phone conditions**, try a minimum of 300 ms and a maximum pitch spread of 50 cents, then choose **Longest steady run**. For just an “ah”, search for `a`.
+Need a long, pitch-stable “ah” for a lead? Search for `a`. Under **Per-phone conditions**, try a minimum of 300 ms and a maximum pitch spread of 50 cents, then choose **Longest steady run**. If any vowel will do, replace `a` with the wildcard `V` to search all five vowels at once.
 
 Want a drawn-out 「し」? Search for `sh i` and set a minimum duration for `i`. For a whole phrase like 「だから」, try `d a k a r a`. Set conditions per phoneme and bring matches close to your preferred duration and pitch to the top.
 
