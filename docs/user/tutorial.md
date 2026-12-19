@@ -2,13 +2,15 @@
 
 走一遍完整的流程：登记一集带字幕的番剧，分离人声，从自动生成的字幕候选里挑一句，按 BPM 卡拍（卡节奏）试听，再拖进 DAW 或者导出为 WAV。
 
+**只想先试试截取和导出？** 把一个音频或视频拖到「原素材」，打开后在时间线上[选区建采样](how-to.md#边看边建采样)，再按[第 8 步](#8-拖进-daw)导出原声 WAV。这条路径不需要字幕、PyMSS Studio 或 Agent。
+
 快捷键按 Windows / macOS 写。
 
 ## 准备
 
 - 一集番剧的视频文件。
 - 一个和视频同名的日语 UTF-8 SRT 字幕，放在视频旁边。
-- [PyMSS Studio](https://github.com/pymss-project/pymss-studio/releases)：
+- [PyMSS Studio 最新稳定版](https://github.com/pymss-project/pymss-studio/releases/latest)。遇到兼容问题时，可回退到已验证的 [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1) 试试。
   1. 安装后，在 Studio 里完成推理环境安装。
   2. 手动下载人声模型 HyperACE v2。它在 Studio 里叫 `bs_roformer_voc_hyperacev2`，不要下载成名字相近的 `bs_roformer_inst_hyperacev2`。OttoSmasher 不会替你下载分离模型。
 

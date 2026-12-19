@@ -26,7 +26,7 @@
 1. 解压到任意文件夹，运行 `OttoSmasher.exe`。
 2. 安装包没有签名，SmartScreen 拦下时点“更多信息 → 仍要运行”。
 
-四个模型（对齐、读音预测、音高、拉平）已随包，不用下载。人声分离需要另外安装 [PyMSS Studio](https://github.com/pymss-project/pymss-studio/releases)，并在 Studio 里手动下载模型，推荐 HyperACE v2（`bs_roformer_voc_hyperacev2`）。
+四个模型（对齐、读音预测、音高、拉平）已随包，不用下载。人声分离可以先装 [PyMSS Studio 最新稳定版](https://github.com/pymss-project/pymss-studio/releases/latest)，在 Studio 里手动下载 HyperACE v2（`bs_roformer_voc_hyperacev2`）。遇到兼容问题时可回退到已验证的 [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1) 试试。
 
 详细说明见 [README](https://github.com/Axolyz/OttoSmasher#readme) 与[用户说明](https://github.com/Axolyz/OttoSmasher/blob/main/docs/user/README.md)。
 

@@ -322,7 +322,7 @@
 
 ## 分离人声
 
-1. 安装 [PyMSS Studio](https://github.com/pymss-project/pymss-studio/releases)：Windows 按显卡选 CUDA（NVIDIA）、ROCm（AMD）或 CPU 版，macOS 选 Apple Silicon 的 MLX 版。在 Studio 里完成推理环境安装。
+1. 先装 [PyMSS Studio 最新稳定版](https://github.com/pymss-project/pymss-studio/releases/latest)。Windows 可选在线版，首次启动时按硬件安装推理环境。macOS 选 Apple Silicon 的 MLX 版。
 2. 在 Studio 里下载模型：
    - HyperACE v2（`bs_roformer_voc_hyperacev2`）：人声分离任务稳定的基线模型，适合做默认人声轨。注意不要选名字相近的 `bs_roformer_inst_hyperacev2`。
    - Becruily deux（`becruily_deux`）：处理歌曲时可以试试，作者用它来多保留一些人声高频，代价是可能残留一点噪声。
@@ -470,4 +470,6 @@
 | 批量建采样提示“要先指定默认轨”   | 在「人声 / 音效与默认轨…」把分离出的人声设为默认。干声素材可以多选后选「把原混音设为人声与默认人声轨（n 个）」 |
 | 找不到 PyMSS Studio   | 安装 Studio，或在设置 → PyMSS Studio 指定位置和数据目录                    |
 | 原素材移动了位置           | 文件夹里移动的，重新扫描即可；不在文件夹里的，右键「重新定位…」；多个一起搬时，勾选后「重新定位（n 个）…」    |
+| Studio 里能分离，Otto 里找不到模型或分离失败 | 确认设置里指向同一个 Studio 和数据目录，刷新模型列表，先试一个短选区。仍有兼容问题时可回退到已验证的 [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1) 再试。 |
+| 发音检索没有命中 | 先回「浏览」核对筛选范围。开启字幕候选不会自动对齐，缺标注时先做[语音分析](#语音分析)。分析完成后重新检索，先搜 `a` 或 `V`，再逐项加时长和音高条件。 |
 | 磁盘不够               | 看[省磁盘](#省磁盘)                                               |

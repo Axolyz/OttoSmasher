@@ -188,7 +188,7 @@ For audio work I recommend a model that can actually hear the clips. In my exper
 | System | macOS 15 or later (Apple silicon); Windows 10 / 11 x64 (with DirectML GPU acceleration, or CPU without a discrete GPU) |
 | Disk | About 1.2 GB for the app, including models; about 4 GB of workspace data at around 4000 samples, not counting the sources |
 | Language | The interface is in Simplified Chinese and English; speech analysis supports Japanese only for now |
-| Vocal separation | Requires a separate PyMSS Studio installation; see [verified versions](#why-install-pymss-studio-separately) |
+| Vocal separation | Requires a separate PyMSS Studio installation; see [setup and compatibility](#why-install-pymss-studio-separately) |
 
 ## Installation
 
@@ -218,7 +218,9 @@ The default workspace is `OttoSmasher Workspace` under Documents. Click its name
 
 ### Will updating lose my data?
 
-Before upgrading from **0.2.2**, quit the app and copy the entire workspace. Keep external media separately. Automatic backups in `Data/Backups/` cover only the database. Existing samples and annotations carry over without a full analysis rerun. To roll back, open the pre-upgrade copy with the old version. The migration was tested on a macOS workspace copy. Windows and packaged upgrades are unverified.
+The first upgrade to a version with pronunciation result tabs clears previous search tabs and hits. Saved filters, samples and annotations are preserved.
+
+Before updating, quit the app and copy the entire workspace. Keep external media separately. Automatic backups in `Data/Backups/` cover only the database. Existing samples and annotations carry over without a full analysis rerun. To roll back, open the pre-upgrade copy with the old version. The 0.2.2 to 0.3.0 migration was tested on a macOS workspace copy. Windows and packaged upgrades are unverified.
 
 Agent users should update installed helper skills and remove calls to `otto guide playbook` and `otto setup playbook`. The app leaves existing `Agent/playbook.md` files in place.
 
@@ -232,7 +234,7 @@ The app itself does not. Release builds include the models for built-in features
 
 ### Why install PyMSS Studio separately?
 
-**Verified PyMSS Studio versions: [v0.1.0](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.0) and [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1). Other versions are not guaranteed to work.** See [vocal separation](docs/user/how-to.md#分离人声) for setup and model choices (in Chinese).
+Start with the [latest stable release of PyMSS Studio](https://github.com/pymss-project/pymss-studio/releases/latest). If you run into compatibility issues, try [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1), which we have tested. See [vocal separation](docs/user/how-to.md#分离人声) for setup and model choices (in Chinese).
 
 Studio's graphical interface makes it easier to download, switch, and manage models.
 
