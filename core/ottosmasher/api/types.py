@@ -2998,11 +2998,12 @@ class ResultHit(TypedDict):
     blocks: NotRequired[list[list[float]]]
     sourceStart: NotRequired[float]
     sourceEnd: NotRequired[float]
+    pronunciation: NotRequired["PronunciationHit"]
 
 
 class ResultHeader(TypedDict):
     id: str
-    kind: Literal["speech", "pitch"]
+    kind: Literal["speech", "pitch", "pronunciation"]
     createdAt: str
     query: Any
     scope: Any
@@ -3096,7 +3097,7 @@ class HitRefParams(TypedDict):
 class HitInfo(TypedDict):
     """核对过仍有效的命中（资产局部秒）；plan/bpm = 证据所选的方案（不限节奏 = 近快、当前 BPM；音高命中没有卡拍）。"""
 
-    kind: Literal["speech", "pitch"]
+    kind: Literal["speech", "pitch", "pronunciation"]
     sampleId: str | None
     assetId: str
     start: float
@@ -4003,6 +4004,7 @@ class PronunciationCondition(TypedDict):
 
 
 class PronunciationParams(TypedDict):
+    saveResult: NotRequired[bool]  # Library only. Return resultId in the completed job summary.
     phones: str
     conditions: NotRequired[list[PronunciationCondition]]
     rank: NotRequired[Literal["duration", "pitch", "stable", "voiced", "target"]]

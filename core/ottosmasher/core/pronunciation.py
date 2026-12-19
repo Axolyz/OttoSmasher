@@ -368,6 +368,7 @@ def scan(conn, speech, sample, segments, blocks, pauses, index_key, patterns, se
                            (key, uid, candidate_rank(raw, {}), dumps(raw)))
             else:
                 bucket = identity if sequence["role"] else sid
+                data["score"] = order[1]
                 rank = rank_key(order, sid, start, uid)
                 db.execute("""INSERT INTO hit VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                               rank=excluded.rank,data=excluded.data WHERE excluded.rank<hit.rank""",

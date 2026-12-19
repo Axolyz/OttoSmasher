@@ -284,7 +284,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `result_set` | id, kind(`speech`/`pitch`), created_at, title, query, scope_snapshot（标签条件（分面和高级表达式）、查找栏文字与临时条件，以及当时选用的筛选器内容）, params（含 BPM）, stats（后端耗时、缺少有效分析计数、是否截断）, ui_state（激活、页码、选中、滚动）, closed | 固定结果；重启后恢复不重搜（规格 04 §4.2.10） |
+| `result_set` | id, kind(`speech`/`pitch`/`pronunciation`), created_at, title, query, scope_snapshot（标签条件（分面和高级表达式）、查找栏文字与临时条件，以及当时选用的筛选器内容）, params（含 BPM）, stats（后端耗时、缺少有效分析计数、是否截断）, ui_state（激活、页码、选中、滚动）, closed | 固定结果；重启后恢复不重搜（规格 04 §4.2.10） |
 | `result_member` | result_id, rank, sample_id 或 (asset_id, 原片模式), binding_snapshot（asset_id/start/end/分析版本/索引版本）, hits（每处命中：区间、证据、方案、分数） | 读取时只核对失效（已删除/绑定变化/索引变化），不重算不重排 |
 | `segment_search`（迁移 0014，阶段 8） | segment_id, text, dict_version, norm, reading | 文字搜索：段的规范化原文与平假名读音（pyopenjtalk-plus + 用户辞典，不经 tsqyomi）；可重建，检索前补齐过期行、资料变化后在后台补 |
 | `saved_filter` | id, name, conditions（**只有标签条件**：分面〔作品、类型、人物、音高、其他标签〕+ 可选的标签表达式；所有者 2026-10-06：文字不能进筛选器，筛选器只放标签）, sort_order, version | 范围栏上的命名预设【基线变更：规格 07 §7.3 原含文字、性质、原片、星标、属性条件】 |
@@ -496,7 +496,7 @@ class LanguageProfile:
 
 ## 9. 节奏、音高和单音指标检索（阶段 7 实现，2026-10-08）
 
-发音检索与本节的节奏检索分开。`search.pronunciation` 和活字声库走 §4.11 的共享匹配与取音。
+`search.pronunciation` 和活字声库走 §4.11 的共享匹配与取音。采样库传 `saveResult: true`，由轻量任务成功回收时写入通用固定结果，界面从 `job.updated` 的 `result.resultId` 接入标签页。每条采样按最佳命中排序，保存各处音素、测量及取音范围，恢复时无需任务文件。翻页和取音时检查原绑定与完整范围的语音分析键。声库和普通 CLI 查询只保留原任务结果。迁移 0027 清除旧检索结果和当前标签指针，保留筛选器。
 
 目标（规格 15 §15.2、09 §9.6.5、10 §10.2.7）：约 **3 万条 × 3 秒**的语音采样上，常见查询 **30 秒内**完成；检索并行、可取消、不阻塞界面。开发机：M1 Pro（10 核）、16 GB。
 

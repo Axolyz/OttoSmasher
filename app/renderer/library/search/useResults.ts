@@ -2,7 +2,7 @@
 // 检索完成后加新标签；等待期间用户已继续浏览时，留在当前位置。
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../../api/core";
-import type { ErrorWire, ResultHeader, SearchFinished } from "../../api/types";
+import type { ErrorWire, JobSummary, PronunciationParams, ResultHeader, SearchFinished } from "../../api/types";
 import { errorText, t } from "../../i18n";
 import { useApp } from "../../state/store";
 
@@ -10,11 +10,11 @@ export const BROWSE = "browse";
 
 export interface Running {
   searchId: string;
-  kind: "speech" | "pitch";
+  kind: ResultHeader["kind"];
   position: string;
 }
 
-export function useResults(ready: boolean, navigationKey: string, onFinished: (r: SearchFinished, activated: boolean) => void) {
+export function useResults(ready: boolean, navigationKey: string, onFinished: (r: ResultHeader, activated: boolean) => void) {
   const toast = useApp((st) => st.toast);
   const [tabs, setTabs] = useState<ResultHeader[]>([]);
   const [active, setActiveRaw] = useState<string>(BROWSE);
@@ -47,28 +47,47 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     void call("ui.set", { page: "library", key: "activeResult", value: id });
   }, []);
 
-  useCoreEvent("search.finished", (d) => {
-    const r = d as SearchFinished;
+  const finish = (id: string, resultId?: string, error?: ErrorWire | null) => {
     const current = runningRef.current;
-    if (current?.searchId !== r.searchId) return;
+    if (current?.searchId !== id) return;
+    runningRef.current = null;
     setRunning(null);
-    if (r.status === "done" && r.resultId) {
-      const id = r.resultId;
-      void call("results.page", { id, offset: 0, limit: 1 }).then((p) => {
-        setTabs((ts) => [...ts.filter((x) => x.id !== id), p.result]);
+    if (resultId) {
+      void call("results.page", { id: resultId, offset: 0, limit: 1 }).then(({ result }) => {
+        setTabs((ts) => [...ts.filter((x) => x.id !== resultId), result]);
         const activate = current.position === currentPosition.current;
-        if (activate) setActive(id);
-        finishedRef.current(r, activate);
-      });
-    } else if (r.status === "failed" && r.error) {
-      toast({ text: errorText(r.error as ErrorWire), tone: "error" });
-    } else if (r.status === "cancelled") {
+        if (activate) setActive(resultId);
+        finishedRef.current(result, activate);
+      }, (e) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" }));
+    } else if (error) {
+      toast({ text: errorText(error), tone: "error" });
+    } else {
       toast({ text: t("search.cancelled") });
     }
+  };
+
+  useCoreEvent("search.finished", (d) => {
+    const r = d as SearchFinished;
+    finish(r.searchId, r.resultId ?? undefined, r.error);
   });
 
+  // Pronunciation uses the shared voice worker. Keep watching after the composer closes.
+  const onJob = (job: JobSummary) => {
+    if (job.kind !== "search.pronunciation" || !job.finished_at) return;
+    const result = job.result as { resultId?: string } | null;
+    finish(job.id, result?.resultId, job.error);
+  };
+  useCoreEvent("job.updated", (d) => onJob(d as JobSummary));
+  useEffect(() => {
+    if (running?.kind !== "pronunciation") return;
+    // A small query may already have finished before the submit reply.
+    void call("jobs.get", { id: running.searchId }).then(onJob, (e) => {
+      if (e instanceof CoreFailure) finish(running.searchId, undefined, e.wire);
+    });
+  }, [running]);
+
   const start = useCallback(
-    async (run: () => Promise<{ searchId: string }>, kind: "speech" | "pitch") => {
+    async (run: () => Promise<{ searchId: string }>, kind: ResultHeader["kind"]) => {
       const position = currentPosition.current;
       try {
         const r = await run();
@@ -82,9 +101,16 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     [toast],
   );
 
+  const pronounce = useCallback((params: PronunciationParams) =>
+    start(async () => {
+      const job = await call("search.pronunciation", { ...params, saveResult: true });
+      return { searchId: job.id };
+    }, "pronunciation"), [start]);
+
   const cancel = useCallback(() => {
     const r = runningRef.current;
-    if (r) void call("search.cancel", { searchId: r.searchId });
+    if (r?.kind === "pronunciation") void call("jobs.cancel", { id: r.searchId });
+    else if (r) void call("search.cancel", { searchId: r.searchId });
   }, []);
 
   const close = useCallback(
@@ -96,5 +122,5 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     [setActive],
   );
 
-  return { tabs, active, setActive, running, start, cancel, close };
+  return { tabs, active, setActive, running, start, pronounce, cancel, close };
 }

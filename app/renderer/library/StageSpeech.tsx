@@ -588,7 +588,7 @@ export function StageSpeech(props: {
             <Button variant="flat" icon={props.playing && mode === "play" ? <Square /> : <Play />} onPress={play} data-testid="stage-play">
               {props.playing && mode === "play" ? t("library.stop") : t("player.play")}
             </Button>
-            <Button variant="flat" icon={props.playing && mode === "sel" ? <Square /> : <SquarePlay />} onPress={() => playSel(false)} isDisabled={!sel} data-testid="stage-play-range">
+            <Button variant="flat" icon={props.playing && mode === "sel" ? <Square /> : <SquarePlay />} onPress={() => playSel(false)} isDisabled={!sel} data-testid="stage-play-range" data-start={sel?.a} data-end={sel?.b}>
               {props.playing && mode === "sel" ? t("library.stop") : t("player.selection")}
             </Button>
             <Button

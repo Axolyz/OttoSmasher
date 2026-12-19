@@ -2,7 +2,7 @@
 // 行下一条命中时间线（绿 = 严格、琥珀 = 近似；悬停看证据；单击 = 定位）；当前行展开命中小卡：▶ 左键原声、右键卡拍（该命中证据所选的方案）+「前后 0.3 s」。
 import { Play, Square } from "lucide-react";
 import { useState } from "react";
-import type { ResultHit } from "../../api/types";
+import type { ResultHeader, ResultHit } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Controls";
 import { seconds } from "../../format";
@@ -19,7 +19,8 @@ export function hitDragLabel(hit: ResultHit, start: number): string {
   return t("search.hit.dragPlan", { scope, plan: t(`rhythm.plan.${ev?.plan ?? "near_fast"}`) });
 }
 
-export function evidenceText(h: ResultHit, kind: "speech" | "pitch"): string {
+export function evidenceText(h: ResultHit, kind: ResultHeader["kind"]): string {
+  if (kind === "pronunciation") return h.pronunciation!.sounds.map((x) => x.label).join(" ");
   if (kind === "pitch") {
     const parts = [t("search.hit.score", { v: h.score.toFixed(1) })];
     if (h.octave) parts.push(t("search.hit.octave", { n: h.octave > 0 ? `+${h.octave}` : String(h.octave) }));
@@ -34,7 +35,7 @@ export function evidenceText(h: ResultHit, kind: "speech" | "pitch"): string {
   return parts.join(" · ");
 }
 
-export function evidenceDetail(h: ResultHit, kind: "speech" | "pitch"): string {
+export function evidenceDetail(h: ResultHit, kind: ResultHeader["kind"]): string {
   const ev = h.evidence;
   if (kind === "pitch" || !ev) return evidenceText(h, kind);
   return [
@@ -50,7 +51,7 @@ export function evidenceDetail(h: ResultHit, kind: "speech" | "pitch"): string {
 
 export function HitLine(props: {
   hits: ResultHit[];
-  kind: "speech" | "pitch";
+  kind: ResultHeader["kind"];
   start: number;
   duration: number;
   focusIndex: number | null;
@@ -93,7 +94,7 @@ export function HitLine(props: {
 
 export function HitChips(props: {
   hits: ResultHit[];
-  kind: "speech" | "pitch";
+  kind: ResultHeader["kind"];
   start: number;
   focusIndex: number | null;
   playing: number | null;
@@ -137,7 +138,7 @@ export function HitChips(props: {
               size="sm"
               variant="flat"
               icon={props.playing === i ? <Square /> : <Play />}
-              title={props.kind === "pitch" ? t("search.hit.playPitch") : t("search.hit.play")}
+              title={t(props.kind === "pronunciation" ? "search.hit.listen" : props.kind === "pitch" ? "search.hit.playPitch" : "search.hit.play")}
               onPress={() => props.onPlay(i, "original")}
               data-testid="hit-play"
             />

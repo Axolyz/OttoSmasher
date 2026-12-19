@@ -1437,7 +1437,7 @@
    "name": "search.pronunciation",
    "effect": "job",
    "layer": "library",
-   "summary": "Find contiguous phones using per-phone bounds. Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
+   "summary": "Find contiguous phones using per-phone bounds. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
    "params": {
     "$ref": "#/$defs/PronunciationParams"
    },
@@ -8099,6 +8099,7 @@
     "kind": {
      "enum": [
       "pitch",
+      "pronunciation",
       "speech"
      ]
     },
@@ -11054,6 +11055,9 @@
     "roleId": {
      "type": "string"
     },
+    "saveResult": {
+     "type": "boolean"
+    },
     "scope": {
      "$ref": "#/$defs/VoiceLibraryScope"
     }
@@ -11750,6 +11754,7 @@
     "kind": {
      "enum": [
       "pitch",
+      "pronunciation",
       "speech"
      ]
     },
@@ -11813,6 +11818,9 @@
     },
     "octave": {
      "type": "integer"
+    },
+    "pronunciation": {
+     "$ref": "#/$defs/PronunciationHit"
     },
     "ratio": {
      "type": "number"

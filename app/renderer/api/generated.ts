@@ -773,7 +773,7 @@ export interface HitInfo {
   assetId: string;
   bpm: number | null;
   end: number;
-  kind: "pitch" | "speech";
+  kind: "pitch" | "pronunciation" | "speech";
   plan: "double" | "near_fast" | "near_slow" | null;
   sampleId: string | null;
   sourceEnd: number | null;
@@ -1403,6 +1403,7 @@ export interface PronunciationParams {
   phones: string;
   rank?: "duration" | "pitch" | "stable" | "target" | "voiced";
   roleId?: string;
+  saveResult?: boolean;
   scope?: VoiceLibraryScope;
 }
 
@@ -1560,7 +1561,7 @@ export interface ResultAsset {
 export interface ResultHeader {
   createdAt: string;
   id: string;
-  kind: "pitch" | "speech";
+  kind: "pitch" | "pronunciation" | "speech";
   params: unknown;
   query: unknown;
   scope: unknown;
@@ -1578,6 +1579,7 @@ export interface ResultHit {
   first?: number;
   frames?: number;
   octave?: number;
+  pronunciation?: PronunciationHit;
   ratio?: number;
   score: number;
   sourceEnd?: number;
@@ -4226,7 +4228,7 @@ export interface Commands {
   "search.pitchCheck": { params: PitchCheckParams; result: PitchChecked; effect: "read" };
   /** Queue a job that prepares the search index for a scope (speech: rhythm index; pitch: F0). Does not search. */
   "search.prepare": { params: SearchCoverageParams; result: JobSummary; effect: "job" };
-  /** Find contiguous phones using per-phone bounds. Rank by voiced for longest steady runs or target for targetMs and/or targetMidi. */
+  /** Find contiguous phones using per-phone bounds. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi. */
   "search.pronunciation": { params: PronunciationParams; result: JobSummary; effect: "job" };
   /** Validate a hit and resolve its selected cut in asset seconds. */
   "search.pronunciationClip": { params: PronunciationRef; result: VoiceLibraryRaw; effect: "read" };

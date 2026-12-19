@@ -333,11 +333,14 @@ class VoiceLibrary:
         role = self._role(p["roleId"]) if "roleId" in p else {}
         scope = p.get("scope", role.get("scope", {}))
         character = role.get("character") or _character(p.get("character"))
+        if role and p.get("saveResult"):
+            raise invalid("scope")
         sequence = query(p)
         ids = self._pronunciation_ids(scope)
         frozen = {sid: key[0] for sid, key in speech_keys(self.conn, ids, full_range=True).items()}
         return self.jobs.submit("search.pronunciation", {
             "roleId": role.get("id"), "character": character, "scope": scope, "samples": frozen,
+            "fixedQuery": p if p.get("saveResult") else None,
             "keys": [], "options": {"sequence": sequence}, "db": str(self.ws.db_path),
             "supportDir": str(self.speech.support_dir),
         }, affects={})

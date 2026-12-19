@@ -68,3 +68,22 @@ def test_workspace_lock_is_exclusive(ws: Workspace):
     a.release()
     b.acquire()
     b.release()
+
+
+def test_pronunciation_migration_resets_only_search_tabs(ws: Workspace):
+    conn = connect(ws.db_path)
+    migrate(conn, ws.backups, bundled_migrations()[:26])
+    for kind in ("speech", "pitch"):
+        conn.execute("INSERT INTO result_set VALUES (?, ?, 't', '', '{}', '{}', '{}', '{}', '{}', 0)", (kind, kind))
+        conn.execute("INSERT INTO result_member VALUES (?,0,'sample',NULL,'{}','[]')", (kind,))
+    conn.execute("INSERT INTO saved_filter(id,name,conditions,sort_order,created_at,updated_at) VALUES ('f','name','{}',0,'t','t')")
+    for key in ("activeResult", "other"):
+        conn.execute("INSERT INTO ui_state VALUES ('main','library',?,'v','t')", (key,))
+    report = migrate(conn, ws.backups)
+    assert report.backup is not None
+    assert not conn.execute("SELECT * FROM result_set").fetchall()
+    assert not conn.execute("SELECT * FROM result_member").fetchall()
+    assert conn.execute("SELECT name FROM saved_filter WHERE id='f'").fetchone()[0] == "name"
+    assert [r[0] for r in conn.execute("SELECT key FROM ui_state")] == ["other"]
+    assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+    conn.close()

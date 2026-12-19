@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -20,6 +21,7 @@ RESULT_DB = "suggestions.sqlite3"
 
 
 def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
+    started = time.monotonic()
     sequence = params["options"].get("sequence")
     groups = params.get("groups", [params])
     scans = params.get("scans", [params["samples"]])
@@ -59,7 +61,8 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
         result.commit()
         ctx.progress("search", total, total)
         coverage = {k: sum(g[k] for g in reports) for k in ("included", "unavailable", "fallback", "changed")}
-        return {"coverage": coverage, "groupCoverage": reports, "candidatePool": True, "contextPool": True,
+        timing = {"ms": round((time.monotonic()-started)*1000)} if params.get("fixedQuery") else {}
+        return {**timing, "coverage": coverage, "groupCoverage": reports, "candidatePool": True, "contextPool": True,
                 "voicedPool": True, "searchedCells": len(params["keys"])}
     finally:
         result.close()

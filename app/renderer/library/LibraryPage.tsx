@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
 import { useThumb } from "../api/thumbs";
 import { RhythmGlyph, Sparkline } from "../components/Glyphs";
-import type { EffectiveTag, FacetCondition, FacetValues, SampleGlyph, Nature, ResultPage, ResultRow, RhythmPlan, RhythmSound, SampleFilter, SamplePage, SampleRow, SavedFilter, SearchFinished } from "../api/types";
+import type { EffectiveTag, FacetCondition, FacetValues, SampleGlyph, Nature, ResultPage, ResultRow, RhythmPlan, RhythmSound, SampleFilter, SamplePage, SampleRow, SavedFilter, PronunciationParams, ResultHeader } from "../api/types";
 import { BatchBar } from "../components/BatchBar";
 import { Button } from "../components/Button";
 import { CollectionList } from "../components/CollectionList";
@@ -45,6 +45,7 @@ import { IndependDialog } from "./IndependDialog";
 import { VisualDialog, type VisualTarget } from "../sources/VisualDialog";
 import { InputSettingsDialog, ReplaceMediaDialog, pickReplacement, type ReplacementRequest } from "../sources/SourceDialogs";
 import { Composer, type ComposerMode } from "./search/Composer";
+import { newPronunciationDraft, pronunciationQuery, PronunciationDetail } from "./search/Pronunciation";
 import { HitChips, HitLine, hitDragLabel } from "./search/HitLine";
 import { metricFilter, newMetricsDraft, restoreMetricsDraft } from "./search/MetricsComposer";
 import { newPitchDraft, pitchBlocks, pitchParams } from "./search/PitchComposer";
@@ -136,11 +137,12 @@ export function LibraryPage() {
   const bpm = useApp((st) => st.bpm);
   const tempoParams = bpm == null ? {} : { targetBpm: bpm };
   const [composer, setComposer] = useState<ComposerMode | null>(null);
+  const [pronDraft, setPronDraft] = useState(newPronunciationDraft);
   const [speechDraft, setSpeechDraft] = useState(newSpeechDraft);
   const [pitchDraft, setPitchDraft] = useState(newPitchDraft);
   const [metricsDraft, setMetricsDraft] = useState(() => newMetricsDraft("transient"));
   const [loadedResult, setResPage] = useState<ResultPage | null>(null);
-  const [focusHit, setFocusHit] = useState<{ id: string; index: number } | null>(null);
+  const [focusHit, setFocusHit] = useState<{ id: string; index: number; cut?: number } | null>(null);
   const [pad, setPad] = useState(false);
   const [clipTick, setClipTick] = useState(0);
   const hitMenu = useContextMenu("hit-menu");
@@ -378,7 +380,7 @@ export function LibraryPage() {
   // 固定结果（04 §4.2.10）：恢复不重搜；翻页只读；检索完成 → 新标签并激活、收起浮层
   const [resultPositions, setResultPositions] = useState<Record<string, number>>({});
   const navigationKey = JSON.stringify([page, queryKey, sort, pageSize, anchor, focus, resultPositions]);
-  const results = useResults(ready, navigationKey, (r: SearchFinished, activated) => {
+  const results = useResults(ready, navigationKey, (r: ResultHeader, activated) => {
     if (activated) setComposer(null);
     if (r.stats) toast({ text: t("search.done", { n: r.stats.samples, m: r.stats.hits }) });
   });
@@ -709,7 +711,8 @@ export function LibraryPage() {
 
   // ---- 检索
   const runSearch = async () => {
-    if (composer === "speech") await results.start(() => call("search.speech", { query: speechQuery(speechDraft), scope }), "speech");
+    if (composer === "pronunciation") await results.pronounce({ ...pronunciationQuery(pronDraft), scope: { filters: scope } });
+    else if (composer === "speech") await results.start(() => call("search.speech", { query: speechQuery(speechDraft), scope }), "speech");
     else if (composer === "pitch")
       await results.start(() => call("search.pitch", { blocks: pitchBlocks(pitchDraft), params: pitchParams(pitchDraft), mode: pitchDraft.mode, scope }), "pitch");
   };
@@ -719,11 +722,14 @@ export function LibraryPage() {
     if (!h) return;
     const q = h.query as Record<string, unknown>;
     const sc = (h.scope as { scope?: SampleFilter }).scope ?? {};
-    if (h.kind === "speech") await results.start(() => call("search.speech", { query: q as never, scope: sc, bpm: h.stats.bpm }), "speech");
+    if (h.kind === "pronunciation") await results.pronounce(h.query as PronunciationParams);
+    else if (h.kind === "speech") await results.start(() => call("search.speech", { query: q as never, scope: sc, bpm: h.stats.bpm }), "speech");
     else await results.start(() => call("search.pitch", { blocks: q.blocks as never, params: q.params as never, mode: q.mode as "samples", scope: sc }), "pitch");
   };
-  const resultTitle = (h: { kind: string; createdAt: string; stats: { samples: number } }) =>
-    t(h.kind === "speech" ? "search.tab.speech" : "search.tab.pitch", { time: new Date(h.createdAt).toTimeString().slice(0, 5), n: h.stats.samples });
+  const resultTitle = (h: ResultHeader) =>
+    h.kind === "pronunciation"
+      ? t("search.tab.pronunciation", { phones: (h.query as PronunciationParams).phones, n: h.stats.samples })
+      : t(h.kind === "speech" ? "search.tab.speech" : "search.tab.pitch", { time: new Date(h.createdAt).toTimeString().slice(0, 5), n: h.stats.samples });
 
   // ---- 命中（09 §9.7、10 §10.2.6）
   const hitRef = (r: ResultRow, i: number) => ({ resultId: results.active, rank: r.rank, index: i });
@@ -813,7 +819,12 @@ export function LibraryPage() {
     hitMenu.open(e, { head: t("search.hit.menuHead", { a: (h.start - base).toFixed(2), b: (h.end - base).toFixed(2), name: it.name }), items: [...common, ...speechOnly, ...videoItem] });
   };
   const focusItem = items.find((x) => x.id === focus) ?? null;
-  const stageHit = focusHit && focusRow && focusHit.id === focusRow.id && focusItem?._res ? focusItem._res.hits[focusHit.index] ?? null : null;
+  const focusedResult = focusItem?._res?.state === "ok" && focusRow?.id === focusItem.id ? focusItem._res : null;
+  const selectedHit = focusHit?.id === focusRow?.id ? focusHit : null;
+  const hitIndex = selectedHit?.index ?? (resPage?.result.kind === "pronunciation" ? 0 : -1);
+  const stageHit = focusedResult?.hits[hitIndex];
+  const cutIndex = selectedHit?.cut ?? 0;
+  const stageRange = stageHit?.pronunciation?.cuts[cutIndex] ?? stageHit;
 
   const removeConfirmed = async () => {
     if (!deleteIds) return;
@@ -1104,7 +1115,7 @@ export function LibraryPage() {
             <span data-testid="result-status">
               {t("search.status", { n: resPage.result.stats.samples, m: resPage.result.stats.hits, ms: resPage.result.stats.ms, k: resPage.result.stats.noAnalysis })}
             </span>
-            {resPage.result.stats.stale ? <span className={ss.approx}>· {t("search.statusStale", { n: resPage.result.stats.stale })}</span> : null}
+            {resPage.result.stats.stale ? <span className={ss.approx}>· {t(resPage.result.kind === "pronunciation" ? "search.statusChanged" : "search.statusStale", { n: resPage.result.stats.stale })}</span> : null}
             {resPage.result.kind === "speech" && resPage.result.stats.bpm != null ? <span>· {t("search.statusBpm", { bpm: resPage.result.stats.bpm })}</span> : null}
             <span className={s.grow} />
             <Button size="sm" variant="flat" onPress={() => void again()} isDisabled={!!results.running} data-testid="search-again">
@@ -1258,7 +1269,7 @@ export function LibraryPage() {
                     kind={resPage?.result.kind ?? "speech"}
                     start={r.start}
                     duration={r.duration}
-                    focusIndex={focusHit?.id === r.id ? focusHit.index : null}
+                    focusIndex={focus === r.id && stageHit ? hitIndex : null}
                     disabled={r._res.state !== "ok"}
                     onLocate={(i) => locate(r, i)}
                     onMenu={(i, e) => openHitMenu(r, i, e)}
@@ -1273,7 +1284,7 @@ export function LibraryPage() {
                       hits={r._res.hits}
                       kind={resPage?.result.kind ?? "speech"}
                       start={r.start}
-                      focusIndex={focusHit?.id === r.id ? focusHit.index : null}
+                      focusIndex={focus === r.id && stageHit ? hitIndex : null}
                       playing={hitPlaying?.rank === r._res.rank ? hitPlaying.index : null}
                       pad={pad}
                       onPad={setPad}
@@ -1435,12 +1446,16 @@ export function LibraryPage() {
           </div>
           </div>
           </div>
-          {focusItem?._res && focusHit?.id === focusRow.id ? (
+          {focusedResult && stageHit?.pronunciation && (
+            <PronunciationDetail hit={stageHit.pronunciation} fixed={hitRef(focusedResult, hitIndex)}
+              index={cutIndex} onSelect={(cut) => setFocusHit({ id: focusRow.id, index: hitIndex, cut })} />
+          )}
+          {focusItem?._res && stageHit ? (
             <div className={s.stageActions}>
               <span className={s.hitNav} data-testid="hit-nav">
-                <Button size="sm" variant="flat" icon={<ChevronLeft />} isDisabled={focusHit.index <= 0} onPress={() => locate(focusItem, focusHit.index - 1)} aria-label={t("search.hit.prev")} />
-                <span className="num">{t("search.hit.nav", { i: focusHit.index + 1, n: focusItem._res.hits.length })}</span>
-                <Button size="sm" variant="flat" icon={<ChevronRight />} isDisabled={focusHit.index >= focusItem._res.hits.length - 1} onPress={() => locate(focusItem, focusHit.index + 1)} aria-label={t("search.hit.next")} />
+                <Button size="sm" variant="flat" icon={<ChevronLeft />} isDisabled={hitIndex <= 0} onPress={() => locate(focusItem, hitIndex - 1)} aria-label={t("search.hit.prev")} />
+                <span className="num">{t("search.hit.nav", { i: hitIndex + 1, n: focusItem._res.hits.length })}</span>
+                <Button size="sm" variant="flat" icon={<ChevronRight />} isDisabled={hitIndex >= focusItem._res.hits.length - 1} onPress={() => locate(focusItem, hitIndex + 1)} aria-label={t("search.hit.next")} />
               </span>
             </div>
           ) : null}
@@ -1453,7 +1468,7 @@ export function LibraryPage() {
             lastPlayed={() => lastSampleAuditionPosition(focusRow.id)}
             onStretched={isSingle(focusRow.nature) ? undefined : () => void audition(focusRow, "stretched", stageOpts(focusRow.id))}
             stretchedPlaying={playing === focusRow.id && playingVer === "stretched:voice"}
-            hit={stageHit ? { a: stageHit.start, b: stageHit.end, approx: !!stageHit.evidence && !stageHit.evidence.strict, key: `${results.active}:${focusHit?.index}` } : null}
+            hit={stageHit && stageRange ? { a: stageRange.start, b: stageRange.end, approx: !!stageHit.evidence && !stageHit.evidence.strict, key: `${results.active}:${focusRow.id}:${hitIndex}:${cutIndex}` } : null}
             clipTick={clipTick}
           />
           {isSingle(focusRow.nature) || focusRow.nature === "music" ? null : (
@@ -1584,6 +1599,8 @@ export function LibraryPage() {
         <Composer
           mode={composer}
           setMode={setComposer}
+          pronunciation={pronDraft}
+          setPronunciation={setPronDraft}
           speech={speechDraft}
           setSpeech={setSpeechDraft}
           pitch={pitchDraft}

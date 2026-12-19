@@ -7,7 +7,7 @@ import { Button } from "../../components/Button";
 import { Segmented } from "../../components/Controls";
 import { errorText, t } from "../../i18n";
 import { useApp } from "../../state/store";
-import { Pronunciation } from "./Pronunciation";
+import { PronunciationFields, type PronunciationDraft } from "./Pronunciation";
 import { MetricsBody, type MetricsDraft } from "./MetricsComposer";
 import { PitchCanvas, type PitchDraft, PitchFooter, PitchHeader, PitchInspector, usePitchCheck } from "./PitchComposer";
 import s from "./Search.module.css";
@@ -18,6 +18,8 @@ export type ComposerMode = "pronunciation" | "speech" | "pitch" | "timbre" | "tr
 export function Composer(props: {
   mode: ComposerMode;
   setMode: (m: ComposerMode) => void;
+  pronunciation: PronunciationDraft;
+  setPronunciation: (d: PronunciationDraft) => void;
   speech: SpeechDraft;
   setSpeech: (d: SpeechDraft) => void;
   pitch: PitchDraft;
@@ -60,11 +62,11 @@ export function Composer(props: {
   };
   const problem = incompatibleProject ? t("project.pitchTracks") : mode === "speech" ? speechProblem(props.speech) : mode === "pitch" ? (check && !check.ok ? t("search.pitch.fix") : null) : null;
   const noneReady = cov != null && cov.ready === 0;
-  const canFind = (mode === "speech" || mode === "pitch") && !problem && !noneReady && (mode !== "pitch" || check?.ok === true);
+  const canFind = mode === "pronunciation" ? props.pronunciation.text.trim().split(/\s+/u).some((x) => x && x !== "-") : (mode === "speech" || mode === "pitch") && !problem && !noneReady && (mode !== "pitch" || check?.ok === true);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
         if (canFind && !props.running) props.onFind();
       } else if (e.key === "Escape" && !document.querySelector("[role=dialog]")) {
@@ -136,7 +138,10 @@ export function Composer(props: {
           <PitchFooter d={props.pitch} set={props.setPitch} check={check} />
         </>
       ) : null}
-      {mode === "pronunciation" && <Pronunciation scope={props.scope} />}
+      {mode === "pronunciation" && <div className={s.pron} data-testid="pronunciation">
+        <PronunciationFields draft={props.pronunciation} update={props.setPronunciation} running={props.running} find={props.onFind} />
+        {props.running && <Button size="sm" onPress={props.onCancel} data-testid="search-cancel">{t("search.cancel")}</Button>}
+      </div>}
       {mode === "timbre" || mode === "transient" ? (
         <MetricsBody d={{ ...props.metrics, mode }} set={(d) => props.setMetrics({ ...d, mode })} scope={props.scope} />
       ) : null}

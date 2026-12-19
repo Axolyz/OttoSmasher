@@ -558,6 +558,7 @@ def pronounce(core, phones, **opts):
     path = core.jobs.jobs_dir / job
     path.mkdir(parents=True, exist_ok=True)
     result = run(params, SimpleNamespace(job_dir=path, progress=lambda *args: None))
+    core.search._adopt_pronunciation(dict(core.conn.execute("SELECT * FROM job WHERE id=?", (job,)).fetchone()), result)
     core.conn.execute("UPDATE job SET status='succeeded',result=? WHERE id=?", (json.dumps(result), job))
     return job, invoke("Results", jobId=job)["rows"]
 
@@ -1027,3 +1028,46 @@ def test_snapshot_copy_keeps_recut_donors_and_rejects_stale_or_broken_anchors(co
                       (cell["id"],))
     bad = core.dispatch(dict(id=1, m="voiceLibrary.audition", p=ref | dict(takeId=source["id"])))
     assert bad["e"]["args"]["reason"] == "anchor"
+
+
+def test_fixed_pronunciation_groups_replay_and_invalidation(core):
+    seq = [(label, i*.08, (i+1)*.08) for i, label in enumerate("sakanaka")]
+    sid = seed(core, 1., seq, pitch=60)
+    scope = dict(sampleIds=[sid])
+    pronounce(core, "a", scope=scope)
+    assert not core.search.results()
+    job, rows = pronounce(core, "a k a", scope=scope, saveResult=True)
+    header, = core.search.results()
+    assert header["kind"] == "pronunciation"
+    assert header["query"]["phones"] == "a k a" and header["query"]["scope"] == scope
+    assert header["stats"]["hits"] == 2 and header["stats"]["samples"] == 1
+    rid = header["id"]
+    assert json.loads(core.conn.execute("SELECT result FROM job WHERE id=?", (job,)).fetchone()[0])["resultId"] == rid
+    row, = core.search.page(rid)["rows"]
+    assert row["state"] == "ok" and row["sampleId"] == sid
+    assert [h["pronunciation"] for h in row["hits"]] == rows[0]["hits"]
+    assert core.hits.resolve(rid, 0, 1)["start"] == rows[0]["hits"][1]["cuts"][0]["start"]
+    assert not core.search.page(rid, 1)["rows"]
+    core.conn.execute("UPDATE sample SET starred=1 WHERE id=?", (sid,))
+    assert core.search.page(rid)["rows"][0]["state"] == "ok"
+    core.conn.execute("UPDATE sample SET start=start+0.01 WHERE id=?", (sid,))
+    assert core.search.page(rid)["rows"][0]["state"] == "changed"
+    assert not core.dispatch({"id": 1, "m": "hits.resolve", "p": dict(resultId=rid, rank=0, index=0)})["ok"]
+    core.search.close(rid)
+    assert not core.search.results()
+    pronounce(core, "z z z", scope=scope, saveResult=True)
+    assert core.search.results()[0]["stats"]["samples"] == 0
+
+
+def test_fixed_pronunciation_stale_after_disabling_alignment(core):
+    sid = seed(core, 1., [("k", 0, .1), ("a", .1, .45)], pitch=60)
+    job, _ = pronounce(core, "k a", scope={"sampleIds": [sid]}, saveResult=True)
+    rid = core.search.results()[0]["id"]
+    # An open result remains usable without the original task file.
+    (core.jobs.jobs_dir / job / RESULT_DB).unlink()
+    assert core.hits.resolve(rid, 0, 0)["start"] == 1.
+    group = core.speech.groups(core.aid, 1, 1.45)[0]
+    core.speech.archive(group["unitId"], group["version"])
+    assert core.search.page(rid)["rows"][0]["state"] == "stale"
+    failed = core.dispatch({"id": 1, "m": "hits.resolve", "p": dict(resultId=rid, rank=0, index=0)})
+    assert failed["e"]["code"] == "hit-stale"

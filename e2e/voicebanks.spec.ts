@@ -142,10 +142,28 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await goalNote.fill("57");
     await expect(sorts.getByText("目标匹配")).toHaveAttribute("aria-checked", "true");
     await page.getByTestId("pron-find").click();
-    await page.getByTestId("pron-sample").first().getByRole("button").first().click({ timeout: 12000 });
+    await expect(page.getByTestId("result-tab")).toContainText("k a", { timeout: 12000 });
+    await expect(page.getByTestId("composer")).toHaveCount(0);
+    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await page.getByTestId("sample-row").first().click();
+    await expect(page.getByTestId("hit-chips")).toBeVisible();
     await expect(page.getByTestId("pron-hit").first()).toContainText("A3");
     await expect(page.getByTestId("pron-hit").first()).toContainText("稳定段");
-    await page.getByTestId("composer-close").click();
+    const range = page.getByTestId("stage-play-range");
+    await expect(range).toHaveAttribute("data-start", "1.05");
+    await page.getByTestId("pron-cut").getByRole("button").click();
+    await page.getByRole("option", { name: "原句" }).click();
+    await expect(range).toHaveAttribute("data-start", "1");
+    await expect(range).toHaveAttribute("data-end", "2.5");
+    await page.getByTestId("tab-browse").click();
+    await expect(page.getByTestId("pron-hit")).toHaveCount(0);
+    await page.getByTestId("result-tab").click();
+    await page.getByTestId("hit").first().click();
+    await expect(page.getByTestId("pron-hit")).toContainText("A3");
+    await page.getByTestId("search-again").click();
+    await expect(page.getByTestId("result-tab")).toHaveCount(2);
+    await page.getByTestId("result-tab").first().getByTestId("tab-close").click();
+    await expect(page.getByTestId("result-tab")).toHaveCount(1);
     await page.getByTestId("nav-voices").click();
     await page.getByTestId("voice-library-new").click();
     await page.getByTestId("voice-library-name").fill("Japanese materials");
@@ -453,6 +471,11 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
 
   const reopened = await launch({ workspace });
   try {
+    await reopened.page.getByTestId("nav-library").click();
+    await expect(reopened.page.getByTestId("result-tab")).toContainText("k a");
+    await reopened.page.getByTestId("result-tab").click();
+    await reopened.page.getByTestId("hit").first().click();
+    await expect(reopened.page.getByTestId("pron-hit")).toContainText("A3");
     await reopened.page.getByTestId("nav-tools").click();
     await expect(reopened.page.getByTestId("voicebank-project-title")).toHaveText("Japanese corpus");
     await reopened.page.getByTestId("nav-voices").click();

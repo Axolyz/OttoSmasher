@@ -531,7 +531,7 @@ class Core:
         r("metrics.prepare", "job", T.MetricsPrepareParams, T.JobSummary,
           "Queue a job that measures missing F0 and computes the single-sound metrics for a scope.",
           lambda p: self.acoustic.prepare(p.get("scope")))
-        r("search.pronunciation", "job", T.PronunciationParams, T.JobSummary, "Find contiguous phones using per-phone bounds. Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
+        r("search.pronunciation", "job", T.PronunciationParams, T.JobSummary, "Find contiguous phones using per-phone bounds. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
           lambda p: self.voice_library.pronunciation(p))
         r("search.pronunciationResults", "read", T.PronunciationPageParams, T.PronunciationPage, "Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are asset-local seconds.",
           lambda p: self.voice_library.pronunciation_results(p))

@@ -16,6 +16,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ from ..algo import pitch_search as ps
 from ..algo import speech_search as ss
 from ..domain.mapping import Mapping
 from ..models import f0store
-from ..store.db import transaction
+from ..store.db import connect, transaction
 from ..store.workspace import Workspace
 
 log = logging.getLogger(__name__)
@@ -35,7 +36,7 @@ from .clock import new_id, now_iso
 from .edits import dumps, loads
 from .errors import CoreError
 from .probes import record_probes
-from .search_index import SpeechIndex, asset_identities, pitch_coverage
+from .search_index import SpeechIndex, asset_identities, pitch_coverage, speech_keys
 from .search_worker import SearchPool, pitch_shard, shards_of, speech_shard
 
 MODES = ("speech", "pitch", "pitchSources")
@@ -65,6 +66,7 @@ class SearchService:
         self.candidate_revision = 0
         self._active: dict[str, dict[str, Any]] = {}
         self._done: dict[str, dict[str, Any]] = {}
+        jobs.adopters["search.pronunciation"] = self._adopt_pronunciation
         jobs.adopters["search.index"] = self._adopt_index
         jobs.adopters["f0.measure"] = self._adopt_f0
 
@@ -299,6 +301,36 @@ class SearchService:
                               [(sid, None, snaps.get(sid, {}), hs) for _, sid, hs in groups])
         return rid, stats
 
+    def _adopt_pronunciation(self, job: dict[str, Any], result: dict[str, Any]) -> None:
+        """Freeze library hits independently of the role/CLI task files."""
+        from .voice_library_search import RESULT_DB
+
+        params = loads(job["params"])
+        query = params.get("fixedQuery")
+        if not query:
+            return
+        members = []
+        count = 0
+        with closing(connect(self.jobs.jobs_dir / job["id"] / RESULT_DB, readonly=True)) as db:
+            # Same bucket and within-bucket order as search.pronunciationResults.
+            for (sid,) in db.execute("SELECT bucket FROM hit GROUP BY bucket ORDER BY min(rank),bucket"):
+                hits = []
+                for (data,) in db.execute("SELECT data FROM hit WHERE bucket=? ORDER BY rank,id", (sid,)):
+                    record = loads(data)
+                    hit = record["hit"]
+                    whole = hit["cuts"][0]
+                    hits.append(dict(start=whole["start"], end=whole["end"], score=record["score"], pronunciation=hit))
+                count += len(hits)
+                raw = record["raw"]
+                snap = dict(assetId=hit["assetId"], start=raw["contextStart"],
+                            end=raw["contextEnd"], analysis=raw["indexKey"])
+                members.append((sid, None, snap, hits))
+        cov = result["coverage"]
+        stats = dict(total=cov["included"], searched=cov["included"]-cov["unavailable"]-cov["changed"],
+                     noAnalysis=cov["unavailable"], stale=cov["changed"], samples=len(members), hits=count,
+                     ms=result["ms"], windows=0, noEvidence=0, unknownBounds=0, bpm=None, truncated=False)
+        result["resultId"] = self._write_set("pronunciation", query, params["scope"], {}, stats, members)
+
     def _speech_snapshots(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         """成员的绑定快照：资产与范围 + 读到的句与版本（units.reads_sql）。"""
         out: dict[str, dict[str, Any]] = {}
@@ -514,7 +546,14 @@ class SearchService:
         ).fetchall()
         sids = [m["sample_id"] for m in rows if m["sample_id"]]
         cur = self.samples.rows_by_id(sids)
-        now = self._speech_snapshots(sids) if r["kind"] == "speech" else self._pitch_snapshots([s for s in sids if s in cur])
+        if r["kind"] == "pronunciation":
+            keys = speech_keys(self.conn, sids, full_range=True)
+            now = {sid: dict(assetId=cur[sid]["asset_id"], start=cur[sid]["start"], end=cur[sid]["end"],
+                             analysis=key[0]) for sid, key in keys.items() if sid in cur}
+        elif r["kind"] == "speech":
+            now = self._speech_snapshots(sids)
+        else:
+            now = self._pitch_snapshots([s for s in sids if s in cur])
         out = []
         for m in rows:
             snap = loads(m["binding_snapshot"])
@@ -526,7 +565,7 @@ class SearchService:
                     state = "stale" if snap.get("subtitleCandidate") else "deleted"
                 elif n is None or (n["assetId"], n["start"], n["end"]) != (snap.get("assetId"), snap.get("start"), snap.get("end")):
                     state = "changed"
-                elif (r["kind"] == "speech" and n.get("analysis") != snap.get("analysis")) or (r["kind"] == "pitch" and n.get("f0") != snap.get("f0")):
+                elif (r["kind"] in ("speech", "pronunciation") and n.get("analysis") != snap.get("analysis")) or (r["kind"] == "pitch" and n.get("f0") != snap.get("f0")):
                     state = "stale"
             else:
                 a = self.conn.execute(
