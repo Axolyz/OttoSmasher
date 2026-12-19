@@ -1,7 +1,7 @@
 # OttoSmasher for agents: overview
 
 OttoSmasher is a desktop app for otomad material. It registers videos and audio ("sources"), imports subtitles, separates vocals,
-analyses Japanese speech (phonemes, pitch, rhythm), keeps a tagged library of **samples**, searches them by rhythm or pitch, and exports
+analyses Japanese speech (phonemes, pitch, rhythm), keeps a tagged library of **samples**, searches them by pronunciation, rhythm or pitch, and exports
 WAV, video clips and REAPER items.
 
 You drive the **running app** with the command line `otto`, which uses the same commands as the app's own interface. Everything you do shows up in the app.
@@ -10,7 +10,7 @@ Edits to the data can be undone there; newly created samples, sources and tracks
 ## What the app does and what you do
 
 The app does the deterministic work: storing data, separation, alignment and analysis, search, beat-fitting, export.
-Judgement is yours: how to clean messy subtitles, which lines "talk about games", where the OP is without subtitles, who is speaking in a clip.
+Follow the user's intent and the choices they delegate to you. For instance, they may ask you to clean messy subtitles, find lines about games or identify a speaker. Treat the examples in bundled skills as suggestions for their task.
 Read the data, decide with your own reasoning and tools, and write the conclusions back as tags, segments, OP/ED or default tracks (topic `combine`).
 When a rule or automatic detection in the app falls short, do not wait for the app to change: decide yourself and write the result back.
 
@@ -57,7 +57,7 @@ Follow `otto guide audio`. Prefer native listening and verify with a short real 
 
 ### Agree on scope and precision
 
-Read `otto guide workflow` and the relevant skill before planning judgement work. Follow existing user requirements; if precision is open, ask once for quick / standard / fine and explain the difference for this task. Keep a short record of decisions and remaining work. `sources.prep` shows preparation state. Resume library caption listening with `subtitleQuality.scan` and keep unresolved judgements with the task.
+Read `otto guide workflow` and the relevant skill before planning judgement work. Use the user's instructions and preferences. If the task is small and clear, go ahead. Ask about precision only if an unresolved choice materially changes the scope, time, cost or amount of data written. Keep a short record of decisions and remaining work. `sources.prep` shows preparation state. Resume library caption listening with `subtitleQuality.scan` and keep unresolved judgements with the task.
 
 ### Output and exit codes
 

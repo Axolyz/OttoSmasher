@@ -1,6 +1,6 @@
 ---
 name: picking-instruments
-description: "Pick drum, lead, bass, chord and other instrument samples from OttoSmasher material; compare timbres against MIDI, reference audio or musical roles, and prepare candidates and auditions. Use for single sounds and timbre matching; use picking-lines for semantic rap selection, and app commands directly for named exports."
+description: "Pick drum, lead, bass, chord and other instrument samples from OttoSmasher material; compare timbres against MIDI, reference audio or musical roles, and prepare candidates and auditions. Use for single sounds and timbre matching; use picking-lines to find dialogue by meaning, and app commands directly for named exports."
 ---
 
 # Pick instrument samples
@@ -11,17 +11,17 @@ Read `otto guide workflow` and carry forward the agreed scope, precision and pre
 
 ## User options and precision
 
-Look for answers in the project, reference and existing conventions first. Ask only about unresolved choices that affect selection. These are common options, not a questionnaire to run in full.
+Follow the user's request, project and references. The author has tried the approaches below. Use them as needed. If the user wants a few alternatives to hear, start picking.
 
 | Option | How to decide |
 |---|---|
 | Source scope | Works, episodes and characters; whether voices, effects and songs are eligible. Keep the sources the user has chosen |
 | Matching target | With MIDI, match parts, registers and durations; with reference audio, compare timbre and function; a musical role alone is enough to start with representative sounds |
-| Timbre direction | Resemblance to the reference instrument, recognizability of the source character, or a balance. Without a preference, balance both and retain distinct alternatives |
-| Processing | Follow the project. Otherwise start with varispeed and short attack/release fades, trying loops when sustain is insufficient. Choose duration-preserving pitch shift, flattening or distortion as needed |
-| Candidates and delivery | A standard pass can start with about three distinct candidates per role, original cuts, reasons and matching auditions; adjust the count. Library entries, exports and an audition page follow the requested deliverable |
+| Timbre direction | Compare resemblance to the reference instrument or how recognizable the source character is. If the user leaves this open, you can offer contrasting sounds |
+| Processing | Choose techniques and their order to suit the material and purpose. Options include varispeed, fades, loops, duration-preserving pitch shift, flattening and distortion |
+| Candidates and delivery | Follow the requested quantity and format. To compare timbres, for example, render the same phrase with different samples and include the original cuts and a short comparison |
 
-If precision is unspecified and no applicable preference exists, ask once and explain the difference:
+When a precision level is agreed, use it to plan auditions and checks.
 
 | Level | What to do |
 |---|---|

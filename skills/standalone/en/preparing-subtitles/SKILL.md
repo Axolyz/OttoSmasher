@@ -41,4 +41,4 @@ Whisper misses high-pitched exclamations and crowd chanting, and a prompt with c
 
 ## Precision and completion
 
-Follow the user's scope and precision. If unspecified, ask once for quick / standard / fine and explain the difference for this task. Fine includes full-scope screening, review of every suspicious boundary/turn and samples of other scenes; every-line review can be added. Choose methods for the material and keep notes on decisions and remaining cases.
+Follow the user's scope and precision. If the task is small and clear, go ahead. Ask about quick, standard or fine review only when an unresolved choice would materially change scope, time, cost or the amount of text rewritten. Fine includes full-scope screening, review of every suspicious boundary/turn and samples of other scenes; every-line review can be added. Choose methods for the material and keep notes on decisions and remaining cases.

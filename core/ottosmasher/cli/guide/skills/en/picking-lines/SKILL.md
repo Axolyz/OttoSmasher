@@ -1,6 +1,6 @@
 ---
 name: picking-lines
-description: "Find dialogue by meaning, character, delivery or emotion across an OttoSmasher library and curate reusable samples. Use for semantic searches, rap selection and expressive voice requests; exporting named samples can use app commands directly."
+description: "Find dialogue by meaning, character, delivery or emotion across an OttoSmasher library and curate reusable samples. Use for semantic searches and expressive voice requests; exporting named samples can use app commands directly."
 ---
 
 # Pick dialogue
@@ -11,7 +11,7 @@ Choose scope and precision with otto guide workflow. Follow the user's requireme
 
 ## Scope and precision
 
-If there is no explicit precision or applicable preference, ask once: **quick** gives a small initial selection, **standard** broadens the search and compares representative candidates, and **fine** repeats the search and reviews all agreed candidates. Explain the added effort and let the user choose the scope.
+If the user wants a few examples, start searching and expand as needed. When a level is agreed, **quick** gives a small initial selection, **standard** broadens the search and compares representative candidates, and **fine** repeats the search and reviews all agreed candidates.
 
 ## Find candidates
 

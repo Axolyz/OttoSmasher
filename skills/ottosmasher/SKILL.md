@@ -26,4 +26,4 @@ For judgement tasks, use `otto guide workflow` to choose scope and precision, th
 
 ## Precision for judgement tasks
 
-If the user has not specified precision and no applicable preference exists, ask once for **quick / standard / fine** (快速／标准／精细): a usable first pass, broader screening with focused review, or review of every suspicious case/candidate with samples of the rest. Explain the difference for the task; details are in `otto guide workflow`.
+Follow the user's instructions and existing preferences. If the task is small and clear, go ahead. Ask about precision only when the choice would materially change scope, time, cost or library writes and the user has left it open. See `otto guide workflow`.
