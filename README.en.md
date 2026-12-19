@@ -97,13 +97,15 @@ If a quick “えっ” never made it into the subtitles, select it and align it
 
 ### Pronunciation search
 
-Search for `sh i` to find 「し」 or `d a k a r a` for a whole phrase. Set conditions per phoneme and bring matches close to your preferred duration and pitch to the top.
+Run Japanese speech analysis on material in your library, including subtitle candidates. In the library, open the ▾ menu next to the search button above the sample list and choose **Pronunciation**. Separate phonemes with spaces. Search for `sh i` to find 「し」 or `d a k a r a` for a whole phrase. Set conditions per phoneme and bring matches close to your preferred duration and pitch to the top.
 
 ### Voice Typecase
 
-Keep sounds by character and pronunciation. Save several takes of the same sound, each with its own trim points, preutterance and fixed region. You can also splice takes and export a UTAU voicebank.
+Pick a cell in the [pronunciation grid](docs/user/how-to.md#制作日语声库) to search a character’s samples for that sound. You can also search all the unsearched cells at once. Audition the matches, listen to the original lines and keep several takes of the same sound or transition.
 
-This feature is experimental. If you make music with voice samples, I’d love to hear how you work.
+![Pronunciation grid, takes of ka and waveform editor](docs/images/voice-typecase-en.webp)
+
+Each take has its own trim points, preutterance and fixed region. You can also splice takes and export a UTAU voicebank. This feature is experimental. If you make music with voice samples, I’d love to hear how you work.
 
 ### Beat-fit
 
