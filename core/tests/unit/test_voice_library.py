@@ -509,6 +509,55 @@ def test_utau_rejects_missing_takes_bad_names_and_stale_versions(core):
     assert not attempt(name="🎤")["ok"]
 
 
+def test_single_wav_export_cuts_reuse_and_reject_stale_selections(core):
+    rid = role(core, [seed(core, 1, [("k", 0, .1), ("a", .1, .35)], pitch=60)])
+    key = "k.a"
+    job = search(core, rid, keys=[key])
+    raw = results(core, rid, job, key)["items"][0]
+    ref = dict(roleId=rid, key=key, candidate=dict(jobId=job, candidateId=raw["id"]))
+    def export(recording):
+        return call(core, "exportWav", recording=recording)
+    draft = ref | dict(marks=dict(end=1.3))
+    out = export(draft)
+    path = Path(out["path"])
+    assert path.name.startswith("ka_Character_300ms__")
+    assert Path(export(ref)["path"]).name.startswith("ka_Character_C4_350ms__")
+    assert wavfile.info(path) == (16000, 1, 24, 4800)
+    assert export(draft) == out | dict(reused=True)
+    assert export(ref)["path"] != out["path"]
+    assert not get(core, rid, key)["takes"]
+    refreshed = search(core, rid, keys=[key])
+    stale = core.dispatch({"id": 1, "m": "voiceLibrary.exportWav", "p": {"recording": ref}})
+    assert not stale["ok"] and stale["e"]["code"] == "voice-library-stale"
+    ref["candidate"]["jobId"] = refreshed
+    assert export(ref)["reused"]
+    take = edit(core, rid, key, "adopt", candidate=ref["candidate"])["takes"][0]
+    saved = dict(roleId=rid, key=key, takeId=take["id"], revision=take["revision"])
+    region = saved | dict(marks=dict(start=1.2, onset=1.2, fixed=1.2, end=1.3))
+    assert wavfile.info(Path(export(region)["path"]))[-1] == 1600
+    assert get(core, rid, key)["takes"][0] == take
+    for bad in (ref, saved | dict(revision=0), saved | dict(mode="context")):
+        assert not core.dispatch({"id": 1, "m": "voiceLibrary.exportWav", "p": {"recording": bad}})["ok"]
+
+
+def test_mix_wav_is_persistent_and_matches_preview(core):
+    rid = role(core)
+    pair = ni_pair(core, rid)
+    ref = dict(roleId=rid, key="n.i", parts=pair)
+    plan = call(core, "audition", **ref)["render"]
+    out = call(core, "exportWav", recording=ref)
+    path = Path(out["path"])
+    assert path.is_relative_to(core.ws.library / "Exports")
+    preview = core.rhythm.render_dir / (plan["key"] + ".wav")
+    assert path.read_bytes() == preview.read_bytes()
+    preview.unlink()
+    assert call(core, "exportWav", recording=ref) == out | dict(reused=True)
+    assert call(core, "exportWav", recording=ref | dict(parts=[pair[0], pair[1] | dict(gainDb=-3)]))["path"] != str(path)
+    path.write_bytes(b"external")
+    error = core.dispatch({"id": 1, "m": "voiceLibrary.exportWav", "p": {"recording": ref}})
+    assert not error["ok"] and path.read_bytes() == b"external"
+
+
 def test_hifi_clip_and_native_takes(core, monkeypatch):
     sid = seed(core, 1, [("i", 0, .1), ("k", .1, .15), ("a", .15, .35)], pitch=60)
     rid = role(core, [sid])

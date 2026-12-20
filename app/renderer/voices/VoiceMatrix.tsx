@@ -2,6 +2,7 @@ import type { VoiceLibraryCount, VoiceLibraryGridRow, VoiceLibraryOverview } fro
 import { Tip } from "../components/Overlay";
 import { Button } from "../components/Button";
 import { t } from "../i18n";
+import { DragSurface, useVoiceDrag } from "./VoiceDrag";
 import { label } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
@@ -19,6 +20,8 @@ function status(item?: VoiceLibraryCount) {
 export function CellButton({ overview, item, cell, selected, onPress }: {
   overview: VoiceLibraryOverview; item?: VoiceLibraryCount; cell: string; selected: boolean; onPress: () => void;
 }) {
+  const drags = useVoiceDrag();
+  const pick = drags.picks[cell];
   const state = status(item);
   const pending = overview.pending.includes(cell);
   const empty = state === "missing" && overview.searched.includes(cell);
@@ -26,12 +29,15 @@ export function CellButton({ overview, item, cell, selected, onPress }: {
   const title = detail + " · " + t("voices.matrixCounts", {
     sound: label(cell), retained: (item?.raw ?? 0) + (item?.assembled ?? 0), candidates: item?.suggestions ?? 0,
   });
-  return <Tip content={title}>
-    <Button onPress={onPress} variant={selected ? "primary" : "flat"} size="sm" aria-pressed={selected}
-      aria-label={`${label(cell)}, ${detail}`} data-empty={empty} aria-busy={pending} data-status={state} data-testid={`voice-cell-${cell}`}>
-      <span data-user-data>{label(cell.split(">").at(-1)!)}</span>
-    </Button>
-  </Tip>;
+  const tip = pick ? t("voices.matrixDrag", { name: pick.name }) : t("voices.matrixPick");
+  return <DragSurface prepare={pick ? drags.prepare(pick.recording, pick) : undefined}>
+    <Tip content={<>{title}<br />{tip}</>}>
+      <Button onPress={onPress} variant={selected ? "primary" : "flat"} size="sm" aria-pressed={selected}
+        aria-label={`${label(cell)}, ${detail}, ${tip}`} data-draggable={!!pick} data-empty={empty} aria-busy={pending} data-status={state} data-testid={`voice-cell-${cell}`}>
+        <span data-user-data>{label(cell.split(">").at(-1)!)}</span>
+      </Button>
+    </Tip>
+  </DragSurface>;
 }
 
 export function VoiceMatrix({ overview, selected, select }: {

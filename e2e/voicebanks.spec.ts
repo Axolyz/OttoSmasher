@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -530,6 +530,92 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
   }
 });
 
+async function captureVoiceDrags(app: Launched["app"], page: Page) {
+  await app.evaluate(({ BrowserWindow, shell }) => {
+    const g = globalThis as unknown as { files: string[][]; revealed: string[] };
+    g.files = [];
+    g.revealed = [];
+    shell.showItemInFolder = (path) => { g.revealed.push(path); };
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.startDrag = (item) => { g.files.push(item.files ?? [item.file]); };
+    }
+  });
+  const files = () => app.evaluate(() => (globalThis as unknown as { files: string[][] }).files);
+  const revealed = () => app.evaluate(() => (globalThis as unknown as { revealed: string[] }).revealed);
+  const drag = async (target: ReturnType<Page["getByTestId"]>, alt = false) => {
+    await expect(target).toBeEnabled();
+    await target.scrollIntoViewIfNeeded();
+    const count = (await files()).length;
+    const box = (await target.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    if (alt) await page.keyboard.down("Alt");
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 8, y, { steps: 3 });
+    await expect.poll(async () => (await files()).length).toBe(count + 1);
+    await page.mouse.up();
+    if (alt) await page.keyboard.up("Alt");
+    const paths = (await files())[count]!;
+    expect(paths).toHaveLength(1);
+    expect(existsSync(paths[0]!)).toBe(true);
+    return paths[0]!;
+  };
+  return { drag, revealed };
+}
+
+test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件", async () => {
+  const { page, app } = await launch({ workspace: reviewWorkspace() });
+  try {
+    const { drag, revealed } = await captureVoiceDrags(app, page);
+    await page.getByTestId("nav-voices").click();
+    await page.getByTestId("voice-library-new").click();
+    await page.getByTestId("voice-library-name").fill("Drag");
+    await page.getByTestId("voice-library-create").click();
+    const ka = page.getByTestId("voice-cell-k.a");
+    await ka.click();
+    await page.getByTestId("voice-library-search").click();
+    const row = page.getByTestId("voice-library-take").first();
+    await expect(row).toBeVisible({ timeout: 12000 });
+    await expect(ka).toHaveAttribute("data-draggable", "false");
+    await row.click();
+    await expect(ka).toHaveAttribute("data-draggable", "true");
+    const handle = page.getByTestId("voice-row-drag").first();
+    const original = await drag(handle);
+    expect(original).toContain("ka_Drag_A3_1250ms");
+    expect(await drag(row, true)).toBe(original);
+    const wave = page.getByTestId("voice-library-wave");
+    await wave.getByRole("button", { name: "精确调整（资产秒）" }).click();
+    const end = wave.getByRole("textbox", { name: "切出", exact: true });
+    await end.fill("2");
+    await end.press("Enter");
+    const cut = await drag(page.getByTestId("voice-cut-drag"));
+    expect(cut).toContain("ka_Drag_950ms");
+    expect(await drag(wave.getByTestId("timeline"), true)).toBe(cut);
+    expect(await drag(handle)).toBe(cut);
+    expect(await drag(ka)).toBe(cut);
+    expect(await revealed()).toEqual([]);
+    await handle.click();
+    await expect.poll(revealed).toEqual([cut]);
+    await page.getByTestId("voice-cell-i").click();
+    expect(await drag(ka)).toBe(cut);
+    await expect(page.getByTestId("voice-library-current")).toHaveText("i");
+    await ka.click();
+    await page.getByTestId("voice-library-save-take").click();
+    await expect(ka).toHaveAttribute("data-status", "raw");
+    await page.getByTestId("voice-pick").first().click();
+    expect(await drag(handle)).toBe(cut);
+    await expect(page.getByTestId("voice-copy")).toBeEnabled();
+    await page.getByTestId("voice-cell-i").click();
+    expect(await drag(ka)).toBe(cut);
+    await expect(page.getByTestId("voice-library-current")).toHaveText("i");
+    await page.getByTestId("page-voices").getByRole("button", { name: "角色列表" }).click();
+    await page.getByTestId("voice-library-open").click();
+    expect(await drag(ka)).toBe(cut);
+  } finally {
+    await app.close();
+  }
+});
+
 test("活字声库连续试听跨过加载边界，键盘保留和排除后接着听", async () => {
   const workspace = join(mkdtempSync(join(tmpdir(), "otto-takes-")), "takes");
   execFileSync(python, ["-c", seed, workspace, "many"], { timeout: 30_000 });
@@ -660,6 +746,7 @@ test("活字声库从 ni 取头、跨格换 i、循环第二处接缝并重开�
   const { app, page } = launched;
   const otto = cli(launched);
   try {
+    const { drag } = await captureVoiceDrags(app, page);
     const role = await otto("voiceLibrary.create", { name: "Regions" });
     const source = (await otto("sources.list"))[0]!;
     const asset = (await otto("assets.listForSource", { sourceId: source.id }))[0]!;
@@ -683,6 +770,7 @@ test("活字声库从 ni 取头、跨格换 i、循环第二处接缝并重开�
       await field.fill(end);
       await field.press("Enter");
       await page.getByText("单听区间", { exact: true }).click();
+      if (use === "head") expect(await drag(page.getByTestId("voice-region-drag"))).toContain("字头_234ms");
       await page.getByTestId("voice-library-save-take").click();
       await expect(page.getByTestId("voice-add-" + use)).toBeHidden();
     };
@@ -710,6 +798,7 @@ test("活字声库从 ni 取头、跨格换 i、循环第二处接缝并重开�
     await expect(mix).toContainText("54.0 ms");
     const play = page.getByTestId("voice-library-play-assembly");
     const save = page.getByTestId("voice-library-save-assembly");
+    expect(await drag(page.getByTestId("voice-mix-drag"))).toContain("ni_Regions_拼合");
     await play.click();
     await expect(save).toBeEnabled();
     await donors.filter({ hasText: "mi" }).click();

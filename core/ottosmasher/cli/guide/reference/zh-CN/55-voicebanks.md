@@ -13,6 +13,7 @@
 | 搜索 | 用 `voiceLibrary.search` 加 `--wait`。只传角色 ID 补搜未搜发音，传 `mode: "transitions"` 补搜过渡。传 `keys` 单独重搜这些格子。`batch: "initialize"` 跳过已成功或在搜的格，`batch: "refresh"` 按已搜各格的原范围刷新并跳过在搜的格。用 “k.a” 表示 CV，用 `i>k.a` 表示 VCV。局部搜索可覆盖默认范围。素材人物可留空，范围可包含多个人物标签。提交时冻结实际采样与分析身份。 |
 | 读取匹配 | 用 `voiceLibrary.entry` 看录音。`current` 中的 `id` 指向本格当前结果，`pending` 是在途任务。`voiceLibrary.overview` 返回的 `searched` 含零命中。向 `voiceLibrary.results` 传 `roleId`、`key`、`jobId`、`offset` 和 `limit`。`items` 是本页，`count` 为符合条件的总数。默认目标元音至少 80 ms，时长优先。 |
 | 试听及保留 | 用 `voiceLibrary.audition` 指定录音、任务候选、手选范围或组件。原声的返回值可交给 `playback.resolveAsset`，拼合的缓存键可交给 `playback.resolveRender`。采用时带任务 ID 和候选 ID，手工加入时带采样或音轨的当前版本。所有切点和标记都是资产局部秒。 |
+| 导出单条 WAV | 用 `voiceLibrary.exportWav` 的 `recording` 传切片试听请求，例如 `{"recording":{"roleId":"ROLE","key":"k.a","takeId":"TAKE","revision":1}}`。可用当前候选、手选范围、已保存录音、已存区间或整条拼合。可选 `marks` 用资产局部秒。省略单听、接缝和波形参数。返回原速 24-bit WAV 持久路径、导出键和是否复用，不写入收藏。 |
 | 编辑 | 调 `voiceLibrary.edit` 时传格子的当前版本、操作和对应参数。返回值包含录音、修订和排除记录。用 `voiceLibrary.components` 找同角色的原声组件，拼合时指定组件格子、录音 ID 和修订，先试听接缝。 |
 | 撤销 | 用 `voiceLibrary.undo` 并带当前格子版本。编辑也进入统一编辑历史，可按会话撤回。版本冲突或撤销后重新读取该格。 |
 

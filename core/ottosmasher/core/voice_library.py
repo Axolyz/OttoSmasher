@@ -861,9 +861,9 @@ class VoiceLibrary:
             chosen.append((take, ref.get("adjustMs", 0)))
         return export(self, p["roleId"], p["key"], chosen)
 
-    def audition(self, p):
+    def _recording(self, p):
         role_id, key = p["roleId"], p["key"]
-        self._role(role_id)
+        role = self._role(role_id)
         if sum(bool(p.get(field)) for field in ("candidate", "manual", "parts", "takeId")) != 1:
             raise invalid("recording")
         raw, parts, timing = None, [], p.get("timing")
@@ -890,6 +890,58 @@ class VoiceLibrary:
             raise invalid("recording")
         if "regionId" in p and (not p.get("takeId") or "marks" in p):
             raise invalid("region")
+        return role, raw, parts, timing
+
+    def export_wav(self, p, exports):
+        from datetime import datetime
+        from ..algo.flatten import note_name
+        from ..domain.filename import portable, truncate_utf8
+        from .exports import export_keys, processing_label, track_label
+
+        ref = p["recording"]
+        if ref.get("mode", "cut") != "cut" or any(k in ref for k in ("solo", "seam", "waveform")):
+            raise invalid("recording")
+        role, raw, parts, timing = self._recording(ref)
+        words = p.get("words", {})
+        name = ref["key"].replace(".", "").replace(">", "-") + "_" + role["name"]
+        if raw:
+            if timing:
+                raise invalid("parts")
+            if candidate := ref.get("candidate"):
+                current = self._searches(role["id"], ref["key"])[0].get(ref["key"])
+                _, _, state = self._entry(role["id"], ref["key"])
+                if (not current or current["id"] != candidate["jobId"]
+                        or any(r["id"] == raw["id"] for r in state["excluded"])
+                        or any(t["raw"] and t["raw"]["id"] == raw["id"] for t in state["takes"])):
+                    raise CoreError("voice-library-stale", id=raw["id"])
+            # Name the actual cut with the same measurements as a saved edit.
+            raw = self._recut(ref["key"], raw, ref.get("marks", {}))
+            if raw.get("midi") is not None:
+                name += "_" + note_name(math.floor(raw["midi"] + .5))
+            if words.get("region"):
+                name += "_" + words["region"]
+            name += f"_{round(1000 * (raw['end'] - raw['start']))}ms"
+            asset = asset_store.get(self.conn, raw["assetId"])
+            out = exports.export_wav(raw["assetId"], raw["start"], raw["end"], content=name,
+                                     track=track_label(asset, words), processing=processing_label(asset, words))
+            return {k: out[k] for k in ("path", "reused", "key")}
+
+        if "marks" in ref:
+            raise invalid("markers")
+        mix = self._mix(parts)
+        mix.markers(parts, timing)
+        name += "_" + words.get("assembled", "mix") + f"_{round(1000 * len(mix.pcm) / mix.rate)}ms"
+        keys = export_keys(["voice-mix", 1, self._mix_key(parts), mix.rate], name)
+        if existing := exports.find_reusable(keys):
+            return dict(key=existing[0], path=existing[1], reused=True)
+        key = keys[0]
+        filename = truncate_utf8(portable(name), 100) + f"__{key[:12]}.wav"
+        target = self.ws.library / "Exports" / datetime.now().strftime("%Y-%m-%d") / filename
+        exports.write_wav(target, key, mix.pcm, mix.rate)
+        return dict(path=str(target), key=key, reused=False)
+
+    def audition(self, p):
+        _, raw, parts, timing = self._recording(p)
         mode = p.get("mode", "cut")
         if raw:
             if timing or "seam" in p or "solo" in p:
@@ -908,6 +960,11 @@ class VoiceLibrary:
             return {"audio": {"assetId": raw["assetId"], "start": start, "end": end}, "render": None}
         return {"audio": None, "render": self._render(parts, timing, p)}
 
+    @staticmethod
+    def _mix_key(parts):
+        return _digest([(p["raw"]["assetId"], p["raw"].get("soundKey"), p["raw"]["assetVersion"],
+                         p["raw"]["start"], p["raw"]["end"], p.get("gainDb", 0), p.get("joinMs", 0)) for p in parts])
+
     def _mix(self, parts):
         from ..media.voice_mix import mix_parts
 
@@ -915,8 +972,7 @@ class VoiceLibrary:
         # even on a hit. Changing only the beat never requires another decode.
         for part in parts:
             self._validate_raw(part["raw"], media=True, retained=True)
-        key = _digest([(p["raw"]["assetId"], p["raw"].get("soundKey"), p["raw"]["assetVersion"],
-                        p["raw"]["start"], p["raw"]["end"], p.get("gainDb", 0), p.get("joinMs", 0)) for p in parts])
+        key = self._mix_key(parts)
         if self._last_mix is not None and key == self._last_mix[0]:
             return self._last_mix[1]
 

@@ -14,6 +14,7 @@ import { useApp } from "../state/store";
 import type { CandidateSettings } from "./CandidateFilters";
 import { PeopleField, ScopeFields } from "./ScopeFields";
 import { CellButton, MatrixLegend, VoiceMatrix } from "./VoiceMatrix";
+import { VoiceDragContext, useVoiceDrags } from "./VoiceDrag";
 import { VoiceCell } from "./VoiceCell";
 import { label, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
@@ -145,6 +146,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const key = view === "pronunciations" ? pronunciation : transition;
   const role = overview?.role;
   const rolePage = `voiceLibrary.${id}`;
+  const drags = useVoiceDrags(rolePage);
   const filterScope = `main:${view}`;
   const settings = filters[filterScope] ?? emptySettings;
   const changeFilters = (value: CandidateSettings) => setFilters((previous) => ({ ...previous, [filterScope]: value }));
@@ -160,6 +162,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     let current = true;
     void call("ui.get", { page: rolePage }).then((state) => {
       if (!current) return;
+      drags.restore(state);
       setFolded(state.matrixFolded === true);
       if (state.view === "transitions") setView("transitions");
       if (typeof state.pronunciation === "string") setPronunciation(state.pronunciation);
@@ -225,7 +228,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   };
   const showTop = () => content.current?.scrollTo({ top: 0 });
   const foldTitle = t(folded ? "voices.expandGrid" : "voices.collapseGrid");
-  return <div className={s.workbench}>
+  return <VoiceDragContext.Provider value={drags}><div className={s.workbench}>
     <header className={s.matrixBar} data-testid="voice-matrix-tools">
       <div className={s.actions}>
         <Button size="sm" variant="flat" icon={<ArrowLeft />} onPress={close}>{t("voices.back")}</Button>
@@ -302,5 +305,5 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
       <VoiceCell autoListen={autoListen} setAutoListen={setAutoListen} key={key} role={role} cell={key} refresh={refresh} settings={settings} changeFilters={changeFilters}
         legend={!folded && <MatrixLegend entries={overview.entries} transitions={view === "transitions"} />} />
     </div>
-  </div>;
+  </div></VoiceDragContext.Provider>;
 }

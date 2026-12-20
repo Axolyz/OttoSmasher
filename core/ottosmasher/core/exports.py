@@ -149,7 +149,16 @@ class ExportService:
 
         pcm, out_sr = make(ref, a, b)
         assets_mod.check_media(media)  # 生成期间源文件变化 → 报错
-        target_dir.mkdir(parents=True, exist_ok=True)
+        self.write_wav(target, key, pcm, out_sr)
+        if manifest is not None:
+            d = self.ws.data / "Manifests"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{key[:24]}.json").write_text(dumps(manifest(str(target), key)), encoding="utf-8")
+        return {"path": str(target), "reused": False, "key": key, **handoff(str(target), key, len(pcm), out_sr)}
+
+    def write_wav(self, target: Path, key: str, pcm: Any, out_sr: int) -> None:
+        """Publish and register a persistent 24-bit WAV, including multi-source mixes."""
+        target.parent.mkdir(parents=True, exist_ok=True)
         staged = self.ws.staging / f"{new_id()}.wav"
         self.ws.staging.mkdir(parents=True, exist_ok=True)
         try:
@@ -162,11 +171,6 @@ class ExportService:
             "INSERT OR REPLACE INTO export_file(stable_key, path, kind, size, mtime_ns, sha256, created_at) VALUES (?, ?, 'wav', ?, ?, ?, ?)",
             (key, str(target), st.st_size, st.st_mtime_ns, _sha256(target), now_iso()),
         )
-        if manifest is not None:
-            d = self.ws.data / "Manifests"
-            d.mkdir(parents=True, exist_ok=True)
-            (d / f"{key[:24]}.json").write_text(dumps(manifest(str(target), key)), encoding="utf-8")
-        return {"path": str(target), "reused": False, "key": key, **handoff(str(target), key, len(pcm), out_sr)}
 
     def find_reusable(self, keys: list[str], directory: Path | None = None) -> tuple[str, str] | None:
         marks = ",".join("?" for _ in keys)

@@ -373,6 +373,8 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 拼合 `parts` 保存原格、原声 ID 与修订、可选区间快照、实际四点、增益及交叠。改配方或另存时，`snapshot` 可按同格已保存配方 ID、修订和段号取回旧组件，核对供体身份后复制实际切片，保留单层结构。重新选料检查当前原声修订。可选 `timing` 以零起段号和原声 ID 定位，分别对两点加毫秒偏移。缺省用末段，显式锚定失效则报错。成品秒为实际起始帧除以输出采样率，加组件内标记距切入的秒数，再加微调。共用 `media.voice_mix`，按实际重叠中点循环，预览波形用各段重采样和增益后的峰值。试听缓存区分独听段、接缝和整条，改拍点可复用 PCM，复用时仍检查音源。
 
+`voiceLibrary.exportWav` 与试听共用录音解析。原声按资产局部秒取切点，按保存修订的规则读已有音高，走 `ExportService.export_wav`。拼合以各源、范围、增益、交叠、输出采样率和名称确定复用键，整条 PCM 经 `ExportService.write_wav` 持久化到 `Library/Exports/<日期>`，不引用试听缓存。矩阵用角色页 `ui.*` 的 `drag.<格键>` 保存录音引用和草稿位置。拖动时冻结当前编辑器请求，跨格时读取匹配修订的草稿，Core 校验候选任务或收藏版本和音源。见 DECISIONS §6。
+
 `voiceLibrary.handoff` 核对发音格版本和选中录音修订。拼合复用试听的混音和落拍计算。按同一来源版本裁出可用音素，清单的 `savedBeat`、`savedFixed` 为原切片秒，`beat`、`fixed` 为补静音后的文件秒。临时微调改变吸附位置，固定区末端跟随原音频。输出到 `Library/Exports/HiFiShifter`，多 Take 只补静音，共用一个吸附偏移。Electron 复用 REAPERMedia 写入与回读校验，普通 REAPER 交接仍独立排列。
 
 `voiceLibrary.exportUtau` 直接冻结角色收藏、四点和各组件音源，复用 `media.voice_mix.mix_parts` 的单声道重采样、增益和交叠位置。拼合同时冻结落拍设置，任务按实际帧偏移解析两点。按显示拼写分组，首条使用原别名，其余从 2 起追加序号。任务在暂存目录写入 44.1 kHz PCM16 WAV、CP932 的 `character.txt` 与 `oto.ini`、UTF-8 的 `manifest.json`。OTO 用文件毫秒，偏移为 0，固定区与先行发音相对文件起点，负截止值表示保留整个切片。Core 成功复核音源后才将目录移入 `Library/Exports/UTAU`。重试使用原快照。

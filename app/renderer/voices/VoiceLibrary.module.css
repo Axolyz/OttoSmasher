@@ -185,3 +185,21 @@
 .donor { grid-column: 1 / -1; display: grid; gap: 3px; min-width: 0; }
 .donor strong { font-size: var(--fs-sm); font-weight: 550; }
 .part > .actions { margin-block: 6px; }
+
+.workbench [data-voice-drag] button { cursor: grab; }
+.workbench [data-voice-drag] button:active { cursor: grabbing; }
+.workbench button[data-draggable="true"] { position: relative; }
+.workbench button[data-draggable="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.grip, .drag { display: inline-flex; align-items: center; }
+.grip { opacity: .55; }
+.choice:hover .grip, .choice:focus-within .grip { opacity: 1; }
+.draftDot { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }

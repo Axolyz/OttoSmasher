@@ -100,7 +100,7 @@ Want a drawn-out 「し」? Search for `sh i` and set a minimum duration for `i`
 
 ### Voice Typecase
 
-Pick a cell in the [pronunciation grid](docs/user/how-to.md#活字声库) to search a character’s samples for that sound. You can also search all the unsearched cells at once. Audition the matches, listen to the original lines and keep several takes of the same sound or transition.
+Pick a cell in the [pronunciation grid](docs/user/how-to.md#活字声库) to search a character’s samples for that sound. You can also search all the unsearched cells at once. Audition the matches, listen to the original lines and keep several takes of the same sound or transition. Drag a WAV straight from a row, a waveform selection or a mix. Once you pick a take, you can also drag it from its grid cell.
 
 ![Pronunciation grid, takes of ka and waveform editor](docs/images/voice-typecase-en.webp)
 

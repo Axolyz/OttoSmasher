@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { VoiceLibraryEdit, VoiceRegion, VoiceRetainedParams } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Disclosure, Segmented } from "../components/Controls";
@@ -35,8 +36,8 @@ export function fitsRegion(r: VoiceRegion, v: Cut) {
     : r.start >= v.start && r.end <= v.end && (r.use !== "head" || (r.start <= v.onset && r.end > v.onset)));
 }
 
-export function VoiceRegions({ usage, cut, duration, active, select, change, play, cell, invalid }: {
-  usage: Usage; cut: Cut; duration: number; active?: VoiceRegion; select: (id?: string) => void;
+export function VoiceRegions({ drag, usage, cut, duration, active, select, change, play, cell, invalid }: {
+  drag: ReactNode; usage: Usage; cut: Cut; duration: number; active?: VoiceRegion; select: (id?: string) => void;
   change: (p: Usage) => void; play: (r: VoiceRegion, context: boolean) => void; cell: string; invalid: string[];
 }) {
   const regions = usage.regions ?? [];
@@ -84,6 +85,7 @@ export function VoiceRegions({ usage, cut, duration, active, select, change, pla
         {active.use === "head" && <small>{t("voices.headHelp")}</small>}
         <div className={s.actions}>
           <Button size="sm" isDisabled={active.end <= active.start} onPress={() => play(active, false)}>{t("voices.listenRegion")}</Button>
+          {drag}
           <Button size="sm" isDisabled={active.end <= active.start} onPress={() => play(active, true)}>{t("voices.listenContext")}</Button>
           <Button size="sm" variant="flat" onPress={() => {
             change({ regions: regions.filter((r) => r !== active) });

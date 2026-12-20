@@ -11,6 +11,7 @@ import { Timeline, type Curve, type Layer, type TimelineHandle } from "../source
 import { auditionPosition, startAudition, stopAudition, useAudition } from "../state/audition";
 import { useApp } from "../state/store";
 import { defined, MARK_NAMES, MARK_STEP, marks, report, runDetails, useDraft } from "./voiceLibrary";
+import { exportVoice, prepareVoice, useVoiceDrag, VoiceDrag } from "./VoiceDrag";
 import { fitsRegion, VoiceRegions, type Usage } from "./VoiceRegions";
 import s from "./VoiceLibrary.module.css";
 
@@ -54,6 +55,8 @@ export function RecordingWave({ take, secondary, controls, preview, raw, request
   const move = (patch: Partial<VoiceRegion>) => change({ regions: usage.regions?.map((r) => r === active ? { ...r, ...patch } : r) });
   const v = marks(raw, draft.value);
   const { start, onset, end } = v;
+  const drags = useVoiceDrag();
+  const edited = MARK_NAMES.some((key) => v[key] !== raw[key]);
   const invalid = (usage.regions ?? []).filter((r) => !fitsRegion(r, v) ||
     ((r.use === "lead" || r.use === "vowel") && !r.vowel) ||
     (take?.regions?.some((old) => old.id === r.id && old.start === r.start && old.end === r.end)
@@ -105,6 +108,12 @@ export function RecordingWave({ take, secondary, controls, preview, raw, request
     const b = key === "end" ? Math.min(duration, Math.max(start + MARK_STEP, time)) : end;
     draft.save({ ...marks(v, { [key]: time, start: a, end: b }), ...usage });
   };
+  const clip = draft.ready && !take?.stale ? { ...request, marks: v } : null;
+  useImperativeHandle(drags.editor, () => ({
+    id: take?.id ?? raw.id, key: request.key, revision: request.revision, jobId: request.candidate?.jobId, recording: clip,
+  }));
+  const rangeClip = active && clip && !invalid.includes(active)
+    ? { ...request, marks: { start: active.start, onset: active.start, fixed: active.start, end: active.end } } : null;
   const play = (mode: VoiceLibraryAudition["mode"]) => void playVoice({ ...request, mode, marks: v }, raw.id, raw.name);
   const commit = () => {
     if (!disabled && !blocked && draft.ready && media) void save(v, usage).then((ok) => { if (ok) draft.clear(); });
@@ -127,10 +136,11 @@ export function RecordingWave({ take, secondary, controls, preview, raw, request
     return rows;
   }, [media, run]);
   return <WaveCard testId="voice-library-wave" title={<WaveTitle><span data-user-data>{raw.name}</span></WaveTitle>}
-    headExtra={active && <Button size="sm" onPress={() => {
-      extend(margin + 0.6);
-      requestAnimationFrame(() => wave.current?.fit());
-    }}>{t("voices.expandRegion")}</Button>}
+    headExtra={<><VoiceDrag testId="voice-cut-drag" draft={edited} prepare={prepareVoice(clip)} />
+      {active && <Button size="sm" onPress={() => {
+        extend(margin + 0.6);
+        requestAnimationFrame(() => wave.current?.fit());
+      }}>{t("voices.expandRegion")}</Button>}</>}
     fitLabel={t("voices.fit")} onFit={() => wave.current?.fit()} onZoomSel={() => wave.current?.zoomTo(active?.start ?? v.start, active?.end ?? v.end)} zoomSelDisabled={!media}
     spectrum={spectrum} onSpectrum={setSpectrum} spectrumTestId="voice-library-spectrum"
     timeline={<Timeline ref={wave} plotHeight={220} lanes={lanes} overlayLabelsInLane assetId={raw.assetId} assetDuration={duration} duration={duration} bounds={bound}
@@ -139,6 +149,7 @@ export function RecordingWave({ take, secondary, controls, preview, raw, request
         const detail = useAudition.getState().current?.details?.assetStart;
         return playing && pos != null && detail != null ? pos + detail : cursor;
       }} playing={playing} selection={{ a: active?.start ?? v.start, b: active?.end ?? v.end }}
+      onDragOut={active ? () => exportVoice(rangeClip, active) : () => exportVoice(clip)}
       curve={media?.curve} overlay={media?.layer} spectrum={spectrum} onSeek={setCursor} onPlayFrom={() => play("cut")}
       onSelection={(range) => {
         if (active && range) {
@@ -169,7 +180,8 @@ export function RecordingWave({ take, secondary, controls, preview, raw, request
       {MARK_NAMES.map((id) => <label key={id}>{t(`voices.mark.${id}`)}<NumberField label={t(`voices.mark.${id}`)} value={v[id]} step={MARK_STEP} minValue={0} maxValue={duration} onChange={(value) => marker(id, value)} /></label>)}
     </div><small>{t("voices.fixedHint")}</small></Disclosure>
     {!!invalid.length && <Callout tone="warn">{t("voices.invalidRegion")}</Callout>}
-    <VoiceRegions cut={v} usage={usage} change={change} active={active} select={select} duration={duration}
+    <VoiceRegions drag={<VoiceDrag testId="voice-region-drag" prepare={prepareVoice(rangeClip, active)} />}
+      cut={v} usage={usage} change={change} active={active} select={select} duration={duration}
       cell={request.key} invalid={invalid.map((r) => r.id)} play={(r, context) => {
         const a = context ? Math.max(0, r.start - 0.5) : r.start;
         const b = context ? Math.min(duration, r.end + 0.5) : r.end;

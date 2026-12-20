@@ -4119,6 +4119,17 @@ class VoiceLibraryAudition(VoiceLibraryCell):
     mode: NotRequired[Literal["cut", "context", "loop", "seam"]]
 
 
+class VoiceLibraryExportWav(TypedDict):
+    recording: VoiceLibraryAudition
+    words: NotRequired[dict[str, str]]
+
+
+class VoiceLibraryWav(TypedDict):
+    path: str
+    reused: bool
+    key: str
+
+
 class VoiceTrack(TypedDict):
     offset: int
     frames: int

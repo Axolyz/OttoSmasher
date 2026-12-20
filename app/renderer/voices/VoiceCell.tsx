@@ -14,6 +14,7 @@ import { useApp } from "../state/store";
 import { CellSearch, type CandidateSettings } from "./CandidateFilters";
 import { useCandidates } from "./useCandidates";
 import { useHandoff } from "./VoiceHandoff";
+import { DragSurface, useVoiceDrag, VoiceDrag } from "./VoiceDrag";
 import { AssemblyEditor } from "./AssemblyEditor";
 import { ManualRecording } from "./VoiceEditors";
 import { playVoice, RecordingWave, type WaveActions } from "./VoiceRecordingWave";
@@ -29,6 +30,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   legend: ReactNode; role: VoiceLibraryRole; cell: string; refresh: () => void;
   settings: CandidateSettings; changeFilters: (value: CandidateSettings) => void;
 }) {
+  const drags = useVoiceDrag();
   const [entry, setEntry] = useState<VoiceLibraryEntry | null>(null);
   const [selection, setSelection] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab | null>(null);
@@ -109,7 +111,18 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
     setPreview(null);
     savedSelection.current = true;
   };
-  const navigate = (c: Choice, listen: boolean, focus = false) => {
+  const recording = (c: Choice) => "take" in c ? { ...ref, takeId: c.id, revision: c.take.revision }
+    : { ...ref, candidate: { jobId: c.jobId, candidateId: c.id } };
+  const remember = (c: Choice) => {
+    const sound = "take" in c ? c.take.raw : c.raw;
+    const name = [sound?.name ?? t("voices.assembled"), sound?.midi != null && notes(sound.midi),
+      sound && sound.sourceStart.toFixed(3) + "s", "#" + c.id.slice(0, 6)].filter(Boolean).join(" · ");
+    drags.remember(cell, { recording: recording(c), name,
+      draftPage: sound ? `${draftPage}.recording.${sound.id}` : `${draftPage}.assembly.${c.id}`,
+      base: String("take" in c ? c.take.revision : c.raw.runId) });
+  };
+  const navigate = (c: Choice, listen: boolean, focus = false, explicit = true) => {
+    if (explicit) remember(c);
     if (focus) focusRow.current = true;
     select(c.id);
     if (!listen) setPreview(null);
@@ -137,9 +150,18 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
     try {
       const updated = await call("voiceLibrary.edit", { ...ref, version: entry.version, ...change });
       setEntry((old) => !old || updated.version >= old.version ? updated : old);
+      const last = drags.picks[cell]?.recording;
+      if (change.op === "adopt" || change.op === "add" || change.op === "assemble") {
+        const added = updated.takes.at(-1)!;
+        remember({ id: added.id, take: added });
+      } else if (change.op === "revise" || change.op === "remove") {
+        const revised = updated.takes.find((r) => r.id === change.takeId);
+        if (revised) remember({ id: revised.id, take: revised });
+        else if (last?.takeId === change.takeId) drags.remember(cell, null);
+      } else if (change.op === "exclude" && last?.candidate?.candidateId === choice?.id) drags.remember(cell, null);
       if (change.op === "adopt" || change.op === "exclude") {
         setTab("candidates");
-        if (following) navigate(following, autoListen, true);
+        if (following) navigate(following, autoListen, true, false);
         else if (change.op === "adopt") {
           changeTab("saved");
           select(updated.takes.at(-1)!.id);
@@ -174,8 +196,10 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
       if (row) navigate(row, autoListen, true);
       else if (canLoad && delta > 0) more();
     } else if (key === " ") {
-      if (raw) wave.current?.play(e.shiftKey ? "context" : "cut");
-      else navigate(choice, true);
+      if (raw) {
+        remember(choice);
+        wave.current?.play(e.shiftKey ? "context" : "cut");
+      } else navigate(choice, true);
     } else if (key === "s") wave.current?.save();
     else if (candidate) void edit({ op: "exclude", candidate });
   }
@@ -243,6 +267,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
             const kept = "take" in c ? c.take : null;
             const r = "raw" in c ? c.raw : c.take.raw;
             const active = choice?.id === c.id;
+            const prepare = kept?.stale ? undefined : drags.prepare(recording(c));
             const run = r?.voicedRun;
             const detail = [
               r && (r.midi == null ? t("voices.unknownPitch") : notes(r.midi)),
@@ -260,15 +285,16 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
             ].filter(Boolean).join(" · ");
             return <div key={c.id} className={s.choice}>
               {kept && saved.checkbox(kept, i)}
-              <div className={s.rowBody} onDoubleClick={() => navigate(c, true)}>
+              <DragSurface className={s.rowBody} prepare={prepare} alt><span onDoubleClick={() => navigate(c, true)}>
                 <Button variant={active ? "primary" : "flat"} size="sm" aria-pressed={active} data-testid="voice-library-take"
                   excludeFromTabOrder={!active && index >= 0}
                   onPress={() => navigate(c, autoListen && !active)}>
                   {detail && <span className={s.takeDetail}>{detail}</span>}
                   <span className={s.takeName} data-user-data>{r?.name ?? t("voices.assembled")}</span>
                 </Button>
-              </div>
+              </span></DragSurface>
               <Button size="sm" variant="flat" icon={<Play />} aria-label={t("voices.listen")} onPress={() => navigate(c, true)} />
+              <VoiceDrag compact prepare={prepare} testId="voice-row-drag" />
               {kept && saved.adjustment(kept)}
             </div>;
           })}

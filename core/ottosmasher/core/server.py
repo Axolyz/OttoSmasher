@@ -455,6 +455,9 @@ class Core:
         r("voiceLibrary.exportUtau", "job", T.VoiceLibraryExportUtau, T.JobSummary,
           "Export all saved role takes to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives.",
           lambda p: self.voice_library.export_utau(p))
+        r("voiceLibrary.exportWav", "write", T.VoiceLibraryExportWav, T.VoiceLibraryWav,
+          "Export one original-speed cut or full mix to a persistent WAV without saving a take.",
+          lambda p: self.voice_library.export_wav(p, self.exports), layer="library")
         r("voiceLibrary.handoff", "write", T.VoiceHandoffParams, T.VoiceHandoff, "Write original-speed WAVs, beat and phone metadata and one HiFiShifter clipboard item.",
           lambda p: self.voice_library.handoff(p))
         r("voiceLibrary.audition", "write", T.VoiceLibraryAudition, T.VoiceLibraryAudio, "Resolve cut or context audio, or cache an assembled audition.",

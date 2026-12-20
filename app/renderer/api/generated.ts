@@ -3521,6 +3521,11 @@ export interface VoiceLibraryExportUtau {
   version: number;
 }
 
+export interface VoiceLibraryExportWav {
+  recording: VoiceLibraryAudition;
+  words?: Record<string, string>;
+}
+
 export interface VoiceLibraryFilter {
   includeIssues?: boolean;
   maxMidi?: number;
@@ -3746,6 +3751,12 @@ export interface VoiceLibraryVersion {
   key: string;
   roleId: string;
   version: number;
+}
+
+export interface VoiceLibraryWav {
+  key: string;
+  path: string;
+  reused: boolean;
 }
 
 /** A confirmed interval in asset seconds. IDs are unique within a take. */
@@ -4412,6 +4423,8 @@ export interface Commands {
   "voiceLibrary.entry": { params: VoiceLibraryCell; result: VoiceLibraryEntry; effect: "read" };
   /** Export all saved role takes to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives. */
   "voiceLibrary.exportUtau": { params: VoiceLibraryExportUtau; result: JobSummary; effect: "job" };
+  /** Export one original-speed cut or full mix to a persistent WAV without saving a take. */
+  "voiceLibrary.exportWav": { params: VoiceLibraryExportWav; result: VoiceLibraryWav; effect: "write" };
   /** Write original-speed WAVs, beat and phone metadata and one HiFiShifter clipboard item. */
   "voiceLibrary.handoff": { params: VoiceHandoffParams; result: VoiceHandoff; effect: "write" };
   /** Resolve a manually selected range and verify its source version. */

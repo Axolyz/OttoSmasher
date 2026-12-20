@@ -2613,6 +2613,18 @@
    }
   },
   {
+   "name": "voiceLibrary.exportWav",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Export one original-speed cut or full mix to a persistent WAV without saving a take.",
+   "params": {
+    "$ref": "#/$defs/VoiceLibraryExportWav"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryWav"
+   }
+  },
+  {
    "name": "voiceLibrary.handoff",
    "effect": "write",
    "layer": "library",
@@ -21141,6 +21153,24 @@
     "version"
    ]
   },
+  "VoiceLibraryExportWav": {
+   "title": "VoiceLibraryExportWav",
+   "type": "object",
+   "properties": {
+    "recording": {
+     "$ref": "#/$defs/VoiceLibraryAudition"
+    },
+    "words": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "recording"
+   ]
+  },
   "VoiceLibraryFilter": {
    "title": "VoiceLibraryFilter",
    "type": "object",
@@ -22148,6 +22178,26 @@
     "key",
     "roleId",
     "version"
+   ]
+  },
+  "VoiceLibraryWav": {
+   "title": "VoiceLibraryWav",
+   "type": "object",
+   "properties": {
+    "key": {
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "reused": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "key",
+    "path",
+    "reused"
    ]
   },
   "VoiceRegion": {

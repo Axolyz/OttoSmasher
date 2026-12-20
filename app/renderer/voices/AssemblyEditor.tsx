@@ -1,5 +1,5 @@
 import { Play, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { call, CoreFailure, useCoreEvent } from "../api/core";
 import type {
   VoiceLibraryComponent, VoiceLibraryEdit, VoiceLibraryPartRef, VoiceLibraryRender,
@@ -13,12 +13,13 @@ import { errorText, t } from "../i18n";
 import { stopAudition, useAudition } from "../state/audition";
 import { defined, label, MARK_NAMES, MARK_STEP, marks, notes, report, runDetails, useDraft } from "./voiceLibrary";
 import { sourceOption } from "./ScopeFields";
+import { prepareVoice, useVoiceDrag, VoiceDrag } from "./VoiceDrag";
 import { playVoice } from "./VoiceRecordingWave";
 import { UsageFields, type UsageFilter } from "./VoiceRegions";
 import s from "./VoiceLibrary.module.css";
 
 type Part = VoiceLibraryPartRef;
-type Recipe = { parts: Part[]; timing?: VoiceTiming | null; template?: string[] };
+export type Recipe = { parts: Part[]; timing?: VoiceTiming | null; template?: string[] };
 type Donor = VoiceLibraryComponent & { source: string; id: string; region?: VoiceRegion; issue?: string };
 type Edit = Omit<VoiceLibraryEdit, "roleId" | "key" | "version">;
 
@@ -160,6 +161,9 @@ export function AssemblyEditor({ roleId, cell, page, take, head, disabled, edit 
     return () => { current = false; clearTimeout(timer); };
   }, [recipe, ready, reload]);
   const render = preview?.recipe === recipe ? preview.render : undefined;
+  const drags = useVoiceDrag();
+  const clip = render && !take?.stale ? request(recipe) : null;
+  useImperativeHandle(drags.editor, () => ({ id, key: cell, revision: take?.revision, recording: clip }));
   const error = preview?.recipe === recipe ? preview.error : undefined;
   const update = (next: Recipe) => {
     stop();
@@ -244,6 +248,8 @@ export function AssemblyEditor({ roleId, cell, page, take, head, disabled, edit 
       <div className={s.actions}>
         <Button size="sm" icon={<Play />} isDisabled={!render} onPress={() => void listen(recipe)}
           data-testid="voice-library-play-assembly">{t("voices.listenMix")}</Button>
+        <VoiceDrag testId="voice-mix-drag" draft={!take || JSON.stringify(recipe) !== JSON.stringify(initialRecipe(cell, take))}
+          prepare={prepareVoice(clip)} />
         {parts.length > 2 && <Select label={t("voices.seam")} testId="voice-seam" value={String(seam)}
           options={parts.slice(1).map((_, i) => ({ id: String(i + 1), label: `${t("voices.seam")} ${i+1}–${i+2}` }))}
           onChange={(k) => { stop(); setJoin(Number(k)); }} />}
