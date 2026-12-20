@@ -1892,7 +1892,7 @@
    "name": "speech.preview",
    "effect": "read",
    "layer": "library",
-   "summary": "What a speech analysis would do: M segments to analyze (each on a track covering the whole segment), N up to date (skipped), K blocked with reasons.",
+   "summary": "What a speech analysis would do: M segments to analyze (each on a track covering the whole segment), N reusable (including skipped candidates), K blocked with reasons.",
    "params": {
     "$ref": "#/$defs/SpeechPlanParams"
    },
@@ -1904,7 +1904,7 @@
    "name": "speech.results",
    "effect": "read",
    "layer": "library",
-   "summary": "Per-item results of a speech analysis job.",
+   "summary": "Per-item speech analysis results. candidateReason reports why a version was not activated at completion.",
    "params": {
     "$ref": "#/$defs/JobIdParams"
    },
@@ -1955,7 +1955,7 @@
    "name": "speech.switchHead",
    "effect": "write",
    "layer": "library",
-   "summary": "Activate a successful phoneme group version, including a previously archived one.",
+   "summary": "Activate a successful phoneme group version, including a previously archived one. Set checkConflict to reject overlapping non-pause phones in another active group.",
    "params": {
     "$ref": "#/$defs/SpeechSwitchParams"
    },
@@ -4366,6 +4366,13 @@
    "summary": "This line or sample cannot be analyzed (reason given)."
   },
   {
+   "code": "speech-candidates",
+   "args": [
+    "n"
+   ],
+   "summary": "Job warning: successful measurements saved without activation."
+  },
+  {
    "code": "speech-edit-conflict",
    "args": [
     "actual",
@@ -4390,6 +4397,15 @@
     "total"
    ],
    "summary": "Job warning, not a failure: pitch (F0) chunks were not measured in a speech analysis; alignments are adopted anyway (cause attached)."
+  },
+  {
+   "code": "speech-group-overlap",
+   "args": [
+    "end",
+    "start",
+    "unitId"
+   ],
+   "summary": "Non-pause phones overlap another active group (source seconds)."
   },
   {
    "code": "speech-invalid",
@@ -10033,6 +10049,9 @@
     "active": {
      "type": "boolean"
     },
+    "archived": {
+     "type": "boolean"
+    },
     "createdAt": {
      "type": "string"
     },
@@ -10051,6 +10070,16 @@
     },
     "end": {
      "type": "number"
+    },
+    "headRunId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "language": {
      "type": "string"
@@ -10114,10 +10143,12 @@
    },
    "required": [
     "active",
+    "archived",
     "createdAt",
     "createdBy",
     "createdSession",
     "end",
+    "headRunId",
     "language",
     "manual",
     "measuredOn",
@@ -16648,7 +16679,7 @@
   },
   "SpeechPreview": {
    "title": "SpeechPreview",
-   "description": "确认框：将分析 M 条；N 条已是最新，跳过；K 条无法处理（原因）。",
+   "description": "确认框：将分析 M 条；N 条已有结果，跳过；K 条无法处理（原因）。",
    "type": "object",
    "properties": {
     "blocked": {
@@ -16659,6 +16690,9 @@
      "items": {
       "$ref": "#/$defs/SpeechBlocked"
      }
+    },
+    "candidates": {
+     "type": "integer"
     },
     "fresh": {
      "type": "integer"
@@ -16676,6 +16710,7 @@
    "required": [
     "blocked",
     "blockedList",
+    "candidates",
     "fresh",
     "freshAll",
     "mixBound",
@@ -16898,6 +16933,23 @@
    "title": "SpeechResultRow",
    "type": "object",
    "properties": {
+    "candidateReason": {
+     "anyOf": [
+      {
+       "enum": [
+        "archived",
+        "changed",
+        "detached",
+        "existing",
+        "linked",
+        "protected"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "deleted": {
      "type": "boolean"
     },
@@ -16923,6 +16975,9 @@
        "type": "null"
       }
      ]
+    },
+    "runId": {
+     "type": "string"
     },
     "sampleId": {
      "anyOf": [
@@ -17141,6 +17196,9 @@
    "title": "SpeechSwitchParams",
    "type": "object",
    "properties": {
+    "checkConflict": {
+     "type": "boolean"
+    },
     "runId": {
      "type": "string"
     },

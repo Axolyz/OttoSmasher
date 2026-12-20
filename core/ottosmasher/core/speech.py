@@ -324,6 +324,23 @@ class SpeechService:
                 out.setdefault(u["unitId"], u)
         return out
 
+    def _ambiguous_links(self, it: dict[str, Any], owner: str, content: str) -> bool:
+        if not it.get("segment"):
+            return False
+        if it.get("independent"):
+            # 已删除原句的测量快照不能替拆合后的新句决定。
+            return bool(units.linked_segments(self.conn, owner))
+        return any(link["uid"] != owner for link in units.active_links(self.conn, it["segment"], content))
+
+    def _matching_candidate(self, it: dict[str, Any], head: sqlite3.Row | None, content: str) -> bool:
+        """仅复用完全相同的成功测量。可自动更新的模型版本不能因旧历史而永远停在错误版本。"""
+        if head and not head["manual"] and head["enabled"] and not self._ambiguous_links(it, it["owner"], content):
+            return False
+        return self.conn.execute(
+            "SELECT 1 FROM measure_run WHERE owner_type=? AND owner_id=? AND kind=? AND status='ok' AND manual=0"
+            " AND json_extract(inputs,'$.fingerprint')=? LIMIT 1",
+            (OWNER, it["owner"], KIND, it["fingerprint"])).fetchone() is not None
+
     def plan(self, entry: str, ids: list[str], rerun_fresh: bool, asset_id: str | None = None, reader_asset_id: str | None = None) -> dict[str, Any]:
         if entry not in ("source", "segments", "samples", "units"):
             raise CoreError("speech-invalid", reason="not-an-option", field="entry")
@@ -406,6 +423,9 @@ class SpeechService:
             it["baseVersion"] = head["version"] if head else self._removed_version(u["unitId"])
             use = units.usable_run(self.conn, u["unitId"], u["seg"])
             is_fresh = use is not None and _fresh(use, it, ver)
+            if not is_fresh and self._matching_candidate(it, head, units.base_of(asset)):
+                it["candidate"] = True
+                is_fresh = True
             if is_fresh and not rerun_fresh:
                 fresh.append(it)
             else:
@@ -418,6 +438,7 @@ class SpeechService:
         return {
             "run": len(p["run"]), "fresh": len(p["fresh"]), "blocked": len(p["blocked"]),
             "blockedList": p["blocked"][:BLOCKED_LIST_MAX], "mixBound": p["mix"], "freshAll": fresh_all,
+            "candidates": sum(bool(it.get("candidate")) for it in p["fresh"]),
         }
 
     def submit(self, entry: str, ids: list[str], rerun_fresh: bool, asset_id: str | None = None, background: bool = False, reader_asset_id: str | None = None) -> dict[str, Any]:
@@ -438,7 +459,7 @@ class SpeechService:
             "support_dir": str(self.support_dir),
         }
         params["f0"] = self._f0_plan(items)
-        params["skipped"] = [{"owner": it["owner"], "ownerType": it["ownerType"], "name": it["name"]} for it in fresh]
+        params["skipped"] = [{"owner": it["owner"], "ownerType": it["ownerType"], "name": it["name"], "candidate": it.get("candidate", False)} for it in fresh]
         affects = {"asset": sorted({it["asset"] for it in items})}
         job = self.jobs.submit(JOB_KIND, params, affects, background=background)
         self.jobs.add_items(job["id"], [(it["owner"], "queued") for it in items] + [(it["owner"], "skipped") for it in fresh])
@@ -565,7 +586,23 @@ class SpeechService:
         row = self.conn.execute("SELECT removed_version FROM phoneme_group WHERE id=?", (owner,)).fetchone()
         return row[0] if row else 0
 
-    def switch_head(self, owner: str, run_id: str, version: int) -> dict[str, Any]:
+    def _overlap(self, owner: str, content: str, res: dict[str, Any], *, detached_only: bool = False) -> dict[str, Any] | None:
+        """只比较不同组，沿用采样合并的非停顿音素冲突规则，时间为原片秒。"""
+        span = units.span_of(res)
+        if not span:
+            return None
+        for other in units.current(self.conn, content, *span):
+            if other["uid"] == owner:
+                continue
+            if detached_only and (not other["segment_id"] or units.linked_segments(self.conn, other["uid"])):
+                continue
+            pair = [{"unitId": owner, "result": res}, {"unitId": other["uid"], "result": loads(other["result"])}]
+            conflict = units.merge(pair, *span).get("conflict")
+            if conflict:
+                return {"unitId": other["uid"], "start": conflict["start"], "end": conflict["end"]}
+        return None
+
+    def switch_head(self, owner: str, run_id: str, version: int, *, check_conflict: bool = False) -> dict[str, Any]:
         """显式采用本组的一个成功版本。可恢复暂停使用的组。"""
         owner = units.normalize(self.conn, owner)
         with transaction(self.conn):
@@ -573,11 +610,17 @@ class SpeechService:
             actual = head["version"] if head else self._removed_version(owner)
             if actual != version:
                 raise CoreError("speech-edit-conflict", expected=version, actual=actual)
-            if not self.conn.execute("SELECT 1 FROM measure_run r JOIN phoneme_group g ON g.id=r.owner_id"
-                                     " JOIN sound_asset a ON a.id=r.asset_id AND a.content_id=g.content_id"
-                                     " WHERE r.id=? AND r.owner_id=? AND r.owner_type=? AND r.kind=? AND r.status='ok'",
-                                     (run_id, owner, OWNER, KIND)).fetchone():
+            run = self.conn.execute(
+                "SELECT g.content_id,r.result FROM measure_run r JOIN phoneme_group g ON g.id=r.owner_id"
+                " JOIN sound_asset a ON a.id=r.asset_id AND a.content_id=g.content_id"
+                " WHERE r.id=? AND r.owner_id=? AND r.owner_type=? AND r.kind=? AND r.status='ok'",
+                (run_id, owner, OWNER, KIND)).fetchone()
+            if not run:
                 raise CoreError("speech-edit-invalid", reason="not-a-version")
+            if check_conflict:
+                conflict = self._overlap(owner, run["content_id"], loads(run["result"]))
+                if conflict:
+                    raise CoreError("speech-group-overlap", **conflict)
             self._set_head(owner, run_id, head)
         self._changed([owner])
         return {"runId": run_id, "version": version + 1}
@@ -714,7 +757,8 @@ class SpeechService:
 
     def _head_row(self, owner: str) -> sqlite3.Row | None:
         return self.conn.execute(
-            "SELECT h.run_id, h.version, r.status, r.manual, r.inputs, r.seg_start, r.seg_end, r.seg_text, r.span_start, r.span_end FROM measure_head h JOIN measure_run r ON r.id=h.run_id"
+            "SELECT h.run_id, h.version, g.enabled, r.status, r.manual, r.inputs, r.seg_start, r.seg_end, r.seg_text, r.span_start, r.span_end"
+            " FROM measure_head h JOIN measure_run r ON r.id=h.run_id JOIN phoneme_group g ON g.id=h.owner_id"
             " WHERE h.owner_type=? AND h.owner_id=? AND h.kind=?",
             (OWNER, owner, KIND),
         ).fetchone()
@@ -727,6 +771,7 @@ class SpeechService:
         ver_now = self._versions()
         memo: dict[str, Any] = {}
         touched: list[str] = []
+        candidates = 0
         ts = now_iso()
         with transaction(self.conn):
             for r in rows:
@@ -765,34 +810,17 @@ class SpeechService:
                 touched.append(owner)
                 if status != "ok":
                     continue
-                cur = (seg | {"deleted": False, "id": owner, "source_id": asset["source_id"]}) if it.get("independent") else self._segment(it["segment"])
-                if cur is None or cur["deleted"] or not units.content_matches({"seg_start": seg.get("start"), "seg_end": seg.get("end"), "seg_text": seg.get("text")}, cur):
-                    continue  # 段已删或内容在任务期间变了：只进历史
-                # 拆合产生的当前关联与原测量来源独立。新测量先作为候选，不能制造第二套重叠发音。
-                if it.get("segment") and it.get("independent") and units.linked_segments(self.conn, owner):
-                    continue  # 按已删除原句的快照重测时，不能替当前关联句决定。
-                if it.get("segment") and not it.get("independent") and any(
-                    link["uid"] != owner for link in units.active_links(self.conn, it["segment"], units.base_of(asset))
-                ):
-                    continue
                 head = self._head_row(owner)
-                if head is None and (it.get("baseHead") or self._removed_version(owner) != it.get("baseVersion", 0)):
-                    continue
-                if head is not None:
-                    if head["run_id"] != it.get("baseHead") or head["version"] != it.get("baseVersion", head["version"]):
-                        continue  # 已被更新：只进历史
-                    if head["manual"] or not units.boundary_fit(head, cur):
-                        continue  # 重测不替换手修或与当前台词不一致的标注，须显式采用。
-                    if not self.conn.execute("SELECT enabled FROM phoneme_group WHERE id=?", (owner,)).fetchone()[0]:
-                        continue
-                try:
-                    now = self.segment_unit(cur, it["asset"], memo)
-                    changed = self._build(OWNER, owner, now["name"], now["asset"], now["target"][0], now["target"][1], now["txt"], ver_now, memo)["fingerprint"] != it["fingerprint"]
-                except CoreError:
-                    changed = True
-                if changed:
-                    continue  # 其他输入（辞典、音频……）在任务期间变了：只进历史
-                self._set_head(owner, rid, head)
+                reason = self._candidate_reason(it, owner, asset, head, res, ver_now, memo)
+                if reason is None:
+                    self._set_head(owner, rid, head)
+                else:
+                    candidates += 1
+                # 逐条引用从临时文件换成入库版本，保留任务结束时的决定，之后切版不改写。
+                ref = {"runId": rid, "candidateReason": reason}
+                self.conn.execute("UPDATE job_item SET result_ref=? WHERE job_id=? AND idx=?", (dumps(ref), job["id"], r["idx"]))
+        if candidates:
+            result.setdefault("warnings", []).append({"code": "speech-candidates", "args": {"n": candidates}})
         with transaction(self.conn):
             self._adopt_f0(job["id"], result.get("f0") or [], ts)
         record_probes(self.conn, result.get("probes") or [])
@@ -800,6 +828,34 @@ class SpeechService:
         shutil.rmtree(self.jobs.jobs_dir / job["id"] / "cache", ignore_errors=True)
         if touched:
             self._changed(dict.fromkeys(touched))
+
+    def _candidate_reason(self, it: dict[str, Any], owner: str, asset: dict[str, Any], head: sqlite3.Row | None,
+                          res: dict[str, Any], versions: dict[str, Any], memo: dict[str, Any]) -> str | None:
+        seg = it.get("seg") or {}
+        cur = (seg | {"deleted": False, "id": owner, "source_id": asset["source_id"]}) if it.get("independent") else self._segment(it["segment"])
+        if cur is None or cur["deleted"] or not units.content_matches({"seg_start": seg.get("start"), "seg_end": seg.get("end"), "seg_text": seg.get("text")}, cur):
+            return "changed"
+        if self._ambiguous_links(it, owner, units.base_of(asset)):
+            return "linked"
+        if head is None:
+            if it.get("baseHead") or self._removed_version(owner) != it.get("baseVersion", 0):
+                return "changed"
+            if it.get("segment") and self._overlap(owner, units.base_of(asset), res, detached_only=True):
+                return "detached"
+        else:
+            if head["run_id"] != it.get("baseHead") or head["version"] != it.get("baseVersion", head["version"]):
+                return "changed"
+            if not head["enabled"]:
+                return "archived"
+            if head["manual"]:
+                return "protected"
+        # 只核对本次提交以来的输入变化。旧模型版本可以来自改字或改轴之前。
+        try:
+            now = self.segment_unit(cur, it["asset"], memo)
+            current = self._build(OWNER, owner, now["name"], now["asset"], *now["target"], now["txt"], versions, memo)
+        except CoreError:
+            return "changed"
+        return None if current["fingerprint"] == it["fingerprint"] else "changed"
 
     def _set_head(self, owner: str, run_id: str, head: sqlite3.Row | None) -> None:
         self.conn.execute("UPDATE phoneme_group SET enabled=1 WHERE id=?", (owner,))
@@ -904,6 +960,7 @@ class SpeechService:
             context = self._context(r)
             out.append({"unitId": r["uid"], "runId": r["id"], "version": r["version"], "measuredOn": r["asset_id"],
                         "active": bool(r["enabled"] and r["run_id"] == r["id"]), "manual": bool(r["manual"]),
+                        "headRunId": r["run_id"], "archived": not bool(r["enabled"]),
                         **context, "originSegmentId": r["segment_id"], "text": r["seg_text"] or "",
                         "createdBy": r["actor_kind"], "createdSession": r["actor_session"],
                         "start": r["span_start"] if r["span_start"] is not None else r["seg_start"],
@@ -1015,16 +1072,20 @@ class SpeechService:
         if job is None:
             raise CoreError("job-not-found", id=job_id)
         params = loads(job["params"])
+        candidates = {it["owner"] for it in params.get("skipped", []) if it.get("candidate")}
         names = {it["owner"]: (it.get("ownerType"), it["name"]) for it in params.get("items", []) + params.get("skipped", []) if it.get("owner")}
         rows = self.conn.execute(
-            "SELECT j.idx, j.target, j.status, j.error FROM job_item j WHERE j.job_id=? ORDER BY j.status='skipped', j.idx", (job_id,)
+            "SELECT j.idx, j.target, j.status, j.error, j.result_ref FROM job_item j WHERE j.job_id=? ORDER BY j.status='skipped', j.idx", (job_id,)
         )
         out = []
         for r in rows:
             otype, pname = names.get(r["target"], (None, None))
             is_seg = units.is_unit(str(r["target"]))
+            ref = loads(r["result_ref"]) if (r["result_ref"] or "").startswith("{") else {}
+            if r["status"] == "skipped" and r["target"] in candidates:
+                ref = {"candidateReason": "existing"}
             out.append({"idx": r["idx"], "unitId": r["target"] if is_seg else None, "sampleId": None, "name": pname, "status": r["status"],
-                        "error": loads(r["error"]) if r["error"] else None, "deleted": False})
+                        "error": loads(r["error"]) if r["error"] else None, "deleted": False, **ref})
         return out
 
     def source_counts(self, source_id: str) -> dict[str, int]:

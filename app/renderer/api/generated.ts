@@ -1191,10 +1191,12 @@ export interface PeaksParams {
 
 export interface PhonemeVersion {
   active: boolean;
+  archived: boolean;
   createdAt: string;
   createdBy: string;
   createdSession: string | null;
   end: number;
+  headRunId: string | null;
   language: string;
   manual: boolean;
   measuredOn: string;
@@ -2508,10 +2510,11 @@ export interface SpeechPlanParams {
   rerunFresh?: boolean;
 }
 
-/** 确认框：将分析 M 条；N 条已是最新，跳过；K 条无法处理（原因）。 */
+/** 确认框：将分析 M 条；N 条已有结果，跳过；K 条无法处理（原因）。 */
 export interface SpeechPreview {
   blocked: number;
   blockedList: SpeechBlocked[];
+  candidates: number;
   fresh: number;
   freshAll: number;
   mixBound: number;
@@ -2551,10 +2554,12 @@ export interface SpeechResult {
 }
 
 export interface SpeechResultRow {
+  candidateReason?: "archived" | "changed" | "detached" | "existing" | "linked" | "protected" | null;
   deleted: boolean;
   error: ErrorWire | null;
   idx: number;
   name: string | null;
+  runId?: string;
   sampleId: string | null;
   status: "failed" | "ok" | "queued" | "skipped";
   unitId: string | null;
@@ -2585,6 +2590,7 @@ export interface SpeechSampleView {
 }
 
 export interface SpeechSwitchParams {
+  checkConflict?: boolean;
   runId: string;
   unitId: string;
   version: number;
@@ -4353,9 +4359,9 @@ export interface Commands {
   "speech.forAsset": { params: AssetRangeParams; result: AssetAlignment[]; effect: "read" };
   /** Find successful phoneme versions by speech span or original target intersecting an asset-local range, including archived ones. Output times in source seconds. */
   "speech.groups": { params: AssetRangeParams; result: PhonemeVersion[]; effect: "read" };
-  /** What a speech analysis would do: M segments to analyze (each on a track covering the whole segment), N up to date (skipped), K blocked with reasons. */
+  /** What a speech analysis would do: M segments to analyze (each on a track covering the whole segment), N reusable (including skipped candidates), K blocked with reasons. */
   "speech.preview": { params: SpeechPlanParams; result: SpeechPreview; effect: "read" };
-  /** Per-item results of a speech analysis job. */
+  /** Per-item speech analysis results. candidateReason reports why a version was not activated at completion. */
   "speech.results": { params: JobIdParams; result: SpeechResultRow[]; effect: "read" };
   /** Read adopted phoneme groups in the sample judge interval, merged result and unmatched caption ids. */
   "speech.sample": { params: IdParams; result: SpeechSampleView; effect: "read" };
@@ -4363,7 +4369,7 @@ export interface Commands {
   "speech.saveManual": { params: SpeechManualParams; result: SpeechHeadRef; effect: "write" };
   /** Queue a speech analysis job; read per-item results with speech.results. */
   "speech.submit": { params: SpeechPlanParams; result: JobSummary; effect: "job" };
-  /** Activate a successful phoneme group version, including a previously archived one. */
+  /** Activate a successful phoneme group version, including a previously archived one. Set checkConflict to reject overlapping non-pause phones in another active group. */
   "speech.switchHead": { params: SpeechSwitchParams; result: SpeechHeadRef; effect: "write" };
   /** Clean rebuildable caches and adopted job intermediates, archive old alignment results, and optionally clear the derived search index. */
   "storage.clean": { params: StorageCleanParams; result: StorageCleaned; effect: "write" };
@@ -4739,9 +4745,11 @@ export type ErrorCode =
   | "source-path-taken"
   | "spectrum-invalid"
   | "speech-blocked"
+  | "speech-candidates"
   | "speech-edit-conflict"
   | "speech-edit-invalid"
   | "speech-f0-failed"
+  | "speech-group-overlap"
   | "speech-invalid"
   | "speech-nothing-to-do"
   | "speech-query-invalid"

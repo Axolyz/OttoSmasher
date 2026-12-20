@@ -118,7 +118,7 @@ def test_window_truncation_at_asset_edges(core):
     assert ib["window"][1] == pytest.approx(20.0) and ib["truncated"] == [False, True]
 
 
-def test_caption_edits_preserve_adoption_and_remeasurement_needs_review(core):
+def test_caption_edits_keep_existing_version_until_safe_remeasurement(core):
     a = seg(core, 1.0, 2.0, "あ")
     u = unit(core, a)
     s = sample(core, 0.9, 2.1)
@@ -139,7 +139,8 @@ def test_caption_edits_preserve_adoption_and_remeasurement_needs_review(core):
     _run(core, [s], rerun=True, status="failed")
     assert heads(core, u)[0] == head1
     # 任务期间段又改了 → 只进历史
-    _run(core, [s], rerun=True, mutate=lambda: edit_seg(core, a, end=2.2))
+    changed = _run(core, [s], rerun=True, mutate=lambda: edit_seg(core, a, end=2.2))
+    assert core.speech.results(changed)[0]["candidateReason"] == "changed"
     assert heads(core, u)[0] == head1
     core.edits.undo()
     # 当前头是人工版本（内容与段一致）→ 新结果只进历史（S5.3）
@@ -715,7 +716,9 @@ def test_split_keeps_one_group_and_separate_measurements_wait_for_adoption(core)
     assert core.speech.for_asset(core.aid, 1, 2)[0]["runId"] == original["runId"]
     for child in children:
         assert units.edit_impact(core.conn, child, {"text": "う"})["alignmentVersions"] == {shared["unitId"]: 1}
-    _run(core, children, entry="segments")
+    job = _run(core, children, entry="segments")
+    assert [r["candidateReason"] for r in core.speech.results(job)] == ["linked", "linked"]
+    assert core.speech.preview("segments", children, False)["candidates"] == 2
     versions = core.speech.groups(core.aid, 1, 2)
     assert len(versions) == 3 and [v["runId"] for v in versions if v["active"]] == [original["runId"]]
     _run(core, [shared["unitId"]], entry="units", rerun=True)
@@ -755,3 +758,75 @@ def test_remeasure_unmodified_model_adopts_new_run_and_preserves_previous(core):
     assert current["version"] == first["version"] + 1
     core.speech.switch_head(current["unitId"], first["runId"], current["version"])
     assert heads(core, first["unitId"])[0] == first["runId"]
+
+
+def test_model_updates_after_text_and_time_edits_even_with_manual_history(core):
+    sid = seg(core, 1, 2)
+    uid = unit(core, sid)
+    _run(core, [sid], entry="segments")
+    first = heads(core, uid)[0]
+    manual = core.speech.save_manual(uid, 1, None, "1.1\t1.9\ta")
+    edit_seg(core, sid, text="ああ")
+    job = _run(core, [sid], entry="segments")
+    candidate, = core.speech.results(job)
+    assert candidate["status"] == "ok" and candidate["candidateReason"] == "protected"
+    assert heads(core, uid)[0] == manual["runId"]
+    preview = core.speech.preview("segments", [sid], False)
+    assert (preview["run"], preview["candidates"], preview["fresh"]) == (0, 1, 1)
+    assert core.speech.preview("segments", [sid], True)["run"] == 1
+    other = seg(core, 3, 4)
+    mixed = _run(core, [sid, other], entry="segments")
+    skipped = core.speech.results(mixed)[1]
+    assert skipped["status"] == "skipped" and skipped["candidateReason"] == "existing"
+    assert len(units.runs_for(core.conn, uid)) == 3
+    core.speech.switch_head(uid, first, manual["version"], check_conflict=True)
+    # 切回模型后，旧候选不应阻止新测量生效，任务当时的记录也不随切版改变。
+    job2 = _run(core, [sid], entry="segments")
+    new, = core.speech.results(job2)
+    assert new["candidateReason"] is None and new["runId"] == heads(core, uid)[0] != first
+    assert core.speech.results(job) == [candidate]
+    edit_seg(core, sid, start=1.4)
+    _run(core, [sid], entry="segments")
+    rows = core.speech.groups(core.aid, 1, 2)
+    assert len(rows) == 5 and rows[0]["active"] and rows[0]["start"] == 1.4
+    assert all(row["headRunId"] == rows[0]["runId"] for row in rows)
+    assert any(row["manual"] for row in rows)
+
+
+def test_recreated_line_keeps_detached_group_and_checks_explicit_switch(core):
+    old = seg(core, 1, 2)
+    _run(core, [old], entry="segments")
+    edit_seg(core, old, deleted=True)
+    sid = seg(core, 1, 2)
+    job = _run(core, [sid], entry="segments")
+    result, = core.speech.results(job)
+    assert result["candidateReason"] == "detached"
+    assert core.speech.preview("segments", [sid], False)["candidates"] == 1
+    uid = unit(core, sid)
+    with pytest.raises(CoreError, match="speech-group-overlap") as exc:
+        core.speech.switch_head(uid, result["runId"], 0, check_conflict=True)
+    assert exc.value.args_ == {"unitId": unit(core, old), "start": 1., "end": 2.}
+    assert not core.speech._head_row(uid)
+    core.speech.archive(unit(core, old), 1)
+    core.speech.switch_head(uid, result["runId"], 0, check_conflict=True)
+    assert [v["unitId"] for v in core.speech.groups(core.aid, 1, 2) if v["active"]] == [uid]
+    core.speech.archive(uid, 1)
+    job = _run(core, [sid], entry="segments", rerun=True)
+    assert core.speech.results(job)[0]["candidateReason"] == "archived"
+    assert all(v["archived"] and not v["active"] for v in core.speech.groups(core.aid, 1, 2))
+
+
+def test_switch_checks_actual_phones_not_overlapping_spans(core):
+    a = seg(core, 1, 3)
+    b = seg(core, 1.5, 2.5)
+    _run(core, [a], entry="segments", phones=lambda _: [
+        {"label": "a", "start": 1., "end": 1.5},
+        {"label": "pau", "start": 1.5, "end": 2.5},
+        {"label": "a", "start": 2.5, "end": 3.},
+    ])
+    _run(core, [b], entry="segments")
+    uid = unit(core, b)
+    old = heads(core, uid)[0]
+    _run(core, [b], entry="segments", rerun=True)
+    core.speech.switch_head(uid, old, 2, check_conflict=True)
+    assert heads(core, uid)[0] == old

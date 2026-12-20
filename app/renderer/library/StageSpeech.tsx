@@ -14,7 +14,7 @@ import { Button } from "../components/Button";
 import { Callout, Token } from "../components/Controls";
 import { Select, TextArea, TextField, TimeField } from "../components/Fields";
 import { assetLabel } from "../sources/assetLabel";
-import { PhonemeGroups } from "../sources/PhonemeGroups";
+import { PhonemeGroups, usePhonemeSwitch } from "../sources/PhonemeGroups";
 import { AnnotationDialog, type AnnTarget } from "../sources/AnnotationDialog";
 import { hangOffset } from "../sources/hang";
 import { exportWords } from "../exportWords";
@@ -264,15 +264,10 @@ export function StageSpeech(props: {
     if (await saveManual({ phones: byIdx.map((b) => ({ label: b.label, start: b.a, end: b.b })) })) stopEdit();
   };
   // 切换版本：只列出适用于当前台词的版本
-  const switchTo = async (runId: string) => {
+  const { activate, switching, dialog: switchDialog } = usePhonemeSwitch(loadSpeech, fail);
+  const switchTo = (runId: string) => {
     if (!unit || runId === unit.current?.runId) return;
-    try {
-      await call("speech.switchHead", { unitId: unit.unitId, runId, version: unit.headVersion });
-      loadSpeech();
-    } catch (e) {
-      fail(e);
-      loadSpeech();
-    }
+    void activate({ unitId: unit.unitId, runId, version: unit.headVersion });
   };
   // 编辑这段（文本 = 对齐文本、说话人、边界）：同原片页的段编辑框，写明“这段被 N 个采样使用”（P13）
   const editSegment = async () => {
@@ -494,6 +489,7 @@ export function StageSpeech(props: {
 
   return (
     <>
+      {switchDialog}
       <WaveCard
         testId="stage-wave"
         cardRef={card}
@@ -673,8 +669,8 @@ export function StageSpeech(props: {
               label={t("speech.version")}
               prefix={t("speech.version")}
               value={ownHead?.runId ?? ""}
-              isDisabled={editing || timesOpen}
-              onChange={(id) => void switchTo(id)}
+              isDisabled={editing || timesOpen || switching}
+              onChange={switchTo}
               options={editableRuns
                 .map((r) => ({ id: r.id, label: `${r.manual ? t("speech.versionManual") : t("speech.versionModel")} · ${r.createdAt.replace("T", " ").slice(5, 16)}` }))}
             />

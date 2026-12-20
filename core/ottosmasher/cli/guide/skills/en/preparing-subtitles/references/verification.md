@@ -16,6 +16,6 @@ Endpoint checks cannot detect every omission. When requested, also check vocal a
 
 ## After edits and before import
 
-Recheck edited lines and neighbours. If verification fails, retain editId to avoid duplicate writes. Recompute as needed for text or timing review flags. Inspect versions with `speech.groups` and adopt verified results with `speech.switchHead`. For linked groups check all segmentIds. For extended boundaryFit inspect the newly included sound.
+Recheck edited lines and neighbours. If verification fails, retain editId to avoid duplicate writes. Recompute as needed for text or timing review flags. Successful reanalysis updates the active model version. Check candidateReason in `speech.results` and current adoption in `speech.groups`. When switching, use `speech.switchHead` with checkConflict:true to check for overlapping speech across groups. For linked groups check all segmentIds. For extended boundaryFit inspect the newly included sound.
 
 For file preparation inspect original writing, styles and sound for names, turns, readings and effects. Use `subtitles.parse` to check format, speakers, problems and OP/ED pairs. Verify overlap, coverage and consistent names. Report actual outputs, coverage and open issues.

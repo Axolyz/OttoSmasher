@@ -2217,7 +2217,7 @@ class SpeechPlanParams(TypedDict):
     # samples = 各采样判定区间读到的段；units = 指定的分析单元（结果表里再发起失败项，在上次测它用的轨上）
     entry: Literal["source", "segments", "samples", "units"]
     ids: list[str]
-    # 也重新分析已是最新的（排查用，默认不勾）
+    # 也重新分析已有可用结果或相同输入候选的段
     rerunFresh: NotRequired[bool]
     # source / segments：用哪条轨（当前查看的轨）；不给 = 默认人声轨（没有就是原混音）
     assetId: NotRequired[str | None]
@@ -2232,7 +2232,7 @@ class SpeechBlocked(TypedDict):
 
 
 class SpeechPreview(TypedDict):
-    """确认框：将分析 M 条；N 条已是最新，跳过；K 条无法处理（原因）。"""
+    """确认框：将分析 M 条；N 条已有结果，跳过；K 条无法处理（原因）。"""
 
     run: int
     fresh: int
@@ -2240,11 +2240,14 @@ class SpeechPreview(TypedDict):
     blockedList: list[SpeechBlocked]
     # 范围内绑在原混音或无角色资产上的采样数（提示：想用人声分析先分离、设默认人声轨）
     mixBound: int
-    # 不勾「也重新分析」时已是最新的条数（复选框文案用）
+    # 不勾「也重新分析」时跳过的条数（复选框文案用）
     freshAll: int
+    candidates: int  # 跳过项中已有成功结果、但未采用的数量
 
 
 class SpeechResultRow(TypedDict):
+    runId: NotRequired[str]
+    candidateReason: NotRequired[Literal["protected", "linked", "changed", "archived", "detached", "existing"] | None]
     idx: int
     # 句（文本单元）；旧格式（归属采样）的任务为 null，那时给 sampleId
     unitId: str | None
@@ -2436,6 +2439,8 @@ class SpeechArchiveParams(TypedDict):
 
 
 class PhonemeVersion(TypedDict):
+    headRunId: str | None
+    archived: bool
     originSegmentId: str | None
     speakers: list[str]
     createdBy: str
@@ -2476,6 +2481,7 @@ class SpeechManualParams(TypedDict):
 
 
 class SpeechSwitchParams(TypedDict):
+    checkConflict: NotRequired[bool]
     unitId: str
     runId: str
     version: int

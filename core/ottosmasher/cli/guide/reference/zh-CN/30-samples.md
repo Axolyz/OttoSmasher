@@ -33,7 +33,7 @@ otto call samples.createPlanned '{"from": <同样的 from>, "token": "<token>", 
 ## 语音分析
 
 ```sh
-otto call speech.preview '{"entry": "samples", "ids": ["<sampleId>", ...]}'   # 要分析 / 已是最新 / 无法处理及原因
+otto call speech.preview '{"entry": "samples", "ids": ["<sampleId>", ...]}'   # 要分析 / 已有结果 / 无法处理及原因
 otto call speech.submit  '{"entry": "samples", "ids": [...]}' --wait
 otto call speech.results '{"jobId": "<job>"}'
 ```
@@ -45,12 +45,14 @@ otto call speech.results '{"jobId": "<job>"}'
 otto call speech.annotate '{"assetId":"<track>","start":1.1,"end":1.6,"text":"えっ"}' --wait
 otto call speech.groups '{"assetId":"<track>","start":1.1,"end":1.6}'
 otto call speech.archive '{"unitId":"<group>","version":1}'
-otto call speech.switchHead '{"unitId":"<group>","runId":"<run>","version":2}'
+otto call speech.switchHead '{"unitId":"<group>","runId":"<run>","version":2,"checkConflict":true}'
 ```
 
-`speech.annotate` 用本轨秒和日语文字创建独立组，成功后直接采用，不建台词。`speech.groups` 按发音或原目标与选区相交查询，返回原片秒。手修或内容有分歧时重测只增加版本，审核后用 `speech.switchHead` 显式采用。`speech.saveManual` 传读取轨 `assetId` 和本轨时间。停用可解除重复发音冲突。版本冲突后重新读取。
+`speech.annotate` 用本轨秒和日语文字创建独立组，成功后直接采用，不建台词。`speech.groups` 按发音或原目标与选区相交查询，返回原片秒。改句后重测成功会自动更新模型版本。只保护当前手修，切回模型后历史手修不影响更新。`speech.saveManual` 传读取轨 `assetId` 和本轨时间。停用可解除重复发音冲突。版本冲突后重新读取。
 
 `originSegmentId` 是最初来源。`segmentIds` 是当前关联，恰好一条才有非空 `segmentId`。拆合后 `review=linked` 表示沿用原标注，新句重测有其他组在用时先留候选。`active` 表示采用中。切换或停用前先读最新的组版本。
+
+`speech.preview.candidates` 是 `fresh` 中已有相同输入候选、尚未采用的数量。新任务的 `speech.results` 成功项返回 `runId`，`candidateReason` 为空表示当时已采用，否则说明保留候选的原因。跳过已有候选时为 `existing`。查现状用 `speech.groups` 的 `active`、`headRunId` 和 `archived`。停用后仍保留头，选区外的头可能不在列表里。`speech.switchHead` 传 `checkConflict:true` 时，跨组发音重叠返回 `speech-group-overlap` 和原片秒，不写入。确认仍要采用可传 false（兼容默认值）。
 
 分析完成后应用会在后台准备检索索引（事件 `search.coverage`）。
 

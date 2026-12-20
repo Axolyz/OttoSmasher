@@ -76,7 +76,7 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await page.getByTestId("batch-actions").click();
   await page.getByRole("menuitem", { name: "语音分析所选 3 项…" }).click();
   await expect(dlg.getByTestId("speech-fresh")).toContainText("1");
-  await expect(dlg.getByTestId("speech-rerun")).toContainText("也重新分析已是最新的 1 段");
+  await expect(dlg.getByTestId("speech-rerun")).toContainText("也重新分析已有结果的 1 段");
   await dlg.getByTestId("speech-rerun").click();
   await expect(dlg.getByTestId("speech-run")).toContainText("2");
   await page.keyboard.press("Escape");
@@ -115,6 +115,13 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   }), { timeout: 60000 }).toBe(2);
   await expect(page.getByTestId("speech-status")).toHaveText("人工版本");
 
+  await page.getByTestId("nav-tasks").click();
+  await expect(job.getByTestId("job-warning")).toContainText("只保存了候选");
+  await job.getByTestId("job-results").click();
+  await expect(res).toContainText("保留手修版本");
+  await page.keyboard.press("Escape");
+  await expect(res).toBeHidden();
+
   // 选区与音素块同步（所有者 2026-10-12）：先把两个音素放进采样范围（合成正弦的对齐落在台词外），
   // 单击音素 = 选中它；Shift+单击 = 扩展到它；中点在选区里的都高亮；单击假名 = 选中整个 mora
   await page.getByTestId("speech-times").click();
@@ -150,6 +157,12 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await page.getByTestId("phoneme-groups").click();
   const versions = page.getByTestId("phoneme-versions");
   await expect(versions.getByTestId("phoneme-archive")).toBeVisible();
+  await expect(versions.getByTestId("phoneme-group")).toHaveCount(1);
+  const history = versions.getByTestId("phoneme-history").getByRole("button", { name: /其他版本/ });
+  await expect(history).toHaveAttribute("aria-expanded", "false");
+  await history.click();
+  await expect(versions.getByTestId("phoneme-use").first()).toBeVisible();
+  await history.click();
   await versions.getByTestId("phoneme-archive").click();
   await expect(versions.getByTestId("phoneme-archive")).toHaveCount(0);
   await versions.getByTestId("phoneme-use").first().click();
@@ -163,5 +176,18 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await versions.getByTestId("phoneme-create").click();
   await expect(versions.getByTestId("phoneme-archive")).toBeVisible({ timeout: 30000 });
   await expect(versions).toContainText("独立标注");
+  // 第二组重复同一段发音。停用后尝试恢复，先取消，再明确采用。
+  await versions.getByTestId("phoneme-text").fill("えっ");
+  await versions.getByTestId("phoneme-create").click();
+  await expect(versions.getByTestId("phoneme-archive")).toHaveCount(2, { timeout: 30000 });
+  await versions.getByTestId("phoneme-archive").first().click();
+  await versions.getByTestId("phoneme-use").click();
+  const conflict = page.getByTestId("phoneme-conflict");
+  await expect(conflict).toContainText("重叠");
+  await conflict.getByRole("button", { name: "取消" }).click();
+  await expect(versions.getByTestId("phoneme-archive")).toHaveCount(1);
+  await versions.getByTestId("phoneme-use").click();
+  await conflict.getByTestId("confirm-ok").click();
+  await expect(versions.getByTestId("phoneme-archive")).toHaveCount(2);
   await app.close();
 });

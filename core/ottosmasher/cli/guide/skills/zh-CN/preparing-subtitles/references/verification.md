@@ -16,6 +16,6 @@
 
 ## 写后复查与导入前验收
 
-提交后复查改句及邻句。复验失败时保留 editId，避免重复提交。对 review 为 text 或 timing 的音素按需补算。在 `speech.groups` 查版本，用 `speech.switchHead` 采用经核实的结果。遇到 linked 时对照 segmentIds 中所有台词。boundaryFit 为 extended 时核对新增范围。
+提交后复查改句及邻句。复验失败时保留 editId，避免重复提交。对 review 为 text 或 timing 的音素按需补算。当前模型版本重测成功会自动更新。先看 `speech.results` 的 candidateReason，再用 `speech.groups` 核对当前采用版本。需要切换时用 `speech.switchHead` 并传 checkConflict:true，检查跨组发音重叠。遇到 linked 时对照 segmentIds 中所有台词。boundaryFit 为 extended 时核对新增范围。
 
 单独准备文件时，先从原文、样式和声音弄清名字、换人、读音和音效写法。用 `subtitles.parse` 查格式、说话人、问题和 OP/ED 配对，再核对重叠、覆盖和姓名一致性。汇报实际产物、核验范围和未决项。

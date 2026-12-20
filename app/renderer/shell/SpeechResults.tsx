@@ -48,7 +48,7 @@ export function SpeechResults({ jobId }: { jobId: string }) {
               ),
           },
           { id: "status", label: t("speech.results.col.status"), render: (r) => <span className={tone(r.status)}>{t(`speech.results.status.${r.status}`)}</span> },
-          { id: "reason", label: t("speech.results.col.reason"), render: (r) => (r.error ? errorText(r.error) : "") },
+          { id: "reason", label: t("speech.results.col.reason"), render: (r) => (r.error ? errorText(r.error) : r.candidateReason ? t(`speech.candidate.${r.candidateReason}`) : "") },
         ]}
       />
       {failed.length ? (

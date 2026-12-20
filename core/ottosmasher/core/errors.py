@@ -196,6 +196,8 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "speech-invalid": (("field", "reason"), "Speech analysis request rejected."),
     "speech-nothing-to-do": (("blocked", "fresh"), "Nothing to analyze: everything is up to date or blocked."),
     "speech-f0-failed": (("failed", "total"), "Job warning, not a failure: pitch (F0) chunks were not measured in a speech analysis; alignments are adopted anyway (cause attached)."),
+    "speech-group-overlap": (("end", "start", "unitId"), "Non-pause phones overlap another active group (source seconds)."),
+    "speech-candidates": (("n",), "Job warning: successful measurements saved without activation."),
     "speech-edit-invalid": (("expected", "got", "line", "reason"), "Phoneme time edit rejected (only times may change; line given)."),
     "speech-edit-conflict": (("actual", "expected"), "The analysis changed since it was loaded; reload and edit again."),
     # ---- 拉平（规格 11）

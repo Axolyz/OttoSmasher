@@ -122,6 +122,7 @@ export function SpeechDialog() {
             ]}
           />
           <div className={s.say}>{t("speech.say")}</div>
+          {pv.candidates > 0 && <Callout tone="warn">{t("speech.candidates", { n: pv.candidates })}</Callout>}
           {pv.blockedList.length ? (
             <PagedTable
               label={t("speech.col.blocked")}

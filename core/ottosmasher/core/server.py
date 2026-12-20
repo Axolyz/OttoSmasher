@@ -409,15 +409,15 @@ class Core:
         # ---- 分离（PyMSS Studio）
         # ---- 语音分析（08 §8.4）
         r("speech.preview", "read", T.SpeechPlanParams, T.SpeechPreview,
-          "What a speech analysis would do: M segments to analyze (each on a track covering the whole segment), N up to date (skipped), K blocked with reasons.",
+          "What a speech analysis would do: M segments to analyze (each on a track covering the whole segment), N reusable (including skipped candidates), K blocked with reasons.",
           lambda p: self.speech.preview(p["entry"], list(p["ids"]), bool(p.get("rerunFresh", False)), p.get("assetId"), reader_asset_id=p.get("readerAssetId")))
         r("speech.submit", "job", T.SpeechPlanParams, T.JobSummary, "Queue a speech analysis job; read per-item results with speech.results.",
           lambda p: self.speech.submit(p["entry"], list(p["ids"]), bool(p.get("rerunFresh", False)), p.get("assetId"), reader_asset_id=p.get("readerAssetId")))
         r("speech.saveManual", "write", T.SpeechManualParams, T.SpeechHeadRef,
           "Save edited times of an active phoneme group as a shared manual version (times only; labels/order fixed; rejected if the version changed).",
           lambda p: self.speech.save_manual(p["unitId"], int(p["version"]), p.get("phones"), p.get("text"), p.get("assetId")))
-        r("speech.switchHead", "write", T.SpeechSwitchParams, T.SpeechHeadRef, "Activate a successful phoneme group version, including a previously archived one.",
-          lambda p: self.speech.switch_head(p["unitId"], p["runId"], int(p["version"])))
+        r("speech.switchHead", "write", T.SpeechSwitchParams, T.SpeechHeadRef, "Activate a successful phoneme group version, including a previously archived one. Set checkConflict to reject overlapping non-pause phones in another active group.",
+          lambda p: self.speech.switch_head(p["unitId"], p["runId"], int(p["version"]), check_conflict=p.get("checkConflict", False)))
         r("speech.sample", "read", T.IdParams, T.SpeechSampleView, "Read adopted phoneme groups in the sample judge interval, merged result and unmatched caption ids.",
           lambda p: self.speech.sample_view(p["id"]))
         r("speech.groups", "read", T.AssetRangeParams, list[T.PhonemeVersion],
@@ -433,7 +433,7 @@ class Core:
           lambda p: self.speech.for_asset(p["assetId"], float(p["start"]), float(p["end"])))
         r("measure.f0", "read", T.AssetRangeParams, T.F0Frames, "FCPE pitch/confidence/energy frames of an asset range (unmeasured frames are NaN).",
           lambda p: self.speech.f0(p["assetId"], float(p["start"]), float(p["end"])))
-        r("speech.results", "read", T.JobIdParams, list[T.SpeechResultRow], "Per-item results of a speech analysis job.", lambda p: self.speech.results(p["jobId"]))
+        r("speech.results", "read", T.JobIdParams, list[T.SpeechResultRow], "Per-item speech analysis results. candidateReason reports why a version was not activated at completion.", lambda p: self.speech.results(p["jobId"]))
         # ---- Voicebank workbenches
         r("voiceLibrary.roles", "read", T.NoParams, list[T.VoiceLibraryRole], "List role libraries and their default sample scopes.",
           lambda p: self.voice_library.roles())
