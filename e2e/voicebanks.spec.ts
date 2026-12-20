@@ -588,7 +588,10 @@ test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件",
     const end = wave.getByRole("textbox", { name: "切出", exact: true });
     await end.fill("2");
     await end.press("Enter");
-    const cut = await drag(page.getByTestId("voice-cut-drag"));
+    const titleGrip = wave.getByTestId("voice-cut-drag");
+    await expect(titleGrip).toHaveText("");
+    await expect(titleGrip).toHaveAccessibleName(/当前编辑版本/);
+    const cut = await drag(titleGrip);
     expect(cut).toContain("ka_Drag_950ms");
     expect(await drag(wave.getByTestId("timeline"), true)).toBe(cut);
     expect(await drag(handle)).toBe(cut);
@@ -596,6 +599,8 @@ test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件",
     expect(await revealed()).toEqual([]);
     await handle.click();
     await expect.poll(revealed).toEqual([cut]);
+    await titleGrip.click();
+    await expect.poll(revealed).toEqual([cut, cut]);
     await page.getByTestId("voice-cell-i").click();
     expect(await drag(ka)).toBe(cut);
     await expect(page.getByTestId("voice-library-current")).toHaveText("i");

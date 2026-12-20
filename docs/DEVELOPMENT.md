@@ -106,9 +106,9 @@ GitHub 已于 2026-11-02 停用 macOS 14 runner，现用 macOS 15。打包仍检
 3. 发布说明里“这一版的改动”是按提交说明自动列的，改成用户看得懂的几条，填上 Windows 的 SHA-256，**发之前给所有者过目**。模板过时就改 `tools/release_notes.md`。
 4. 所有者过目后发布：`gh release edit vx.y.z --draft=false --latest`。
 
-要替换本机的应用，直接用这个 Release 里的 macOS ZIP，这样和用户下载到的是同一个文件。
+需要核对用户实际下载的版本时，使用 Release 里的 macOS ZIP。
 
-**本地打包**还能用（`tools/package_mac.py --no-bump`），用的是同一份固定版本的媒体工具，但 mpv 渲染桥和 pydomino 扩展是本机编译的，只用于排查问题，不用于发布。
+**本地打包替换**经所有者明确要求后，运行 `tools/uv run python tools/package_mac.py --no-bump --no-zip`。用 `OTTO_PACKAGED_E2E=1 tools/npm exec -- playwright test e2e/packaged.spec.ts` 在隔离工作区检查安装包。确认应用已退出，保留旧包备份，替换后用 `codesign --verify --deep --strict /Applications/OttoSmasher.app` 检查签名。记录提交号和备份路径以便区分同版本构建。本地包使用固定媒体工具和本机编译的 mpv 渲染桥、pydomino 扩展，不用于发布。
 
 **版本固定**：Python 版本写在 `.python-version`；工作流里的 uv 版本写在 `setup-uv` 的 `version`，因为同一个 Python 版本在不同 uv 下可能下载到不同的构建；其他 Python 依赖由 `uv.lock` 固定。升级 Python 时这几处一起改，并确认本机 uv 也能下载到这个版本。
 

@@ -102,20 +102,20 @@ export function DragSurface({ prepare, children, className, alt = false }: {
     }}>{children}</span>;
 }
 
-export function VoiceDrag({ prepare, compact, draft, testId }: {
-  prepare?: Prepare; compact?: boolean; draft?: boolean; testId: string;
+export function VoiceDrag({ prepare, grip, draft, testId }: {
+  prepare?: Prepare; grip?: "row" | "title"; draft?: boolean; testId: string;
 }) {
-  const hint = t(draft ? "voices.dragDraft" : compact ? "voices.dragRow" : "voices.dragHint");
-  return <DragSurface className={compact ? s.grip : s.drag} prepare={prepare}>
+  const hint = t(draft ? "voices.dragDraft" : grip === "row" ? "voices.dragRow" : "voices.dragHint");
+  return <DragSurface className={grip === "row" ? s.grip : s.drag} prepare={prepare}>
     <Tip content={hint}>
-      <Button size="sm" variant={compact ? "flat" : "secondary"} icon={<GripVertical />} isDisabled={!prepare}
+      <Button size="sm" variant={grip ? "flat" : "secondary"} icon={<GripVertical />} isDisabled={!prepare}
         aria-label={hint} data-testid={testId} onPress={() => {
           if (prepare) void prepare()().then((paths) => {
             useApp.getState().setLastExport(paths);
             return window.otto.files.reveal(paths[0]!);
           }).catch(report);
         }}>
-        {!compact && t("pron.drag")}{draft && <span className={s.draftDot} />}
+        {!grip && t("pron.drag")}{draft && <span className={s.draftDot} />}
       </Button>
     </Tip>
   </DragSurface>;

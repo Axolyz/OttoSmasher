@@ -135,12 +135,14 @@ export function RecordingWave({ take, secondary, controls, preview, raw, request
     }] });
     return rows;
   }, [media, run]);
-  return <WaveCard testId="voice-library-wave" title={<WaveTitle><span data-user-data>{raw.name}</span></WaveTitle>}
-    headExtra={<><VoiceDrag testId="voice-cut-drag" draft={edited} prepare={prepareVoice(clip)} />
-      {active && <Button size="sm" onPress={() => {
-        extend(margin + 0.6);
-        requestAnimationFrame(() => wave.current?.fit());
-      }}>{t("voices.expandRegion")}</Button>}</>}
+  return <WaveCard testId="voice-library-wave" title={<span className={s.waveName}>
+      <WaveTitle><span data-user-data>{raw.name}</span></WaveTitle>
+      <VoiceDrag grip="title" testId="voice-cut-drag" draft={edited} prepare={prepareVoice(clip)} />
+    </span>}
+    headExtra={active && <Button size="sm" onPress={() => {
+      extend(margin + 0.6);
+      requestAnimationFrame(() => wave.current?.fit());
+    }}>{t("voices.expandRegion")}</Button>}
     fitLabel={t("voices.fit")} onFit={() => wave.current?.fit()} onZoomSel={() => wave.current?.zoomTo(active?.start ?? v.start, active?.end ?? v.end)} zoomSelDisabled={!media}
     spectrum={spectrum} onSpectrum={setSpectrum} spectrumTestId="voice-library-spectrum"
     timeline={<Timeline ref={wave} plotHeight={220} lanes={lanes} overlayLabelsInLane assetId={raw.assetId} assetDuration={duration} duration={duration} bounds={bound}

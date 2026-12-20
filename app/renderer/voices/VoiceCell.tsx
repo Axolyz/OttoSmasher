@@ -294,7 +294,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
                 </Button>
               </span></DragSurface>
               <Button size="sm" variant="flat" icon={<Play />} aria-label={t("voices.listen")} onPress={() => navigate(c, true)} />
-              <VoiceDrag compact prepare={prepare} testId="voice-row-drag" />
+              <VoiceDrag grip="row" prepare={prepare} testId="voice-row-drag" />
               {kept && saved.adjustment(kept)}
             </div>;
           })}
