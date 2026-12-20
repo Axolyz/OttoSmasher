@@ -2689,7 +2689,9 @@ export interface StretchedExportParams {
 
 export interface StudioEnv {
   app: string;
+  cli: string;
   data_dir: string;
+  mode: "cli" | "worker";
   model_dir: string;
   python: string;
   resources: string;
@@ -4698,6 +4700,7 @@ export type ErrorCode =
   | "storage-busy"
   | "stream-not-found"
   | "stretch-render-failed"
+  | "studio-cli-missing"
   | "studio-failed"
   | "studio-model-missing"
   | "studio-models-unknown"

@@ -45,6 +45,7 @@ const NUMERIC: Record<string, NumSpec> = {
 const CHOICES: Record<string, string[]> = {
   "general.ui_language": ["auto", "zh-CN", "en"],
   "source.sample_language": ["ja"],
+  "studio.mode": ["worker", "cli"],
   "studio.device": ["auto", "cpu", "cuda", "mps"],
   // 拉平各入口的默认值（03 §3.7；批量只有自动定音、没有内部拉平，Q10）
   "flatten.detail_range": ["whole", "vowels", "first", "inner"],
@@ -59,8 +60,8 @@ const CHOICES: Record<string, string[]> = {
   "export.video_codec": ["h264", "prores"],
 };
 const choiceLabel = (key: string, v: string) =>
-  key === "studio.device"
-    ? t(`settings.studio.device.${v}`)
+  key === "studio.device" || key === "studio.mode"
+    ? t(`settings.${key}.${v}`)
     : key === "export.reaper_snap" || key === "export.reaper_kind"
       ? t(`settings.${key}.${v}`)
       : key.startsWith("flatten.")
@@ -184,9 +185,6 @@ export function SettingsSheet() {
           {group === "source" ? <RootsPanel /> : null}
           {group === "storage" ? <StoragePanel /> : null}
           {group === "agent" ? <AgentPanel /> : null}
-          {group === "studio" ? (
-            <StudioPanel vocalModel={String(settings["studio.vocal_model"]?.value ?? "")} onVocalModel={(m) => void save("studio.vocal_model", m)} />
-          ) : null}
           {group === "models" ? (
             <ModelsPanel />
           ) : (
@@ -267,6 +265,9 @@ export function SettingsSheet() {
               );
             })
           )}
+          {group === "studio" ? (
+            <StudioPanel vocalModel={String(settings["studio.vocal_model"]?.value ?? "")} onVocalModel={(m) => void save("studio.vocal_model", m)} />
+          ) : null}
         </div>
       </div>
     </Sheet>

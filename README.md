@@ -182,7 +182,7 @@ OttoSmasher 会尽可能开放自身的能力，至于如何利用这些能力�
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 磁盘   | 应用约 1.2 GB（含模型）；40 集动画建立全量采样的情况下各类数据和文件占用约 4GB (不含原素材)                                                                                                                                                                                                      |
 | 语言   | 界面支持简体中文和英文；语音分析目前只支持日语                                                                                                                                                                                                                                     |
-| 人声分离 | 可以先装 [PyMSS Studio 最新稳定版](https://github.com/pymss-project/pymss-studio/releases/latest)。遇到兼容问题，可以回退到已验证的 [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1) 试试。安装和模型选择见[分离人声](docs/user/how-to.md#分离人声)。 |
+| 人声分离 | 可以先装 [PyMSS Studio 最新稳定版](https://github.com/pymss-project/pymss-studio/releases/latest)。遇到兼容问题，请先在设置 → PyMSS Studio 切换 Worker / CLI（Studio v0.1.6 带 CLI）。也可以用 Worker 模式回退到已验证的 [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1) 试试。安装和模型选择见[分离人声](docs/user/how-to.md#分离人声)。 |
 
 ## 安装
 

@@ -37,3 +37,30 @@ test("task drawer uses frozen PyMSS settings independently of ONNX", async () =>
     await app.close();
   }
 });
+
+test("Studio mode is selectable and a missing CLI never falls back to worker", async () => {
+  mkdirSync(resolve(".cache/e2e-device"), { recursive: true });
+  const workspace = mkdtempSync(resolve(".cache/e2e-device/ws-"));
+  const { app, page } = await launch({ workspace });
+  try {
+    await page.evaluate(async (path) => {
+      const r = await window.otto.core.request("edits.apply", { batch: { ops: [
+        { entity: "setting", id: "studio.app_path", version: 0, fields: { value: path } },
+      ] } });
+      if (!r.ok) throw new Error(JSON.stringify(r.e));
+    }, workspace);
+    await page.keyboard.press("ControlOrMeta+,");
+    await page.getByTestId("settings-group-studio").click();
+    const mode = page.getByTestId("setting-studio.mode").getByRole("button");
+    await expect(mode).toContainText("Worker");
+    await mode.click();
+    await page.getByRole("option", { name: "CLI", exact: true }).click();
+    await expect(page.getByTestId("studio-status")).toContainText("找不到 Studio 自带的命令行程序");
+    await expect(mode).toContainText("CLI");
+    await mode.click();
+    await page.getByRole("option", { name: "Worker", exact: true }).click();
+    await expect(page.getByTestId("studio-status")).toContainText("找不到 PyMSS Studio");
+  } finally {
+    await app.close();
+  }
+});

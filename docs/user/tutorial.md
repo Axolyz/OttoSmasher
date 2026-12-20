@@ -12,7 +12,7 @@
 - 一个和视频同名的日语 UTF-8 SRT 字幕，放在视频旁边。
 - [PyMSS Studio 最新稳定版](https://github.com/pymss-project/pymss-studio/releases/latest)。遇到兼容问题时，可回退到已验证的 [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1) 试试。
   1. 安装后，在 Studio 里完成推理环境安装。
-  2. 手动下载人声模型 HyperACE v2。它在 Studio 里叫 `bs_roformer_voc_hyperacev2`，不要下载成名字相近的 `bs_roformer_inst_hyperacev2`。OttoSmasher 不会替你下载分离模型。
+  2. 手动下载人声模型 HyperACE v2。它在 Studio 里叫 `bs_roformer_voc_hyperacev2`，不要下载成名字相近的 `bs_roformer_inst_hyperacev2`。OttoSmasher 只列出本机已有的模型。CLI 模式下 Studio 可能在推理时补下载文件。
 
 本教程使用已整理好、与片源一致的日语字幕。如果字幕是刚下载或转写的，建议先看[预处理字幕](how-to.md#预处理字幕)，尤其是在批量建库之前。
 

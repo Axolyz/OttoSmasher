@@ -1,4 +1,4 @@
-"""PyMSS Studio worker 协议（规格 14 §14.6.2–§14.6.5）。只用 ``list_models``、``infer``；``download`` 永远为 false。
+"""PyMSS Studio 协议（DECISIONS §9，规格 14 §14.6.2–§14.6.5）。Worker 沿用 download=false，CLI 见 cli.py。
 
 - 每次调用起一个独立子进程：``<Studio python> <worker.py> <命令> --payload <请求 JSON>``；stdin 关闭；stdout 每行一个 JSON 事件（UTF-8）；
   stderr 写日志文件。子进程与调用方在同一进程组：任务取消结束整棵进程树时它一起结束（协议没有取消命令）。
@@ -118,11 +118,19 @@ def is_three_track(stems: list[str]) -> bool:
 
 
 def list_models(env: StudioEnv, *, work_dir: Path, log_path: Path) -> list[dict[str, Any]]:
-    events = run(env, "list_models", {"modelDir": env.model_dir}, work_dir=work_dir, log_path=log_path, timeout=LIST_TIMEOUT)
-    raw: list[dict[str, Any]] = []
-    for ev in events:
-        if ev.get("type") == "models":
-            raw = list((ev.get("payload") or {}).get("models") or [])
+    if env.mode == "cli":
+        from . import cli
+
+        raw = cli.list_installed(env, work_dir, log_path, LIST_TIMEOUT)
+    else:
+        events = run(env, "list_models", {"modelDir": env.model_dir}, work_dir=work_dir, log_path=log_path, timeout=LIST_TIMEOUT)
+        for ev in events:
+            if ev.get("type") == "models":
+                raw = (ev.get("payload") or {}).get("models")
+                if isinstance(raw, list):
+                    break
+        else:
+            raise CoreError("studio-failed", command="list_models", studio_code="worker", message="Missing model list", log=str(log_path))
     out = []
     for m in raw:
         if not isinstance(m, dict) or not m.get("downloaded") or m.get("supported") is False or not m.get("name"):
@@ -160,8 +168,11 @@ def _sha(path: Path) -> str:
 def fingerprint(env: StudioEnv, model: dict[str, Any]) -> str:
     h = hashlib.sha256()
     h.update(f"version:{env.version}\n".encode())
-    h.update(Path(env.runtime_file).read_bytes())
-    h.update(f"worker:{_sha(Path(env.worker))}\n".encode())
+    if env.mode == "worker":
+        h.update(Path(env.runtime_file).read_bytes())
+    h.update(f"{env.mode}:{_sha(Path(env.executable))}\n".encode())
+    if env.registry.is_file():
+        h.update(_sha(env.registry).encode())
     for p in sorted(model["files"]):
         path = Path(p)
         if path.is_file():  # 缺的跳过（14 §14.6.4）

@@ -94,7 +94,7 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
 
 ## 分离与人声轨
 
-- `studio.status`：PyMSS Studio 装没装、有哪些模型（`ok` 为 false 就告诉用户装 PyMSS Studio）。`studio.status {"refresh": true}` 刷新已安装模型列表，不下载权重；子目录文件变化会使缓存失效。保留返回的 stem 名称，角色别名不分大小写。先查 tracks.separatedVocals / assets.tracks，复用已有声部。
+- `studio.status`：PyMSS Studio 装没装、有哪些模型（`ok` 为 false 时先核对返回的错误）。`studio.status {"refresh": true}` 刷新已安装模型列表，不下载权重；子目录文件变化会使缓存失效。看 `env` 中的 `mode` 确认 `studio.mode`（默认 `worker`，也可选 `cli`）。CLI 推理时 Studio 可能补下载文件。更新后入口失效时可在设置 → PyMSS Studio 切换，等新列表读完再重试。已提交任务保留原模式，重试用当前设置。保留返回的 stem 名称，角色别名不分大小写。先查 tracks.separatedVocals / assets.tracks，复用已有声部。
 - `separation.submit {"assetId", "model"}` 分离整条；加 `start` / `end`（资产秒）只分离一段；`ranges: [[start, end], ...]` 一次分离多段——拼成一个输入一起分离（Studio 按约 22 秒的块推理，短段单独交也按整块算）。结果 `separation.results {"jobId"}`：每个声部一条新音轨，带时间映射。
 - 局部分离可传 `localTags` 给新建的声部采样打标签，或传 `useCurrentProject: true` 在提交时加入桌面当前项目。整轨分离不建采样。
   局部分离出来的声部只盖住那一段，人声声部自动带人声角色；**局部分离的每个声部还会自动建一个采样**（整轨分离不建）——这些采样撤销不了，删除要用户确认，多段分离就会建很多个。每次请求都真的分离一遍、生成新的音轨，不会复用已有结果；要重跑前先看 `assets.tracks`，多出来的用 `assets.delete` 删（有采样在用的删不了）。整集分离要十几到几十分钟（长任务的等法见总览“等待长任务”）。

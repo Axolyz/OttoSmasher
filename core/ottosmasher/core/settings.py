@@ -131,6 +131,7 @@ SPECS: dict[str, SettingSpec] = {
         SettingSpec("subtitle.oped_start", list(rules_defaults()["subtitle.oped_start"]), _markers, "subtitle"),
         SettingSpec("subtitle.oped_end", list(rules_defaults()["subtitle.oped_end"]), _markers, "subtitle"),
         # PyMSS Studio（规格 14 §14.6.1；留空 = 自动检测 / 默认 ~/.pymss-studio）
+        SettingSpec("studio.mode", "worker", _choice("worker", "cli"), "studio"),
         SettingSpec("studio.app_path", "", _path_text, "studio"),
         SettingSpec("studio.data_dir", "", _path_text, "studio"),
         SettingSpec("studio.vocal_model", "", _text100, "studio"),

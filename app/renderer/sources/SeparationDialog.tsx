@@ -2,8 +2,9 @@
 // 范围（整片连续音轨 / 当前选区）→ 已下载的可用模型 → 保留声部（空 = 全部）→「排队分离」。
 // 输入与设备在提交时冻结；结果是新的声音资产，不自动保存为采样、不自动设为默认轨；点一次跑一次，不复用已有结果（DECISIONS §9）。
 import { useEffect, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
-import type { SettingEntry, StudioModel, StudioStatus } from "../api/types";
+import { CoreFailure, call } from "../api/core";
+import type { SettingEntry, StudioModel } from "../api/types";
+import { useStudioStatus } from "../api/useStudioStatus";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, RadioList, Segmented } from "../components/Controls";
 import { DialogBox } from "../components/Overlay";
@@ -23,27 +24,19 @@ export function SeparationDialog() {
   const toast = useApp((st) => st.toast);
   const setTasksOpen = useApp((st) => st.setTasksOpen);
   const inp = props.input;
-  const [status, setStatus] = useState<StudioStatus | null>(null);
+  const { status } = useStudioStatus(!!inp);
   const [scope, setScope] = useState<Scope>("full");
   const [model, setModel] = useState<string | null>(null);
   const [stems, setStems] = useState<Set<string>>(new Set());
   const [settings, setSettings] = useState<Record<string, SettingEntry>>({});
   const [busy, setBusy] = useState(false);
 
-  const load = async () => setStatus(await call("studio.status"));
   useEffect(() => {
     if (!inp) return;
     setScope(inp.batch?.kind === "samples" || (inp.scope === "sel" && inp.selection) ? "sel" : "full");
     setStems(new Set());
-    void load();
     void call("settings.list").then(setSettings);
   }, [inp]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 列模型任务完成后刷新
-  useCoreEvent("job.updated", (d) => {
-    const j = d as { id: string; status: string };
-    if (status?.listingJob === j.id && j.status !== "queued" && j.status !== "running") void load();
-  });
-
   const preferred = String(settings["studio.vocal_model"]?.value ?? "");
   const models = status?.models;
   const missingPreferred = preferred && models && !models.some((m) => m.name === preferred || m.aliases.includes(preferred));
@@ -125,6 +118,7 @@ export function SeparationDialog() {
       footer={
         <>
           <span className={s.sheetNote}>
+            {status?.env ? t(`settings.studio.mode.${status.env.mode}`) + " · " : ""}
             {t("sep.footer", { device: t(`settings.studio.device.${device}`) })}
             {prefill.length ? ` · ${t("sep.prefill", { list: prefill.join(t("settings.subtitle.speakerSep")) })}` : ""}
           </span>

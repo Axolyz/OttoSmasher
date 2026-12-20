@@ -2115,6 +2115,8 @@ class EditRef(TypedDict):
 
 
 class StudioEnv(TypedDict):
+    mode: Literal["worker", "cli"]
+    cli: str
     app: str
     resources: str
     worker: str

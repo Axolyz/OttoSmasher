@@ -1,6 +1,8 @@
 # OttoSmasher 要迁到 UVR6 吗？
 
-2026-12-20 调研。建议保留现有 PyMSS Studio 接入，优先评估 Studio 自带的命令行。暂不维护两套分离接口。本文只比较已发布版本，不改变 [DECISIONS §9](../DECISIONS.md#9-分离与拉平) 或规格 14 §14.6。
+2026-12-20 后续决定见 [DECISIONS §9](../DECISIONS.md#9-分离与拉平)。保留 PyMSS Studio，在 Worker 和 CLI 间手动切换。允许推理时补下载，因此采用普通 `infer`，未接入工作流。下文保留决定前的比较与当时的限制。
+
+本机验证使用 macOS Apple Silicon 版 Studio v0.1.6，内置 PyMSS 2.5.1。两个入口列出的 19 个模型及其声部一致，包括用户导入的 BandIt `checkpoint-multi.ckpt`。合成 48 kHz 音频验证 HyperACE v2 两个选区和 BandIt 整轨指定声部。真实《摇曳百合》第一集原片 182–190 秒经 HyperACE v2 分离，两个入口各登记 352800 帧、44.1 kHz 的人声轨，解码后相关系数约 0.99994。仅验证该片段的数据和映射，未评判听感。Windows、独立更新内核未实测。
 
 ## 哪部分维护工作能交还上游
 

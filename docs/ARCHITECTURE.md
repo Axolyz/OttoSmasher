@@ -109,7 +109,7 @@
 ### 2.2 取消
 
 - **任务**：POSIX 上 `start_new_session=True`（独立进程组），Windows 上加入 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 作业对象；
-  取消 = `killpg` / `TerminateJobObject`，连带结束 Studio worker、ffmpeg、rubberband；只影响本任务；不用 `kill(pid, 0)` 在 Windows 探活。
+  取消 = `killpg` / `TerminateJobObject`，连带结束 Studio worker 或 CLI、ffmpeg、rubberband；只影响本任务；不用 `kill(pid, 0)` 在 Windows 探活。
 - **排队任务**：直接改为已取消，从不启动进程。
 - **检索**：每次检索一个取消令牌（共享内存标志），worker 每个采样检查一次；超过 2 秒不退出就强制结束并重建进程池；被取消的检索不写固定结果。
 - **拖出准备**：Esc/松手/失焦 → 取消；已生成的持久文件保留。
@@ -168,7 +168,7 @@ core/
     lang/                语言插拔（LanguageProfile；本轮只有 ja：文本前端、用户辞典、pyopenjtalk 适配）
     models/              onnx.py（统一会话工厂）、registry.py（模型位置与 SHA-256、随包模型）、download.py、probe.py、domino.py、fcpe.py、hifigan.py、f0store.py
     media/               ffprobe、区间解码、MP3 V0 编码、WAV、峰值、缩略图、拉伸渲染、视频片段
-    studio/              PyMSS Studio 适配（发现、worker 协议）
+    studio/              PyMSS Studio 适配（发现、worker 协议、官方 CLI）
     jobs/                任务进程入口（worker.py 按任务种类分发）
     store/               db.py（连接、迁移、备份）、migrations/（只增不改）、workspace.py（工作区布局与锁）
     platform/            进程组 / 作业对象
@@ -608,11 +608,10 @@ class LanguageProfile:
 
 ### 11.1 PyMSS Studio 适配（规格 14 §14.6）
 
-- 发现安装与活动推理环境、列模型（`downloaded` 且 `supported`）、按名称/别名匹配、声部按 `/ | ,` 拆分且保留原样大小写。
-- 每次调用独立子进程：`<Studio python> <resources>/python/worker.py <cmd> --payload <json>`；环境变量按契约设置，删除 `PYTHONPATH`/`PYTHONHOME`；
-  stdin 关闭、stdout 按 UTF-8 逐行解析事件、stderr 写日志；退出码非 0 **或任何 `error` 事件** → 失败；`download` 强制 false。
-- 推理前后各算一次模型指纹，不一致拒绝；输出只信任 `task_done.outputs`，核对路径、样本数（差 ≤ 1）、声部齐全；任何不完整都不登记。
-- 测试用“伪 Studio worker”脚本（逐行输出事件）覆盖成功、部分失败退 0、缺输出、时长不符、超时、取消。
+- `studio.mode` 选 `worker`（默认，含旧任务）或 `cli`，见 DECISIONS §9。提交时冻结模式与设备，切换不影响在途任务。重试按当前设置，变更入口后重新匹配相同模型和声部。模型缓存区分入口、数据目录和自定义模型登记文件。找不到指定入口时报错，不自动回退。
+- Worker 发现活动 Python，调用 `python/worker.py <cmd> --payload <json>`。保留 `downloaded` 且受支持的模型。传入 Studio 的 `settings/user_models.json`，推理沿用 `download: false`。逐行解析 stdout 事件，非零退出或任何 `error` 事件都失败，只接受 `task_done.outputs`。
+- CLI 直接找 Studio 包内 `Contents/MacOS/pymss` 或 Windows 安装目录的 `pymss.exe`，由启动器选择内核。用 `list --json` 的相对路径或自定义绝对路径核实权重、配置和辅助文件。用 PyYAML BaseLoader 读取 training.instruments，缺省时看目录声部。`infer` 用浮点 WAV，允许 Studio 补下载。CLI 无逐轨事件，非零退出直接失败，成功也只取本次空目录中与输入名和所选声部严格匹配的 WAV。
+- 两种入口共用多段拼接和切回、声部分类、指纹与入库检查。指纹覆盖版本、入口文件、自定义模型登记表和模型相关文件，worker 另含活动环境记录。前后指纹不一致、路径越界、缺声部或换算采样率后时长相差超过一帧，均不登记。测试用伪 worker 和伪 CLI 覆盖切换、失败和取消。
 
 ---
 

@@ -309,6 +309,7 @@ dependencies = [
     { name = "onnxruntime", marker = "sys_platform != 'win32'" },
     { name = "onnxruntime-directml", marker = "sys_platform == 'win32'" },
     { name = "pyopenjtalk-plus", extra = ["tsqyomi"] },
+    { name = "pyyaml" },
     { name = "regex" },
     { name = "scipy" },
 ]
@@ -326,6 +327,7 @@ requires-dist = [
     { name = "onnxruntime", marker = "sys_platform != 'win32'", specifier = "==1.30.0" },
     { name = "onnxruntime-directml", marker = "sys_platform == 'win32'", specifier = "==1.24.4" },
     { name = "pyopenjtalk-plus", extras = ["tsqyomi"], specifier = "==0.4.1.post9" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "regex", specifier = ">=2025.9" },
     { name = "scipy", specifier = ">=1.16" },
 ]

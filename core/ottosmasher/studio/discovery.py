@@ -1,9 +1,9 @@
 """发现 PyMSS Studio 的安装与环境（规格 14 §14.6.1）。只读：不改 Studio 的任何文件、不替它装依赖。
 
 - 安装目录：设置 ``studio.app_path``，留空自动检测（macOS ``/Applications/Pymss Studio.app``、``~/Applications/…``；Windows 候选未实机验证）；
-  资源目录依次试 ``<app>/Contents/Resources``、``<app>/resources``、``<app>``（给的是 .exe 时先取父目录），以存在 ``python/worker.py`` 为准。
+  CLI 模式直接找 Contents/MacOS/pymss 或 pymss.exe；worker 模式资源目录依次试 ``<app>/Contents/Resources``、``<app>/resources``、``<app>``（给的是 .exe 时先取父目录），以存在 ``python/worker.py`` 为准。
 - 数据目录：设置 ``studio.data_dir``，默认 ``~/.pymss-studio``。
-- 活动推理环境：``<数据目录>/runtime-envs/active-runtime.json``，再试 ``<资源目录>/python-runtime/runtime-envs/active-runtime.json``；
+- worker 活动推理环境：``<数据目录>/runtime-envs/active-runtime.json``，再试 ``<资源目录>/python-runtime/runtime-envs/active-runtime.json``；
   取 ``pythonPath``（相对路径以该 JSON 所在目录为基准）。
 - 模型目录：``<数据目录>/settings/app.json`` 的 ``modelDir``，否则 ``<数据目录>/models``。
 - 版本：macOS 读 ``Info.plist`` 的 CFBundleShortVersionString；其他平台未知（None）。
@@ -34,13 +34,23 @@ class StudioEnv:
     python: str
     model_dir: str
     version: str | None
+    mode: str = "worker"
+    cli: str = ""
+
+    @property
+    def executable(self) -> str:
+        return self.cli if self.mode == "cli" else self.worker
+
+    @property
+    def registry(self) -> Path:
+        return Path(self.data_dir) / "settings" / "user_models.json"
 
     def wire(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def of(cls, d: dict[str, Any]) -> StudioEnv:
-        return cls(**{k: d[k] for k in cls.__dataclass_fields__})
+        return cls(**{k: d[k] for k in cls.__dataclass_fields__ if k in d})
 
 
 def app_candidates() -> list[Path]:
@@ -76,8 +86,25 @@ def _version(app: Path) -> str | None:
         return None
 
 
-def discover(app_path: str = "", data_dir: str = "") -> StudioEnv:
+def discover(app_path: str = "", data_dir: str = "", mode: str = "worker") -> StudioEnv:
     apps = [Path(app_path).expanduser()] if app_path else app_candidates()
+    data = Path(data_dir).expanduser() if data_dir else Path.home() / ".pymss-studio"
+    model_dir = data / "models"
+    try:
+        md = json.loads((data / "settings" / "app.json").read_text(encoding="utf-8")).get("modelDir")
+        if isinstance(md, str) and md:
+            model_dir = Path(md).expanduser()
+    except (OSError, ValueError):
+        pass
+    # CLI 自行管理推理环境，不依赖 worker.py 或 active-runtime.json 的存在和格式。
+    if mode == "cli":
+        for cand in apps:
+            root = cand.parent if cand.is_file() else cand
+            cli = root / "pymss.exe" if sys.platform == "win32" else root / "Contents" / "MacOS" / "pymss"
+            if cli.is_file() and os.access(cli, os.X_OK):
+                return StudioEnv(app=str(root), resources="", worker="", data_dir=str(data), runtime_file="",
+                                 python="", model_dir=str(model_dir), version=_version(root), mode=mode, cli=str(cli))
+        raise CoreError("studio-cli-missing", path=app_path or None)
     app = res = None
     for cand in apps:
         r = _resources(cand) if cand.exists() else None
@@ -86,7 +113,6 @@ def discover(app_path: str = "", data_dir: str = "") -> StudioEnv:
             break
     if app is None or res is None:
         raise CoreError("studio-not-found", path=app_path or None)
-    data = Path(data_dir).expanduser() if data_dir else Path.home() / ".pymss-studio"
     runtime = None
     for cand in (data / "runtime-envs" / "active-runtime.json", res / "python-runtime" / "runtime-envs" / "active-runtime.json"):
         if cand.is_file():
@@ -103,13 +129,6 @@ def discover(app_path: str = "", data_dir: str = "") -> StudioEnv:
     python = Path(os.path.normpath(python))
     if not python.exists():
         raise CoreError("studio-no-runtime", detail="python-missing", path=str(python))
-    model_dir = data / "models"
-    try:
-        md = json.loads((data / "settings" / "app.json").read_text(encoding="utf-8")).get("modelDir")
-        if isinstance(md, str) and md:
-            model_dir = Path(md).expanduser()
-    except (OSError, ValueError):
-        pass
     return StudioEnv(
         app=str(app),
         resources=str(res),
@@ -129,10 +148,12 @@ def worker_env(env: StudioEnv) -> dict[str, str]:
         {
             "PYMSS_STUDIO_DATA_ROOT": env.data_dir,
             "PYMSS_MODEL_DIR": env.model_dir,
-            "PYMSS_STUDIO_RUNTIME_ENVS_DIR": str(Path(env.runtime_file).parent),
-            "PYMSS_STUDIO_ACTIVE_RUNTIME_FILE": env.runtime_file,
+            "PYMSS_USER_MODELS": str(env.registry),
             "PYTHONNOUSERSITE": "1",
             "PYTHONUTF8": "1",
         }
     )
+    if env.mode == "worker":
+        out["PYMSS_STUDIO_RUNTIME_ENVS_DIR"] = str(Path(env.runtime_file).parent)
+        out["PYMSS_STUDIO_ACTIVE_RUNTIME_FILE"] = env.runtime_file
     return out

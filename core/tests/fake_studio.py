@@ -127,3 +127,59 @@ def make_fake_studio(root: Path, mode: str = "ok") -> tuple[str, str]:
         (models / f).write_bytes(f.encode() * 100)
     (data / "mode.txt").write_text(mode)
     return str(app), str(data)
+
+
+def make_fake_cli(root: Path) -> None:
+    """POSIX 测试启动器，独立于伪 worker，只实现公开的 list 和 infer。"""
+    import shlex
+
+    cli = root / "Fake Studio.app" / "Contents" / "MacOS" / "pymss"
+    cli.parent.mkdir(exist_ok=True)
+    cli.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$0.py" "$@"\n')
+    cli.chmod(0o755)
+    cli.with_suffix(".py").write_text(r'''
+import json, os, shutil, sys, time
+from pathlib import Path
+data = Path(os.environ["PYMSS_STUDIO_DATA_ROOT"])
+models = data / "models"
+mode = (data / "mode.txt").read_text().strip()
+args = sys.argv[1:]
+if args == ["list", "--json"]:
+    if mode == "malformed":
+        print("not JSON")
+        sys.exit()
+    print(json.dumps([
+        dict(name="fake_vocals", aliases=["fake_vocals.ckpt"], relpath="fake_vocals.ckpt",
+             config_relpath="fake_vocals.yaml", target_stem="Vocals", supported=True),
+        dict(name="custom", source="user", model_path=str(models / "fake_3track.ckpt"),
+             target_stem="speech/music/sfx", supported=True),
+        dict(name="incomplete", relpath="fake_vocals.ckpt", auxiliary_relpaths=["missing"], supported=True),
+        dict(name="no_config", relpath="fake_vocals.ckpt", config_relpath="missing", supported=True),
+        dict(name="unsupported", supported=False),
+    ]))
+    sys.exit()
+assert args[:2] == ["infer", "fake_vocals"]
+get = lambda key: args[args.index(key) + 1]
+assert get("--model-dir") == str(models)
+assert get("--format") == "wav" and get("--wav-bit-depth") == "FLOAT"
+if get("--device") == "cuda":
+    assert get("--device-id") == "2"
+(data / "cli-args.json").write_text(json.dumps(args))
+if mode == "slow":
+    (data / "studio-pid.txt").write_text(str(os.getpid()))
+    time.sleep(60)
+source, out = Path(get("-i")), Path(get("-o"))
+for stem in ("Vocals", "Instrumental"):
+    target = out / (source.stem + "_" + stem + ".wav")
+    if mode == "missing" and stem == "Instrumental":
+        target = out / "fake_Instrumental.wav"
+    if mode == "outside":
+        target.symlink_to(source)
+    else:
+        shutil.copyfile(source, target)
+if mode == "touch":
+    (models / "fake_vocals.ckpt").write_bytes(b"changed")
+if mode == "exit1":
+    sys.exit("simulated CLI failure")
+''', encoding="utf-8")
+    (root / "data/models/fake_vocals.yaml").write_text("model: !!python/tuple [1, 2]\ntraining:\n  instruments: [Vocals, Instrumental]\n")

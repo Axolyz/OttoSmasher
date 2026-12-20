@@ -255,10 +255,11 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "reaper-clipboard-failed": (("reason",), "Writing the REAPER clipboard failed or did not read back identically."),
     # ---- PyMSS Studio
     "studio-not-found": (("path",), "PyMSS Studio is not installed."),
+    "studio-cli-missing": (("path",), "Studio CLI is missing. Install a Studio release with the CLI or select worker mode."),
     "studio-no-runtime": (("detail", "path"), "PyMSS Studio has no active inference environment."),
     "studio-models-unknown": ((), "Studio models have not been listed yet; call studio.status again shortly."),
-    "studio-model-missing": (("model",), "Model is not available in Studio. Ask the user to download it there; the app neither downloads separation models nor substitutes another."),
-    "studio-failed": (("command", "exit_code", "log", "message", "reason", "studio_code"), "Studio worker failed."),
+    "studio-model-missing": (("model",), "Model is not available in Studio. Ask the user to download it there; the app never substitutes another model."),
+    "studio-failed": (("command", "exit_code", "log", "message", "reason", "studio_code"), "Studio command failed."),
     "sep-model-changed": (("model",), "Model files changed during separation."),
     "sep-stems-invalid": (("model", "stems"), "Requested stems are not produced by this model."),
     "sep-output-invalid": (("expected", "got", "path", "reason", "stem", "stems"), "Separation output is incomplete or wrong."),

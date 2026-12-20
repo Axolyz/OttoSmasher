@@ -79,6 +79,7 @@ class Scheduler:
         self.dev = dev
         self.python = python
         self.adopters: dict[str, Adopter] = {}
+        self.retry_params: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {}
         # 任务结束（任何结局）后的回调：(任务 ID, 种类, 结局)。自动准备用它清掉“正在准备”的记账
         self.finish_hooks: list[Callable[[str, str, str], None]] = []
         self._running: dict[str, _Running] = {}
@@ -162,6 +163,8 @@ class Scheduler:
         params = loads(row["params"])
         if row["kind"] == "separate":
             params = {**params, "device": self.get_setting("studio.device"), "deviceId": self.get_setting("studio.device_id")}
+        if prepare := self.retry_params.get(row["kind"]):
+            params = prepare(params)
         job = self.submit(row["kind"], params, loads(row["affects"]), retry_of=jid)
         items = self.conn.execute("SELECT target, status FROM job_item WHERE job_id=? ORDER BY idx", (jid,)).fetchall()
         if items:

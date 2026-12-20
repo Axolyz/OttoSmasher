@@ -184,12 +184,17 @@ def _separate(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     if device == "cuda":
         payload["deviceIds"] = [int(params.get("deviceId", 0))]
     seconds = in_frames / rate
-    protocol.run(
-        env, "infer", payload, work_dir=ctx.job_dir, log_path=ctx.job_dir / "studio.log",
-        timeout=max(600.0, seconds * 10 + 600.0), on_event=on_event,
-    )  # fmt: skip
+    timeout = seconds * 10 + 600.0
+    log_path = ctx.job_dir / "studio.log"
+    if env.mode == "cli":
+        from ..studio import cli
 
-    # 只信任 task_done.outputs；所有输入都有 task_done；路径在输出目录内且存在；所选声部全部产出；时长一致（±1 帧）
+        ctx.progress("separating", 0, 0, "sep-separating", step="CLI")
+        done["input-0"] = {"outputs": cli.infer(env, payload, ctx.job_dir, log_path, timeout)}
+    else:
+        protocol.run(env, "infer", payload, work_dir=ctx.job_dir, log_path=log_path, timeout=timeout, on_event=on_event)
+
+    # worker 只信任 task_done.outputs，CLI 只认独立目录中的确切文件名。两种入口共用完整性校验。
     td = done.get("input-0")
     if td is None:
         raise CoreError("sep-output-invalid", reason="no-task-done")

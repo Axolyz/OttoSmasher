@@ -4399,6 +4399,13 @@
    "summary": "Time-stretch rendering failed."
   },
   {
+   "code": "studio-cli-missing",
+   "args": [
+    "path"
+   ],
+   "summary": "Studio CLI is missing. Install a Studio release with the CLI or select worker mode."
+  },
+  {
    "code": "studio-failed",
    "args": [
     "command",
@@ -4408,14 +4415,14 @@
     "reason",
     "studio_code"
    ],
-   "summary": "Studio worker failed."
+   "summary": "Studio command failed."
   },
   {
    "code": "studio-model-missing",
    "args": [
     "model"
    ],
-   "summary": "Model is not available in Studio. Ask the user to download it there; the app neither downloads separation models nor substitutes another."
+   "summary": "Model is not available in Studio. Ask the user to download it there; the app never substitutes another model."
   },
   {
    "code": "studio-models-unknown",
@@ -17586,8 +17593,17 @@
     "app": {
      "type": "string"
     },
+    "cli": {
+     "type": "string"
+    },
     "data_dir": {
      "type": "string"
+    },
+    "mode": {
+     "enum": [
+      "cli",
+      "worker"
+     ]
     },
     "model_dir": {
      "type": "string"
@@ -17617,7 +17633,9 @@
    },
    "required": [
     "app",
+    "cli",
     "data_dir",
+    "mode",
     "model_dir",
     "python",
     "resources",

@@ -85,7 +85,7 @@
 - **不要操作所有者正在使用的应用**（`/Applications` 里的发布版和它的日常工作区）。开发版只用仓库里的 `dev-workspace/`；要用真实资料复现问题，用 `tools/clone-workspace` 克隆一份（DEVELOPMENT「开发版与发布版并存」）。
 - 只在本项目目录里写东西（开发工作区、克隆都在仓库里且不进 Git）。
 - **发布以后，数据库迁移必须保留已有数据**：新迁移写新文件（`store/migrations/00NN_*.sql`，只增不改旧文件），在所有者真实资料的克隆上验证过再发布；不能“清空重来”。
-- PyMSS Studio 只按 worker 协议调用（规格 14 §14.6），`download` 永远为 false；不修改它的环境，不替它装依赖。
+- PyMSS Studio 按用户选择走 worker 或 Studio 自带的 CLI（DECISIONS §9）。只列本地已装且受支持的模型，允许 Studio 在推理时自行补下载文件。不修改它的环境，不替它装依赖。
 
 ## 9. 代码约定
 

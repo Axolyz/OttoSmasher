@@ -1,10 +1,12 @@
 """分离：规格 05 §5.5、14 §14.6、13 §13.3.2；16 R18.1–R18.6、R2.5（伪 Studio + 合成音频）。"""
 
 import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
-from fake_studio import make_fake_studio
+from fake_studio import make_fake_cli, make_fake_studio
 from ottosmasher.core import assets as assets_mod
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.samples import SampleService
@@ -157,12 +159,15 @@ def test_failures_register_nothing(db, ws, env, mode, code):
     assert (ws.jobs / job["id"] / "input" / "input-0.wav").exists()  # Failure evidence is retained.
 
 
-def test_cancel_kills_studio_and_registers_nothing(db, ws, env):
+@pytest.mark.parametrize("mode", ["worker", pytest.param("cli", marks=pytest.mark.skipif(sys.platform == "win32", reason="POSIX launcher"))])
+def test_cancel_kills_studio_and_registers_nothing(db, ws, env, mode):
     import os
     import time
-    from pathlib import Path
 
     h, svc, sid, aid, data = env
+    if mode == "cli":
+        make_fake_cli(Path(data).parent)
+        h.set("studio.mode", mode)
     list_models(h, svc)
     (Path(data) / "mode.txt").write_text("slow")
     job = svc.submit(aid, None, None, "fake_vocals", None)["job"]
@@ -212,7 +217,6 @@ def test_delete_track_removes_library_file_and_keeps_derived(db, ws, env):
 
 
 def test_model_cache_changes_on_nested_files_and_can_refresh(env):
-    from pathlib import Path
     h, svc, *_ = env
     list_models(h, svc)
     key = svc._key(svc.env())
@@ -226,3 +230,91 @@ def test_model_cache_changes_on_nested_files_and_can_refresh(env):
     job2 = svc.status(refresh=True)["listingJob"]
     assert job2 and job2 != job
     h.wait_status(job2, "succeeded")
+
+
+@pytest.fixture
+def cli_env(env):
+    if sys.platform == "win32":
+        pytest.skip("POSIX test launcher")
+    h, svc, sid, aid, data = env
+    root = Path(data).parent
+    make_fake_cli(root)
+    h.set("studio.mode", "cli")
+    return h, svc, aid, Path(data)
+
+
+def test_cli_without_worker_and_frozen_mode(cli_env):
+    import json
+
+    h, svc, aid, data = cli_env
+    (data.parent / "Fake Studio.app/Contents/Resources/python/worker.py").unlink()
+    (data / "runtime-envs/active-runtime.json").unlink()
+    h.set("studio.device", "cuda")
+    h.set("studio.device_id", 2)
+    models = list_models(h, svc)
+    assert [(m["name"], m["stems"]) for m in models] == [
+        ("fake_vocals", ["Vocals", "Instrumental"]), ("custom", ["speech", "music", "sfx"]),
+    ]
+    assert svc.status()["env"]["mode"] == "cli"
+    job = svc.submit(aid, None, None, "fake_vocals.ckpt", ["Vocals"], [[0, 0.4], [1, 1.5]])["job"]
+    h.set("studio.mode", "worker")
+    assert not svc.status()["ok"]
+    h.wait_status(job["id"], "succeeded", "failed")
+    assert h.status(job["id"]) == "succeeded", h.s.summary(job["id"])
+    got = svc.results(job["id"])
+    assert len(got) == 2 and all(x["stem_name"] == "Vocals" and x["production"]["studioMode"] == "cli" for x in got)
+    args = json.loads((data / "cli-args.json").read_text())
+    assert args[args.index("--device") + 1] == "cuda"
+
+
+@pytest.mark.parametrize("mode,code", [("exit1", "studio-failed"), ("missing", "sep-output-invalid"),
+                                       ("outside", "sep-output-invalid"), ("touch", "sep-model-changed")])
+def test_cli_failure_and_switch_to_worker(cli_env, mode, code):
+    h, svc, aid, data = cli_env
+    list_models(h, svc)
+    (data / "mode.txt").write_text(mode)
+    job = svc.submit(aid, None, None, "fake_vocals", None)["job"]["id"]
+    h.wait_status(job, "failed", "succeeded")
+    assert h.s.summary(job)["error"]["code"] == code
+    assert not svc.results(job)
+    if mode == "exit1":
+        (data / "mode.txt").write_text("ok")
+        h.set("studio.mode", "worker")
+        assert len(list_models(h, svc)) == 3
+        retry = h.s.retry(job)["id"]
+        h.wait_status(retry, "succeeded")
+        assert svc.results(retry)[0]["production"]["studioMode"] == "worker"
+
+
+def test_cli_bad_list_and_missing_launcher(cli_env):
+    h, svc, _, data = cli_env
+    (data / "mode.txt").write_text("malformed")
+    job = svc.status()["listingJob"]
+    h.wait_status(job, "failed")
+    assert h.s.summary(job)["error"]["code"] == "studio-failed"
+    (data.parent / "Fake Studio.app/Contents/MacOS/pymss").unlink()
+    assert svc.status()["error"]["code"] == "studio-cli-missing"
+
+
+def test_late_worker_list_does_not_overwrite_cli_cache(cli_env):
+    h, svc, _, _ = cli_env
+    h.set("studio.mode", "worker")
+    old = svc.env().wire()
+    first = svc.status()["listingJob"]
+    h.set("studio.mode", "cli")
+    second = svc.status()["listingJob"]
+    assert first != second
+    h.wait_status(second, "succeeded")
+    h.wait_status(first, "succeeded")
+    svc._adopt_models({}, {"env": old, "models": []})
+    assert {m["name"] for m in svc.status()["models"]} == {"fake_vocals", "custom"}
+
+
+def test_windows_cli_path_next_to_studio(tmp_path, monkeypatch):
+    app = tmp_path / "Pymss Studio.exe"
+    app.touch()
+    cli = tmp_path / "pymss.exe"
+    cli.touch(mode=0o755)
+    monkeypatch.setattr(discovery.sys, "platform", "win32")
+    for path in (app, tmp_path):
+        assert discovery.discover(str(path), str(tmp_path), "cli").cli == str(cli)

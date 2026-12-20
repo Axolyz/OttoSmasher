@@ -41,7 +41,8 @@ OttoSmasher 本身以 **GPL-3.0-or-later** 发布（见 [LICENSE](../LICENSE)）
 | msgspec | 0.22.0 | BSD-3-Clause |
 | regex | 2026.9.29 | Apache-2.0 AND CNRI-Python |
 | protobuf、flatbuffers（ONNX Runtime 的依赖） | 7.36.2 / 25.12.19 | BSD-3-Clause / Apache-2.0 |
-| pydantic、PyYAML、httpx、anyio 等间接依赖 | 见 `uv.lock` | MIT / BSD / Apache-2.0 / MPL-2.0（certifi、tqdm） |
+| PyYAML（读取分离模型的声部配置） | 6.0.3 | MIT |
+| pydantic、httpx、anyio 等间接依赖 | 见 `uv.lock` | MIT / BSD / Apache-2.0 / MPL-2.0（certifi、tqdm） |
 | pydomino 的 Viterbi 解码（从源码编译成本机扩展） | @4930396 | MIT |
 
 ### 媒体工具

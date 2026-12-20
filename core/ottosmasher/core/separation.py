@@ -1,6 +1,6 @@
 """分离（规格 05 §5.5、14 §14.6、13 §13.3.2；16 R18）——Core 侧：发现 Studio、模型列表、提交、登记结果。
 
-- 模型列表：轻量任务 ``studio.models`` 跑 Studio 的 list_models，结果缓存在 ``Data/Cache/studio-models.json``（Studio 安装、环境或模型目录变了就失效）。
+- 模型列表：轻量任务 ``studio.models`` 跑 Studio 的 list_models 或 list --json，结果缓存在 ``Data/Cache/studio-models.json``（Studio 安装、环境或模型目录变了就失效）。
 - 提交（模型通道任务 ``separate``）：输入 = 当前音源资产的选区（整片 = 整个资产），**提交时冻结**；可以一次给多段（``ranges``，所有者 2026-10-30）：
   各段放进同一个任务，worker 把它们拼成一个输入（段间 1 秒静音）分离一次再切回（Studio 按约 22 秒的块推理，短输入也按整块算；
   10 段 × 6 秒实测 31 秒 vs 分开约 100 秒；和单独分离一样接近“放在上下文里分离”的结果）；每段各登记一组声部；模型必须在 Studio 的可用列表里；
@@ -47,12 +47,30 @@ class SeparationService:
         self.on_change = on_change
         jobs.adopters["studio.models"] = self._adopt_models
         jobs.adopters["separate"] = self._adopt_separation
+        jobs.retry_params["studio.models"] = lambda _: {"env": self.env().wire()}
+        jobs.retry_params["separate"] = self._retry
+
+    def _retry(self, params: dict[str, Any]) -> dict[str, Any]:
+        if "env" not in params:
+            return params
+        env = self.env()
+        if discovery.StudioEnv.of(params["env"]) == env:
+            return params
+        # 用户换了入口才重试时，保留原模型名和声部，不把旧路径直接交给新入口。
+        name = params["model"]["name"]
+        model = protocol.find_model(self._models(env), name)
+        if model["name"] != name:
+            raise CoreError("studio-model-missing", model=name)
+        missing = [s for s in params["stems"] if s not in model["stems"]]
+        if missing:
+            raise CoreError("sep-stems-invalid", stems=", ".join(missing), model=name)
+        return {**params, "env": env.wire(), "model": model, "modelStat": protocol.stat_signature(model)}
 
     # ---------- Studio 与模型
 
     def env(self) -> discovery.StudioEnv:
         v = settings_mod.values(self.conn)
-        return discovery.discover(v["studio.app_path"], v["studio.data_dir"])
+        return discovery.discover(v["studio.app_path"], v["studio.data_dir"], v["studio.mode"])
 
     @property
     def _cache(self) -> Path:
@@ -67,7 +85,8 @@ class SeparationService:
             except OSError:
                 return [None, None]
 
-        return [env.worker, stat(env.worker), env.runtime_file, stat(env.runtime_file), env.model_dir, stat(env.model_dir), env.version,
+        return [env.mode, env.executable, stat(env.executable), env.runtime_file, stat(env.runtime_file) if env.runtime_file else None,
+                env.data_dir, stat(str(env.registry)), env.model_dir, stat(env.model_dir), env.version,
                 sorted([str(p.relative_to(env.model_dir)), *stat(str(p))] for p in Path(env.model_dir).rglob("*") if p.is_file())]
 
     def status(self, refresh: bool = False) -> dict[str, Any]:
@@ -85,12 +104,20 @@ class SeparationService:
             pass
         job = None
         if models is None:
-            running = self.conn.execute("SELECT id FROM job WHERE kind='studio.models' AND status IN ('queued','running')").fetchone()
+            running = self.conn.execute(
+                "SELECT id FROM job WHERE kind='studio.models' AND status IN ('queued','running') AND params=?",
+                (dumps({"env": env.wire()}),),
+            ).fetchone()
             job = running[0] if running else self.jobs.submit("studio.models", {"env": env.wire()})["id"]
         return {"ok": True, "env": env.wire(), "models": models, "listingJob": job}
 
     def _adopt_models(self, job: dict[str, Any], result: dict[str, Any]) -> None:
         env = discovery.StudioEnv.of(result["env"])
+        try:
+            if env != self.env():
+                return  # 切换模式前发出的旧请求不能覆盖新缓存
+        except CoreError:
+            return
         self._cache.parent.mkdir(parents=True, exist_ok=True)
         tmp = self._cache.with_suffix(".tmp")
         tmp.write_text(json.dumps({"key": self._key(env), "models": result["models"]}, ensure_ascii=False), encoding="utf-8")
@@ -212,6 +239,7 @@ class SeparationService:
                 "modelStat": params["modelStat"],
                 "fingerprint": result["fingerprint"],
                 "studioVersion": result["studioVersion"],
+                "studioMode": params["env"].get("mode", "worker"),
                 "stems": params["stems"],
                 "device": params["device"],
                 "job": job["id"],

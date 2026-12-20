@@ -327,8 +327,12 @@ def environment(args: argparse.Namespace, ws: Path, c: Any) -> dict[str, Any]:
         try:
             st = c.call("studio.status")
             env["pymssStudio"] = bool(st.get("ok"))
-            if not st.get("ok"):
-                hints.append("PyMSS Studio is not available: separation will not run; ask the user to install it")
+            if st.get("ok"):
+                env["pymssStudioMode"] = st["env"]["mode"]
+            elif st.get("error", {}).get("code") == "studio-cli-missing":
+                hints.append("Studio CLI not found. Check the Studio path, update Studio or select Worker in Settings > PyMSS Studio")
+            else:
+                hints.append("PyMSS Studio is not available. Check the installation and selected mode in Settings > PyMSS Studio")
         except CoreError:
             pass
     try:
