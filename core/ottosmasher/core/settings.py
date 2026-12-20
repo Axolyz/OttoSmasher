@@ -123,6 +123,8 @@ SPECS: dict[str, SettingSpec] = {
         # 作品/集数推断规则：有序正则列表，第一条匹配生效（P10；所有者 2026-10-07）
         SettingSpec("source.infer_rules", naming.default_rules(), naming.validate_rules, "source"),
         # 字幕采样前后扩展（所有者 2026-10-05：0.1 / 0.1 秒）
+        SettingSpec("subtitle.translation_display", True, _bool, "subtitle"),
+        SettingSpec("subtitle.translation_search", True, _bool, "subtitle"),
         SettingSpec("subtitle.pad_before", 0.1, _float_range(0.0, 5.0), "subtitle"),
         SettingSpec("subtitle.pad_after", 0.1, _float_range(0.0, 5.0), "subtitle"),
         # 字幕规则（规格 06 §6.2：音效整行、注释括号、说话人提取、可选的拆分与清理；P10 可编辑，只作用于之后导入的标记）

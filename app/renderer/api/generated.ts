@@ -1963,6 +1963,7 @@ export interface SampleRow {
   stream_ordinal: number | null;
   subtitle_candidate: boolean;
   tags?: EffectiveTag[];
+  translations?: string[];
   version: number;
   work: string;
 }
@@ -3128,17 +3129,18 @@ export interface TextAnalyzeParams {
   texts: string[];
 }
 
-/** 一处命中：原片上的位置（原片秒），不是采样。``match`` = 按原文还是按读音命中；``spans`` = 原文命中在 ``text`` 里的字符范围（读音命中没有）。 */
+/** 一处命中：原片上的位置（原片秒），不是采样。``match`` = 按原文、读音或参考译文命中；``spans`` = 原文命中在 ``text`` 里的字符范围（读音命中没有）。 */
 export interface TextLayerHit {
   end: number;
   id: string;
   kind: "hint" | "segment";
-  match: "reading" | "text";
+  match: "reading" | "text" | "translation";
   sourceId: string;
   spans: number[][];
   speakers: string[];
   start: number;
   text: string;
+  translations?: string[];
 }
 
 export interface TextLayerList {
@@ -3202,6 +3204,7 @@ export interface TextSegment {
   speakersWithheld: boolean;
   start: number;
   text: string;
+  translations?: string[];
   usedBy: number;
   version: number;
 }
@@ -3264,6 +3267,45 @@ export interface Tracks {
   defaults: Record<string, string>;
   sourceVersion: number;
   tracks: TrackRow[];
+}
+
+export interface TranslationClearItem {
+  revision: string;
+  sourceId: string;
+}
+
+export interface TranslationClearParams {
+  items: TranslationClearItem[];
+}
+
+export interface TranslationImportItem {
+  manual: boolean;
+  path: string;
+  revision: string | null;
+  sourceId: string;
+  token: string;
+}
+
+export interface TranslationImportParams {
+  items: TranslationImportItem[];
+}
+
+export interface TranslationPreviewParams {
+  paths?: Record<string, string> | null;
+  sourceIds: string[];
+}
+
+export interface TranslationPreviewRow {
+  count?: number;
+  error?: ErrorWire;
+  example?: string;
+  imported: number;
+  importedPath: string | null;
+  manual?: boolean;
+  path?: string;
+  revision: string | null;
+  sourceId: string;
+  token?: string;
 }
 
 export interface UiGetParams {
@@ -4219,7 +4261,7 @@ export interface Commands {
   "samples.independ": { params: IndependParams; result: JobSummary; effect: "job" };
   /** What independence would store for each sample (slice size, picture clip). */
   "samples.independPlan": { params: IdsParams; result: IndependItem[]; effect: "read" };
-  /** One page of samples matching the filter (nature, star, text incl. read segments and readings, project tag, tag facets, tag expressions), with the total. */
+  /** One page of samples matching the filter (nature, star, text incl. lines, readings and enabled translations, project tag, tag facets, tag expressions), with the total. */
   "samples.list": { params: SamplesListParams; result: SamplePage; effect: "read" };
   /** Read cached acoustic metrics with ready/stale/missing state for each sample. */
   "samples.metrics": { params: IdsParams; result: SampleMetricsRow[]; effect: "read" };
@@ -4379,7 +4421,7 @@ export interface Commands {
   "text.analyzeResults": { params: PrimitiveResultsParams; result: TextAnalysisRow[]; effect: "read" };
   /** Text segments, sfx hints, range tags, OP/ED and derived samples of a source. */
   "textLayer.list": { params: TextLayerParams; result: TextLayerList; effect: "read" };
-  /** Search the text layer (segments and sfx hints) of all or some sources by text or reading; hits are positions on sources, not samples. */
+  /** Search the text layer of all or some sources by text, reading or enabled reference translation; hits are positions on sources, not samples. */
   "textLayer.search": { params: TextLayerSearchParams; result: TextLayerSearchResult; effect: "read" };
   /** List thumbnails (pending while generated). */
   "thumbs.get": { params: ThumbsParams; result: ThumbResult[]; effect: "read" };
@@ -4395,6 +4437,12 @@ export interface Commands {
   "tracks.setDefault": { params: TrackDefaultParams; result: EditApplied; effect: "write" };
   /** Turn a role on or off for a track; turning off the role of the current default track also clears that default (one undoable edit). */
   "tracks.setRole": { params: TrackRoleParams; result: EditApplied; effect: "write" };
+  /** Remove imported reference subtitles at the specified revisions without touching files or dialogue. */
+  "translations.clear": { params: TranslationClearParams; result: SourceIdsParams; effect: "write" };
+  /** Import the previewed reference subtitles atomically, replacing each entire set. */
+  "translations.import": { params: TranslationImportParams; result: SourceIdsParams; effect: "write" };
+  /** Preview independent reference subtitles and current revisions by source, with optional path overrides. */
+  "translations.preview": { params: TranslationPreviewParams; result: TranslationPreviewRow[]; effect: "read" };
   /** Restore UI state of one page. */
   "ui.get": { params: UiGetParams; result: Record<string, unknown>; effect: "ui" };
   /** Save one UI state value (not user data, no undo). */
@@ -4723,6 +4771,7 @@ export type ErrorCode =
   | "tag-expr-invalid"
   | "time-out-of-range"
   | "tool-missing"
+  | "translation-empty"
   | "undo-nothing-safe"
   | "unknown-method"
   | "video-export-failed"

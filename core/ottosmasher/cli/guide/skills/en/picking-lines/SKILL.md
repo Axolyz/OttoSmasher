@@ -15,6 +15,8 @@ If the user wants a few examples, start searching and expand as needed. When a l
 
 ## Find candidates
 
+When reference translation search is on, `textLayer.search` can match translated wording. Verify the original line and audio, especially for shared translations and short cuts.
+
 textLayer.search suits known phrases; textLayer.list with a local script helps collect broader semantic candidates. Use keywords to narrow the range, then expand to synonyms, reactions and paraphrases. When results cluster in a few scenes, explore other episodes and situations. If the exact line is absent, offer alternatives with a similar meaning.
 
 Check the actual words, speaker and delivery. For happiness, pride or victory, try celebrations, successful actions, pleased laughter and introductions. High pitch also occurs in fear or pain, so consider emotion and compare the character's ordinary voice. Where pictures matter, inspect the frames: previews and offscreen dialogue may show somebody else.

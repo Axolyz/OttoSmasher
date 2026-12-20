@@ -55,6 +55,7 @@ def test_every_emitted_event_is_registered():
     assert [e["name"] for e in cat["events"]] == sorted(EVENTS)
     dangerous = {c["name"]: c["danger"] for c in cat["commands"] if "danger" in c}
     assert dangerous == {"assets.delete": "always",
+        "translations.import": "conditional", "translations.clear": "always",
         "storage.cleanBackups": "always",
         "storage.cleanJobHistory": "always",
         "sources.delete": "always", "samples.delete": "always", "works.rename": "always",

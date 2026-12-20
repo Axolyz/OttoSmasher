@@ -125,7 +125,8 @@ def where(conn: sqlite3.Connection, f: dict[str, Any] | None, reader: text_searc
 
 
 def _text_clause(conn: sqlite3.Connection, reader: text_search.Reader | None, text: str) -> tuple[str, list[Any]]:
-    """名称、备注子串；或读到的段（与判定区间正长度交叠、未删除）的规范化原文 / 读音子串。"""
+    """名称、备注子串；或读到的段（与判定区间正长度交叠、未删除）的规范化原文 / 读音 / 已启用的参考译文子串。"""
+    from . import translations
     from .edits import SEGMENT_MAX
 
     parts = ["unicode_nfc(s.name) LIKE ? ESCAPE '\\'", "unicode_nfc(s.note) LIKE ? ESCAPE '\\'"]
@@ -134,6 +135,7 @@ def _text_clause(conn: sqlite3.Connection, reader: text_search.Reader | None, te
     if reader is not None:
         text_search.ensure(conn, reader)
     n, r = text_search.query_parts(conn, reader, text)
+    translated = bool(n) and translations.enabled(conn, "search")
     seg_conds, seg_args = [], []
     if n:
         seg_conds.append("x.norm LIKE ? ESCAPE '\\'")
@@ -142,10 +144,15 @@ def _text_clause(conn: sqlite3.Connection, reader: text_search.Reader | None, te
         seg_conds.append("x.reading LIKE ? ESCAPE '\\'")
         seg_args.append(text_search.like_needle(r))
     if seg_conds:
+        match = f"(x.text = t.text AND ({' OR '.join(seg_conds)}))"
+        if translated:
+            match = f"({match} OR t.id IN ({translations.MATCH_SQL}))"
+            seg_args.append(n)
+        join = "LEFT JOIN" if translated else "JOIN"
         parts.append(
-            "EXISTS (SELECT 1 FROM text_segment t JOIN segment_search x ON x.segment_id = t.id"
+            f"EXISTS (SELECT 1 FROM text_segment t {join} segment_search x ON x.segment_id = t.id"
             " WHERE t.source_id = a.source_id AND t.deleted = 0 AND t.start < s.tag_judge_end AND t.\"end\" > s.tag_judge_start"
-            f" AND t.start > s.tag_judge_start - {SEGMENT_MAX + 1e-6} AND x.text = t.text AND ({' OR '.join(seg_conds)}))"
+            f" AND t.start > s.tag_judge_start - {SEGMENT_MAX + 1e-6} AND {match})"
         )
         args += seg_args
     return "(" + " OR ".join(parts) + ")", args

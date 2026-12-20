@@ -2,7 +2,7 @@
 // 搜的是原料（段与音效提示），结果是原片上的位置，不是采样（采样库的筛选与三大搜索只对采样）；规则同采样的“原句”筛选（原文或读音）。
 // 按原素材分组（顺序同列表）；单击一处 = 打开那一集、选区设为那一段、跳到开头（同台本单击）；单击组头 = 只打开那一集。
 import { useEffect, useMemo, useRef, useState } from "react";
-import { call } from "../api/core";
+import { call, useCoreEvent } from "../api/core";
 import type { SourceRow, TextLayerHit, TextLayerSearchResult } from "../api/types";
 import { ActionList } from "../components/ActionList";
 import { Button } from "../components/Button";
@@ -26,6 +26,11 @@ export function LineSearch(props: {
 }) {
   const [res, setRes] = useState<TextLayerSearchResult | null>(null);
   const seq = useRef(0);
+  const [revision, setRevision] = useState(0);
+  useCoreEvent("data.changed", (d) => {
+    const c = d as Record<string, string[]>;
+    if (c.translation || c.segment || c.setting?.some((k) => k.startsWith("subtitle.translation_"))) setRevision((v) => v + 1);
+  });
   useEffect(() => {
     const n = ++seq.current;
     if (!props.q.trim()) return setRes(null);
@@ -36,7 +41,7 @@ export function LineSearch(props: {
       );
     }, 200);
     return () => clearTimeout(timer);
-  }, [props.q]);
+  }, [props.q, revision]);
 
   const byId = useMemo(() => new Map(props.rows.map((r) => [r.id, r])), [props.rows]);
   const items = useMemo(() => {
@@ -100,6 +105,8 @@ export function LineSearch(props: {
                   <span lang="ja" data-user-data="">
                     {marked(r.hit.text.replace(/\n/g, " "), r.hit.spans)}
                   </span>
+                  {r.hit.match === "translation" ? <span className={s.segFlags}>{t("translations.match")}</span> : null}
+                  {r.hit.translations?.length ? <span className={s.translation} data-user-data="">{r.hit.translations.join("\n")}</span> : null}
                   {r.hit.match === "reading" ? <span className={s.segFlags}>{t("lineSearch.byReading")}</span> : null}
                 </span>
               </>

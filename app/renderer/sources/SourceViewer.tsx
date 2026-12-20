@@ -142,7 +142,7 @@ export function SourceViewer(props: {
   const [phNonce, setPhNonce] = useState(0);
   useCoreEvent("data.changed", (d) => {
     const c = d as Record<string, string[]>;
-    if (c.segment || c.sfx_hint || c.range_tag || c.oped || c.source || c.sample) setAnnNonce((n) => n + 1);
+    if (c.translation?.includes(row.id) || c.setting?.some((k) => k.startsWith("subtitle.translation_")) || c.segment || c.sfx_hint || c.range_tag || c.oped || c.source || c.sample) setAnnNonce((n) => n + 1);
     if (c.measure) setPhNonce((n) => n + 1); // 语音分析结果、人工修正（属于原素材时间线，不一定有采样）
   });
   // 只按内容调整（所有者 2026-10-07：原片只有一种）：没有视频又没有字幕时上面一行缩矮

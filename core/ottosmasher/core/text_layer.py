@@ -24,7 +24,7 @@ from ottosmasher.store.db import transaction
 from . import settings as settings_mod
 from .edits import SEGMENT_MAX, ChangeSet, EditService, loads
 from . import assets as assets_mod
-from . import units
+from . import translations, units
 from .errors import CoreError
 
 SPEAKER_STATUS_MULTI = "speaker-status:\u591a\u4eba\u672a\u5206\u6bb5"
@@ -104,6 +104,7 @@ def list_for_source(conn: sqlite3.Connection, source_id: str, asset_id: str | No
     segs = conn.execute(f"{_SEG_SQL} WHERE t.source_id=? AND t.deleted=0 ORDER BY t.start, t.\"end\", t.id", (source_id,)).fetchall()
     states = _analysis_states(conn, asset_id, segs) if asset_id else {}
     segments = [_segment_wire(t, i, oped_of(t["start"], t["end"]), states.get(t["id"])) for i, t in enumerate(segs, start=1)]
+    translations.attach_segments(conn, segments, source_id=source_id)
     hints = [
         {
             "id": h["id"], "version": h["version"], "start": h["start"], "end": h["end"], "text": h["text"], "origin": h["origin"],

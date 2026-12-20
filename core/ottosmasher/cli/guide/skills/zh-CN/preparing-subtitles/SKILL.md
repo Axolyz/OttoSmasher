@@ -21,6 +21,8 @@ description: "为 OttoSmasher 准备字幕或质检库内台词。用于整季�
 
 ## 导入前整理
 
+双语字幕拆开保存。需要参考译文时用 `translations.preview` 核对独立的 SRT 或 ASS，再按约定用 `translations.import` 导入。替换整份译文前核对范围。日语台词只保留实际说出的内容。
+
 需要清晰人声时先用 `tracks.separatedVocals` 查已有结果。按约定分离，只有明确要设置默认时才用 `tracks.defaultFromSeparation`。改外部文件前保留原件，已有备份不覆盖。
 
 核对版本偏移、清文字、拆分先后换人，再按需核对时间和声纹。保留同时发声，区分未处理和听后仍未知的身份。需要 SRT 时保存为视频同名 UTF-8 文件，按 `references/verification.md` 验收。约定导入时只导入一次，后续修订在库内完成。

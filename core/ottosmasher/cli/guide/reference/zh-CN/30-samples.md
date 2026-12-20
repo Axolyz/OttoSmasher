@@ -11,7 +11,7 @@ otto call textLayer.list '{"sourceId": "<id>"}'
 ```
 `segments[]` 有 `id`、`text`、`speakers`、`start`/`end`（原素材秒）、`oped`（在 OP/ED 里）、`analysis`、`usedBy`
 （已有几个采样读它）。要哪些台词由你自己判断（例如“这句在说游戏”）。
-在已有采样里做文字搜索（名称、段的原文与读音）：`samples.list {"text": "..."}`。
+用 `samples.list {"text": "..."}` 搜名称、备注、原句、读音和已开启检索的译文。开启显示时，`samples.get`、`samples.list`、`samples.rows` 和 `textLayer.list` 的台词段有匹配时返回 `translations`。采样按判定区间读取相交原句，跨句时按译文记录去重。即使只截取一个音，译文也描述整句。
 
 ## 从选中的段建采样
 

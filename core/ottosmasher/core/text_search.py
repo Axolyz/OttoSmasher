@@ -2,6 +2,7 @@
 
 - 名称、备注：子串匹配（拉丁字母不区分大小写，SQLite LIKE）；
 - 原句文本：段文本与查询词都做 NFKC、小写、去掉标点/空白/控制字符后子串匹配；
+- 参考译文：开启检索时，用规范化的查询在同一条译文记录内做子串匹配（DECISIONS §3）。
 - 读音：段文本与查询词都转成平假名读音（再按上一条规范化）后子串匹配。例：搜“きょう”能找到“今日はいい天気”。
   读音用 pyopenjtalk-plus（带用户辞典）的读音；**不经 tsqyomi**（那是 ONNX 模型，跑在任务进程里；搜索要在 Core 里同步、快）——
   所以个别多音汉字的读音可能与语音分析时不同（开发者决定，见 QUESTIONS「阶段 8 / 9 开发者定的细节」）。
@@ -142,6 +143,7 @@ def search_layer(conn: sqlite3.Connection, reader: Reader | None, query: str, *,
                  speakers: list[str] | None = None, limit: int = 500, offset: int = 0) -> dict[str, Any]:
     from json import loads
 
+    from . import translations
     from .errors import CoreError
 
     if not 1 <= int(limit) <= SEARCH_LIMIT_MAX or int(offset) < 0:
@@ -153,7 +155,7 @@ def search_layer(conn: sqlite3.Connection, reader: Reader | None, query: str, *,
         pending = len(stale_ids(conn, reader.version(conn)[1]))
     scope, args = "", []
     if source_ids is not None:
-        scope = f" AND t.source_id IN ({','.join('?' * len(source_ids))})"
+        scope = f" AND source_id IN ({','.join('?' * len(source_ids))})"
         args = list(source_ids)
     hits: list[dict[str, Any]] = []
     if n:
@@ -161,6 +163,9 @@ def search_layer(conn: sqlite3.Connection, reader: Reader | None, query: str, *,
             'SELECT t.id, t.source_id, t.start, t."end", t.text, t.speakers, x.text AS xtext, x.norm, x.reading FROM text_segment t'
             f" LEFT JOIN segment_search x ON x.segment_id = t.id WHERE t.deleted = 0{scope}", args,
         ).fetchall()
+        translated: set[str] = set()
+        if translations.enabled(conn, "search"):
+            translated = {x[0] for x in conn.execute(translations.MATCH_SQL + scope, [n, *args])}
         want = set(speakers or [])
         for row in rows:
             names = loads(row["speakers"])
@@ -172,6 +177,8 @@ def search_layer(conn: sqlite3.Connection, reader: Reader | None, query: str, *,
                 how = "text"
             elif fresh and r and r in row["reading"]:
                 how = "reading"
+            elif row["id"] in translated:
+                how = "translation"
             else:
                 continue
             hits.append({"sourceId": row["source_id"], "kind": "segment", "id": row["id"], "start": row["start"], "end": row["end"], "text": row["text"],
@@ -192,5 +199,7 @@ def search_layer(conn: sqlite3.Connection, reader: Reader | None, query: str, *,
     if source_ids is not None:
         sql += f" AND s.id IN ({','.join('?' * len(source_ids))})"
     not_imported = [x[0] for x in conn.execute(sql, args)]
-    return {"query": query, "total": len(hits), "hits": hits[int(offset): int(offset) + int(limit)],
+    page = hits[int(offset): int(offset) + int(limit)]
+    translations.attach_segments(conn, page)
+    return {"query": query, "total": len(hits), "hits": page,
             "bySource": [{"sourceId": k, "count": v} for k, v in per.items()], "notImported": not_imported, "readingPending": pending}

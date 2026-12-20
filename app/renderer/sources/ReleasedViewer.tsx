@@ -2,7 +2,7 @@
 // 写明保留了什么，列出留下的（独立化的）采样，单击在采样库打开。台本照常可看（文本层的段还在）。
 import { Unplug } from "lucide-react";
 import { useEffect, useState } from "react";
-import { call } from "../api/core";
+import { call, useCoreEvent } from "../api/core";
 import type { SourceRow, TextLayerList } from "../api/types";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/Controls";
@@ -15,9 +15,14 @@ export function ReleasedViewer(props: { row: SourceRow }) {
   const [tl, setTl] = useState<TextLayerList | null>(null);
   const setOpenSample = useApp((st) => st.setOpenSample);
   const setPage = useApp((st) => st.setPage);
+  const [revision, setRevision] = useState(0);
+  useCoreEvent("data.changed", (d) => {
+    const c = d as Record<string, string[]>;
+    if (c.translation || c.segment || c.setting?.some((k) => k.startsWith("subtitle.translation_"))) setRevision((v) => v + 1);
+  });
   useEffect(() => {
     void call("textLayer.list", { sourceId: props.row.id, assetId: null }).then(setTl, () => setTl(null));
-  }, [props.row.id]);
+  }, [props.row.id, revision]);
   return (
     <section className={s.viewer} data-testid="released-viewer">
       <EmptyState icon={<Unplug />} title={t("indep.viewerTitle")} body={t("indep.viewerSay", { n: props.row.independent_samples })} />
@@ -47,6 +52,7 @@ export function ReleasedViewer(props: { row: SourceRow }) {
               <span lang="ja" data-user-data="">
                 {g.speakers.length ? `${g.speakers.join(t("settings.subtitle.speakerSep"))} ` : ""}
                 {g.text}
+                {g.translations?.length ? <span lang="" className={s.translation}>{g.translations.join("\n")}</span> : null}
               </span>
             </div>
           ))}

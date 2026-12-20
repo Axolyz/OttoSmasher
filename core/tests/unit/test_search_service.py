@@ -100,6 +100,27 @@ def test_search_does_not_decode_or_infer(core, tmp_path, monkeypatch):
     assert core.conn.execute("SELECT COUNT(*) FROM sample").fetchone()[0] == n0
 
 
+def test_fixed_hits_read_current_reference_translation(core, tmp_path):
+    from ottosmasher.core import translations
+
+    inline(core)
+    sample_id = sample(core)
+    align(core, sample_id)
+    run_index_job(core, [sample_id], tmp_path)
+    st, first = run(core, core.search.run_speech, {"blocks": [{"vowel": "a"}]}, {})
+    old = first["rows"][0]
+    sid = old["sample"]["source_id"]
+    path = tmp_path / "translation.srt"
+    for line in ("一", "二"):
+        path.write_text(f"1\n00:00:02,000 --> 00:00:05,600\n{line}\n", encoding="utf-8")
+        translations.apply(core.conn, translations.preview(core.conn, [sid], {sid: str(path)}))
+        row = core.search.page(st["resultId"])["rows"][0]
+        assert row["sample"].pop("translations") == [line]
+        assert row == old
+    translations.apply(core.conn, translations.preview(core.conn, [sid]), remove=True)
+    assert core.search.page(st["resultId"])["rows"][0] == old
+
+
 def test_fixed_result_paging_restore_and_invalidation(core, tmp_path):
     inline(core)
     a = sample(core, name="a")

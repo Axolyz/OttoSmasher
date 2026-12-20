@@ -4,7 +4,9 @@
 
 节奏检索以**采样**为单位。搜一整季时复用已有采样，或开启字幕候选并按需做语音分析（见 `otto guide samples`）。无需全量建采样。要在**原料**里找一句台词在哪一集、哪个时间点，用 `textLayer.search`：
 搜文本层的段和音效提示（规范化原文子串，或读音子串，和采样的“原句”筛选同一套规则），结果是原片上的位置（原片秒），不是采样、不存结果；
-`sourceIds` 缺省 = 全部原素材；`notImported` = 关联了字幕但文本层是空的（搜不到）；`readingPending` = 读音还没算好的段数（这些段只按原文匹配）。
+`sourceIds` 缺省 = 全部原素材；`notImported` = 关联了字幕但文本层是空的（搜不到）；`readingPending` = 读音还没算好的段数（这些段仍可按原文或已开启检索的译文匹配）。
+
+`subtitle.translation_search` 和 `subtitle.translation_display` 默认都开启。原句与译文重叠达到较短一方的 50% 就关联。按译文命中时 `match` 为 `translation`，位置仍是原句，`spans` 为空。开启显示时，匹配的译文按时间列在 `translations`。
 
 ## 检查和补齐覆盖
 

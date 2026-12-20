@@ -35,7 +35,7 @@ from .agent_link import CONFIRM_SECONDS, AgentLink, Confirmations, Peer
 from . import text_layer as text_layer_mod
 from . import assets as assets_mod
 from . import playback as playback_mod
-from . import sample_filter, saved_filters, text_search
+from . import sample_filter, saved_filters, text_search, translations
 from . import voicebank_edits
 from . import visuals as visuals_mod
 from .exports import ExportService, export_range
@@ -261,7 +261,7 @@ class Core:
         r("samples.createPlanned", "write", T.SampleCreatePlannedParams, T.SamplesCreated, "Create the chosen planned samples atomically (always new samples).",
           lambda p: self.sample_plan.create(dict(p["from"]), p["token"], list(p["keys"]), p.get("overrides"), p.get("nature"), local_tags=self._sample_creation_tags(p)))
         r("samples.list", "read", T.SamplesListParams, T.SamplePage,
-          "One page of samples matching the filter (nature, star, text incl. read segments and readings, project tag, tag facets, tag expressions), with the total.",
+          "One page of samples matching the filter (nature, star, text incl. lines, readings and enabled translations, project tag, tag facets, tag expressions), with the total.",
           lambda p: self.samples.list(
               offset=int(p.get("offset", 0)), limit=int(p.get("limit", 100)), sort=p.get("sort", "created"),
               **{k: v for k, v in p.items() if k not in ("offset", "limit", "sort")},
@@ -335,6 +335,15 @@ class Core:
         r("tags.promoteBatch", "read", T.PromoteParams, T.PromoteInfo, "Edit batch that promotes local tags to a segment tag (apply with edits.apply).",
           lambda p: text_layer_mod.promote_batch(self.conn, p["sampleId"], list(p["tags"]), role=p.get("role"), start=p.get("start"), end=p.get("end")))
         # ---- 字幕导入、文本层、音效提示、区段标签、OP/ED（所有者 2026-10-09）
+        r("translations.preview", "read", T.TranslationPreviewParams, list[T.TranslationPreviewRow],
+          "Preview independent reference subtitles and current revisions by source, with optional path overrides.",
+          lambda p: translations.preview(self.conn, p["sourceIds"], p.get("paths")), layer="library")
+        r("translations.import", "write", T.TranslationImportParams, T.SourceIdsParams,
+          "Import the previewed reference subtitles atomically, replacing each entire set.",
+          lambda p: self._change_translations(p), layer="library", danger=lambda p: any(i["revision"] is not None for i in p["items"]))
+        r("translations.clear", "write", T.TranslationClearParams, T.SourceIdsParams,
+          "Remove imported reference subtitles at the specified revisions without touching files or dialogue.",
+          lambda p: self._change_translations(p, remove=True), layer="library", danger=True)
         r("subtitles.preview", "read", T.SubtitlePreviewParams, T.SubtitlePreview,
           "Preview importing a subtitle file into the text layer, sfx hints, speakers and OP/ED (new / unchanged / replace / skip / invalid per line).",
           lambda p: self.subtitles.preview(p["sourceId"], p.get("path"), p.get("options")))
@@ -369,7 +378,7 @@ class Core:
         r("textLayer.list", "read", T.TextLayerParams, T.TextLayerList, "Text segments, sfx hints, range tags, OP/ED and derived samples of a source.",
           lambda p: text_layer_mod.list_for_source(self.conn, p["sourceId"], p.get("assetId")))
         r("textLayer.search", "read", T.TextLayerSearchParams, T.TextLayerSearchResult,
-          "Search the text layer (segments and sfx hints) of all or some sources by text or reading; hits are positions on sources, not samples.",
+          "Search the text layer of all or some sources by text, reading or enabled reference translation; hits are positions on sources, not samples.",
           lambda p: text_search.search_layer(self.conn, self.reader, str(p["query"]), source_ids=p.get("sourceIds"), hints=bool(p.get("hints", True)),
                                              speakers=p.get("speakers"), limit=int(p.get("limit", 500)), offset=int(p.get("offset", 0))))
         r("segments.get", "read", T.IdParams, T.TextSegment, "One text segment (with usage count and protection flags).",
@@ -1316,6 +1325,12 @@ class Core:
         cs.add("source", sid)
         self._on_change(cs)
         return {"assetId": aid, "stem": stem, "model": model}
+
+    def _change_translations(self, p: dict[str, Any], *, remove: bool = False) -> dict[str, Any]:
+        changes = translations.apply(self.conn, p["items"], remove=remove)
+        if changes.entities:
+            self._on_change(changes)
+        return {"sourceIds": changes.to_wire().get("translation", [])}
 
     def _subtitle_rule_test(self, p: dict[str, Any]) -> dict[str, Any]:
         """设置里的字幕规则试算框（规格 06 §6.2.2）：草稿规则先做保存时的同样校验（逐条 + 整套在样例上跑一遍），再分类一行。"""

@@ -11,7 +11,7 @@ otto call textLayer.list '{"sourceId": "<id>"}'
 ```
 `segments[]` has `id`, `text`, `speakers`, `start`/`end` (source seconds), `oped` (inside OP/ED), `analysis`, `usedBy`
 (how many samples already read it). Decide yourself which lines you want (for example "the line talks about games").
-Text search over existing samples (names, segment text and readings): `samples.list {"text": "..."}`.
+Use `samples.list {"text": "..."}` to search names, notes, original lines, readings and enabled translations. When display is on, matching rows in `samples.get`, `samples.list`, `samples.rows` and segments in `textLayer.list` include `translations`. Samples use lines overlapping their judge interval and deduplicate by cue identity. Even on a tiny cut, translations describe the original line.
 
 ## Create samples from chosen segments
 

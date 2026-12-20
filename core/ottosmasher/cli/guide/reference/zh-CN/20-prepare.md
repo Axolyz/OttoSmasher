@@ -47,6 +47,14 @@ otto call sources.rescan --wait                            # 改过、新加过�
 
 OP/ED 类型可在 `options` 中显式指定：`{"opedConfirm": [{"index": 0, "kind": "OP"}]}`。index 是预览 `oped` / `pairs` 的配对序号（从 0 起），不是字幕行号；kind 为 OP 或 ED。用同一份 options 重新预览并导入，适用于独立 OP/ED 片段或需要修正类型推断时。
 
+## 参考译文
+
+提供单独的 UTF-8 SRT 或 ASS。每个原素材只存一份。台词需要单独导入，译文只供阅读与查找。
+
+1. 调用 `translations.preview`，传 `{"sourceIds":["<id>"]}`。默认查找原素材旁 `Translations/` 中的同名文件，SRT 优先。可加 `"paths":{"<id>":"/path/to/translation.ass"}` 手选，导入后记住路径。传空字符串恢复自动匹配。缺文件、无有效文字或时间轴错误时检查 `error` 和 `path`，不要提交没有 `token` 的行。
+2. 核对待导入条数、首条译文及已导入的内容来源。把选中行的 `sourceId`、`path`、`manual`、`revision`（首次为 null）和 `token` 原值组成 `items` 数组交给 `translations.import`。同一请求整批提交，重新导入整份替换。文件或库内修订变化后须重新预览。
+3. 移除时调用 `translations.clear`，只传 `items` 数组，每项为 `sourceId` 和当前非空 `revision`。替换和移除都无法撤销，外部文件及日语台词保持原样。
+
 ## 检查一集的台词边界
 
 先只运行第一条扫描。后面三条分别用于显式指定混音、恢复默认轨、登记实际听过的行，按需单独使用。听辨路径见 `otto guide audio`。

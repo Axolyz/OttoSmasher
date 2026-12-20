@@ -450,6 +450,13 @@ export function LibraryPage() {
   }, [inResult, loadResult, results.active, resOffset]);
   useCoreEvent("data.changed", (event) => {
     const changes = event as Record<string, string[]>;
+    if (changes.translation || changes.setting?.some((key) => key.startsWith("subtitle.translation_"))) {
+      reloadBrowse();
+      reloadActiveResult();
+      if (focus) reloadFocus();
+    } else if (changes.segment) {
+      reloadActiveResult();
+    }
     if (!changes.subtitle_candidates) return;
     reloadBrowse();
     loadFacets();
@@ -1236,13 +1243,18 @@ export function LibraryPage() {
                 testId: "sample-play",
               }}
             />
-            <div className={s.body} data-nature={r.nature}>
+            <div className={s.body} data-nature={r.nature} data-translated={r.translations?.length ? "" : undefined}>
               <div className={s.nameLine}>
                 <NatureDot nature={r.nature} />
                 <span className={s.name} lang={r.language ?? "ja"} title={r.name} data-user-data="">
                   {r.name}
                 </span>
               </div>
+              {r.translations?.length ? (
+                <div className={s.translation} title={r.translations.join("\n")} data-user-data="" data-testid="sample-translation">
+                  {r.translations.join(" · ")}
+                </div>
+              ) : null}
               <div className={s.meta}>
                 {purpose !== "all" && r.nature !== purpose && !r._res ? (
                   // 用途视图里一步归类后：就地写“已归类为…”，不立即消失（R8.10），刷新或翻页后移出
@@ -1366,6 +1378,12 @@ export function LibraryPage() {
             </span>
             <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail")} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} />} />
           </div>
+          {focusRow.translations?.length ? (
+            <div className={s.stageTranslation} data-testid="stage-translation">
+              <span className={s.cardTitle}>{t("translations.original")}</span>
+              <div data-user-data="">{focusRow.translations.join("\n")}</div>
+            </div>
+          ) : null}
           <div className={s.stageTop} data-wide={picWide || undefined}>
           <StagePicture
             sampleId={focusRow.id}

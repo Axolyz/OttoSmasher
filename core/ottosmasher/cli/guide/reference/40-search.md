@@ -5,7 +5,9 @@ changes later.
 
 Rhythm search works on **samples**. For a season, reuse existing samples or enable subtitle candidates and run speech analysis as needed (see `otto guide samples`). To find where a line is in the **raw material** (which episode, what time), use `textLayer.search`:
 it searches the text layer's segments and sound hints (normalised text substring or reading substring, the same rules as the samples' "line" filter); hits are positions on sources (source seconds), not samples, and nothing is stored.
-`sourceIds` omitted = all sources; `notImported` = sources with an associated subtitle but an empty text layer (not searchable); `readingPending` = segments whose reading is not computed yet (matched by text only).
+`sourceIds` omitted = all sources; `notImported` = sources with an associated subtitle but an empty text layer (not searchable); `readingPending` = segments whose reading is not computed yet (still eligible for original text and enabled translation matches).
+
+`subtitle.translation_search` and `subtitle.translation_display` default to on. A cue matches a line when they overlap by at least half the shorter duration. A translation hit has `match` set to `translation`, the original line position and empty `spans`. With display on, matching cues appear in `translations` in time order.
 
 ## Check and prepare coverage
 

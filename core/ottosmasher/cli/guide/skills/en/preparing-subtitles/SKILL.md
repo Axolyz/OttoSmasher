@@ -21,6 +21,8 @@ Use the precision agreed via `otto guide workflow`. Quick targets obvious proble
 
 ## Before import
 
+Separate bilingual subtitles. For reference translations, check the separate SRT or ASS with `translations.preview` and use `translations.import` when requested. Confirm the scope before replacing entire sets. Keep spoken Japanese in the original lines.
+
 For clear speech check `tracks.separatedVocals` first. Separate within scope and use `tracks.defaultFromSeparation` only when setting a default is requested. Back up any external file before changing it and preserve previous backups.
 
 Check release offsets, clean text and split sequential turns before refining timing and using voiceprints as needed. Preserve simultaneous speech and distinguish unprocessed from unresolved speakers. For SRT output match the video basename, use UTF-8 and verify per `references/verification.md`. Import once if requested. Make later corrections in the library.

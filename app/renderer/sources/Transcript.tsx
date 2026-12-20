@@ -230,6 +230,7 @@ export function Transcript(props: {
                       {r.seg.manual ? "◆" : ""}
                     </span>
                   ) : null}
+                  {r.seg.translations?.length ? <span className={s.translation} data-user-data="">{r.seg.translations.join("\n")}</span> : null}
                 </span>
               </>
             )

@@ -1109,6 +1109,7 @@ class SampleDetail(TypedDict):
 
 
 class SampleRow(TypedDict):
+    translations: NotRequired[list[str]]
     subtitle_candidate: bool
     id: str
     asset_id: str
@@ -1701,6 +1702,45 @@ class SubtitleImportResult(TypedDict):
     problems: list[SubtitleProblem]
 
 
+class TranslationPreviewParams(SourceIdsParams):
+    # Per-source overrides. Empty string restores automatic lookup.
+    paths: NotRequired[dict[str, str] | None]
+
+
+class TranslationPreviewRow(TypedDict):
+    sourceId: str
+    imported: int
+    importedPath: str | None
+    revision: str | None
+    path: NotRequired[str]
+    manual: NotRequired[bool]
+    token: NotRequired[str]
+    count: NotRequired[int]
+    example: NotRequired[str]
+    error: NotRequired[ErrorWire]
+
+
+class TranslationImportItem(TypedDict):
+    sourceId: str
+    path: str
+    manual: bool
+    revision: str | None
+    token: str
+
+
+class TranslationImportParams(TypedDict):
+    items: list[TranslationImportItem]
+
+
+class TranslationClearItem(TypedDict):
+    sourceId: str
+    revision: str
+
+
+class TranslationClearParams(TypedDict):
+    items: list[TranslationClearItem]
+
+
 class SubtitleBatchRow(TypedDict):
     """批量预览的一行：没关联字幕（skipped）、出错（error）或可导入（其余键，默认选项）。"""
 
@@ -1767,6 +1807,7 @@ class SubtitleImportManyRow(TypedDict):
 class TextSegment(TypedDict):
     """文本层的一段（原片秒）：文本 = 对齐文本；受保护 = 改过（edited）或有人工音素版本（manual）。"""
 
+    translations: NotRequired[list[str]]
     id: str
     version: int
     ordinal: int
@@ -1930,7 +1971,7 @@ class TextLayerSearchParams(TypedDict):
 
 
 class TextLayerHit(TypedDict):
-    """一处命中：原片上的位置（原片秒），不是采样。``match`` = 按原文还是按读音命中；``spans`` = 原文命中在 ``text`` 里的字符范围（读音命中没有）。"""
+    """一处命中：原片上的位置（原片秒），不是采样。``match`` = 按原文、读音或参考译文命中；``spans`` = 原文命中在 ``text`` 里的字符范围（读音命中没有）。"""
 
     sourceId: str
     kind: Literal["segment", "hint"]
@@ -1939,7 +1980,8 @@ class TextLayerHit(TypedDict):
     end: float
     text: str
     speakers: list[str]
-    match: Literal["text", "reading"]
+    match: Literal["text", "reading", "translation"]
+    translations: NotRequired[list[str]]
     spans: list[list[int]]
 
 

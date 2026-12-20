@@ -31,6 +31,7 @@ import { WorkSettingsDialog } from "./WorkSettingsDialog";
 import { WorkTypeDialog } from "./WorkTypeDialog";
 import { useUndo } from "../shell/useUndo";
 import s from "./Sources.module.css";
+import { TranslationSheet } from "./TranslationSheet";
 import { SubtitleClearDialog } from "./SubtitleClearDialog";
 
 export function SourcesPage() {
@@ -52,6 +53,7 @@ export function SourcesPage() {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
+  const [translationSources, setTranslationSources] = useState<SourceRow[]>([]);
   const [clearIds, setClearIds] = useState<string[] | null>(null);
   const [separatedFor, setSeparatedFor] = useState<string[] | null>(null);
   const [importFor, setImportFor] = useState<SourceRow | null>(null);
@@ -200,6 +202,7 @@ export function SourcesPage() {
         { id: "original-vocal", label: t("tracks.originalVocalN", { n: members.length }), run: () => void originalAsVocal(members.map((m) => m.id)) },
         "-",
         { id: "subimport", label: t("roots.groupSubimport", { n: members.length }), run: () => setBatchImport(members) },
+        { id: "translations", label: t("translations.menu"), run: () => setTranslationSources(members) },
         { id: "newsamples-segments", label: t("newsamples.menu.segments"), run: () => requestNewSamples({ kind: "segments", sourceIds: members.map((m) => m.id) }) },
         { id: "newsamples-hints", label: t("newsamples.menu.hints"), run: () => requestNewSamples({ kind: "hints", sourceIds: members.map((m) => m.id) }) },
         { id: "whole", label: t("roots.groupWhole", { n: members.length }), run: () => requestNewSamples({ kind: "whole", sourceIds: members.map((m) => m.id) }) },
@@ -334,6 +337,7 @@ export function SourcesPage() {
             { id: "original-vocal", label: t("tracks.originalVocalN", { n: ids.length }), run: () => void originalAsVocal(ids) },
             "-",
             { id: "subimport", label: t("subimport.menu"), run: () => setBatchImport((rows ?? []).filter((x) => ids.includes(x.id))) },
+            { id: "translations", label: t("translations.menu"), run: () => setTranslationSources((rows ?? []).filter((x) => ids.includes(x.id))) },
             { id: "subclear", label: t("subclear.menu"), run: () => setClearIds(ids) },
             { id: "newsamples-segments", label: t("newsamples.menu.segments"), run: () => requestNewSamples({ kind: "segments", sourceIds: ids }) },
             { id: "newsamples-hints", label: t("newsamples.menu.hints"), run: () => requestNewSamples({ kind: "hints", sourceIds: ids }) },
@@ -363,6 +367,7 @@ export function SourcesPage() {
             { id: "separate", label: t("sep.menuFull"), run: () => void separateFull(r) },
             { id: "tracks", label: t("tracks.menu"), run: () => setTracksFor(r) },
             { id: "subimport", label: t("subimport.menu"), run: () => setImportFor(r) },
+            { id: "translations", label: t("translations.menu"), run: () => setTranslationSources([r]) },
             { id: "subclear", label: t("subclear.menu"), disabled: !r.counts?.hasMarkers, run: () => setClearIds([r.id]) },
             { id: "newsamples-segments", label: t("newsamples.menu.segments"), run: () => requestNewSamples({ kind: "segments", sourceId: r.id, currentAsset: curFor(r.id) }) },
             { id: "newsamples-hints", label: t("newsamples.menu.hints"), run: () => requestNewSamples({ kind: "hints", sourceId: r.id, currentAsset: curFor(r.id) }) },
@@ -521,6 +526,7 @@ export function SourcesPage() {
       <OpedDialog source={opedFor?.row ?? null} initial={opedFor?.initial ?? null} canPreview={opedFor?.row.id === current} onClose={() => setOpedFor(null)} />
       <SubtitleImportSheet source={importFor} onClose={() => setImportFor(null)} onDone={() => void reload()} />
       <SubtitleBatchSheet sources={batchImport} onClose={() => setBatchImport([])} onDone={() => void reload()} />
+      {translationSources.length > 0 && <TranslationSheet sources={translationSources} onClose={() => setTranslationSources([])} />}
       <SubtitleClearDialog sourceIds={clearIds} onClose={() => setClearIds(null)} />
       <SeparatedVocalDialog sourceIds={separatedFor} onClose={() => setSeparatedFor(null)} onDone={() => void reload()} />
       <ImportDialog paths={importPaths} defaultWhole={false} defaultNature="unclassified" onClose={() => setImportPaths(null)} onImported={(r) => void onImported(r)} />

@@ -161,6 +161,7 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "spectrum-invalid": (("max", "reason"), "Spectrum request is invalid (scale, or longer than 30 s)."),
     "tag-expr-invalid": (("position", "reason", "where"), "Tag expression cannot be parsed (1-based character position)."),
     # ---- 字幕、OP/ED
+    "translation-empty": (("path",), "Reference subtitles contain no readable text."),
     "subtitle-missing": (("path",), "Subtitle file not found."),
     "subtitle-unreadable": (("detail", "path"), "Subtitle file cannot be read."),
     "subtitle-encoding": (("path",), "Subtitle file is not UTF-8; convert it first."),

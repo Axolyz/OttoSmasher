@@ -50,6 +50,14 @@ In incremental mode, a cue with unchanged time and text also keeps its previous 
 
 Set an OP/ED kind explicitly through `options`: `{"opedConfirm": [{"index": 0, "kind": "OP"}]}`. The index is the zero-based pair index from preview `oped` / `pairs`, not a cue number; kind is OP or ED. Preview again and import using the same options, including for standalone OP/ED clips or to correct an inferred kind.
 
+## Reference translations
+
+Use a separate UTF-8 SRT or ASS. Each source holds one set. Import original dialogue separately. Translations support reading and search.
+
+1. Call `translations.preview` with `{"sourceIds":["<id>"]}`. It looks in `Translations/` beside the media for a matching base name, preferring SRT. Override with `"paths":{"<id>":"/path/to/translation.ass"}`. The import remembers this choice. Use an empty string for automatic lookup. Check `error` and `path` for missing files, empty text or invalid timing. Skip rows without a `token`.
+2. Review the count, first cue and current origin. Send `translations.import` an `items` array with each selected row’s `sourceId`, `path`, `manual`, `revision` (null on first import) and `token` unchanged. Each request commits atomically and replaces entire sets. Preview again if a file or revision changes.
+3. To remove sets, call `translations.clear` with an `items` array of `sourceId` and current non-null `revision` pairs. Replacement and removal cannot be undone. Both leave original dialogue and external files intact.
+
 ## Checking one source for timing issues
 
 Start with the scan only. The remaining examples are separate actions for choosing the mix, restoring the default track or recording actual listening. See `otto guide audio`.

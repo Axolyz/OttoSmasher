@@ -58,6 +58,8 @@ Want help from an agent? See the [OttoSmasher harness](#using-llm-agents-with-th
 
 Import dialogue timings and optional speaker labels from subtitles, then jump around the original video from the script. Search by text or reading, including across episodes. After full-source separation, switch to the vocal track or another output, such as the backing track. Turn a line into a sample named after the dialogue.
 
+To search Japanese lines in your own language, put a separate translated SRT or ASS with the same base name in `Translations/` beside the media. Right-click a source or work group and choose **Reference translations…** to import it. Display and search have separate switches under Settings → Subtitles.
+
 Subtitle candidates follow timing edits in the library. Star one you like to keep its current range, even if you edit the subtitles later.
 
 ### Subtitle timing checks

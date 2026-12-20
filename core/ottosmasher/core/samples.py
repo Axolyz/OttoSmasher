@@ -21,7 +21,7 @@ from ottosmasher.domain.mapping import EPS, Mapping, check_range
 from ottosmasher.store.db import transaction
 
 from . import assets as assets_mod
-from . import effective_tags, lineage, sample_filter, units
+from . import effective_tags, lineage, sample_filter, translations, units
 from .clock import new_id, now_iso
 from .edits import ChangeSet, _Invalid, dumps, loads, validate_local_tags
 from .errors import CoreError
@@ -212,6 +212,7 @@ class SampleService:
         d["people"] = effective_tags.people(self.conn, [sample_id]).get(sample_id, [])
         d["tags"] = effective_tags.of_sample(self.conn, sample_id)
         d["detail"] = self.detail(sample_id)
+        translations.attach_samples(self.conn, [d])
         return d
 
     def detail(self, sample_id: str) -> dict[str, Any]:
@@ -270,6 +271,7 @@ class SampleService:
             for r in self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.candidate_state<>2 AND s.id IN ({','.join('?' * len(part))})", part):
                 d = self._row(r)
                 out[d["id"]] = d
+        translations.attach_samples(self.conn, list(out.values()))
         ppl = effective_tags.people(self.conn, list(out))
         for k, d in out.items():
             d["people"] = ppl.get(k, [])
@@ -291,6 +293,7 @@ class SampleService:
             f"SELECT {self._COLUMNS}{self._FROM}{cond} ORDER BY {order} LIMIT ? OFFSET ?", [*args, limit, max(0, int(offset))]
         ).fetchall()
         out = [self._row(r) for r in rows]
+        translations.attach_samples(self.conn, out)
         ppl = effective_tags.people(self.conn, [r["id"] for r in out])
         for r in out:
             r["people"] = ppl.get(r["id"], [])

@@ -1299,7 +1299,7 @@
    "name": "samples.list",
    "effect": "read",
    "layer": "library",
-   "summary": "One page of samples matching the filter (nature, star, text incl. read segments and readings, project tag, tag facets, tag expressions), with the total.",
+   "summary": "One page of samples matching the filter (nature, star, text incl. lines, readings and enabled translations, project tag, tag facets, tag expressions), with the total.",
    "params": {
     "$ref": "#/$defs/SamplesListParams"
    },
@@ -2321,7 +2321,7 @@
    "name": "textLayer.search",
    "effect": "read",
    "layer": "library",
-   "summary": "Search the text layer (segments and sfx hints) of all or some sources by text or reading; hits are positions on sources, not samples.",
+   "summary": "Search the text layer of all or some sources by text, reading or enabled reference translation; hits are positions on sources, not samples.",
    "params": {
     "$ref": "#/$defs/TextLayerSearchParams"
    },
@@ -2417,6 +2417,47 @@
    },
    "result": {
     "$ref": "#/$defs/EditApplied"
+   }
+  },
+  {
+   "name": "translations.clear",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Remove imported reference subtitles at the specified revisions without touching files or dialogue.",
+   "params": {
+    "$ref": "#/$defs/TranslationClearParams"
+   },
+   "result": {
+    "$ref": "#/$defs/SourceIdsParams"
+   },
+   "danger": "always"
+  },
+  {
+   "name": "translations.import",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Import the previewed reference subtitles atomically, replacing each entire set.",
+   "params": {
+    "$ref": "#/$defs/TranslationImportParams"
+   },
+   "result": {
+    "$ref": "#/$defs/SourceIdsParams"
+   },
+   "danger": "conditional"
+  },
+  {
+   "name": "translations.preview",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Preview independent reference subtitles and current revisions by source, with optional path overrides.",
+   "params": {
+    "$ref": "#/$defs/TranslationPreviewParams"
+   },
+   "result": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/TranslationPreviewRow"
+    }
    }
   },
   {
@@ -4565,6 +4606,13 @@
     "tool"
    ],
    "summary": "External tool (ffmpeg, ffprobe, …) not found."
+  },
+  {
+   "code": "translation-empty",
+   "args": [
+    "path"
+   ],
+   "summary": "Reference subtitles contain no readable text."
   },
   {
    "code": "undo-nothing-safe",
@@ -13862,6 +13910,12 @@
       "$ref": "#/$defs/EffectiveTag"
      }
     },
+    "translations": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
     "version": {
      "type": "integer"
     },
@@ -19467,7 +19521,7 @@
   },
   "TextLayerHit": {
    "title": "TextLayerHit",
-   "description": "一处命中：原片上的位置（原片秒），不是采样。``match`` = 按原文还是按读音命中；``spans`` = 原文命中在 ``text`` 里的字符范围（读音命中没有）。",
+   "description": "一处命中：原片上的位置（原片秒），不是采样。``match`` = 按原文、读音或参考译文命中；``spans`` = 原文命中在 ``text`` 里的字符范围（读音命中没有）。",
    "type": "object",
    "properties": {
     "end": {
@@ -19485,7 +19539,8 @@
     "match": {
      "enum": [
       "reading",
-      "text"
+      "text",
+      "translation"
      ]
     },
     "sourceId": {
@@ -19511,6 +19566,12 @@
     },
     "text": {
      "type": "string"
+    },
+    "translations": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     }
    },
    "required": [
@@ -19780,6 +19841,12 @@
     },
     "text": {
      "type": "string"
+    },
+    "translations": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     },
     "usedBy": {
      "type": "integer"
@@ -20094,6 +20161,171 @@
     "defaults",
     "sourceVersion",
     "tracks"
+   ]
+  },
+  "TranslationClearItem": {
+   "title": "TranslationClearItem",
+   "type": "object",
+   "properties": {
+    "revision": {
+     "type": "string"
+    },
+    "sourceId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "revision",
+    "sourceId"
+   ]
+  },
+  "TranslationClearParams": {
+   "title": "TranslationClearParams",
+   "type": "object",
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/TranslationClearItem"
+     }
+    }
+   },
+   "required": [
+    "items"
+   ]
+  },
+  "TranslationImportItem": {
+   "title": "TranslationImportItem",
+   "type": "object",
+   "properties": {
+    "manual": {
+     "type": "boolean"
+    },
+    "path": {
+     "type": "string"
+    },
+    "revision": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sourceId": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "manual",
+    "path",
+    "revision",
+    "sourceId",
+    "token"
+   ]
+  },
+  "TranslationImportParams": {
+   "title": "TranslationImportParams",
+   "type": "object",
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/TranslationImportItem"
+     }
+    }
+   },
+   "required": [
+    "items"
+   ]
+  },
+  "TranslationPreviewParams": {
+   "title": "TranslationPreviewParams",
+   "type": "object",
+   "properties": {
+    "paths": {
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sourceIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "sourceIds"
+   ]
+  },
+  "TranslationPreviewRow": {
+   "title": "TranslationPreviewRow",
+   "type": "object",
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "error": {
+     "$ref": "#/$defs/ErrorWire"
+    },
+    "example": {
+     "type": "string"
+    },
+    "imported": {
+     "type": "integer"
+    },
+    "importedPath": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "manual": {
+     "type": "boolean"
+    },
+    "path": {
+     "type": "string"
+    },
+    "revision": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sourceId": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "imported",
+    "importedPath",
+    "revision",
+    "sourceId"
    ]
   },
   "UiGetParams": {

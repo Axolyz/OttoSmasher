@@ -242,6 +242,10 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 旧的 `annotation`、`annotation_revision`、`subtitle_version`、`subtitle_line` 与 `sample.align_text_manual`、`source.current_subtitle_version_id` 在 0012 迁成上面几张表后由 0013 删除；
 0012 在编辑历史里插一道“屏障”，撤销不越过它。
 
+**参考译文（迁移 0028，DECISIONS §3）**。`translation_set` 按原素材保存最近一次导入路径、手选标志与当前修订号。`translation_cue` 按原素材和文件内顺序存原素材秒、纯文本与规范化文本。预览时按需找 `Translations/` 下同名文件（SRT 优先），已手选的沿用手选路径。仅复用字幕解析，不经过说话人、音效和 OP/ED 分类。`translations.import` 核对文件指纹和库内修订号，提交的一批在同一事务中整份替换。`translations.clear` 核对修订号后删除，级联清掉译文条目。变更按原素材 ID 推送 `translation`。
+
+`segment_translation` 视图按当前未删除台词与译文的交叠计算 50% 匹配，复用台词 120 秒上限缩小索引扫描范围。采样先按判定区间关联台词，再按译文记录去重。台本、跨集搜索、采样摘要及详情共用此视图。显示与检索分别读 `subtitle.translation_display` 和 `subtitle.translation_search`，无匹配或隐藏时省略返回值中的 `translations`。固定结果读取当前采样摘要，原命中与排序保留。
+
 ### 4.4 采样
 
 | 表 | 关键字段 | 说明 |
