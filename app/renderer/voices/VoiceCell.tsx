@@ -1,4 +1,4 @@
-import { ArrowLeft, Ellipsis, Play, Plus, Search } from "lucide-react";
+import { ArrowLeft, Layers2, Play, Plus, Search, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
 import type {
@@ -13,7 +13,6 @@ import { stopAudition, useAudition } from "../state/audition";
 import { useApp } from "../state/store";
 import { CellSearch, type CandidateSettings } from "./CandidateFilters";
 import { useCandidates } from "./useCandidates";
-import { Menu } from "../components/Menu";
 import { AnchoredPanel } from "../components/Panel";
 import { SplitPane } from "../components/SplitPane";
 import { DragSurface, useVoiceDrag, VoiceDrag } from "./VoiceDrag";
@@ -233,13 +232,13 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
           {t(entry.listed ? "voices.unlist" : "voices.watch")}
         </Button>}
         <Button size="sm" icon={<Plus />} data-testid="voice-library-manual" isDisabled={disabled} onPress={() => setEditor(editor === "manual" ? null : "manual")}>{t("voices.manual")}</Button>
-        {editor && <Button size="sm" onPress={() => setEditor(null)}>{t("common.close")}</Button>}
-        <Menu placement="bottom end" trigger={<Button size="sm" icon={<Ellipsis />} aria-label={t("voices.cellMenu")} data-testid="voice-cell-menu" />} items={[
-          { id: "voice-library-compose", label: t("voices.compose"), disabled, run: () => setEditor("assembly") },
-          { id: "voice-undo", label: t("voices.undo"), disabled: disabled || !entry.version, run: () => {
+        <Button size="sm" icon={<Layers2 />} data-testid="voice-library-compose" isDisabled={disabled}
+          onPress={() => setEditor(editor === "assembly" ? null : "assembly")}>{t("voices.compose")}</Button>
+        <Button size="sm" variant="flat" icon={<Undo2 />} data-testid="voice-undo" isDisabled={disabled || !entry.version}
+          onPress={() => {
             void call("voiceLibrary.undo", { ...ref, version: entry.version }).then(() => { reload(); refresh(); }, report);
-          } },
-        ]} />
+          }}>{t("voices.undo")}</Button>
+        {editor && <Button size="sm" onPress={() => setEditor(null)}>{t("common.close")}</Button>}
       </div>
     </div>
     {cell === "cl" && <Callout>{t("voices.clTiming")}</Callout>}

@@ -305,6 +305,8 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     };
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(850, 600));
     await expect(matrix).toHaveCount(0);
+    await expect(page.getByTestId("voice-library-compose")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "撤销(本格)" })).toBeInViewport({ ratio: 1 });
     await checkFrame();
     await wave.getByRole("button", { name: /精确调整/ }).click();
     await checkFrame();
@@ -679,8 +681,7 @@ test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件",
     // A basic two-part recipe still supports drag before and after saving.
     const dest = page.getByTestId("voice-cell-i");
     await dest.click();
-    await page.getByTestId("voice-cell-menu").click();
-    await page.getByTestId("menu-voice-library-compose").click();
+    await page.getByTestId("voice-library-compose").click();
     await page.getByTestId("voice-library-component").getByRole("button").click();
     await page.getByRole("option", { name: /ka ·/ }).click();
     const add = page.getByRole("button", { name: "加入一段" });
@@ -780,6 +781,9 @@ test("活字声库连续试听跨过加载边界，键盘保留和排除后接�
     await expect(cell).toHaveAccessibleName(/Tone 00/);
     await page.getByTestId("voice-back").click();
     await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("voice-undo").click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Tone 40");
   } finally {
     await app.close();
   }
