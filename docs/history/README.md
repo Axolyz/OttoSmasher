@@ -11,6 +11,7 @@
 | [`UI_PLAN-rounds.md`](UI_PLAN-rounds.md) | 原 `docs/UI_PLAN.md` §11–§22：定稿前各轮修改、阶段 4–9 实现时的界面取舍 |
 | [`retiming-and-speakers-research.md`](retiming-and-speakers-research.md) | 字幕对轴与说话人识别试过哪些模型、流程架构怎么定下来、实测数字与局限；**要接着做或换模型时先读它** |
 | [`prototype.html`](prototype.html)、[`prototype-v1.html`](prototype-v1.html) | 阶段 0 与所有者敲定的可点原型（v3.3）和被否决的 v1。现在的应用已远比原型完善，**不再作为参照** |
+| [`brand-v1/`](brand-v1/) | 初代原版 Logo 资产存档（原 `assets/brand/logo.png`、`logo-1024.png`、`logo-v1.ai`、无箭头人偶图及 `app/renderer/assets/logo-136.png`），已由新版纯矢量双平面相交 Logo 替换 |
 
 ## 编号去哪查
 
