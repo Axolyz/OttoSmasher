@@ -15,6 +15,11 @@ import { SpeechCanvas, type SpeechDraft, SpeechFooter, SpeechHeader, SpeechInspe
 
 export type ComposerMode = "pronunciation" | "speech" | "pitch" | "timbre" | "transient";
 
+export function searchEntryLabel(mode: ComposerMode, group: "kind" | "hunt" = "kind") {
+  const label = group === "hunt" && mode !== "pronunciation" ? t(`search.hunt.${mode}`) : t(`search.kind.${mode}`);
+  return mode === "pitch" || mode === "timbre" || mode === "transient" ? `${label} ${t("common.beta")}` : label;
+}
+
 export function Composer(props: {
   mode: ComposerMode;
   setMode: (m: ComposerMode) => void;
@@ -85,7 +90,7 @@ export function Composer(props: {
           onChange={props.setMode}
           label={t("search.kind")}
           size="sm"
-          options={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), data: { "data-testid": `composer-${k}` } }))}
+          options={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: searchEntryLabel(k), data: { "data-testid": `composer-${k}` } }))}
         />
         {mode === "speech" ? <SpeechHeader d={props.speech} set={props.setSpeech} bpm={props.bpm} /> : null}
         {mode === "pitch" ? <PitchHeader d={props.pitch} set={props.setPitch} /> : null}

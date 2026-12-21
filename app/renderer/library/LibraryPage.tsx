@@ -44,7 +44,7 @@ import { VideoDialog, type VideoRequest } from "./VideoDialog";
 import { IndependDialog } from "./IndependDialog";
 import { VisualDialog, type VisualTarget } from "../sources/VisualDialog";
 import { InputSettingsDialog, ReplaceMediaDialog, pickReplacement, type ReplacementRequest } from "../sources/SourceDialogs";
-import { Composer, type ComposerMode } from "./search/Composer";
+import { Composer, searchEntryLabel, type ComposerMode } from "./search/Composer";
 import { newPronunciationDraft, pronunciationQuery, PronunciationDetail } from "./search/Pronunciation";
 import { HitChips, HitLine, hitDragLabel } from "./search/HitLine";
 import { metricFilter, newMetricsDraft, restoreMetricsDraft } from "./search/MetricsComposer";
@@ -978,7 +978,7 @@ export function LibraryPage() {
     const g = t("nav.library");
     const items: PaletteCommand[] = [
       ...(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({
-        key: `library/search-${k}`, label: t("cmd.search", { kind: t(`search.kind.${k}`) }), group: g, run: () => setComposer(k),
+        key: `library/search-${k}`, label: t("cmd.search", { kind: searchEntryLabel(k) }), group: g, run: () => setComposer(k),
       })),
       ...PURPOSES.map((x) => ({
         key: `library/purpose-${x}`, label: t("cmd.purpose", { name: x === "all" ? t("library.all") : t(`nature.${x}`) }), group: g, disabled: purpose === x, run: () => setPurpose(x),
@@ -1094,16 +1094,16 @@ export function LibraryPage() {
             size="sm"
             variant={composer ? "primary" : "secondary"}
             icon={<Crosshair />}
-            title={t(`search.hunt.${HUNT[purpose]}`)}
+            title={searchEntryLabel(HUNT[purpose]!, "hunt")}
             onPress={() => setComposer((c) => (c ? null : HUNT[purpose]!))}
             data-testid="hunt-open"
           >
-            <span className={s.toolbarLabel}>{t(`search.hunt.${HUNT[purpose]}`)}</span>
+            <span className={s.toolbarLabel}>{searchEntryLabel(HUNT[purpose]!, "hunt")}</span>
           </Button>
           ) : null}
           <Menu
             head={t("search.kindMenu")}
-            items={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), run: () => setComposer(k) }))}
+            items={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: searchEntryLabel(k), run: () => setComposer(k) }))}
             placement="bottom end"
             trigger={<Button size="sm" variant={composer ? "primary" : "secondary"} icon={<ChevronDown />} aria-label={t("search.kindMenu")} data-testid="hunt" />}
           />

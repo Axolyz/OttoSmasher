@@ -135,6 +135,10 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
 
   // ---- 音高检索（采样模式）：0.15 秒 A3（220 Hz）→ 命中；画布与就地提示
   await page.getByTestId("hunt-open").click();
+  for (const mode of ["pitch", "timbre", "transient"]) {
+    await expect(composer.getByTestId(`composer-${mode}`)).toContainText("Beta");
+  }
+  await expect(composer.getByTestId("composer-speech")).not.toContainText("Beta");
   await composer.getByTestId("composer-pitch").click();
   await expect(composer.getByTestId("pitch-canvas")).toBeVisible();
   await composer.getByTestId("pitch-block").first().click();

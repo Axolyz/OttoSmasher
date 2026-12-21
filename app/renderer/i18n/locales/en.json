@@ -2780,6 +2780,7 @@
   "voicebank.sampleUnavailable": "Sample unavailable",
   "voicebank.sampleNoUsableSpeech": "No usable speech analysis",
   "voicebank.scopeDraft": "Unsaved changes",
+  "common.beta": "Beta",
   "nav.voices": "Voice Typecase",
   "tasks.kind.voiceLibrary.search": "Search Voice Typecase",
   "error.voice-library-busy": "Wait for this library’s queued or running jobs to finish before deleting it.",

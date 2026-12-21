@@ -199,6 +199,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(page.getByTestId("result-tab")).toHaveCount(2);
     await page.getByTestId("result-tab").first().getByTestId("tab-close").click();
     await expect(page.getByTestId("result-tab")).toHaveCount(1);
+    await expect(page.getByTestId("nav-voices")).toContainText("Beta");
     await page.getByTestId("nav-voices").click();
     await page.getByTestId("voice-library-new").click();
     await page.getByTestId("voice-library-name").fill("Japanese materials");

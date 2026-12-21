@@ -2780,6 +2780,7 @@
   "voicebank.sampleUnavailable": "采样不存在",
   "voicebank.sampleNoUsableSpeech": "暂缺可用语音分析",
   "voicebank.scopeDraft": "待保存",
+  "common.beta": "Beta",
   "nav.voices": "活字声库",
   "tasks.kind.voiceLibrary.search": "搜索活字声库",
   "error.voice-library-busy": "此声库还有任务在排队或运行，请等任务结束后再删除。",
