@@ -120,7 +120,7 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
 
 ## 分析成功 ≠ 对得准
 
-对齐只在“段的时间 ± 设置里的容差（`analysis.tolerance_before` / `analysis.tolerance_after`，默认各 0.2 秒；`settings.list` 看当前值）”这个窗口里找，并且总会把整句塞进窗口——
+对齐只在“段的时间 ± 设置里的容差（`analysis.tolerance_before` / `analysis.tolerance_after`，默认各 0 秒；`settings.list` 看当前值）”这个窗口里找，并且总会把整句塞进窗口——
 段的边界偏了，音素会被硬拉到旁边的声音上，任务照样成功。边界和实际说话差零点几秒以上时，结果就不可靠（主题 `primitives` 有试验数字）。
 
 ## 当前导入与准备状态

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from ottosmasher.core import units
+from ottosmasher.core import settings, units
 from ottosmasher.core.clock import new_id, now_iso
 from ottosmasher.core.edits import dumps
 from ottosmasher.core.errors import CoreError
@@ -96,7 +96,8 @@ def test_source_entry_analyzes_segments_without_samples(core):
     assert (pv["run"], pv["fresh"], pv["blocked"]) == (2, 0, 0) and pv["mixBound"] == 2  # 没有默认人声轨：原混音
     # 目标 = 段区间（不含字幕采样扩展），窗口 = 目标 ± 容差
     it = next(i for i in core.speech.plan("source", [core.sid], False)["run"] if i["owner"] == unit(core, a))
-    assert it["target"] == [pytest.approx(1.0), pytest.approx(2.0)] and it["window"][0] == pytest.approx(0.8)
+    assert it["target"] == pytest.approx([1.0, 2.0])
+    assert it["window"] == pytest.approx(it["target"])
     _run(core, [core.sid], entry="source")
     assert core.speech.preview("source", [core.sid], False)["fresh"] == 2
     layer = core.speech.for_asset(core.aid, 0.0, 20.0)
@@ -111,6 +112,8 @@ def test_source_entry_analyzes_segments_without_samples(core):
 
 
 def test_window_truncation_at_asset_edges(core):
+    for key in ("analysis.tolerance_before", "analysis.tolerance_after"):
+        core.conn.execute("INSERT INTO setting(key, value, version, updated_at) VALUES (?, '0.2', 1, ?)", (key, now_iso()))
     a, b = seg(core, 0.1, 1.0), seg(core, 19.5, 20.0)
     run = {i["owner"]: i for i in core.speech.plan("segments", [a, b], False)["run"]}
     ia, ib = run[unit(core, a)], run[unit(core, b)]
@@ -830,3 +833,14 @@ def test_switch_checks_actual_phones_not_overlapping_spans(core):
     _run(core, [b], entry="segments", rerun=True)
     core.speech.switch_head(uid, old, 2, check_conflict=True)
     assert heads(core, uid)[0] == old
+
+
+def test_alignment_defaults_preserve_explicit_workspace_value(db):
+    before, after = "analysis.tolerance_before", "analysis.tolerance_after"
+    initial = settings.read_all(db)
+    for key in (before, after):
+        assert initial[key]["default"] == initial[key]["value"] == 0.0
+    db.execute("INSERT INTO setting(key, value, version, updated_at) VALUES (?, '0.2', 1, ?)", (before, now_iso()))
+    saved = settings.read_all(db)
+    assert saved[before]["value"] == 0.2
+    assert saved[before]["default"] == saved[after]["value"] == 0.0

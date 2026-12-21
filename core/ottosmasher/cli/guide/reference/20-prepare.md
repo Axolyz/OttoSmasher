@@ -126,5 +126,5 @@ While queued, jobs submitted by you or the user go before the app's automatic pr
 
 ## A successful analysis is not proof of a good alignment
 
-Alignment only looks inside "the segment's time ± the tolerance in the settings (`analysis.tolerance_before` / `analysis.tolerance_after`, 0.2 s each by default; current values in `settings.list`)", and it always fits the whole line into that window —
+Alignment only looks inside "the segment's time ± the tolerance in the settings (`analysis.tolerance_before` / `analysis.tolerance_after`, 0 s each by default; current values in `settings.list`)", and it always fits the whole line into that window —
 when a segment's boundaries are off, phonemes get stretched onto neighbouring sounds and the job still succeeds. When boundaries are off from the actual speech by more than a few tenths of a second, the result is unreliable (numbers in topic `primitives`).
