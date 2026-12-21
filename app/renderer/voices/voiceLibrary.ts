@@ -4,11 +4,6 @@ import type { PronunciationParams, VoiceLibraryMarks, VoiceLibraryRaw } from "..
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
 
-// The IPC codec turns undefined properties into null. Optional API fields must be absent.
-export function defined<T extends object>(value: T): T {
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
-}
-
 export function report(error: unknown) {
   useApp.getState().toast({ text: error instanceof CoreFailure ? errorText(error.wire) : String(error), tone: "error" });
 }

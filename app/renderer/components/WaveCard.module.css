@@ -21,3 +21,9 @@
 @media (max-height: 760px) {
   .layerHint { display: none; }
 }
+
+.card[data-manual] .actions { position: sticky; bottom: 0; background: var(--s1); z-index: 1; }
+.card[data-fill] { flex: 1 1 0; min-height: 0; }
+.card[data-fill] .head { flex-wrap: nowrap; }
+.card[data-fill] .actions { flex: none; gap: 4px; padding: 5px; justify-content: space-between; }
+.card[data-fill] .group { gap: 0; }

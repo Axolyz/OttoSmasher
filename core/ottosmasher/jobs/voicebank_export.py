@@ -224,18 +224,19 @@ def run_utau(params: dict[str, Any], ctx: Ctx) -> dict[str, Any]:
     for index, item in enumerate(params["takes"], 1):
         ctx.progress("encoding", index - 1, len(params["takes"]))
         parts = item["parts"]
-        mix = mix_parts(parts, lambda part: _decode_audio(part, cache))
-        pcm, rate = mix.pcm, mix.rate
+        pcm, rate, _, offsets = mix_parts(parts, lambda part: _decode_audio(part, cache))
         file = f"take_{index:06d}.wav"
         _write_mono(package / file, pcm[:, 0])
         # The PCM is already trimmed. OTO times are milliseconds from frame zero.
-        onset, fixed = mix.markers(parts, item.get("timing"))
+        target = parts[-1]
+        offset = offsets[-1] / rate
+        onset = offset + (target["onset"] - target["start"])
+        fixed = offset + (target["fixed"] - target["start"])
         duration = len(pcm) / rate
+        if not 0 <= onset <= fixed < duration:
+            raise CoreError("voice-library-invalid", reason="markers")
         rows.append(f'{file}={item["alias"]},0,{fixed*1000:.6f},{-duration*1000:.6f},{onset*1000:.6f},0')
-        manifest.append({k: v for k, v in item.items() if k != "parts"} | dict(
-            file=file, beat=onset, fixed=fixed, rate=rate, frames=len(pcm),
-            parts=[{k: v for k, v in part.items() if k != "audio"} | dict(offset=offset)
-                   for part, offset in zip(parts, mix.offsets, strict=True)]))
+        manifest.append({k: item[k] for k in ("key", "alias", "takeId", "revision")} | {"file": file})
     (package / "character.txt").write_text(f'name={params["name"]}\n', encoding="cp932", newline="\r\n")
     (package / "oto.ini").write_text("\n".join(rows) + "\n", encoding="cp932", newline="\r\n")
     _write_json(package / "manifest.json", dict(roleId=params["roleId"], name=params["name"], takes=manifest))

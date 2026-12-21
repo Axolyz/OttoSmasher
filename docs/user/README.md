@@ -11,7 +11,7 @@
 | 按发音找素材 | [发音检索](how-to.md#发音检索) |
 | 切换素材库或做对照实验 | [管理工作区](how-to.md#管理工作区) |
 | 完成某件具体的事     | [操作指南](how-to.md)                   |
-| 整理日语录音 | [活字声库](how-to.md#活字声库) · [交给 HiFiShifter](how-to.md#交给-hifishifter) · [UTAU 音源](how-to.md#导出-utau-音源) · [训练语料导出](how-to.md#训练语料) |
+| 整理日语录音 | [活字声库](how-to.md#活字声库) · [UTAU 音源](how-to.md#导出-utau-音源) · [训练语料导出](how-to.md#训练语料) |
 | 让 agent 帮你做  | [让 agent 操作 OttoSmasher](agents.md) |
 | 查字幕写法、快捷键、设置 | [参考](reference.md)                  |
 | 弄清楚它是怎么工作的   | [概念](concepts.md)                   |

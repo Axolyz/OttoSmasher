@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call } from "../api/core";
 import type { VoiceLibraryFilter, VoiceLibraryJob, VoiceLibraryRole, VoiceLibraryScope } from "../api/types";
+import { AnchoredPanel } from "../components/Panel";
 import { Button } from "../components/Button";
 import { Disclosure, Segmented } from "../components/Controls";
 import { OptionalNumber, Switch, TextField } from "../components/Fields";
@@ -37,35 +38,24 @@ function metric({ value, change }: Props, key: "targetMs" | "minMs" | "minConson
   </label>;
 }
 
-function length(props: Props, saved: boolean) {
-  const vowel = voiced(props.cell);
-  const name = vowel ? "minMs" : "minConsonantMs";
-  return metric(props, name, saved ? t(`voices.candidateFilter.${name}`) : t(vowel ? "voices.minVowel" : "voices.minConsonant"),
-    saved ? "—" : vowel ? "80" : props.cell.includes(">") ? "—" : "15", !saved);
-}
-
-// The handoff chooser filters saved takes independently of live search.
-export function CandidateFilterFields(props: Props & { saved?: boolean }) {
-  const { cell, value, change, saved = true } = props;
+function CandidateFilterFields(props: Props) {
+  const { cell, value, change } = props;
   return <>
     <div className={s.criteriaFields}>
-      {saved && length(props, true)}
       {cell.includes(">") && metric(props, "minTailMs", t("voices.candidateFilter.minTailMs"))}
       {metric(props, "maxSpread", t("voices.candidateFilter.maxSpread"))}
-      {!saved && <>
-        {metric(props, "minMidi", t("voices.settings.minMidi"))}
-        {metric(props, "maxMidi", t("voices.settings.maxMidi"))}
-        {(["previous", "next"] as const).map((key) => {
-          const label = t(key === "previous" ? "voices.previous" : "voices.following");
-          return <label key={key}>{label}<TextField value={value[key] ?? ""} label={label} testId={`voice-library-filter-${key}`}
-            onChange={(text) => {
-              const next = { ...value };
-              if (text.trim()) next[key] = text.trim();
-              else delete next[key];
-              change(next);
-            }} /></label>;
-        })}
-      </>}
+      {metric(props, "minMidi", t("voices.settings.minMidi"))}
+      {metric(props, "maxMidi", t("voices.settings.maxMidi"))}
+      {(["previous", "next"] as const).map((key) => {
+        const label = t(key === "previous" ? "voices.previous" : "voices.following");
+        return <label key={key}>{label}<TextField value={value[key] ?? ""} label={label} testId={`voice-library-filter-${key}`}
+          onChange={(text) => {
+            const next = { ...value };
+            if (text.trim()) next[key] = text.trim();
+            else delete next[key];
+            change(next);
+          }} /></label>;
+      })}
     </div>
     <div className={s.actions}>
       <Switch label={t("voices.candidateFilter.includeIssues")} isSelected={value.includeIssues ?? true}
@@ -114,6 +104,7 @@ export function CellSearch({ role, cell, job, pending, settings, value, change, 
 }) {
   const [scope, setScope] = useState<VoiceLibraryScope | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   const base = job?.scope ?? role.scope ?? {};
   const scopeValue = scope ?? base;
@@ -123,6 +114,7 @@ export function CellSearch({ role, cell, job, pending, settings, value, change, 
     setSubmitting(true);
     void call("voiceLibrary.search", { roleId: role.id, keys: [cell], scope: scopeValue }).then(() => {
       setScope(null);
+      setOpen(false);
       onSearch();
     }, report).finally(() => setSubmitting(false));
   };
@@ -133,38 +125,44 @@ export function CellSearch({ role, cell, job, pending, settings, value, change, 
   const own = settings.cellFilters?.[cell];
   const extra = [value.minMidi, value.maxMidi, value.maxSpread, value.previous, value.next,
     cell.includes(">") ? value.minTailMs : undefined, value.includeIssues === false ? true : undefined].filter((x) => x != null).length;
-  return <div className={s.search} data-testid="voice-library-candidate-filters">
-    <div className={s.searchBar}>
-      <Button size="sm" icon={<Search />} variant="primary" isDisabled={role.archived || submitting || pending} onPress={submit}
-        data-testid="voice-library-search">{t("voices.searchCell")}</Button>
-      {length(props, false)}
-      {metric(props, "targetMs", t("pron.targetMs"), "—", true)}
-      <Target {...props} />
-      <Segmented value={ranking === "voiced" && !voiced(cell) ? "duration" : ranking} label={t("voices.ranking")} size="sm" wrap
-        testId="voice-library-ranking" onChange={(ranking) => props.change({ ...value, ranking })}
-        options={rankOptions(hasTarget, voiced(cell))} />
-      <Button variant="flat" size="sm" aria-expanded={more} icon={more ? <ChevronDown /> : <ChevronRight />}
-        onPress={() => setMore(!more)} data-testid="voice-more">{t("voices.moreFilters")}{extra ? ` · ${extra}` : ""}</Button>
-      {view && <small>{t(own ? "voices.thisCell" : "voices.currentView")}</small>}
-    </div>
-    {ranking === "target" && <small className={s.keys}>{targetHint(value.targetMs != null, value.targetMidi != null)}</small>}
-    {voiced(cell) && value.ranking === "voiced" && <small className={s.keys}>{t("voices.steadyHint")}</small>}
-    {more && <div className={s.more}>
-      <CandidateFilterFields {...props} saved={false} />
-      <div className={s.actions}>
-        <Button size="sm" data-testid="voice-apply-view" onPress={() => change({ filter: value })}>{t("voices.applyView")}</Button>
-        {own && view && <Button size="sm" variant="flat" onPress={() => {
-          const cellFilters = { ...settings.cellFilters };
-          delete cellFilters[cell];
-          change({ ...settings, cellFilters });
-        }}>{t("voices.useView")}</Button>}
-        <small>{t("voices.viewHint")}</small>
+  const vowel = voiced(cell);
+  const search = (testId: string) => <Button size="sm" icon={<Search />} variant="primary" isDisabled={role.archived || submitting || pending} onPress={submit}
+    data-testid={testId}>{t(job ? "voices.searchAgain" : "voices.searchCell")}</Button>;
+  return <div className={s.actions}>
+    {search("voice-library-search")}
+    <AnchoredPanel isOpen={open} onOpenChange={setOpen} width={530} title={t("voices.filters")} testId="voice-library-candidate-filters"
+      trigger={<Button size="sm" data-testid="voice-filter-toggle">{t("voices.filters")}{(dirty || !!Object.keys(value).length) && " •"}</Button>}>
+      <div className={s.searchBar}>
+        {metric(props, vowel ? "minMs" : "minConsonantMs", t(vowel ? "voices.minVowel" : "voices.minConsonant"),
+          vowel ? "80" : cell.includes(">") ? "—" : "15", true)}
+        {metric(props, "targetMs", t("pron.targetMs"), "—", true)}
+        <Target {...props} />
+        <Segmented value={ranking === "voiced" && !voiced(cell) ? "duration" : ranking} label={t("voices.ranking")} size="sm" wrap
+          testId="voice-library-ranking" onChange={(ranking) => props.change({ ...value, ranking })}
+          options={rankOptions(hasTarget, voiced(cell))} />
+        <Button variant="flat" size="sm" aria-expanded={more} icon={more ? <ChevronDown /> : <ChevronRight />}
+          onPress={() => setMore(!more)} data-testid="voice-more">{t("voices.moreFilters")}{extra ? ` · ${extra}` : ""}</Button>
+        {view && <small>{t(own ? "voices.thisCell" : "voices.currentView")}</small>}
       </div>
-    </div>}
-    <Disclosure title={t(custom ? "voices.scopeCustom" : "voices.scopeSearch")} testId="voice-search-scope">
-      <ScopeFields scope={scopeValue} change={setScope} />
-      {custom && <Button size="sm" variant="flat" onPress={() => setScope(role.scope ?? {})}>{t("voices.scopeReset")}</Button>}
-    </Disclosure>
-    {dirty && <small role="status">{t("voices.scopePending")}</small>}
+      {ranking === "target" && <small className={s.keys}>{targetHint(value.targetMs != null, value.targetMidi != null)}</small>}
+      {voiced(cell) && value.ranking === "voiced" && <small className={s.keys}>{t("voices.steadyHint")}</small>}
+      {more && <div className={s.more}>
+        <CandidateFilterFields {...props} />
+        <div className={s.actions}>
+          <Button size="sm" data-testid="voice-apply-view" onPress={() => change({ filter: value })}>{t("voices.applyView")}</Button>
+          {own && view && <Button size="sm" variant="flat" onPress={() => {
+            const cellFilters = { ...settings.cellFilters };
+            delete cellFilters[cell];
+            change({ ...settings, cellFilters });
+          }}>{t("voices.useView")}</Button>}
+          <small>{t("voices.viewHint")}</small>
+        </div>
+      </div>}
+      <Disclosure title={t(custom ? "voices.scopeCustom" : "voices.scopeSearch")} testId="voice-search-scope">
+        <ScopeFields scope={scopeValue} change={setScope} />
+        {custom && <Button size="sm" variant="flat" onPress={() => setScope(role.scope ?? {})}>{t("voices.scopeReset")}</Button>}
+      </Disclosure>
+      {dirty && <div className={s.actions}><small role="status">{t("voices.scopePending")}</small>{search("voice-apply-scope")}</div>}
+    </AnchoredPanel>
   </div>;
 }

@@ -1,14 +1,13 @@
 import { GripVertical } from "lucide-react";
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { call, CoreFailure } from "../api/core";
-import type { VoiceLibraryAudition, VoiceRegion } from "../api/types";
+import type { VoiceLibraryAudition, VoiceLibraryPartRef } from "../api/types";
 import { Button } from "../components/Button";
 import { Tip } from "../components/Overlay";
 import { beginDragOut } from "../dragout";
 import { exportWords } from "../exportWords";
 import { t } from "../i18n";
 import { useApp } from "../state/store";
-import type { Recipe } from "./AssemblyEditor";
 import { marks, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
@@ -18,8 +17,8 @@ type EditorClip = { id: string; key: string; revision?: number; jobId?: string; 
 type Generate = () => Promise<string[]>;
 type Prepare = () => Generate;
 
-export function prepareVoice(clip: Recording | null, region?: VoiceRegion): Prepare | undefined {
-  return clip ? () => () => exportVoice(clip, region) : undefined;
+export function prepareVoice(clip: Recording | null): Prepare | undefined {
+  return clip ? () => () => exportVoice(clip) : undefined;
 }
 
 // When another cell is open the editor is unmounted. Read the matching draft
@@ -27,22 +26,22 @@ export function prepareVoice(clip: Recording | null, region?: VoiceRegion): Prep
 async function matrixClip(pick: Picked): Promise<Recording> {
   const { recording, draftPage, base } = pick;
   const state = await call("ui.get", { page: draftPage });
-  const draft = state.draft as { base: string; value: Recipe | ReturnType<typeof marks> } | null;
+  const draft = state.draft as { base: string; value: { parts: VoiceLibraryPartRef[] } | ReturnType<typeof marks> } | null;
   if (!draft || draft.base !== base) return recording;
   if ("parts" in draft.value) {
     const entry = await call("voiceLibrary.entry", { roleId: recording.roleId, key: recording.key });
     if (!entry.takes.some((r) => r.id === recording.takeId && r.revision === recording.revision && !r.stale))
       throw new Error(t("voices.pickAgain"));
-    const { parts, timing } = draft.value;
-    if (timing === null || parts.length < 2) throw new Error(t("voices.dragNotReady"));
-    return { roleId: recording.roleId, key: recording.key, parts, ...(timing && { timing }) };
+    const { parts } = draft.value;
+    if (parts.length < 2) throw new Error(t("voices.dragNotReady"));
+    return { roleId: recording.roleId, key: recording.key, parts };
   }
   return { ...recording, marks: marks(draft.value) };
 }
 
-export async function exportVoice(recording: Recording | null, region?: VoiceRegion) {
+export async function exportVoice(recording: Recording | null) {
   if (!recording) throw new Error(t("voices.dragNotReady"));
-  const words = { ...exportWords(), assembled: t("voices.assembled"), region: region ? t(`voices.use.${region.use}`) : "" };
+  const words = { ...exportWords(), assembled: t("voices.assembled") };
   const file = await call("voiceLibrary.exportWav", { recording, words });
   return [file.path];
 }
@@ -54,7 +53,8 @@ export function useVoiceDrags(page: string) {
   const editor = useRef<EditorClip>(null);
   const restore = (state: Record<string, unknown>) => {
     setPicks(Object.fromEntries(Object.entries(state).filter(([k]) => k.startsWith("drag."))
-      .map(([k, v]) => [k.slice(5), v as Picked | null])));
+      .filter(([, v]) => (v as Picked | null)?.recording.takeId)
+      .map(([k, v]) => [k.slice(5), v as Picked])));
   };
   const remember = (cell: string, value: Picked | null) => {
     setPicks((old) => ({ ...old, [cell]: value }));

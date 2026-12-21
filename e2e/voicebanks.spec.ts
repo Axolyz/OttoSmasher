@@ -27,7 +27,7 @@ peaks._low_priority = lambda: {}
 workspace = Path(sys.argv[1])
 source = workspace.parent / "voice.wav"
 many = "many" in sys.argv
-times = np.arange((36 if many else 4) * 16000) / 16000
+times = np.arange((55 if many else 4) * 16000) / 16000
 wavfile.save_wav24(source, (0.3 * np.sin(2 * np.pi * 220 * times))[:, None].astype(np.float32), 16000)
 core = Core(workspace, agent_link=False)
 core.open()
@@ -54,19 +54,19 @@ try:
                       (item, key, msgspec.msgpack.encode(row), now_iso()))
     if many:
         from ottosmasher.models import f0store
-        _, identity = core.speech.f0_identity(core.aid, 0., 36.)
-        frames = np.tile(np.array([220., .9, .01], np.float32), (f0store.total_frames(36.), 1))
+        _, identity = core.speech.f0_identity(core.aid, 0., 55.)
+        frames = np.tile(np.array([220., .9, .01], np.float32), (f0store.total_frames(55.), 1))
         frames[430:460, 2] = .001
         chunk = workspace / "fixture.npy"
         np.save(chunk, frames)
         f0store.adopt_chunk(core.ws.f0, core.aid, identity, 0, chunk, {})
-        for i in range(46):
-            start = 4.0 + i * 0.68
-            end = start + 0.65
+        for i in range(126):
+            start = 4.0 + i * 0.68 if i < 46 else 36.0 + (i - 46) * .22
+            end = start + (0.65 if i < 46 else 0.2)
             title = f"Tone {i:02}"
             segment = add_segment(core, start, end, title, speakers=["Speaker 1"])
             # Use whole 10 ms frames so sustain rounding cannot tie adjacent rows.
-            add_analysis(core, start, end, [{"label": "i", "start": start, "end": start + .6 - i * .010}], segment_id=segment)
+            add_analysis(core, start, end, [{"label": "i", "start": start, "end": start + max(.11, .6 - i * .010)}], segment_id=segment)
             core.samples.create(core.aid, start, end, name=title, nature="speech")
     elif len(sys.argv) > 2:
         start, onset, end = 3.55, 3.62, 3.95
@@ -153,7 +153,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
   const { app, page } = launched;
 
   try {
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(850, 720));
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(970, 840));
     await page.getByTestId("nav-tools").click();
     await expect(page.getByTestId("voicebank-new-utau")).toHaveCount(0);
     await expect(page.getByText("Historical UTAU", { exact: true })).toHaveCount(0);
@@ -227,29 +227,23 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(page.getByTestId("voice-cell-sh.i")).toBeInViewport();
     await expect(page.getByTestId("voice-cell-ts.u")).toBeInViewport();
     await expect(page.getByTestId("voice-cell-ch.i")).toBeInViewport();
-    await expect(page.getByTestId("voice-cell-v.o")).toBeInViewport();
-    await expect(page.getByTestId("role-pron")).toBeHidden();
-    await expect(page.getByTestId("voice-library-presearch")).toBeInViewport();
-    await expect(page.getByTestId("voice-default-scope")).toBeInViewport();
+    await expect(page.getByTestId("voice-open-pron")).toHaveCount(0);
+    const menu = page.getByTestId("voice-role-menu");
+    await menu.click();
+    await expect(page.getByTestId("menu-voice-library-presearch")).toBeInViewport();
+    await page.keyboard.press("Escape");
     await fold.click();
     await expect(matrix).not.toBeVisible();
-    for (const id of ["voice-library-presearch", "voice-cell-N", "voice-cell-cl", "voice-open-custom", "voice-default-scope"]) {
+    for (const id of ["voice-role-menu", "voice-cell-N", "voice-cell-cl", "voice-open-custom"]) {
       await expect(page.getByTestId(id)).toBeInViewport();
     }
     await page.getByTestId("voice-cell-N").click();
     await expect(page.getByTestId("voice-library-current")).toHaveText("ん");
-    await page.getByTestId("voice-default-scope").click();
+    await menu.click();
+    await page.getByTestId("menu-voice-default-scope").click();
     await expect(page.getByTestId("voice-scope-panel")).toBeVisible();
     await page.keyboard.press("Escape");
     await fold.click();
-    const roleSearch = page.getByTestId("role-pron");
-    await page.getByTestId("voice-open-pron").click();
-    await roleSearch.getByTestId("pron-input").fill("C");
-    await roleSearch.getByTestId("pron-find").click();
-    await roleSearch.getByTestId("pron-save").first().click({ timeout: 12000 });
-    await expect(page.getByTestId("voice-library-current")).toHaveText("k");
-    await page.getByTestId("voice-open-pron").click();
-    await expect(roleSearch).toBeHidden();
     await expect(page.getByTestId("voice-cell-w.i")).toHaveText("wi");
     await expect(page.getByTestId("voice-cell-ts.i")).toHaveText("tsi");
     await page.getByTestId("voice-cell-k.a").click();
@@ -278,9 +272,9 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     const cell = await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" });
     expect(cell.takes[0]!.raw!.onset).toBeCloseTo(1.26, 1);
     expect(cell.takes[0]!.raw!.fixed).toBe(cell.takes[0]!.raw!.onset);
-    await expect(page.getByTestId("voice-transfer")).toBeVisible();
-    await page.getByTestId("voice-pick").first().click();
-    await expect(page.getByTestId("voice-copy")).toBeEnabled();
+    await expect(page.getByTestId("voice-transfer")).toHaveCount(0);
+    await expect(page.getByTestId("voice-pick")).toHaveCount(0);
+    await expect(page.getByTestId("voice-find-more")).toBeVisible();
     // Exercise the actual IPC handler and binary round trip without changing the system clipboard.
     await app.evaluate(({ clipboard }) => {
       let items: Awaited<ReturnType<typeof clipboard.read>> = [];
@@ -289,8 +283,11 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
         read: async () => items,
       });
     });
-    await page.getByTestId("voice-copy").click();
-    await expect(page.getByText(/已复制 1 条。在 HiFiShifter/)).toBeVisible();
+    const copied = await page.evaluate((params) => window.otto.reaper.copyVoice(params), {
+      roleId: role.id, key: cell.key, version: cell.version,
+      takes: [{ takeId: cell.takes[0]!.id, revision: cell.takes[0]!.revision }],
+    });
+    expect(copied.ok).toBe(true);
     const payload = await app.evaluate(async ({ clipboard }) => {
       const [item] = await clipboard.read();
       return (await item!.getType('electron application/osclipboard;format="REAPERMedia"')).text();
@@ -299,8 +296,37 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     expect(payload).toContain("01.wav");
     expect(payload.endsWith("\0\0")).toBe(true);
     expect(payload).not.toContain("\0SM ");
-    await expect(page.getByText("本次落拍微调（ms）", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("voice-transfer")).toBeVisible();
+    const save = page.getByTestId("voice-library-save-take");
+    const workbench = page.getByTestId("page-voices");
+    const checkFrame = async () => {
+      await expect(save).toBeInViewport({ ratio: 1 });
+      await expect(timeline).toBeInViewport({ ratio: 1 });
+      expect(await workbench.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    };
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(850, 600));
+    await expect(matrix).toHaveCount(0);
+    await checkFrame();
+    await wave.getByRole("button", { name: /精确调整/ }).click();
+    await checkFrame();
+    await page.getByTestId("voice-library-views").getByText("过渡").click();
+    await fold.click();
+    await page.getByTestId("voice-cell-i>k.a").click();
+    await expect(matrix).toHaveCount(0);
+    await expect(page.getByTestId("voice-library-current")).toHaveText("i → ka");
+    await page.getByTestId("voice-library-views").getByText("发音").click();
+    await fold.click();
+    await expect(matrix).toBeVisible();
+    await page.getByTestId("voice-cell-v.o").click();
+    await expect(matrix).toHaveCount(0);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1050, 900));
+    await expect(matrix).toBeVisible();
+    await page.getByTestId("voice-cell-k.a").click();
+    await checkFrame();
+    await page.getByTestId("voice-grid-split").press("ArrowDown");
+    await page.getByTestId("voice-list-split").press("ArrowRight");
+    await expect(page.getByTestId("voice-grid-split")).toHaveAttribute("aria-valuenow", "34");
+    await expect(page.getByTestId("voice-list-split")).toHaveAttribute("aria-valuenow", "34");
+    await checkFrame();
     await expect(page.getByText("管理音色", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("voice-library-plan-toggle")).toHaveCount(0);
     const searched = await otto("voiceLibrary.search", { roleId: role.id, keys: ["a", "k"] }, true);
@@ -369,6 +395,8 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(fixedEnd).toHaveValue(await cutIn.inputValue());
     expect(Number(await cutOut.inputValue()) - Number(await cutIn.inputValue())).toBeCloseTo(0.001, 3);
     await page.getByRole("button", { name: "排除此候选", exact: true }).click();
+    const toggle = page.getByTestId("voice-filter-toggle");
+    await toggle.click();
     const filters = page.getByTestId("voice-library-candidate-filters");
     await expect(filters.getByTestId("voice-library-filter-minConsonantMs")).toHaveCount(0);
     await expect(filters.getByTestId("voice-library-filter-minMs")).toHaveCount(1);
@@ -378,7 +406,9 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(short).toHaveCount(0);
     await minimum.fill("50");
     await expect(short).toContainText("刚进入筛选");
+    await page.keyboard.press("Escape");
     await short.click();
+    await toggle.click();
     await expect(wave).toContainText("55 ms fixture");
     await minimum.fill("80");
     await expect(short).toHaveCount(0);
@@ -398,7 +428,11 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(cellSort.getByText("目标匹配")).toHaveAttribute("aria-checked", "true");
     await target.fill("D4");
     await expect(cellSort.getByText("目标匹配")).toHaveAttribute("aria-checked", "true");
-    await expect(wave.getByTestId("voice-run-details")).toContainText("稳定段");
+    await page.keyboard.press("Escape");
+    await page.getByTestId("voice-details").click();
+    await expect(page.getByTestId("voice-run-details")).toContainText("稳定段");
+    await page.keyboard.press("Escape");
+    await toggle.click();
     await duration.clear();
     await expect(cellSort.getByText("目标匹配")).toHaveAttribute("aria-checked", "true");
     await filters.getByTestId("voice-more").click();
@@ -414,47 +448,70 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await low.clear();
     await expect(short).toBeVisible();
     await filters.getByTestId("voice-apply-view").click();
+    await page.keyboard.press("Escape");
     expect((await otto("voiceLibrary.entry", { roleId: role.id, key: "a" })).local?.id).toBe(searched.id);
     await page.getByTestId("voice-cell-k.a").click();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1450, 840));
     await expect.poll(async () => (await wave.boundingBox())!.x).toBeGreaterThan(before!.x);
-    await page.getByTestId("voice-tabs").getByText(/候选/).click();
+    await page.getByTestId("voice-find-more").click();
+    await toggle.click();
     await expect(minimum).toHaveValue("50");
     await expect(target).toHaveValue("D4");
-    await expect.poll(async () => (await matrix.boundingBox())!.height).toBeLessThan(200);
+    await page.keyboard.press("Escape");
     await matrix.scrollIntoViewIfNeeded();
     await expect(page.getByTestId("voice-cell-v.o")).toBeInViewport();
     await expect(page.getByTestId("voice-cell-ts.u")).toBeInViewport();
     await expect(page.getByTestId("voice-cell-k.a")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("voice-matrix-tools")).toBeInViewport();
+    await toggle.click();
     await minimum.fill("120");
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "角色列表" }).click();
     await page.getByTestId("voice-library-open").click();
     await expect(page.getByTestId("voice-library-current")).toHaveText("ka");
     await expect(page.getByTestId("voice-cell-k.a")).toHaveAttribute("data-status", "raw");
-    await page.getByTestId("voice-tabs").getByText(/候选/).click();
+    await page.getByTestId("voice-find-more").click();
+    await toggle.click();
     await expect(minimum).toHaveValue("120");
+    await page.keyboard.press("Escape");
     await page.getByTestId("voice-cell-a").click();
+    await toggle.click();
     await expect(minimum).toHaveValue("50");
+    await page.keyboard.press("Escape");
     await page.getByTestId("voice-cell-k").click();
-    await page.getByTestId("voice-tabs").getByText(/候选/).click();
+    await toggle.click();
     await expect(filters.getByTestId("voice-library-filter-minConsonantMs")).toHaveCount(1);
     await expect(minimum).toHaveCount(0);
-    // Hover from the consonant cell before clicking. A press dismisses its tooltip until pointer re-entry.
+    await page.keyboard.press("Escape");
+    await expect(filters).toHaveCount(0);
+    await page.getByTestId("voice-cell-k").hover();
     await page.getByTestId("voice-cell-k.a").hover();
     await expect(page.getByRole("tooltip")).toContainText("已保留 1 条");
+    for (const key of ["z.a", "s.a", "k.a"]) {
+      const anchor = page.getByTestId("voice-cell-" + key);
+      await anchor.hover();
+      const tip = page.getByRole("tooltip").filter({ hasText: key.replace(".", "") + " ·" });
+      await expect(tip).toBeVisible();
+      const box = (await anchor.boundingBox())!;
+      const bounds = (await tip.boundingBox())!;
+      expect(bounds.x).toBeLessThan(box.x + box.width);
+      expect(bounds.x + bounds.width).toBeGreaterThan(box.x);
+      expect(Math.min(Math.abs(bounds.y - box.y - box.height), Math.abs(box.y - bounds.y - bounds.height))).toBeLessThan(10);
+    }
     await page.getByTestId("voice-cell-k.a").click();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1920, 1080));
     await expect(wave).toBeInViewport({ ratio: 0.95 });
     await expect(page.getByTestId("voice-library-save-take")).toBeInViewport();
-    await expect(page.getByTestId("voice-library-presearch")).toBeInViewport();
+    await expect(menu).toBeInViewport();
     const original = (await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" })).current!.id;
-    await page.getByTestId("voice-library-presearch").click();
+    await menu.click();
+    await page.getByTestId("menu-voice-library-presearch").click();
     await expect.poll(async () => (await otto("voiceLibrary.entry", { roleId: role.id, key: "sh.i" })).current?.status,
       { timeout: 12000 }).toBe("succeeded");
     await expect(page.getByTestId("voice-cell-sh.i")).toHaveAttribute("data-empty", "true");
     expect((await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" })).current!.id).toBe(original);
-    await page.getByTestId("voice-library-refresh").click();
+    await menu.click();
+    await page.getByTestId("menu-voice-library-refresh").click();
     await expect.poll(async () => (await otto("voiceLibrary.entry", { roleId: role.id, key: "k.a" })).current!.id,
       { timeout: 12000 }).not.toBe(original);
     await page.getByTestId("voice-library-views").getByText("过渡").click();
@@ -523,7 +580,8 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await reopened.page.getByTestId("voice-library-views").getByText("发音").click();
     await expect(reopened.page.getByTestId("voice-library-current")).toHaveText("ka");
     await expect(reopened.page.getByTestId("voice-cell-k.a")).toHaveAttribute("data-status", "raw");
-    await reopened.page.getByTestId("voice-utau").click();
+    await reopened.page.getByTestId("voice-role-menu").click();
+    await reopened.page.getByTestId("menu-voice-utau").click();
     await reopened.page.getByTestId("voice-utau-submit").click();
     await expect(reopened.page.getByTestId("utau-folder")).toBeVisible({ timeout: 15000 });
   } finally {
@@ -579,7 +637,7 @@ test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件",
     await expect(row).toBeVisible({ timeout: 12000 });
     await expect(ka).toHaveAttribute("data-draggable", "false");
     await row.click();
-    await expect(ka).toHaveAttribute("data-draggable", "true");
+    await expect(ka).toHaveAttribute("data-draggable", "false");
     const handle = page.getByTestId("voice-row-drag").first();
     const original = await drag(handle);
     expect(original).toContain("ka_Drag_A3_1250ms");
@@ -596,27 +654,66 @@ test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件",
     expect(cut).toContain("ka_Drag_950ms");
     expect(await drag(wave.getByTestId("timeline"), true)).toBe(cut);
     expect(await drag(handle)).toBe(cut);
-    expect(await drag(ka)).toBe(cut);
+    await expect(ka).toHaveAttribute("data-draggable", "false");
     expect(await revealed()).toEqual([]);
     await handle.click();
     await expect.poll(revealed).toEqual([cut]);
     await titleGrip.click();
     await expect.poll(revealed).toEqual([cut, cut]);
     await page.getByTestId("voice-cell-i").click();
-    expect(await drag(ka)).toBe(cut);
+    await expect(ka).toHaveAttribute("data-draggable", "false");
     await expect(page.getByTestId("voice-library-current")).toHaveText("i");
     await ka.click();
     await page.getByTestId("voice-library-save-take").click();
     await expect(ka).toHaveAttribute("data-status", "raw");
-    await page.getByTestId("voice-pick").first().click();
+    await expect(ka).toHaveAttribute("data-draggable", "true");
     expect(await drag(handle)).toBe(cut);
-    await expect(page.getByTestId("voice-copy")).toBeEnabled();
+    await expect(page.getByTestId("voice-copy")).toHaveCount(0);
     await page.getByTestId("voice-cell-i").click();
     expect(await drag(ka)).toBe(cut);
     await expect(page.getByTestId("voice-library-current")).toHaveText("i");
     await page.getByTestId("page-voices").getByRole("button", { name: "角色列表" }).click();
     await page.getByTestId("voice-library-open").click();
     expect(await drag(ka)).toBe(cut);
+
+    // A basic two-part recipe still supports drag before and after saving.
+    const dest = page.getByTestId("voice-cell-i");
+    await dest.click();
+    await page.getByTestId("voice-cell-menu").click();
+    await page.getByTestId("menu-voice-library-compose").click();
+    await page.getByTestId("voice-library-component").getByRole("button").click();
+    await page.getByRole("option", { name: /ka ·/ }).click();
+    const add = page.getByRole("button", { name: "加入一段" });
+    await add.click();
+    await add.click();
+    const saveMix = page.getByTestId("voice-library-save-assembly");
+    await expect(saveMix).toBeDisabled();
+    const mix = await drag(page.getByTestId("voice-mix-drag"));
+    await page.getByTestId("voice-library-play-assembly").click();
+    await saveMix.click();
+    await expect(dest).toHaveAttribute("data-status", "assembled");
+    expect(await drag(dest)).toBe(mix);
+    await ka.click();
+    expect(await drag(dest)).toBe(mix);
+    await dest.click();
+    const gain = page.getByRole("textbox", { name: "增益（dB）" }).first();
+    await gain.fill("-3");
+    await gain.press("Enter");
+    await expect(saveMix).toBeDisabled();
+    await page.getByTestId("voice-library-play-assembly").click();
+    await expect(saveMix).toBeEnabled();
+    expect(await drag(dest)).not.toBe(mix);
+    await ka.click();
+
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(850, 600));
+    await expect(page.getByTestId("voice-matrix")).toHaveCount(0);
+    const save = page.getByTestId("voice-library-save-take");
+    await page.getByTestId("voice-library-manual").click();
+    await page.getByTestId("voice-library-sample").getByRole("button").click();
+    await page.getByRole("option", { name: "か" }).click({ timeout: 5000 });
+    await expect(save).toBeEnabled();
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await page.getByTestId("voice-library-manual").click();
   } finally {
     await app.close();
   }
@@ -639,11 +736,14 @@ test("活字声库连续试听跨过加载边界，键盘保留和排除后接�
     await expect(rows.first()).toBeVisible({ timeout: 12000 });
     await expect(rows.first()).toContainText("Tone 00");
     await expect(rows.first()).toContainText("稳定段");
+    await expect(rows).toHaveCount(40);
+    await page.getByTestId("voice-filter-toggle").click();
     const ranking = page.getByTestId("voice-library-ranking");
     await ranking.getByText("稳定段优先").click();
     await expect(rows.first()).toContainText("Tone 01");
     await ranking.getByText("时长优先").click();
     await expect(rows.first()).toContainText("Tone 00");
+    await page.keyboard.press("Escape");
     await rows.first().dblclick();
     await expect(wave.getByText("停止", { exact: true })).toBeVisible();
     await page.keyboard.press("ArrowUp");
@@ -652,7 +752,7 @@ test("活字声库连续试听跨过加载边界，键盘保留和排除后接�
     await expect(wave.getByText("停止", { exact: true })).toBeVisible();
     await page.getByTestId("voice-library-candidates").locator("label").first().click();
     await rows.nth(38).click();
-    await expect(rows).toHaveCount(46);
+    await expect(rows).toHaveCount(80);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await expect(wave).toContainText("Tone 40");
@@ -663,16 +763,23 @@ test("活字声库连续试听跨过加载边界，键盘保留和排除后接�
     await expect(rows.nth(40)).toBeFocused();
     await page.keyboard.press("x");
     await expect(wave).toContainText("Tone 42");
-    const tabs = page.getByTestId("voice-tabs");
-    await tabs.getByText(/已排除 1/).click();
+    const cell = page.getByTestId("voice-cell-i");
+    await expect(cell).toHaveAccessibleName(/Tone 40/);
+    await page.getByTestId("voice-excluded").click();
     await page.getByText("恢复候选", { exact: true }).click();
-    await tabs.getByText(/已保留 1/).click();
+    await page.getByTestId("voice-back").click();
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText("Tone 40");
-    await page.getByTestId("voice-pick").click();
-    await expect(page.getByTestId("voice-copy")).toBeEnabled();
-    await tabs.getByText(/候选 45/).click();
-    await expect(tabs).toContainText("候选 45");
+    await expect(page.getByTestId("voice-filter-toggle")).toHaveCount(0);
+    await page.getByTestId("voice-find-more").click();
+    await expect(page.getByTestId("voice-library-candidates")).toContainText("候选 125");
+    await rows.first().click();
+    await expect(cell).toHaveAccessibleName(/Tone 40/);
+    await expect(page.getByTestId("voice-library-save-take")).toBeEnabled();
+    await page.keyboard.press("s");
+    await expect(cell).toHaveAccessibleName(/Tone 00/);
+    await page.getByTestId("voice-back").click();
+    await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
   } finally {
     await app.close();
   }
@@ -725,7 +832,7 @@ test("活字声库仅归档后可永久删除，取消确认仍可恢复", async
     await page.getByTestId("voice-library-new").click();
     await page.getByTestId("voice-library-name").fill("Temporary");
     await page.getByTestId("voice-library-create").click();
-    await expect(page.getByTestId("voice-library-presearch")).toBeVisible();
+    await expect(page.getByTestId("voice-role-menu")).toBeVisible();
     await button("角色列表").click();
     await expect(button("永久删除")).toHaveCount(0);
     await button("归档").click();
@@ -742,141 +849,6 @@ test("活字声库仅归档后可永久删除，取消确认仍可恢复", async
     await expect(page.getByTestId("page-voices")).toContainText("还没有创建角色库");
   } finally {
     await app.close();
-  }
-});
-
-test("活字声库从 ni 取头、跨格换 i、循环第二处接缝并重开导出", async () => {
-  test.setTimeout(100_000);
-  const workspace = reviewWorkspace();
-  const launched = await launch({ workspace });
-  const { app, page } = launched;
-  const otto = cli(launched);
-  try {
-    const { drag } = await captureVoiceDrags(app, page);
-    const role = await otto("voiceLibrary.create", { name: "Regions" });
-    const source = (await otto("sources.list"))[0]!;
-    const asset = (await otto("assets.listForSource", { sourceId: source.id }))[0]!;
-    const roleId = role.id;
-    const add = (key: string, start: number, end: number) => otto("voiceLibrary.edit", {
-      roleId, key, version: 0, op: "add", manual: { assetId: asset.id, sourceVersion: asset.version,
-        start, onset: start + .054, fixed: start + .079, end },
-    });
-    await add("n.i", 1, 1.4);
-    await add("m.i", 2, 2.8);
-    await add("i", 3, 3.7);
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(850, 720));
-    await page.getByTestId("nav-voices").click();
-    await page.getByTestId("voice-library-open").click();
-    const region = async (key: string, use: string, end: string) => {
-      await page.getByTestId("voice-cell-" + key).click();
-      await expect(page.getByTestId("voice-library-current")).toHaveText(key.replace(".", ""));
-      await page.getByTestId("voice-regions").getByRole("button").first().click();
-      await page.getByTestId("voice-add-" + use).click();
-      const field = page.getByTestId("voice-region-fields").locator("input").last();
-      await field.fill(end);
-      await field.press("Enter");
-      await page.getByText("单听区间", { exact: true }).click();
-      if (use === "head") expect(await drag(page.getByTestId("voice-region-drag"))).toContain("字头_234ms");
-      await page.getByTestId("voice-library-save-take").click();
-      await expect(page.getByTestId("voice-add-" + use)).toBeHidden();
-    };
-    await region("m.i", "vowel", "2.76");
-    await region("n.i", "head", "1.234");
-    // A take can have overlapping uses. A temporary region survives navigation without changing the saved take.
-    await page.getByTestId("voice-regions").getByRole("button").first().click();
-    await page.getByTestId("voice-add-tail").click();
-    await page.getByTestId("voice-cell-m.i").click();
-    await expect(page.getByTestId("voice-library-current")).toHaveText("mi");
-    await page.getByTestId("voice-cell-n.i").click();
-    await expect(page.getByTestId("voice-regions")).toContainText("用途区间（2）");
-    await page.getByTestId("voice-regions").getByRole("button").first().click();
-    await page.getByTestId("voice-regions").getByText(/自然收尾.*1.079/).click();
-    await page.getByText("清除此区间", { exact: true }).click();
-    await expect(page.getByTestId("voice-regions")).toContainText("用途区间（1）");
-    await page.getByTestId("voice-head-template").click();
-    const donors = page.getByTestId("voice-donor");
-    await expect(donors).toHaveCount(2);
-    const use = page.getByTestId("voice-use-donor");
-    await expect(use).toBeDisabled();
-    await donors.filter({ hasText: "整条" }).click();
-    await use.click();
-    const mix = page.getByTestId("voice-mix");
-    await expect(mix).toContainText("54.0 ms");
-    const play = page.getByTestId("voice-library-play-assembly");
-    const save = page.getByTestId("voice-library-save-assembly");
-    expect(await drag(page.getByTestId("voice-mix-drag"))).toContain("ni_Regions_拼合");
-    await play.click();
-    await expect(save).toBeEnabled();
-    await donors.filter({ hasText: "mi" }).click();
-    await use.click();
-    await expect(save).toBeDisabled();
-    await expect(page.getByTestId("voice-part").nth(1)).toContainText("mi");
-    await expect(mix).toContainText("79.0 ms");
-    await page.getByText("换回上一版", { exact: true }).click();
-    await expect(page.getByTestId("voice-part").nth(1)).toContainText("3.000s");
-    await expect(mix).toContainText("54.0 ms");
-    await page.getByText("换回上一版", { exact: true }).click();
-    await expect(page.getByTestId("voice-part").nth(1)).toContainText("mi");
-    await expect(mix).toContainText("54.0 ms");
-    await page.getByTestId("voice-library-compose").click();
-    await page.getByTestId("voice-head-template").click();
-    await expect(mix).toContainText("54.0 ms");
-    await expect(page.getByTestId("voice-assembly")).toHaveJSProperty("scrollWidth",
-      await page.getByTestId("voice-assembly").evaluate((el) => el.clientWidth));
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1480, 920));
-    await page.getByText("加入一段", { exact: true }).click();
-    await donors.filter({ hasText: "3.000s" }).click();
-    await use.click();
-    await page.getByTestId("voice-seam").getByRole("button").click();
-    await page.getByRole("option", { name: "接缝 2–3" }).click();
-    await page.getByTestId("voice-loop").click();
-    await expect(page.getByTestId("voice-assembly").getByText("停止", { exact: true })).toBeVisible();
-    await expect(save).toBeDisabled();
-    await play.click();
-    await save.click();
-    await expect(page.getByTestId("voice-copy-assembly")).toBeVisible();
-    const cell = await otto("voiceLibrary.entry", { roleId, key: "n.i" });
-    const recipe = cell.takes[1]!;
-    expect(recipe.parts.map((p) => p.key)).toEqual(["n.i", "m.i", "i"]);
-    expect(recipe.timing?.part).toBe(0);
-    expect(recipe.parts[0]!.raw.end).toBe(1.234);
-    expect(recipe.parts[1]!.raw.end).toBe(2.76);
-    const heard = await otto("voiceLibrary.audition", { roleId, key: "n.i", takeId: recipe.id, mode: "loop", seam: 2 });
-    expect(heard.render?.beat).toBeCloseTo(.054);
-    expect(heard.render?.loopStart).toBeGreaterThan(.6);
-    const donorCell = await otto("voiceLibrary.entry", { roleId, key: "m.i" });
-    await otto("voiceLibrary.edit", { roleId, key: "m.i", version: donorCell.version, op: "revise",
-      takeId: donorCell.takes[0]!.id, marks: { end: 2.42 } });
-    const marked = await otto("voiceLibrary.components", { id: roleId, use: "vowel", vowel: "i" });
-    expect(marked).toHaveLength(0);
-  } finally {
-    await app.close();
-  }
-  const reopened = await launch({ workspace });
-  try {
-    const p = reopened.page;
-    await p.getByTestId("nav-voices").click();
-    await p.getByTestId("voice-library-open").click();
-    await p.getByTestId("voice-library-take").last().click();
-    await expect(p.getByTestId("voice-mix")).toContainText("54.0 ms");
-    await expect(p.getByTestId("voice-part")).toHaveCount(3);
-    await p.getByTestId("voice-library-play-assembly").click();
-    await p.getByTestId("voice-copy-assembly").click();
-    await expect(p.getByTestId("voice-library-take")).toHaveCount(3);
-    const query = cli(reopened);
-    const roleId = (await query("voiceLibrary.roles"))[0]!.id;
-    const cell = await query("voiceLibrary.entry", { roleId, key: "n.i" });
-    expect(cell.takes[2]!.parts[1]!.raw.end).toBe(2.76);
-    const recipe = cell.takes[2]!;
-    const revised = await query("voiceLibrary.edit", { roleId, key: "n.i", version: cell.version, op: "revise",
-      takeId: recipe.id, timing: { part: 1, takeId: recipe.parts[1]!.takeId } });
-    expect(revised.takes[2]!.parts).toEqual(recipe.parts);
-    await expect(p.getByTestId("voice-mix")).toContainText("229.0 ms");
-    await p.getByTestId("voice-utau").click();
-    await p.getByTestId("voice-utau-submit").click();
-    await expect(p.getByTestId("utau-folder")).toBeVisible({ timeout: 15000 });
-  } finally {
-    await reopened.app.close();
   }
 });
 

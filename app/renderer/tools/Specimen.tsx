@@ -60,6 +60,7 @@ export function Specimen() {
   const [checked, setChecked] = useState<Set<string>>(new Set(["s2"]));
   const [open, setOpen] = useState<string[]>(["g1", "g2"]);
   const [rows, setRows] = useState<Set<string>>(new Set());
+  const [heightRatio, setHeightRatio] = useState(0.4);
   const [split, setSplit] = useState(0.5);
   const [time, setTime] = useState(80.2);
   const [panel, setPanel] = useState(false);
@@ -325,6 +326,10 @@ export function Specimen() {
       </section>
       <section>
         <h4>{t("specimen.list")}</h4>
+        <div className={s.demoBox}>
+          <SplitPane stacked ratio={heightRatio} onRatio={setHeightRatio} label={t("voices.resizeGrid")}
+            testId="splitter-stacked" left={t("voices.pronunciations")} right={t("voices.retained")} />
+        </div>
         <div className={s.demoBox}>
           <SplitPane
             ratio={split}

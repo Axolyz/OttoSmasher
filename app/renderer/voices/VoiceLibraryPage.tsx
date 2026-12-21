@@ -1,26 +1,28 @@
-import { Archive, ArrowLeft, ChevronDown, ChevronUp, Plus, Search, UsersRound } from "lucide-react";
+import { Archive, ArrowLeft, ChevronDown, ChevronUp, Plus, Ellipsis, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
 import type { JobSummary, VoiceLibraryOverview, VoiceLibraryRole, VoiceLibraryScope } from "../api/types";
-import { ConfirmDialog, Tip } from "../components/Overlay";
+import { ConfirmDialog, DialogBox, Tip } from "../components/Overlay";
 import { Button } from "../components/Button";
 import { Disclosure, EmptyState, Segmented } from "../components/Controls";
 import { TextField } from "../components/Fields";
 import { AnchoredPanel } from "../components/Panel";
 import { PagedTable } from "../components/PagedTable";
 import { t } from "../i18n";
-import { Pronunciation } from "../library/search/Pronunciation";
+import { Menu } from "../components/Menu";
+import { SplitPane } from "../components/SplitPane";
 import { useApp } from "../state/store";
 import type { CandidateSettings } from "./CandidateFilters";
 import { PeopleField, ScopeFields } from "./ScopeFields";
 import { CellButton, MatrixLegend, VoiceMatrix } from "./VoiceMatrix";
 import { VoiceDragContext, useVoiceDrags } from "./VoiceDrag";
 import { VoiceCell } from "./VoiceCell";
-import { label, report } from "./voiceLibrary";
+import { report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
 type View = "pronunciations" | "transitions";
 const phoneKey = /^[A-Za-z]{1,12}(?:\.[A-Za-z]{1,12}){0,3}$/u;
+const COMPACT_HEIGHT = 474;
 const emptySettings: CandidateSettings = {};
 
 export function VoiceLibraryPage({ active }: { active: boolean }) {
@@ -49,7 +51,7 @@ export function VoiceLibraryPage({ active }: { active: boolean }) {
       setName("");
     }, report).finally(() => setBusy(false));
   };
-  return <div className={s.page} data-testid="page-voices">
+  return <div className={role ? s.workspacePage : s.page} data-testid="page-voices">
     {role ? <RoleLibrary id={role} close={() => setRole(null)} key={role} /> : <>
       <div className={s.toolbar}><h2>{t("voices.roles")}</h2><div className={s.actions}>
         <Button variant="flat" onPress={() => setArchived(!archived)}>{t(archived ? "voices.hideArchived" : "voices.showArchived")}</Button>
@@ -98,15 +100,14 @@ export function VoiceLibraryPage({ active }: { active: boolean }) {
   </div>;
 }
 
-function UtauExport({ role, count }: { role: VoiceLibraryRole; count: number }) {
-  const [open, setOpen] = useState(false);
+function UtauExport({ role, count, close }: { role: VoiceLibraryRole; count: number; close: () => void }) {
   const [name, setName] = useState(role.name);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true);
     try {
       await call("voiceLibrary.exportUtau", { id: role.id, version: role.version, name });
-      setOpen(false);
+      close();
       useApp.getState().setTasksOpen(true);
     } catch (error) {
       report(error);
@@ -114,13 +115,12 @@ function UtauExport({ role, count }: { role: VoiceLibraryRole; count: number }) 
       setBusy(false);
     }
   };
-  return <AnchoredPanel isOpen={open} onOpenChange={setOpen} title={t("voices.utau")} placement="bottom end" width={350}
-    trigger={<Button size="sm" isDisabled={!count} data-testid="voice-utau">{t("voices.utau")}</Button>}
+  return <DialogBox isOpen onClose={close} title={t("voices.utau")} width={350}
     footer={<Button variant="primary" size="sm" isDisabled={busy || !name.trim() || !count}
       data-testid="voice-utau-submit" onPress={() => void submit()}>{t("voices.utauCount", { n: count })}</Button>}>
     <label>{t("voices.utauName")}<TextField label={t("voices.utauName")} value={name} onChange={setName} /></label>
     <p>{t("voices.utauHint")}</p>
-  </AnchoredPanel>;
+  </DialogBox>;
 }
 
 function RoleLibrary({ id, close }: { id: string; close: () => void }) {
@@ -135,7 +135,11 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const [draftScope, setDraftScope] = useState<VoiceLibraryScope | null>(null);
   const content = useRef<HTMLDivElement>(null);
   const [folded, setFolded] = useState(false);
-  const [showSearch, setShowSearch] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [matrixOpen, setMatrixOpen] = useState(false);
+  const [height, setHeight] = useState(0);
+  const [gridRatio, setGridRatio] = useState(0.32);
+  const [listRatio, setListRatio] = useState(0.32);
   const [editingScope, setEditingScope] = useState(false);
   const [adding, setAdding] = useState(false);
   const [add, setAdd] = useState("");
@@ -163,6 +167,8 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     void call("ui.get", { page: rolePage }).then((state) => {
       if (!current) return;
       drags.restore(state);
+      if (typeof state.gridRatio === "number") setGridRatio(state.gridRatio);
+      if (typeof state.listRatio === "number") setListRatio(state.listRatio);
       setFolded(state.matrixFolded === true);
       if (state.view === "transitions") setView("transitions");
       if (typeof state.pronunciation === "string") setPronunciation(state.pronunciation);
@@ -199,6 +205,24 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     if (job?.id === update.id) setJob(update);
     if (update.finished_at || update.status === "queued") refresh();
   });
+  const ready = !!role && restore;
+  useEffect(() => {
+    const el = content.current;
+    if (!ready || !el) return;
+    const observer = new ResizeObserver(([box]) => {
+      if (box && box.contentRect.height) {
+        setHeight(box.contentRect.height);
+        if (box.contentRect.height >= COMPACT_HEIGHT) setMatrixOpen(false);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ready]);
+  const resize = (part: "gridRatio" | "listRatio", value: number) => {
+    if (part === "gridRatio") setGridRatio(value);
+    else setListRatio(value);
+    void call("ui.set", { page: rolePage, key: part, value }).catch(report);
+  };
   if (!overview || !role || !restore) return <Button variant="flat" onPress={close}>{t("voices.back")}</Button>;
   const selectCell = view === "pronunciations" ? setPronunciation : setTransition;
   const listed = (v: string) => {
@@ -226,8 +250,14 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
     return <CellButton overview={overview} cell={cell} item={overview.entries.find((item) => item.key === cell)}
       selected={key === cell} onPress={() => selectCell(cell)} />;
   };
-  const showTop = () => content.current?.scrollTo({ top: 0 });
-  const foldTitle = t(folded ? "voices.expandGrid" : "voices.collapseGrid");
+  // Keep the user's manual fold preference independent of temporary height constraints.
+  const compact = height < COMPACT_HEIGHT;
+  const foldTitle = t(folded || compact ? "voices.expandGrid" : "voices.collapseGrid");
+  const count = overview.entries.reduce((n, c) => n + c.raw + c.assembled, 0);
+  const matrix = <VoiceMatrix overview={overview} selected={key} select={(cell) => {
+    selectCell(cell);
+    setMatrixOpen(false);
+  }} />;
   return <VoiceDragContext.Provider value={drags}><div className={s.workbench}>
     <header className={s.matrixBar} data-testid="voice-matrix-tools">
       <div className={s.actions}>
@@ -235,7 +265,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
         <h2 title={role.name} data-user-data>{role.name}</h2>
       </div>
       <div className={s.actions}>
-        <Segmented<View> value={view} onChange={(mode) => { setView(mode); showTop(); }} label={t("voices.views")} options={[
+        <Segmented<View> value={view} onChange={setView} label={t("voices.views")} options={[
           { id: "pronunciations", label: t("voices.pronunciations") }, { id: "transitions", label: t("voices.transitions") },
         ]} testId="voice-library-views" />
         {prefix && <>
@@ -258,11 +288,18 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
         </AnchoredPanel>
       </div>
       <div className={s.matrixActions}>
-        <Button size="sm" variant={showSearch ? "secondary" : "flat"} aria-expanded={showSearch} data-testid="voice-open-pron"
-          onPress={() => { setShowSearch(!showSearch); showTop(); }}>{t("search.kind.pronunciation")}</Button>
-        <AnchoredPanel isOpen={editingScope} onOpenChange={setEditingScope} title={t("voices.defaultScope")}
-          placement="bottom end" width={540} testId="voice-scope-panel"
-          trigger={<Button size="sm" data-testid="voice-default-scope">{t("voices.defaultScope")}<ChevronDown size={13} /></Button>}
+        <Menu head={role.name} placement="bottom end" trigger={
+          <Button size="sm" variant="flat" icon={<Ellipsis />} data-testid="voice-role-menu">{t("voices.roleMenu")}</Button>
+        } items={[
+          { id: "voice-default-scope", label: t("voices.defaultScope"), run: () => setEditingScope(true) },
+          { id: "voice-library-presearch", label: t("voices.initialize"), disabled: busy, run: () => batchSearch("initialize") },
+          { id: "voice-library-refresh", label: t("voices.refreshSearched"),
+            disabled: busy || !overview.searched.some((c) => c.includes(">") === (view === "transitions")), run: () => batchSearch("refresh") },
+          "-",
+          { id: "voice-utau", label: t("voices.utau"), disabled: !count, run: () => setExporting(true) },
+        ]} />
+        <DialogBox isOpen={editingScope} onClose={() => setEditingScope(false)} title={t("voices.defaultScope")}
+          width={540} testId="voice-scope-panel"
           footer={<Button size="sm" variant="primary" isDisabled={(!draftScope && !scopePersonCleared) || role.archived} onPress={() => {
             void call("voiceLibrary.updateRole", {
               id, version: role.version, ...(draftScope ? { scope: draftScope } : {}), ...(scopePersonCleared ? { character: null } : {}),
@@ -273,37 +310,28 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
             <Button size="sm" variant="flat" isDisabled={role.archived} onPress={() => setScopePersonCleared(true)}>{t("voices.clearCharacter")}</Button>
           </div>}
           <ScopeFields scope={draftScope ?? role.scope ?? {}} change={setDraftScope} />
-        </AnchoredPanel>
-        <Button size="sm" icon={<Search />} isDisabled={busy}
-          onPress={() => batchSearch("initialize")} data-testid="voice-library-presearch">{t("voices.initialize")}</Button>
-        <Button size="sm" isDisabled={busy || !overview.searched.some((c) => c.includes(">") === (view === "transitions"))}
-          onPress={() => batchSearch("refresh")} data-testid="voice-library-refresh">{t("voices.refreshSearched")}</Button>
+        </DialogBox>
         {job && !job.finished_at && <Button size="sm" variant="flat" onPress={() => useApp.getState().setTasksOpen(true)}>{t("tasks.title")}</Button>}
-        <UtauExport key={role.id} role={role} count={overview.entries.reduce((n, c) => n + c.raw + c.assembled, 0)} />
+        {exporting && <UtauExport role={role} count={count} close={() => setExporting(false)} />}
         <Tip content={foldTitle}>
-          <Button size="sm" icon={folded ? <ChevronDown /> : <ChevronUp />} aria-label={foldTitle}
-            aria-expanded={!folded} data-testid="voice-fold" onPress={() => { setFolded(!folded); showTop(); }} />
+          <Button size="sm" icon={folded || compact ? <ChevronDown /> : <ChevronUp />} aria-label={foldTitle}
+            aria-expanded={compact ? matrixOpen : !folded} data-testid="voice-fold" onPress={() => compact ? setMatrixOpen(true) : setFolded(!folded)} />
         </Tip>
       </div>
     </header>
     <div className={s.workspaceBody} ref={content}>
-      <section hidden={!showSearch} className={s.panel} data-testid="role-pron">
-        <small>{t("pron.saveHint")}</small>
-        <Pronunciation key={role.version} roleId={id} onSave={role.archived ? undefined : async (dest, pronunciation) => {
-          try {
-            const ref = { roleId: id, key: dest };
-            const entry = await call("voiceLibrary.entry", ref);
-            await call("voiceLibrary.edit", { ...ref, version: entry.version, op: "adopt", pronunciation });
-            if (dest.includes(">")) { setView("transitions"); setTransition(dest); }
-            else { setView("pronunciations"); setPronunciation(dest); }
-            useApp.getState().toast({ text: t("pron.saved", { key: label(dest) }) });
-            refresh();
-          } catch (err) { report(err); }
-        }} />
-      </section>
-      {!folded && <VoiceMatrix overview={overview} selected={key} select={selectCell} />}
-      <VoiceCell autoListen={autoListen} setAutoListen={setAutoListen} key={key} role={role} cell={key} refresh={refresh} settings={settings} changeFilters={changeFilters}
-        legend={!folded && <MatrixLegend entries={overview.entries} transitions={view === "transitions"} />} />
+      <DialogBox isOpen={matrixOpen} onClose={() => setMatrixOpen(false)} title={t(view === "transitions" ? "voices.transitions" : "voices.pronunciations")} width={1250}>
+        {matrix}
+      </DialogBox>
+      <SplitPane stacked ratio={gridRatio} onRatio={(v) => resize("gridRatio", v)}
+        min={compact ? 0 : 155 / height} max={compact ? 0 : Math.min(0.5, 285 / height, 1 - 310 / height)}
+        label={t("voices.resizeGrid")} testId="voice-grid-split" leftHidden={folded || compact}
+        left={matrix}
+        right={<VoiceCell autoListen={autoListen} setAutoListen={setAutoListen} key={key} role={role} cell={key}
+          suggestions={overview.entries.find((item) => item.key === key)?.suggestions}
+          listRatio={listRatio} resizeList={(v) => resize("listRatio", v)}
+          refresh={refresh} settings={settings} changeFilters={changeFilters}
+          legend={!folded && !compact && <MatrixLegend entries={overview.entries} transitions={view === "transitions"} />} />} />
     </div>
   </div></VoiceDragContext.Provider>;
 }

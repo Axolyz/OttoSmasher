@@ -300,9 +300,9 @@ export function Token(props: {
 }
 
 /** 可折叠的条件块（“更多条件”“高级参数”）：标题一行，展开显示内容；默认折叠。 */
-export function Disclosure(props: { onExpandedChange?: (open: boolean) => void; title: string; children: ReactNode; defaultOpen?: boolean; testId?: string }) {
+export function Disclosure(props: { title: string; children: ReactNode; defaultOpen?: boolean; testId?: string }) {
   return (
-    <RacDisclosure onExpandedChange={props.onExpandedChange} defaultExpanded={props.defaultOpen} className={s.disclosure} data-testid={props.testId}>
+    <RacDisclosure defaultExpanded={props.defaultOpen} className={s.disclosure} data-testid={props.testId}>
       <RacHeading className={s.disclosureHead}>
         <RacButton slot="trigger" className={s.disclosureBtn}>
           <ChevronRight size={13} className={s.disclosureIcon} />

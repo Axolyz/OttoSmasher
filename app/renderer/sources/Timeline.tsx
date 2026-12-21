@@ -187,7 +187,7 @@ export const Timeline = forwardRef<
     /** 覆盖层（UI_PLAN §3.1：只有一个，盖住整个波形高度；Shift 吸附只对它生效） */
     overlay?: Layer | null;
     /** 高度不含车道。可让覆盖层单独占一条车道显示文字，仍保留波形吸附。 */
-    plotHeight?: number;
+    plotHeight?: number | "fill";
     overlayLabelsInLane?: boolean;
     /** F0 曲线（金色，对数刻度，按视口里的可见值自动缩放） */
     curve?: Curve | null;
@@ -1021,7 +1021,7 @@ export const Timeline = forwardRef<
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       data-editing={props.editing || undefined}
-      style={{ height: (props.plotHeight ?? 150) + lanesH }}
+      style={props.plotHeight === "fill" ? { flex: "1 1 0", minHeight: 96 } : { height: (props.plotHeight ?? 150) + lanesH }}
     >
       <canvas ref={base} className={s.tlCanvas} />
       <canvas ref={over} className={s.tlCanvas} />

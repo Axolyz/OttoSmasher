@@ -1,4 +1,4 @@
-import { Layers2, Play, Plus, Undo2 } from "lucide-react";
+import { ArrowLeft, Ellipsis, Play, Plus, Search } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
 import type {
@@ -6,17 +6,18 @@ import type {
   VoiceLibraryRole, VoiceLibraryTake,
 } from "../api/types";
 import { Button } from "../components/Button";
-import { Callout, Disclosure, EmptyState, Segmented } from "../components/Controls";
+import { Callout, EmptyState } from "../components/Controls";
 import { Switch } from "../components/Fields";
 import { t } from "../i18n";
 import { stopAudition, useAudition } from "../state/audition";
 import { useApp } from "../state/store";
 import { CellSearch, type CandidateSettings } from "./CandidateFilters";
 import { useCandidates } from "./useCandidates";
-import { useHandoff } from "./VoiceHandoff";
+import { Menu } from "../components/Menu";
+import { AnchoredPanel } from "../components/Panel";
+import { SplitPane } from "../components/SplitPane";
 import { DragSurface, useVoiceDrag, VoiceDrag } from "./VoiceDrag";
-import { AssemblyEditor } from "./AssemblyEditor";
-import { ManualRecording } from "./VoiceEditors";
+import { AssemblyEditor, ManualRecording } from "./VoiceEditors";
 import { playVoice, RecordingWave, type WaveActions } from "./VoiceRecordingWave";
 import { label, notes, report } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
@@ -25,7 +26,8 @@ type Tab = "saved" | "candidates" | "excluded";
 type Choice = { id: string; take: VoiceLibraryTake } | { id: string; raw: VoiceLibraryRaw; jobId: string };
 type Edit = Omit<VoiceLibraryEdit, "roleId" | "key" | "version">;
 
-export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, settings, changeFilters, legend }: {
+export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, settings, changeFilters, legend, suggestions, listRatio, resizeList }: {
+  suggestions?: number; listRatio: number; resizeList: (ratio: number) => void;
   autoListen: boolean; setAutoListen: (value: boolean) => void;
   legend: ReactNode; role: VoiceLibraryRole; cell: string; refresh: () => void;
   settings: CandidateSettings; changeFilters: (value: CandidateSettings) => void;
@@ -39,12 +41,11 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   const list = useRef<HTMLDivElement>(null);
   const focusRow = useRef(false);
   const [editor, setEditor] = useState<"manual" | "assembly" | null>(null);
-  const [headId, setHeadId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [rescanJob, setRescanJob] = useState<string | null>(null);
   const displayed = useRef<string | undefined>(undefined);
   const next = useGeneration();
-  const savedSelection = useRef(false);
+  const picked = drags.picks[cell]?.recording.takeId;
   const ref = { roleId: role.id, key: cell };
   const draftPage = `voiceLibrary.${role.id}.${cell}`;
   const reload = () => {
@@ -55,18 +56,10 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   };
   useEffect(() => {
     reload();
-    let current = true;
-    void call("ui.get", { page: draftPage }).then((saved) => {
-      if (current && !savedSelection.current && typeof saved.selection === "string") setSelection(saved.selection);
-    }, report);
-    return () => { current = false; };
   }, [role.id, cell]); // eslint-disable-line react-hooks/exhaustive-deps
   const select = (id: string) => {
-    savedSelection.current = true;
     setSelection(id);
-    setHeadId(undefined);
     setEditor(null);
-    void call("ui.set", { page: draftPage, key: "selection", value: id }).catch(report);
   };
   useCoreEvent("voiceLibrary.changed", (data) => {
     const e = data as { id: string; key?: string };
@@ -82,14 +75,13 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   const savedFilter = settings.cellFilters?.[cell] ?? settings.filter ?? job?.options ?? {};
   // Older UI settings could select pitch alone even when a duration was present.
   const criteria = savedFilter.ranking === "pitch" ? { ...savedFilter, ranking: "target" as const } : savedFilter;
-  const { result, more, failed } = useCandidates(role.id, cell, jobId, entry?.version, criteria, displayed);
-  const saved = useHandoff(role.id, cell, entry);
   const view = tab ?? (entry?.takes.length ? "saved" : "candidates");
+  const { result, more, failed } = useCandidates(role.id, cell, view === "candidates" ? jobId : undefined, entry?.version, criteria, displayed);
   const hidden = new Set([...(entry?.takes ?? []).map((x) => x.raw?.id), ...(entry?.excluded ?? []).map((x) => x.id)]);
-  const choices: Choice[] = view === "saved" ? saved.rows.map((take) => ({ id: take.id, take }))
+  const choices: Choice[] = view === "saved" ? (entry?.takes ?? []).map((take) => ({ id: take.id, take }))
     : view === "candidates" && jobId ? (result?.items ?? []).filter((r) => !hidden.has(r.id)).map((raw) => ({ id: raw.id, raw, jobId })) : [];
   const canLoad = view === "candidates" && result && result.count > result.items.length;
-  const selected = selection ?? displayed.current;
+  const selected = view === "saved" ? picked : selection ?? displayed.current;
   const pinned = view === "candidates" && jobId && result?.selected && result.selected.id === selected && !hidden.has(selected)
     ? { raw: result.selected, id: selected, jobId } : undefined;
   const choice: Choice | undefined = choices.find((c) => c.id === selected) ?? pinned ?? choices[0];
@@ -104,22 +96,21 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   const candidate = choice && "jobId" in choice ? { jobId: choice.jobId, candidateId: choice.raw.id } : undefined;
   const changeTab = (value: Tab) => {
     setTab(value);
-    setHeadId(undefined);
     setEditor(null);
     setSelection(null);
     displayed.current = undefined;
     setPreview(null);
-    savedSelection.current = true;
   };
   const recording = (c: Choice) => "take" in c ? { ...ref, takeId: c.id, revision: c.take.revision }
     : { ...ref, candidate: { jobId: c.jobId, candidateId: c.id } };
   const remember = (c: Choice) => {
-    const sound = "take" in c ? c.take.raw : c.raw;
+    if (!("take" in c)) return;
+    const sound = c.take.raw;
     const name = [sound?.name ?? t("voices.assembled"), sound?.midi != null && notes(sound.midi),
       sound && sound.sourceStart.toFixed(3) + "s", "#" + c.id.slice(0, 6)].filter(Boolean).join(" · ");
     drags.remember(cell, { recording: recording(c), name,
       draftPage: sound ? `${draftPage}.recording.${sound.id}` : `${draftPage}.assembly.${c.id}`,
-      base: String("take" in c ? c.take.revision : c.raw.runId) });
+      base: String(c.take.revision) });
   };
   const navigate = (c: Choice, listen: boolean, focus = false, explicit = true) => {
     if (explicit) remember(c);
@@ -141,8 +132,10 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
     if (canLoad && index >= choices.length - 5 && !failed) more();
   }, [choice?.id, index, canLoad, choices.length, failed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (list.current) list.current.scrollTop = 0;
-  }, [view, jobId, JSON.stringify(criteria)]);
+    if (!list.current) return;
+    if (view === "saved") list.current.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+    else list.current.scrollTop = 0;
+  }, [view, jobId, JSON.stringify(criteria), view === "saved" ? picked : null]);
   const edit = async (change: Edit) => {
     if (!entry || busy || role.archived) return false;
     setBusy(true);
@@ -158,7 +151,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
         const revised = updated.takes.find((r) => r.id === change.takeId);
         if (revised) remember({ id: revised.id, take: revised });
         else if (last?.takeId === change.takeId) drags.remember(cell, null);
-      } else if (change.op === "exclude" && last?.candidate?.candidateId === choice?.id) drags.remember(cell, null);
+      } else if (change.op === "restore" && !updated.excluded.length) changeTab("candidates");
       if (change.op === "adopt" || change.op === "exclude") {
         setTab("candidates");
         if (following) navigate(following, autoListen, true, false);
@@ -207,6 +200,27 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
   const remove = candidate
     ? <Button size="sm" isDisabled={disabled} onPress={() => void edit({ op: "exclude", candidate })}>{t("voices.exclude")}</Button>
     : take && <Button size="sm" variant="flat" isDisabled={disabled} onPress={() => void edit({ op: "remove", takeId: take.id })}>{t("voices.remove")}</Button>;
+  const details = raw && <div className={s.summary}>
+    <span className="num">#{choice?.id.slice(0, 6)} · {raw.sourceStart.toFixed(3)}s</span>
+    {raw.speaker && <span data-user-data>{raw.speaker}</span>}
+    {take?.actor === "agent" && <span>{t("voices.agent")}</span>}
+    <span>{t(`voices.evidence.${raw.evidence}`)}</span>
+    {raw.transition && <span>{t("voices.transitionPitch", {
+      previous: raw.transition.previousMidi == null ? t("voices.unknownPitch") : notes(raw.transition.previousMidi),
+      target: raw.transition.targetMidi == null ? t("voices.unknownPitch") : notes(raw.transition.targetMidi),
+    })}{raw.transition.deltaSemitones == null ? "" : ` · ${t("voices.pitchDelta", { n: raw.transition.deltaSemitones.toFixed(1) })}`}</span>}
+    {raw.transition?.consonantStart != null && <span>{t("voices.consonantEstimate", { ms: Math.round((raw.transition.consonantStart - raw.start) * 1000) })}</span>}
+    {raw.transition && <span>{t("voices.candidateFilter.tailEvidence", { ms: measured(raw.transition.previousTailMs) })}</span>}
+    {raw.transition && raw.transition.kind !== "vv" && <>
+      <span>{t("voices.candidateFilter.alignedConsonant", { ms: measured(raw.transition.alignedConsonantMs) })}</span>
+      <span>{t("voices.candidateFilter.activeConsonant", { ms: measured(raw.transition.consonantMs) })}</span>
+      <span>{t("voices.candidateFilter.leadingQuiet", { ms: measured(raw.transition.leadingQuietMs) })}</span>
+    </>}
+    {raw.issues?.map((issue) => <span key={issue} className={s.issue}>{t(`voices.transitionIssue.${issue}`)}</span>)}
+  </div>;
+  const total = result?.count ?? suggestions;
+  const back = (to: Tab) => <Button size="sm" variant="flat" icon={<ArrowLeft />} data-testid="voice-back"
+    onPress={() => changeTab(to)}>{t(to === "saved" ? "voices.retained" : "voices.candidates")}</Button>;
   return <section className={s.cell}>
     <div className={s.cellTitle}>
       <div className={s.actions}>
@@ -219,25 +233,37 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
           {t(entry.listed ? "voices.unlist" : "voices.watch")}
         </Button>}
         <Button size="sm" icon={<Plus />} data-testid="voice-library-manual" isDisabled={disabled} onPress={() => setEditor(editor === "manual" ? null : "manual")}>{t("voices.manual")}</Button>
-        <Button size="sm" icon={<Layers2 />} data-testid="voice-library-compose" isDisabled={disabled} onPress={() => { setHeadId(undefined); setEditor(editor === "assembly" ? null : "assembly"); }}>{t("voices.compose")}</Button>
-        <Button size="sm" variant="flat" icon={<Undo2 />} isDisabled={disabled || !entry.version} onPress={() => {
-          void call("voiceLibrary.undo", { ...ref, version: entry.version }).then(() => { reload(); refresh(); }, report);
-        }}>{t("voices.undo")}</Button>
+        {editor && <Button size="sm" onPress={() => setEditor(null)}>{t("common.close")}</Button>}
+        <Menu placement="bottom end" trigger={<Button size="sm" icon={<Ellipsis />} aria-label={t("voices.cellMenu")} data-testid="voice-cell-menu" />} items={[
+          { id: "voice-library-compose", label: t("voices.compose"), disabled, run: () => setEditor("assembly") },
+          { id: "voice-undo", label: t("voices.undo"), disabled: disabled || !entry.version, run: () => {
+            void call("voiceLibrary.undo", { ...ref, version: entry.version }).then(() => { reload(); refresh(); }, report);
+          } },
+        ]} />
       </div>
     </div>
     {cell === "cl" && <Callout>{t("voices.clTiming")}</Callout>}
     {role.archived && <Callout>{t("voices.archived")}</Callout>}
-    {view === "candidates" && <CellSearch role={role} cell={cell} job={job} pending={pending} value={criteria}
-      settings={settings} change={changeFilters} onSearch={() => { setTab("candidates"); reload(); }} />}
-    <div className={s.review}>
-      <div className={s.candidates} data-testid="voice-library-candidates">
-        <Segmented<Tab> value={view} onChange={changeTab} label={t("voices.resultsView")} wrap testId="voice-tabs" options={[
-          { id: "candidates", label: `${t("voices.candidates")} ${result?.count ?? ""}` },
-          { id: "saved", label: `${t("voices.retained")} ${entry.takes.length}` },
-          { id: "excluded", label: `${t("voices.dismissed")} ${entry.excluded.length}` },
-        ]} />
-        {view === "saved" && saved.controls}
+    <SplitPane ratio={listRatio} onRatio={resizeList} min={0.27} max={0.48} label={t("voices.resizeList")} testId="voice-list-split"
+      left={<div className={s.candidates} data-testid="voice-library-candidates">
+        <div className={s.listHead}>
+          {view === "saved" ? <>
+            <strong>{t("voices.retained")} {entry.takes.length}</strong>
+            <Button size="sm" icon={<Search />} onPress={() => changeTab("candidates")} data-testid="voice-find-more">
+              {t("voices.findMore")}{total != null && ` · ${total}`}
+            </Button>
+          </> : view === "excluded" ? <>
+            {back("candidates")}<strong>{t("voices.dismissed")} {entry.excluded.length}</strong>
+          </> : <>
+            {back("saved")}
+            <strong>{t("voices.candidates")} {result?.count}</strong>
+            {!!entry.excluded.length && <Button size="sm" variant="flat" data-testid="voice-excluded"
+              onPress={() => changeTab("excluded")}>{t("voices.dismissed")} {entry.excluded.length}</Button>}
+          </>}
+        </div>
         {view === "candidates" && <>
+          <CellSearch role={role} cell={cell} job={job} pending={pending} value={criteria}
+            settings={settings} change={changeFilters} onSearch={() => { setTab("candidates"); reload(); }} />
           {pending && <div className={s.actions}>
             <small>{t("voices.searching")}</small>
             <Button variant="flat" size="sm" onPress={() => useApp.getState().setTasksOpen(true)}>{t("tasks.title")}</Button>
@@ -263,7 +289,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
         <div className={s.rows} ref={list} onKeyDownCapture={keyboard} onScroll={({ currentTarget: el }) => {
           if (canLoad && el.scrollHeight - el.scrollTop - el.clientHeight < 320) more();
         }}>
-          {choices.map((c, i) => {
+          {choices.map((c) => {
             const kept = "take" in c ? c.take : null;
             const r = "raw" in c ? c.raw : c.take.raw;
             const active = choice?.id === c.id;
@@ -274,28 +300,23 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
               r && candidateDuration(r),
               run ? t("voices.voicedLength", { ms: Math.round((run.end - run.start) * 1000) })
                 : r?.voicedRun === null && t("voices.noRun"),
-              kept && `#${kept.id.slice(0, 6)}`,
-              kept && r && `${r.sourceStart.toFixed(3)}s`,
-              kept?.whole && t(`voices.whole.${kept.whole}`),
-              kept?.regions?.map((x) => t(`voices.use.${x.use}`)).join(" / "),
-              kept?.kind === "assembled" && kept.parts.map((p) => label(p.key)).join(" + "),
-              kept?.stale && t("voices.stale"), kept?.actor === "agent" && t("voices.agent"),
-              r?.issues?.length ? t("voices.pending") : "", r?.speaker,
+              kept?.kind === "assembled" && kept.parts.map((part) => label(part.key)).join(" + "),
               !kept && result?.newlyVisible?.includes(c.id) && t("voices.candidateFilter.new"),
             ].filter(Boolean).join(" · ");
             return <div key={c.id} className={s.choice}>
-              {kept && saved.checkbox(kept, i)}
               <DragSurface className={s.rowBody} prepare={prepare} alt><span onDoubleClick={() => navigate(c, true)}>
                 <Button variant={active ? "primary" : "flat"} size="sm" aria-pressed={active} data-testid="voice-library-take"
                   excludeFromTabOrder={!active && index >= 0}
                   onPress={() => navigate(c, autoListen && !active)}>
-                  {detail && <span className={s.takeDetail}>{detail}</span>}
+                  <span className={s.takeDetail} title={detail}>
+                    {(kept?.stale || !!r?.issues?.length) && <b className={s.issue}>{t("voices.pending")} · </b>}
+                    {detail}
+                  </span>
                   <span className={s.takeName} data-user-data>{r?.name ?? t("voices.assembled")}</span>
                 </Button>
               </span></DragSurface>
               <Button size="sm" variant="flat" icon={<Play />} aria-label={t("voices.listen")} onPress={() => navigate(c, true)} />
               <VoiceDrag grip="row" prepare={prepare} testId="voice-row-drag" />
-              {kept && saved.adjustment(kept)}
             </div>;
           })}
           {view === "candidates" && failed && <Button size="sm" onPress={more}>{t("voices.moreRows")}</Button>}
@@ -305,8 +326,8 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
             <Button size="sm" isDisabled={disabled} onPress={() => void edit({ op: "restore", excludedId: item.id })}>{t("voices.restoreTake")}</Button>
           </div>)}
         </div>
-        {view === "saved" && saved.footer}
-        {view === "candidates" && result && <Disclosure title={t("voices.coverage")}>
+        {view === "candidates" && result && <AnchoredPanel title={t("voices.coverage")} placement="top start"
+          trigger={<Button size="sm" variant="flat">{t("voices.coverage")}</Button>}>
           <div className={s.summary}>
             <span>{t("voices.searched")} <b>{result.coverage.included}</b></span>
             {result.coverage.fallback > 0 && <span>{t("voices.fallback")} <b>{result.coverage.fallback}</b></span>}
@@ -315,44 +336,24 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
             {result.retainedMatching != null && !!entry.takes.length &&
               <span>{t("voices.candidateFilter.retained", { matching: result.retainedMatching, total: entry.takes.filter((r) => r.raw).length })}</span>}
           </div>
-        </Disclosure>}
-      </div>
-      <div className={s.inspector}>
+        </AnchoredPanel>}
+      </div>}
+      right={<div className={s.inspector} data-form={!!editor || take?.kind === "assembled"}>
         {!editor && choice && <small className={s.keys}>{t(candidate ? "voices.reviewKeys" : raw ? "voices.savedKeys" : "voices.assemblyKeys")}</small>}
         {pinned && pinned.id === choice?.id && result?.outsideFilter && <Callout tone="warn">{t("voices.candidateFilter.outside")}</Callout>}
-        {!editor && take?.raw && !cell.includes(">") && /\.[aiueo]$/.test(cell) &&
-          take.regions?.filter((r) => r.use === "head" && take.regionMarks?.[r.id]).map((r) =>
-            <div key={r.id} className={s.actions}><Button size="sm" data-testid="voice-head-template" isDisabled={disabled || take.stale}
-              onPress={() => { setHeadId(r.id); setEditor("assembly"); }}>{t("voices.headTemplate")} · {r.start.toFixed(3)}–{r.end.toFixed(3)}</Button></div>)}
         {editor === "manual" ? <ManualRecording key={draftPage} roleId={role.id} cell={cell} page={draftPage} scope={role.scope ?? {}} disabled={disabled} edit={edit} />
-          : editor === "assembly" || take?.kind === "assembled" ? <AssemblyEditor key={`${draftPage}.${editor === "assembly" && !headId ? "new" : `${take?.id}:${take?.revision}:${headId ?? ""}`}`}
-            head={headId && take ? { take, id: headId } : undefined} roleId={role.id} cell={cell} page={draftPage} take={editor === "assembly" ? null : take} disabled={disabled} edit={edit} />
-          : raw ? <RecordingWave take={take} controls={wave} secondary={remove}
+          : editor === "assembly" || take?.kind === "assembled" ? <AssemblyEditor key={`${draftPage}.${editor === "assembly" ? "new" : `${take?.id}:${take?.revision}`}`}
+            roleId={role.id} cell={cell} page={draftPage} take={editor === "assembly" ? null : take} disabled={disabled} edit={edit} />
+          : raw ? <RecordingWave controls={wave} details={details} secondary={remove}
             preview={preview && preview.id === choice?.id ? preview : undefined}
             key={`${choice?.id}:${take?.revision ?? 0}`} raw={raw} request={{ ...ref, ...(take ? { takeId: take.id, revision: take.revision } : { candidate }) }}
-            draftKey={`${draftPage}.recording.${raw.id}`} revision={String(take?.revision ?? raw.runId)} disabled={disabled || (take?.stale ?? false)}
+            draftKey={`${draftPage}.recording.${raw.id}`} revision={String(take?.revision ?? raw.runId)} stale={take?.stale} disabled={disabled || (take?.stale ?? false)}
             action={t(take ? "voices.saveRecording" : "voices.retain")}
-            save={(marks, usage) => edit(take ? { op: "revise", takeId: take.id, marks, ...usage } : { op: "adopt", candidate, marks, ...usage })} />
+            save={(marks) => edit(take ? { op: "revise", takeId: take.id, marks } : { op: "adopt", candidate, marks })} />
           : <EmptyState size="inline" title={t("voices.selectTake")} />}
         {!editor && take?.kind === "assembled" && <div className={s.actions}>{remove}</div>}
         {!editor && take?.stale && <Callout tone="warn">{t("voices.stale")}</Callout>}
-        {!editor && raw && <div className={s.summary}>
-          <span>{t(`voices.evidence.${raw.evidence}`)}</span>
-          {raw.transition && <span>{t("voices.transitionPitch", {
-            previous: raw.transition.previousMidi == null ? t("voices.unknownPitch") : notes(raw.transition.previousMidi),
-            target: raw.transition.targetMidi == null ? t("voices.unknownPitch") : notes(raw.transition.targetMidi),
-          })}{raw.transition.deltaSemitones == null ? "" : ` · ${t("voices.pitchDelta", { n: raw.transition.deltaSemitones.toFixed(1) })}`}</span>}
-          {raw.transition?.consonantStart != null && <span>{t("voices.consonantEstimate", { ms: Math.round((raw.transition.consonantStart - raw.start) * 1000) })}</span>}
-          {raw.transition && <span>{t("voices.candidateFilter.tailEvidence", { ms: measured(raw.transition.previousTailMs) })}</span>}
-          {raw.transition && raw.transition.kind !== "vv" && <>
-            <span>{t("voices.candidateFilter.alignedConsonant", { ms: measured(raw.transition.alignedConsonantMs) })}</span>
-            <span>{t("voices.candidateFilter.activeConsonant", { ms: measured(raw.transition.consonantMs) })}</span>
-            <span>{t("voices.candidateFilter.leadingQuiet", { ms: measured(raw.transition.leadingQuietMs) })}</span>
-          </>}
-          {raw.issues?.map((issue) => <span key={issue} className={s.issue}>{t(`voices.transitionIssue.${issue}`)}</span>)}
-        </div>}
-      </div>
-    </div>
+      </div>} />
   </section>;
 }
 

@@ -3444,13 +3444,6 @@ export interface VoiceAcousticFilter {
   minTailMs?: number;
 }
 
-export interface VoiceComponentsParams {
-  id: string;
-  use?: "assembled" | "head" | "lead" | "tail" | "vowel" | "whole";
-  vowel?: "a" | "e" | "i" | "o" | "u";
-  whole?: "no" | "unknown" | "yes";
-}
-
 export interface VoiceExportClip {
   beat: number;
   file: string;
@@ -3493,14 +3486,9 @@ export interface VoiceLibraryAudition {
   marks?: VoiceLibraryMarks;
   mode?: "context" | "cut" | "loop" | "seam";
   parts?: VoiceLibraryPartRef[];
-  regionId?: string;
   revision?: number;
   roleId: string;
-  seam?: number;
-  solo?: number;
   takeId?: string;
-  timing?: VoiceTiming;
-  waveform?: boolean;
 }
 
 export interface VoiceLibraryCandidate {
@@ -3555,12 +3543,9 @@ export interface VoiceLibraryEdit {
   op: "add" | "adopt" | "assemble" | "exclude" | "list" | "remove" | "restore" | "revise";
   parts?: VoiceLibraryPartRef[];
   pronunciation?: PronunciationRef;
-  regions?: VoiceRegion[];
   roleId: string;
   takeId?: string;
-  timing?: VoiceTiming;
   version: number;
-  whole?: "no" | "unknown" | "yes";
 }
 
 export interface VoiceLibraryEntry {
@@ -3669,10 +3654,7 @@ export interface VoiceLibraryPart {
   key: string;
   marks?: VoiceLibraryMarks;
   raw: VoiceLibraryRaw;
-  region?: VoiceRegion;
-  regionId?: string;
   revision: number;
-  snapshot?: VoiceSnapshot;
   takeId: string;
 }
 
@@ -3681,9 +3663,7 @@ export interface VoiceLibraryPartRef {
   joinMs?: number;
   key: string;
   marks?: VoiceLibraryMarks;
-  regionId?: string;
   revision: number;
-  snapshot?: VoiceSnapshot;
   takeId: string;
 }
 
@@ -3719,16 +3699,9 @@ export interface VoiceLibraryRaw {
   voicedRun?: VoiceVoicedRun | null;
 }
 
-/** Beat and fixed use full, unpadded mix seconds. Tracks use output frames. */
 export interface VoiceLibraryRender {
-  beat: number;
   duration: number;
-  fixed: number;
-  frames: number;
   key: string;
-  loopStart?: number;
-  rate: number;
-  tracks?: VoiceTrack[];
 }
 
 export interface VoiceLibraryResultParams {
@@ -3789,13 +3762,9 @@ export interface VoiceLibraryTake {
   kind: "assembled" | "raw";
   parts: VoiceLibraryPart[];
   raw: VoiceLibraryRaw | null;
-  regionMarks?: Record<string, VoiceLibraryMarks>;
-  regions?: VoiceRegion[];
   revision: number;
   session: string | null;
   stale: boolean;
-  timing?: VoiceTiming;
-  whole?: "no" | "unknown" | "yes";
 }
 
 export interface VoiceLibraryTransition {
@@ -3830,50 +3799,17 @@ export interface VoiceLibraryWav {
   reused: boolean;
 }
 
-/** A confirmed interval in asset seconds. IDs are unique within a take. */
-export interface VoiceRegion {
-  end: number;
-  id: string;
-  start: number;
-  use: "head" | "lead" | "tail" | "vowel";
-  vowel?: "a" | "e" | "i" | "o" | "u";
-}
-
 export interface VoiceRetainedParams {
   filter?: VoiceAcousticFilter;
   key: string;
   roleId: string;
   targetMidi?: number;
-  use?: "assembled" | "head" | "lead" | "tail" | "vowel" | "whole";
-  vowel?: "a" | "e" | "i" | "o" | "u";
-  whole?: "no" | "unknown" | "yes";
 }
 
 export interface VoiceSelection {
   adjustMs?: number;
   revision: number;
   takeId: string;
-}
-
-/** Read part from this same-cell saved assembly, even if its donor changed. */
-export interface VoiceSnapshot {
-  part: number;
-  revision: number;
-  takeId: string;
-}
-
-/** Zero-based anchor. Milliseconds are deltas from its onset and fixed end. */
-export interface VoiceTiming {
-  beatMs?: number;
-  fixedMs?: number;
-  part: number;
-  takeId: string;
-}
-
-export interface VoiceTrack {
-  frames: number;
-  offset: number;
-  peaks: number[];
 }
 
 export interface VoiceVoicedRun {
@@ -4488,8 +4424,8 @@ export interface Commands {
   "visuals.prepare": { params: VisualPrepareParams; result: VisualPrepared; effect: "write" };
   /** Resolve cut or context audio, or cache an assembled audition. */
   "voiceLibrary.audition": { params: VoiceLibraryAudition; result: VoiceLibraryAudio; effect: "write" };
-  /** Find same-role raw donors by use, vowel and whole-take assessment. */
-  "voiceLibrary.components": { params: VoiceComponentsParams; result: VoiceLibraryComponent[]; effect: "read" };
+  /** List raw recordings available for same-role assembly. */
+  "voiceLibrary.components": { params: IdParams; result: VoiceLibraryComponent[]; effect: "read" };
   /** Create an empty role library. */
   "voiceLibrary.create": { params: VoiceLibraryCreate; result: VoiceLibraryRole; effect: "write" };
   /** Permanently delete an archived role library and its cell history at the given role version. */

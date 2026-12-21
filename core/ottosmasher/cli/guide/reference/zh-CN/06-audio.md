@@ -12,7 +12,7 @@
 用 `exports.range` 或 `exports.wav` 按资产局部秒取片，保存资产 ID、实际范围和 `mapping`。按 `otto guide export` 把文件秒换回原片秒。合并相邻窗口时保留每条的身份和两个时间范围，拼接处不能用来判断原片的接话。
 
 - 字幕先用 `subtitleQuality.scan` 看检测轨和覆盖，再听整句与相邻发言。转写可能漏掉短促感叹，能量也可能来自背景。只有确实听过当前依据的行才能用 `subtitleQuality.listened`。详见 `otto guide prepare`。
-- 活字声库按 `otto guide voicebanks` 取 `voiceLibrary.audition` 的试听范围或渲染结果。把实际音频送入模型，比较原声、截取和目标音域下的表现。区分测得的时长音高和听到的音色、接缝。 用同一配方分别听单段、当前接缝和整条。循环片段从成品秒 `loopStart` 开始。
+- 活字声库按 `otto guide voicebanks` 取 `voiceLibrary.audition` 的试听范围或渲染结果。把实际音频送入模型，比较原声、截取和目标音域下的表现。区分测得的时长音高和听到的音色、接缝。
 
 ## 可选的辅助工具
 

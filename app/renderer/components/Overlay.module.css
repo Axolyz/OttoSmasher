@@ -7,6 +7,9 @@
 .danger { color: var(--bad); }
 .sep { height: 1px; background: var(--line2); margin: 4px 2px; border: none; }
 .kbd { display: inline-block; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: var(--fs-xs); color: var(--muted); font-family: inherit; background: var(--s2); }
+/* React Aria measures an unpositioned tooltip at (0, 0). Keep its layout for
+   measurement, but do not paint it over the window controls before anchoring. */
+.tooltip:not([data-placement]) { visibility: hidden; pointer-events: none; }
 .tooltip { background: var(--s3); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 8px; font-size: var(--fs-sm); box-shadow: var(--shadow); max-width: 320px; }
 
 .sheetOverlay { position: fixed; top: 0; bottom: 0; right: 0; left: 68px; z-index: 40; background: transparent; }

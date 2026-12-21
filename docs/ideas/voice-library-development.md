@@ -1,13 +1,13 @@
-# 开发交接 · 活字声库的多用途原声与拼合编辑
+# 开发交接 · 活字声库
 
-2026-12-16 · 调研基线 `25fdbbe`。给下一次 OttoSmasher 开发会话。先读仓库 [AGENTS.md](../../AGENTS.md)、本地 STATUS.md，核对工作树，再读[长期设计](voice-library-and-hifishifter.md)和本页。以届时代码和用户最新指示为准。长期文档解释取舍，本页给出可独立交付的一轮工作。
+## 当前交接 · 2026-12-21
 
-## 当前交接 · 2026-12-16
+所有者确认回到以单音收藏、就地补搜、四点修剪和 WAV 拖出为主的工作台。保留基础拼合，统一从末段取先行发音及固定区末端。已撤回 12 月 16 日扩展，不再支持用途区间、整用判断和指定拼合段。HiFiShifter 交接只保留底层能力，桥接暂缓。回绫乃验证由所有者安排。见[现行规则](../DECISIONS.md)、[用户操作](../user/how-to.md#活字声库)和 [CLI 参考](../../core/ottosmasher/cli/guide/reference/zh-CN/55-voicebanks.md)。
 
-开发版已实现下列三包，版本号仍为 0.3.0，安装版未包含。三个分岔均按推荐方案确认，见 [DECISIONS §6](../DECISIONS.md#6-节奏卡拍与交接) 和 §13。继续创作从本页末尾的交接单进入，先核对开发版命令目录含 `VoiceRegion` 和 `VoiceTiming`。只在隔离副本验证。桥接暂缓。
+## 历史方案 · 2026-12-16（已撤回）
 
-- [界面操作](../user/how-to.md#拼合录音)与[完整 CLI 示例](../../core/ottosmasher/cli/guide/reference/zh-CN/55-voicebanks.md#用途区间和拼合落拍)。开发版运行时明确指定副本路径，用 `OTTO_WORKSPACE="/绝对路径/副本" tools/otto call voiceLibrary.entry '{"roleId":"ROLE","key":"n.i"}'` 读实际 ID、修订和格版本。区间是资产局部秒。按 `regionMarks` 判断当前能否引用。
-- 旧拼合默认末段。先给 `voiceLibrary.audition` 传旧拼合 ID 和 `timing`，将 `part` 设为字头的零起段号，`takeId` 设为该段的原声 ID。确认后在界面另存，或使用 `voiceLibrary.edit` 的 `revise` 只更新 `timing`。不传 `parts` 即保留原组件。需要回退时在格内撤销，或显式选回末段并将两项微调归零。无数据库迁移。代码回退时使用改动前的工作区副本，旧程序无法理解新拍点。
+以下保留设计依据与创作实验记录，含当时的验证步骤和旧命令。不要据此恢复功能或操作现有工程。
+
 - 合成 ni 的旧拍点约 200 / 218 ms，新拍点 54 / 79 ms。未补齐的 WAV 逐字节相同。已检查实际帧数、macOS 多 Take、UTAU 和重开另存。单独的真实对白小样来自 `hyperacev2_vocals.mp3`（SHA-256 `650415e31d8ad169fa87d6f9ce65f9cb193d0c4d93f4e4042f4a44ebfa7781f4`）。原句、原切、跨格拼合与导出 WAV 已听，成品 44.1 kHz、10,673 帧、70 / 90 ms。能辨认 ni，尾部音色有变化。未验证整句调声、Windows 或接收端实机。未操作绫乃工程。
 
 ## 要做成的事
@@ -33,7 +33,7 @@
 
 | 入口 | 当前能力与改动检查点 |
 |---|---|
-| [VoiceRecordingWave.tsx](../../app/renderer/voices/VoiceRecordingWave.tsx) 与 [AssemblyEditor.tsx](../../app/renderer/voices/AssemblyEditor.tsx) | 对照原声编辑器与拼合编辑器。检查草稿、引用恢复、试听后保存、模板和取料控件 |
+| [VoiceRecordingWave.tsx](../../app/renderer/voices/VoiceRecordingWave.tsx) 与 [VoiceEditors.tsx](../../app/renderer/voices/VoiceEditors.tsx) | 对照原声编辑器与拼合编辑器。检查草稿、引用恢复、试听后保存、模板和取料控件 |
 | [voice_library.py](../../core/ottosmasher/core/voice_library.py) | `_recordings`、`_marks`、`_recut`、`_parts`、edit、components、retained、audition、handoff、export_utau。声库按格保存状态，原声与引用各有版本 |
 | [voice_mix.py](../../core/ottosmasher/media/voice_mix.py) | mix_parts 共用混音，返回实际帧偏移。现有 2–8 段同角色原声、每段四点覆盖、±24 dB、0–100 ms 线性交叉淡化，无嵌套 |
 | [voice_handoff.py](../../core/ottosmasher/core/voice_handoff.py) 与 [voicebank_export.py](../../core/ottosmasher/jobs/voicebank_export.py) | 分别检查 _read、run_utau 及提交任务前的参数冻结。两处各自读取末段，单改一处会分叉 |

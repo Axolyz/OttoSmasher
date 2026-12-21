@@ -2582,9 +2582,9 @@
    "name": "voiceLibrary.components",
    "effect": "read",
    "layer": "library",
-   "summary": "Find same-role raw donors by use, vowel and whole-take assessment.",
+   "summary": "List raw recordings available for same-role assembly.",
    "params": {
-    "$ref": "#/$defs/VoiceComponentsParams"
+    "$ref": "#/$defs/IdParams"
    },
    "result": {
     "type": "array",
@@ -20983,44 +20983,6 @@
    },
    "required": []
   },
-  "VoiceComponentsParams": {
-   "title": "VoiceComponentsParams",
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "use": {
-     "enum": [
-      "assembled",
-      "head",
-      "lead",
-      "tail",
-      "vowel",
-      "whole"
-     ]
-    },
-    "vowel": {
-     "enum": [
-      "a",
-      "e",
-      "i",
-      "o",
-      "u"
-     ]
-    },
-    "whole": {
-     "enum": [
-      "no",
-      "unknown",
-      "yes"
-     ]
-    }
-   },
-   "required": [
-    "id"
-   ]
-  },
   "VoiceExportClip": {
    "title": "VoiceExportClip",
    "type": "object",
@@ -21201,29 +21163,14 @@
       "$ref": "#/$defs/VoiceLibraryPartRef"
      }
     },
-    "regionId": {
-     "type": "string"
-    },
     "revision": {
      "type": "integer"
     },
     "roleId": {
      "type": "string"
     },
-    "seam": {
-     "type": "integer"
-    },
-    "solo": {
-     "type": "integer"
-    },
     "takeId": {
      "type": "string"
-    },
-    "timing": {
-     "$ref": "#/$defs/VoiceTiming"
-    },
-    "waveform": {
-     "type": "boolean"
     }
    },
    "required": [
@@ -21417,30 +21364,14 @@
     "pronunciation": {
      "$ref": "#/$defs/PronunciationRef"
     },
-    "regions": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceRegion"
-     }
-    },
     "roleId": {
      "type": "string"
     },
     "takeId": {
      "type": "string"
     },
-    "timing": {
-     "$ref": "#/$defs/VoiceTiming"
-    },
     "version": {
      "type": "integer"
-    },
-    "whole": {
-     "enum": [
-      "no",
-      "unknown",
-      "yes"
-     ]
     }
    },
    "required": [
@@ -21881,17 +21812,8 @@
     "raw": {
      "$ref": "#/$defs/VoiceLibraryRaw"
     },
-    "region": {
-     "$ref": "#/$defs/VoiceRegion"
-    },
-    "regionId": {
-     "type": "string"
-    },
     "revision": {
      "type": "integer"
-    },
-    "snapshot": {
-     "$ref": "#/$defs/VoiceSnapshot"
     },
     "takeId": {
      "type": "string"
@@ -21920,14 +21842,8 @@
     "marks": {
      "$ref": "#/$defs/VoiceLibraryMarks"
     },
-    "regionId": {
-     "type": "string"
-    },
     "revision": {
      "type": "integer"
-    },
-    "snapshot": {
-     "$ref": "#/$defs/VoiceSnapshot"
     },
     "takeId": {
      "type": "string"
@@ -22145,44 +22061,18 @@
   },
   "VoiceLibraryRender": {
    "title": "VoiceLibraryRender",
-   "description": "Beat and fixed use full, unpadded mix seconds. Tracks use output frames.",
    "type": "object",
    "properties": {
-    "beat": {
-     "type": "number"
-    },
     "duration": {
      "type": "number"
     },
-    "fixed": {
-     "type": "number"
-    },
-    "frames": {
-     "type": "integer"
-    },
     "key": {
      "type": "string"
-    },
-    "loopStart": {
-     "type": "number"
-    },
-    "rate": {
-     "type": "integer"
-    },
-    "tracks": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceTrack"
-     }
     }
    },
    "required": [
-    "beat",
     "duration",
-    "fixed",
-    "frames",
-    "key",
-    "rate"
+    "key"
    ]
   },
   "VoiceLibraryResultParams": {
@@ -22418,18 +22308,6 @@
       }
      ]
     },
-    "regionMarks": {
-     "type": "object",
-     "additionalProperties": {
-      "$ref": "#/$defs/VoiceLibraryMarks"
-     }
-    },
-    "regions": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/VoiceRegion"
-     }
-    },
     "revision": {
      "type": "integer"
     },
@@ -22445,16 +22323,6 @@
     },
     "stale": {
      "type": "boolean"
-    },
-    "timing": {
-     "$ref": "#/$defs/VoiceTiming"
-    },
-    "whole": {
-     "enum": [
-      "no",
-      "unknown",
-      "yes"
-     ]
     }
    },
    "required": [
@@ -22641,47 +22509,6 @@
     "reused"
    ]
   },
-  "VoiceRegion": {
-   "title": "VoiceRegion",
-   "description": "A confirmed interval in asset seconds. IDs are unique within a take.",
-   "type": "object",
-   "properties": {
-    "end": {
-     "description": "Asset-local seconds.",
-     "type": "number"
-    },
-    "id": {
-     "type": "string"
-    },
-    "start": {
-     "description": "Asset-local seconds.",
-     "type": "number"
-    },
-    "use": {
-     "enum": [
-      "head",
-      "lead",
-      "tail",
-      "vowel"
-     ]
-    },
-    "vowel": {
-     "enum": [
-      "a",
-      "e",
-      "i",
-      "o",
-      "u"
-     ]
-    }
-   },
-   "required": [
-    "end",
-    "id",
-    "start",
-    "use"
-   ]
-  },
   "VoiceRetainedParams": {
    "title": "VoiceRetainedParams",
    "type": "object",
@@ -22697,32 +22524,6 @@
     },
     "targetMidi": {
      "type": "number"
-    },
-    "use": {
-     "enum": [
-      "assembled",
-      "head",
-      "lead",
-      "tail",
-      "vowel",
-      "whole"
-     ]
-    },
-    "vowel": {
-     "enum": [
-      "a",
-      "e",
-      "i",
-      "o",
-      "u"
-     ]
-    },
-    "whole": {
-     "enum": [
-      "no",
-      "unknown",
-      "yes"
-     ]
     }
    },
    "required": [
@@ -22747,73 +22548,6 @@
    "required": [
     "revision",
     "takeId"
-   ]
-  },
-  "VoiceSnapshot": {
-   "title": "VoiceSnapshot",
-   "description": "Read part from this same-cell saved assembly, even if its donor changed.",
-   "type": "object",
-   "properties": {
-    "part": {
-     "type": "integer"
-    },
-    "revision": {
-     "type": "integer"
-    },
-    "takeId": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "part",
-    "revision",
-    "takeId"
-   ]
-  },
-  "VoiceTiming": {
-   "title": "VoiceTiming",
-   "description": "Zero-based anchor. Milliseconds are deltas from its onset and fixed end.",
-   "type": "object",
-   "properties": {
-    "beatMs": {
-     "type": "number"
-    },
-    "fixedMs": {
-     "type": "number"
-    },
-    "part": {
-     "type": "integer"
-    },
-    "takeId": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "part",
-    "takeId"
-   ]
-  },
-  "VoiceTrack": {
-   "title": "VoiceTrack",
-   "type": "object",
-   "properties": {
-    "frames": {
-     "type": "integer"
-    },
-    "offset": {
-     "type": "integer"
-    },
-    "peaks": {
-     "type": "array",
-     "items": {
-      "type": "number"
-     }
-    }
-   },
-   "required": [
-    "frames",
-    "offset",
-    "peaks"
    ]
   },
   "VoiceVoicedRun": {

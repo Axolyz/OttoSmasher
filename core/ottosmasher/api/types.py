@@ -3930,48 +3930,12 @@ class VoiceHandoff(ReaperHandoff):
     clips: list[VoiceExportClip]
 
 
-class VoiceRegion(TypedDict):
-    """A confirmed interval in asset seconds. IDs are unique within a take."""
-    id: str
-    use: Literal["lead", "head", "vowel", "tail"]
-    start: AssetSeconds
-    end: AssetSeconds
-    vowel: NotRequired[Literal["a", "i", "u", "e", "o"]]
-
-
-class VoiceTiming(TypedDict):
-    """Zero-based anchor. Milliseconds are deltas from its onset and fixed end."""
-    part: int
-    takeId: str
-    beatMs: NotRequired[float]
-    fixedMs: NotRequired[float]
-
-
-class VoiceSnapshot(TypedDict):
-    """Read part from this same-cell saved assembly, even if its donor changed."""
-    takeId: str
-    revision: int
-    part: int
-
-
-class VoiceUsageFilter(TypedDict):
-    use: NotRequired[Literal["lead", "head", "vowel", "tail", "whole", "assembled"]]
-    vowel: NotRequired[Literal["a", "i", "u", "e", "o"]]
-    whole: NotRequired[Literal["unknown", "yes", "no"]]
-
-
-class VoiceComponentsParams(IdParams, VoiceUsageFilter):
-    pass
-
-
-class VoiceRetainedParams(VoiceLibraryCell, VoiceUsageFilter):
+class VoiceRetainedParams(VoiceLibraryCell):
     filter: NotRequired[VoiceAcousticFilter]
     targetMidi: NotRequired[float]
 
 
 class VoiceLibraryPartRef(TypedDict):
-    regionId: NotRequired[str]
-    snapshot: NotRequired[VoiceSnapshot]
     key: str
     takeId: str
     revision: int
@@ -3981,15 +3945,10 @@ class VoiceLibraryPartRef(TypedDict):
 
 
 class VoiceLibraryPart(VoiceLibraryPartRef):
-    region: NotRequired[VoiceRegion]
     raw: VoiceLibraryRaw
 
 
 class VoiceLibraryTake(TypedDict):
-    whole: NotRequired[Literal["unknown", "yes", "no"]]
-    regions: NotRequired[list[VoiceRegion]]
-    timing: NotRequired[VoiceTiming]
-    regionMarks: NotRequired[dict[str, VoiceLibraryMarks]]
     id: str
     revision: int
     kind: Literal["raw", "assembled"]
@@ -4156,9 +4115,6 @@ class VoiceLibraryManual(TypedDict):
 
 
 class VoiceLibraryEdit(VoiceLibraryVersion):
-    whole: NotRequired[Literal["unknown", "yes", "no"]]
-    regions: NotRequired[list[VoiceRegion]]
-    timing: NotRequired[VoiceTiming]
     pronunciation: NotRequired[PronunciationRef]
     op: Literal["list", "adopt", "add", "assemble", "exclude", "restore", "remove", "revise"]
     listed: NotRequired[bool]
@@ -4172,11 +4128,6 @@ class VoiceLibraryEdit(VoiceLibraryVersion):
 
 class VoiceLibraryAudition(VoiceLibraryCell):
     revision: NotRequired[int]
-    regionId: NotRequired[str]
-    timing: NotRequired[VoiceTiming]
-    seam: NotRequired[int]
-    solo: NotRequired[int]
-    waveform: NotRequired[bool]
     takeId: NotRequired[str]
     candidate: NotRequired[VoiceLibraryCandidate]
     manual: NotRequired[VoiceLibraryManual]
@@ -4196,20 +4147,7 @@ class VoiceLibraryWav(TypedDict):
     key: str
 
 
-class VoiceTrack(TypedDict):
-    offset: int
-    frames: int
-    peaks: list[float]
-
-
 class VoiceLibraryRender(TypedDict):
-    """Beat and fixed use full, unpadded mix seconds. Tracks use output frames."""
-    beat: float
-    fixed: float
-    rate: int
-    frames: int
-    loopStart: NotRequired[float]
-    tracks: NotRequired[list[VoiceTrack]]
     key: str
     duration: float
 

@@ -447,8 +447,8 @@ class Core:
           lambda p: self.voice_library.overview(p["id"], p))
         r("voiceLibrary.entry", "read", T.VoiceLibraryCell, T.VoiceLibraryEntry, "Read a cell, retained recordings, the current result and any pending replacement.",
           lambda p: self.voice_library.entry(p["roleId"], p["key"]))
-        r("voiceLibrary.components", "read", T.VoiceComponentsParams, list[T.VoiceLibraryComponent], "Find same-role raw donors by use, vowel and whole-take assessment.",
-          lambda p: self.voice_library.components(p["id"], p))
+        r("voiceLibrary.components", "read", T.IdParams, list[T.VoiceLibraryComponent], "List raw recordings available for same-role assembly.",
+          lambda p: self.voice_library.components(p["id"]))
         r("voiceLibrary.search", "job", T.VoiceLibrarySearch, T.JobSummary, "Search specific cells, initialize missing ones or refresh existing results with their original scopes.",
           lambda p: self.voice_library.search(p))
         r("voiceLibrary.results", "read", T.VoiceLibraryResultParams, T.VoiceLibraryResults, "Page suggestions by recording (offset >= 0, limit 1..100, default 5). Use filter.ranking=target with targetMs and/or targetMidi, voiced for longest steady run.",

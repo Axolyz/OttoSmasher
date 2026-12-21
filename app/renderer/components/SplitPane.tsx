@@ -3,21 +3,22 @@
 import { type ReactNode, useRef } from "react";
 import s from "./Collection.module.css";
 
-export function SplitPane(props: { left: ReactNode; right: ReactNode; ratio: number; onRatio: (r: number) => void; min?: number; max?: number; label: string; testId?: string; leftHidden?: boolean }) {
+export function SplitPane(props: { left: ReactNode; right: ReactNode; ratio: number; onRatio: (r: number) => void; min?: number; max?: number; label: string; testId?: string; leftHidden?: boolean; stacked?: boolean }) {
+  const vertical = props.stacked;
   const min = props.min ?? 0.32;
   const max = props.max ?? 0.68;
   const root = useRef<HTMLDivElement>(null);
   const clamp = (r: number) => Math.min(max, Math.max(min, r));
   const ratio = clamp(props.ratio);
   // 收起时 hidden 分隔条不参与网格排布，只剩左侧空容器和右侧内容两列。
-  const gridTemplateColumns = props.leftHidden ? "0 minmax(0, 1fr)" : `${ratio * 100}% 7px minmax(0, 1fr)`;
+  const tracks = props.leftHidden ? "0 minmax(0, 1fr)" : `${ratio * 100}% 7px minmax(0, 1fr)`;
   return (
-    <div className={s.split} ref={root} style={{ gridTemplateColumns }}>
+    <div className={s.split} ref={root} style={vertical ? { gridTemplateRows: tracks } : { gridTemplateColumns: tracks }}>
       <div className={s.splitPart}>{props.leftHidden ? null : props.left}</div>
       <div
         hidden={props.leftHidden}
         role="separator"
-        aria-orientation="vertical"
+        aria-orientation={vertical ? "horizontal" : "vertical"}
         aria-label={props.label}
         aria-valuemin={Math.round(min * 100)}
         aria-valuemax={Math.round(max * 100)}
@@ -31,7 +32,7 @@ export function SplitPane(props: { left: ReactNode; right: ReactNode; ratio: num
           const el = e.currentTarget;
           el.setPointerCapture(e.pointerId);
           const box = root.current!.getBoundingClientRect();
-          const move = (ev: PointerEvent) => props.onRatio(clamp((ev.clientX - box.left) / box.width));
+          const move = (ev: PointerEvent) => props.onRatio(clamp(vertical ? (ev.clientY - box.top) / box.height : (ev.clientX - box.left) / box.width));
           const up = () => {
             el.removeEventListener("pointermove", move);
             el.removeEventListener("pointerup", up);
@@ -42,7 +43,7 @@ export function SplitPane(props: { left: ReactNode; right: ReactNode; ratio: num
           el.addEventListener("pointercancel", up);
         }}
         onKeyDown={(e) => {
-          const step = e.key === "ArrowLeft" ? -0.02 : e.key === "ArrowRight" ? 0.02 : 0;
+          const step = e.key === (vertical ? "ArrowUp" : "ArrowLeft") ? -0.02 : e.key === (vertical ? "ArrowDown" : "ArrowRight") ? 0.02 : 0;
           if (step) props.onRatio(clamp(ratio + step));
           else if (e.key === "Home") props.onRatio(min);
           else if (e.key === "End") props.onRatio(max);
