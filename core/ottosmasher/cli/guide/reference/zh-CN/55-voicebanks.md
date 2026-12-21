@@ -65,7 +65,9 @@ otto call voiceLibrary.edit '{"roleId":"ROLE","key":"n.i","version":6,"op":"revi
 
 ## 训练语料
 
-用 `voicebanks.list` 找项目，或用 `voicebanks.create` 建立 `corpus` 项目。用 `voicebanks.get` 读取版本。通过 `voicebanks.collect` 按项目范围或指定的 `sampleIds` 收集片段，固定音源和区间。无需音素或逐条审批。
+直接导出时用采样 `ids` 调用 `voicebanks.selection`。将相同的 `ids`、返回的 `snapshot`、`target` 和 `edits`（空列表，或按片段 `id` 指定 `text`、`speaker`、`excluded`）交给 `voicebanks.previewSelection`。处理阻止项后用同样的参数加预览 `token` 调用 `voicebanks.exportSelection --wait`。选区变化时重新读取。不会保存项目或修改字幕。
+
+兼容旧流程时，用 `voicebanks.list` 找项目，或用 `voicebanks.create` 建立 `corpus` 项目。用 `voicebanks.get` 读取版本。通过 `voicebanks.collect` 按项目范围或指定的 `sampleIds` 收集片段，固定音源和区间。无需音素或逐条审批。
 
 用 `voicebanks.previewUpdate` 预览 `clip` 或 `clips` 修改，再将同一份修改、版本和 `previewToken` 交给 `voicebanks.update`。按片段 id 设置 `excluded`、`text` 或 `speaker`。用 `refresh` 从字幕重新读入转写。用 `voicebanks.undo` 或统一历史撤销。
 

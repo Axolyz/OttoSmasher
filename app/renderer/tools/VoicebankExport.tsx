@@ -1,7 +1,7 @@
 import { Download, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { call, type Result, useCoreEvent, useGeneration } from "../api/core";
-import type { JobSummary } from "../api/types";
+import type { Commands, JobSummary } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Stats } from "../components/Controls";
 import { PagedTable } from "../components/PagedTable";
@@ -16,7 +16,10 @@ function reasonText(reason: string): string {
   return t("voicebank.issue.unspecified", { issue: reason });
 }
 
-export function VoicebankExport({ project, target, onTarget, disabled }: { project: VoicebankProject; target: TrainingTarget; onTarget: (target: TrainingTarget) => void; disabled: boolean }) {
+export function VoicebankExport({ project, target, onTarget, disabled, selection }: {
+  project: Pick<VoicebankProject, "id" | "version" | "clips">;
+  selection?: Omit<Commands["voicebanks.previewSelection"]["params"], "target">;
+  target: TrainingTarget; onTarget: (target: TrainingTarget) => void; disabled: boolean }) {
   const [snapshot, setSnapshot] = useState<Result<"voicebanks.exportPreview"> | null>(null);
   const [busy, setBusy] = useState(false);
   const [jobs, setJobs] = useState<Partial<Record<TrainingTarget, { version: number; job: JobSummary }>>>({});
@@ -40,8 +43,9 @@ export function VoicebankExport({ project, target, onTarget, disabled }: { proje
     const current = nextRequest();
     setBusy(true);
     try {
-      const value = await call("voicebanks.exportPreview", { id: project.id, version: project.version, target });
-      if (current()) setSnapshot(value);
+      const value = selection ? await call("voicebanks.previewSelection", { ...selection, target })
+        : await call("voicebanks.exportPreview", { id: project.id, version: project.version, target });
+      if (current()) setSnapshot({ ...value, version: project.version });
     } catch (error) {
       if (current()) reportError(error);
     } finally {
@@ -52,9 +56,10 @@ export function VoicebankExport({ project, target, onTarget, disabled }: { proje
     if (!preview || preview.blockers.length || !preview.count) return;
     setBusy(true);
     try {
-      const result = await call("voicebanks.export", { id: project.id, version: project.version, target, token: preview.token });
+      const result = selection ? await call("voicebanks.exportSelection", { ...selection, target, token: preview.token })
+        : await call("voicebanks.export", { id: project.id, version: project.version, target, token: preview.token });
       setJobs((previous) => ({ ...previous, [target]: { version: project.version, job: result } }));
-      setTasksOpen(true);
+      if (!selection) setTasksOpen(true);
       const latest = await call("jobs.get", { id: result.id });
       setJobs((previous) => previous[target]?.job.id === latest.id && !previous[target]?.job.finished_at
         ? { ...previous, [target]: { version: project.version, job: latest } } : previous);

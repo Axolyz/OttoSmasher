@@ -471,6 +471,12 @@ class Core:
           lambda p: self.voice_library.handoff(p))
         r("voiceLibrary.audition", "write", T.VoiceLibraryAudition, T.VoiceLibraryAudio, "Resolve cut or context audio, or cache an assembled audition.",
           lambda p: self.voice_library.audition(p))
+        r("voicebanks.selection", "read", T.IdsParams, T.CorpusSelection,
+          "Read selected samples as temporary training clips without saving a project.", lambda p: self.voicebanks.selection(p["ids"]))
+        r("voicebanks.previewSelection", "read", T.CorpusPreviewParams, T.VoicebankExportPreview,
+          "Preview selected samples with temporary corpus edits.", lambda p: self.voicebank_exports.preview(p))
+        r("voicebanks.exportSelection", "job", T.CorpusExportParams, T.JobSummary,
+          "Export the previewed sample selection without saving a project.", lambda p: self.voicebank_exports.submit(p))
         r("voicebanks.list", "read", T.NoParams, list[T.VoicebankSummary], "List training corpus projects, including archived projects.",
           lambda p: self.voicebanks.list())
         r("voicebanks.get", "read", T.IdParams, T.VoicebankProject, "Read a training corpus project with its selected clips and export metadata.",
@@ -985,6 +991,7 @@ class Core:
             "schema_version": current_version(self.conn),
             "interrupted_on_start": self.interrupted_on_start,
             "dev": self.dev,
+            "hasCorpusProjects": self.conn.execute("SELECT 1 FROM voicebank_project WHERE kind='corpus' LIMIT 1").fetchone() is not None,
         }
 
     def _cached_hashes(self) -> dict[str, tuple[int, int, str]]:

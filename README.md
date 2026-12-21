@@ -127,7 +127,7 @@ PyMSS 模型处理（如人声分离）、截取片段、音高拉平、回导�
 
 ### 训练语料导出
 
-在「工具」里按人物、标签挑选采样，可以[导出训练语料](docs/user/how-to.md#训练语料)，支持 WAV、WAV 配文字、GPT-SoVITS 和 so-vits-svc。
+在采样库按人物、标签筛选并勾选采样，可以[导出训练语料](docs/user/how-to.md#训练语料)，支持 WAV、WAV 配文字、GPT-SoVITS 和 so-vits-svc。
 
 ### Agent 联动和 Harness
 

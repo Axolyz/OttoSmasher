@@ -24,6 +24,7 @@ export async function launch(
   opts: {
     /** 界面语言。null = 不固定：按真实流程来（上次用的语言、设置里切换），这时必须同时给 userData */
     locale?: string | null;
+    dev?: boolean;
     workspace?: string;
     restoreWorkspace?: boolean;
     /** 界面缓存文件夹（语言选择存在这里）：不碰开发版自己的 */
@@ -33,7 +34,7 @@ export async function launch(
   } = {},
 ): Promise<Launched> {
   const workspace = opts.workspace ?? join(mkdtempSync(join(tmpdir(), "otto-e2e-")), "工作区 test");
-  const env: Record<string, string> = { ...(process.env as Record<string, string>), OTTO_WORKSPACE: workspace, OTTO_DEV: "1", OTTO_STRICT_API: "1", OTTO_MPV_AO: process.env.OTTO_MPV_AO ?? "null" };
+  const env: Record<string, string> = { ...(process.env as Record<string, string>), OTTO_WORKSPACE: workspace, OTTO_DEV: opts.dev === false ? "0" : "1", OTTO_STRICT_API: "1", OTTO_MPV_AO: process.env.OTTO_MPV_AO ?? "null" };
   // 默认看不见窗口、不抢前台、不挡鼠标；要看窗口时设 OTTO_E2E_FOREGROUND=1
   if (!process.env.OTTO_E2E_FOREGROUND) env.OTTO_TEST_BACKGROUND = "1";
   if (opts.locale === null) delete env.OTTO_LOCALE;

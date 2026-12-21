@@ -184,6 +184,7 @@ class Hello(TypedDict):
     workspace: str
     schema_version: int
     interrupted_on_start: int
+    hasCorpusProjects: bool
     dev: bool
 
 
@@ -3682,6 +3683,21 @@ class VoicebankUpdatePreview(TypedDict):
 
 class VoicebankCollectParams(VoicebankVersionParams):
     sampleIds: NotRequired[list[str]]
+
+
+class CorpusSelection(TypedDict):
+    snapshot: str
+    clips: list[VoicebankClip]
+
+
+class CorpusPreviewParams(IdsParams):
+    snapshot: str
+    edits: list[VoicebankClipEdit]
+    target: VoicebankTarget
+
+
+class CorpusExportParams(CorpusPreviewParams):
+    token: str
 
 
 class VoicebankExportPreviewParams(VoicebankVersionParams):

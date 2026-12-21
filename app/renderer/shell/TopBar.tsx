@@ -19,6 +19,7 @@ import s from "./Shell.module.css";
 import { useUndo } from "./useUndo";
 
 export function TopBar() {
+  const dev = useApp((st) => st.hello?.dev);
   const page = useApp((st) => st.page);
   const theme = useApp((st) => st.theme);
   const setTheme = useApp((st) => st.setTheme);
@@ -63,7 +64,7 @@ export function TopBar() {
   useCoreEvent("data.changed", refreshPeek);
   return (
     <header className={s.top}>
-      <div className={s.ptitle}>{t(`nav.${page}`)}</div>
+      <div className={s.ptitle}>{t(page === "tools" && !dev ? "nav.legacy" : `nav.${page}`)}</div>
       <WorkspaceTag />
       {(["library", "sources", "tools", "voices"] as const).map((p) => (
         <TopSlotHost key={p} page={p} active={p === page} className={s.slot!} />

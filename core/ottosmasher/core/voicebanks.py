@@ -252,6 +252,32 @@ class VoicebankService:
                 "_segment": segment,
             }
 
+    def selection(self, ids: list[str]) -> Dict:
+        ids = self._scope_samples({}, ids)
+        if not ids:
+            raise _invalid("empty-selection")
+        rows = self.samples.rows_by_id(ids)
+        memo, clips = {}, []
+        for sid in ids:
+            if sid not in rows:
+                raise CoreError("sample-not-found", id=sid)
+            clip = public_clip(self._make_clip(rows[sid], memo))
+            # Distinct samples may share the same interval but have different labels.
+            clips.append({**clip, "id": sid})
+        return {"snapshot": _digest(clips), "clips": clips}
+
+    def selection_plan(self, params: Dict) -> Dict:
+        selection = self.selection(params["ids"])
+        if selection["snapshot"] != params["snapshot"]:
+            raise CoreError("voicebank-export-invalid", reason="stale-selection", id=params["snapshot"])
+        by_id = {clip["id"]: clip for clip in selection["clips"]}
+        for edit in params["edits"]:
+            if edit["id"] not in by_id or edit.get("refresh"):
+                raise _invalid("unknown-item")
+            self._update_clip(by_id[edit["id"]], edit)
+        return {"id": selection["snapshot"], "version": 1, "name": "Corpus",
+                "scope": {"sampleIds": list(by_id)}, "clips": selection["clips"]}
+
     def collect(self, project_id: str, version: int, sample_ids: list[str] | None = None) -> Dict:
         row, state = self._load(project_id, version, writable=True)
         scope = state["scope"]

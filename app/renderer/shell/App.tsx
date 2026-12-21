@@ -62,11 +62,11 @@ export function App() {
   useEffect(() => {
     if (st.core.state !== "ready") return;
     void applyLanguage();
-    void call("core.hello").then((h) => {
+    const hello = call("core.hello").then((h) => {
       st.setHello(h);
       if (h.interrupted_on_start > 0) st.toast({ text: t("tasks.interruptedOnStart", { n: h.interrupted_on_start }) });
     });
-    void call("ui.get", { page: "shell" }).then((v) => {
+    void Promise.all([call("ui.get", { page: "shell" }), hello]).then(([v]) => {
       if (typeof v.page === "string" && visiblePages().includes(v.page as Page)) st.setPage(v.page as Page);
       if (v.theme === "light" || v.theme === "dark") st.setTheme(v.theme);
       st.setProjectAutoJoin(v.projectAutoJoin !== false);

@@ -26,11 +26,14 @@ class VoicebankExportService:
         jobs.finish_hooks.append(self._clean)
 
     def _plan(self, params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-        project = self.projects.get(params["id"])
-        if project["version"] != params["version"]:
-            raise CoreError("voicebank-export-invalid", reason="stale-project", id=params["id"])
-        if project.get("archived"):
-            raise CoreError("voicebank-export-invalid", reason="archived-project", id=params["id"])
+        if "ids" in params:
+            project = self.projects.selection_plan(params)
+        else:
+            project = self.projects.get(params["id"])
+            if project["version"] != params["version"]:
+                raise CoreError("voicebank-export-invalid", reason="stale-project", id=params["id"])
+            if project.get("archived"):
+                raise CoreError("voicebank-export-invalid", reason="archived-project", id=params["id"])
         target = params["target"]
         if target not in TARGETS:
             raise CoreError("voicebank-export-invalid", reason="invalid-target", id=project["id"])
@@ -78,7 +81,7 @@ class VoicebankExportService:
     def submit(self, params: dict[str, Any]) -> dict[str, Any]:
         preview, payload = self._plan(params)
         if preview["token"] != params["token"]:
-            raise CoreError("voicebank-export-invalid", reason="stale-preview", id=params["id"])
+            raise CoreError("voicebank-export-invalid", reason="stale-preview", id=preview["id"])
         if preview["blockers"]:
             first = preview["blockers"][0]
             raise CoreError("voicebank-export-invalid", reason=first["reason"], id=first["id"])

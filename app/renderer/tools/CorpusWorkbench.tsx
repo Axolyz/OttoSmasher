@@ -7,7 +7,7 @@ import { PagedTable } from "../components/PagedTable";
 import { t } from "../i18n";
 import { startAudition } from "../state/audition";
 import { VoicebankScope } from "./VoicebankScope";
-import type { WorkbenchProps, TrainingClip } from "./VoicebankTypes";
+import type { WorkbenchProps, TrainingClip, ProjectPatch } from "./VoicebankTypes";
 import s from "./Tools.module.css";
 
 export function TargetPicker<K extends string>({ options, value, onChange }: { options: readonly K[]; value: K; onChange: (value: K) => void }) {
@@ -15,7 +15,20 @@ export function TargetPicker<K extends string>({ options, value, onChange }: { o
 }
 
 export function CorpusWorkbench(props: WorkbenchProps) {
-  const { project, busy, update } = props;
+  const coverage = props.project.collectionCoverage;
+  return <>
+    <VoicebankScope {...props} />
+    {coverage && <p className={s.hint} data-testid="voicebank-collection-coverage">{t("voicebank.collectionCoverage", { ...coverage })}</p>}
+    <ClipTable {...props} />
+  </>;
+}
+
+export function ClipTable({ project, busy, update, onEditing }: {
+  project: Pick<WorkbenchProps["project"], "clips" | "version">;
+  busy: boolean;
+  update: (patch: Pick<ProjectPatch, "clip" | "clips">, version?: number) => Promise<WorkbenchProps["project"] | boolean | null>;
+  onEditing?: (editing: boolean) => void;
+}) {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<{ id: string; version: number; speaker: string; text: string }>();
   const change = (ids: string[], excluded: boolean) => {
@@ -24,10 +37,8 @@ export function CorpusWorkbench(props: WorkbenchProps) {
     });
   };
   const name = (c: TrainingClip) => c.text || c.speaker || c.id;
-  const coverage = project.collectionCoverage;
+  const finish = () => { setDraft(undefined); onEditing?.(false); };
   return <>
-    <VoicebankScope {...props} />
-    {coverage && <p className={s.hint} data-testid="voicebank-collection-coverage">{t("voicebank.collectionCoverage", { ...coverage })}</p>}
     {draft && <section className={s.section}>
       <div className={s.btns}>
         <TextField label={t("voicebank.text")} placeholder={t("voicebank.text")} value={draft.text}
@@ -36,21 +47,23 @@ export function CorpusWorkbench(props: WorkbenchProps) {
           onChange={(speaker) => setDraft({ ...draft, speaker })} />
         <Button isDisabled={busy || draft.version !== project.version} data-testid="voicebank-clip-save" onPress={() => {
           const { version, ...clip } = draft;
-          void update({ clip }, version).then((saved) => { if (saved) setDraft(undefined); });
+          void update({ clip }, version).then((saved) => { if (saved) finish(); });
         }}>{t("common.save")}</Button>
-        <Button variant="flat" onPress={() => setDraft(undefined)}>{t("common.cancel")}</Button>
+        <Button variant="flat" onPress={finish}>{t("common.cancel")}</Button>
       </div>
       {draft.version !== project.version && <p>{t("voicebank.changed")}</p>}
     </section>}
     <BatchBar count={checked.size} onClear={() => setChecked(new Set())} items={[
-      { id: "exclude", label: t("voicebank.excludeClip"), disabled: busy, run: () => change([...checked], true) },
-      { id: "restore", label: t("voicebank.restoreClip"), disabled: busy, run: () => change([...checked], false) },
+      { id: "exclude", label: t("voicebank.excludeClip"), disabled: busy || !!draft, run: () => change([...checked], true) },
+      { id: "restore", label: t("voicebank.restoreClip"), disabled: busy || !!draft, run: () => change([...checked], false) },
     ]} />
     <PagedTable pageSize={18} label={t("voicebank.clipTable")} rows={project.clips} testId="voicebank-clips"
       checked={checked} onChecked={setChecked} checkLabel={name} empty={t("voicebank.noClips")} columns={[
         { id: "text", label: t("voicebank.text"), isRowHeader: true, render: (c) =>
-          <Button size="sm" variant="flat" isDisabled={busy || !!draft} data-testid="voicebank-clip" onPress={() =>
-            setDraft({ id: c.id, version: project.version, text: c.text, speaker: c.speaker })}>
+          <Button size="sm" variant="flat" isDisabled={busy || !!draft} data-testid="voicebank-clip" onPress={() => {
+            onEditing?.(true);
+            setDraft({ id: c.id, version: project.version, text: c.text, speaker: c.speaker });
+          }}>
             <span data-user-data className={s.ellipsis}>{c.text || t("voicebank.addTranscript")}</span></Button> },
         { id: "speaker", label: t("voicebank.speaker"), render: (c) => <span data-user-data>{c.speaker || "—"}</span> },
         { id: "audio", label: t("voices.listen"), render: (c) =>
@@ -59,7 +72,7 @@ export function CorpusWorkbench(props: WorkbenchProps) {
         { id: "status", label: t("voicebank.status"), render: (c) => <div className={s.btns}>
           {c.stale && <span>{t("voicebank.stale")}</span>}
           {c.excluded && <span>{t("voicebank.excluded")}</span>}
-          <Button size="sm" isDisabled={busy} data-testid="voicebank-toggle" onPress={() => change([c.id], !c.excluded)}>
+          <Button size="sm" isDisabled={busy || !!draft} data-testid="voicebank-toggle" onPress={() => change([c.id], !c.excluded)}>
             {t(c.excluded ? "voicebank.restoreClip" : "voicebank.excludeClip")}</Button>
           {c.stale && <Button size="sm" isDisabled={busy} onPress={() => void update({ clip: { id: c.id, refresh: true } })}>
             {t("voicebank.refreshText")}</Button>}

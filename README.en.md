@@ -132,7 +132,7 @@ If OttoSmasher doesn't do a particular kind of processing, do it elsewhere and p
 
 ### Training clips
 
-In Tools, pick samples by character or tag and export WAVs, WAVs with transcripts, or datasets for GPT-SoVITS and so-vits-svc.
+In the sample library, filter by character or tag, select samples and export WAVs, WAVs with transcripts, or datasets for GPT-SoVITS and so-vits-svc.
 
 ### Agent integration and harness
 

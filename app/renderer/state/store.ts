@@ -6,7 +6,8 @@ import type { Hello, RhythmPlan, RhythmSound, VoiceLibraryManual } from "../api/
 export type Page = "library" | "sources" | "tools" | "voices";
 
 export function visiblePages(): Page[] {
-  return ["library", "sources", "tools", "voices"];
+  const { hello } = useApp.getState();
+  return hello?.dev || hello?.hasCorpusProjects ? ["library", "sources", "tools", "voices"] : ["library", "sources", "voices"];
 }
 
 export interface Toast {

@@ -84,10 +84,10 @@ finally:
     core.close()
 `;
 
-async function create(page: Page, kind: "corpus", name: string) {
-  await page.getByTestId(`voicebank-new-${kind}`).click();
-  await page.getByTestId("voicebank-project-name").fill(name);
-  await page.getByTestId("voicebank-create").click();
+async function openLegacy(launched: Launched, name: string) {
+  const { page } = launched;
+  await cli(launched)("voicebanks.create", { kind: "corpus", name });
+  await page.getByTestId("voicebank-open").filter({ hasText: name }).click();
   await expect(page.getByTestId("voicebank-project-title")).toHaveText(name);
 }
 
@@ -485,7 +485,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await fold.click();
     await expect(matrix).not.toBeVisible();
     await page.getByTestId("nav-tools").click();
-    await create(page, "corpus", "Japanese corpus");
+    await openLegacy(launched, "Japanese corpus");
     await pinFixtureSample(page);
     await expect(page.getByTestId("voicebank-steps")).not.toContainText("复查");
     await page.getByTestId("voicebank-collect").click();
@@ -701,7 +701,7 @@ test("语料只编辑导出元数据，Agent 修改后旧稿不能覆盖", async
   const { page, app } = launched;
   try {
     await page.getByTestId("nav-tools").click();
-    await create(page, "corpus", "Clips");
+    await openLegacy(launched, "Clips");
     await pinFixtureSample(page);
     await page.getByTestId("voicebank-collect").click();
     await page.getByTestId("voicebank-clip").first().click();
@@ -877,5 +877,66 @@ test("活字声库从 ni 取头、跨格换 i、循环第二处接缝并重开�
     await expect(p.getByTestId("utau-folder")).toBeVisible({ timeout: 15000 });
   } finally {
     await reopened.app.close();
+  }
+});
+
+test("采样直接导出四种语料，临时改字不写项目或字幕", async () => {
+  const launched = await launch({ workspace: reviewWorkspace() });
+  const { page, app } = launched;
+  try {
+    const open = async () => {
+      await page.getByTestId("sample-row").filter({ hasText: "か" }).first().click({ button: "right" });
+      await page.getByRole("menuitem", { name: "导出训练语料" }).click();
+      await expect(page.getByTestId("voicebank-clip")).toHaveText("か");
+    };
+    await open();
+    const dialog = page.getByTestId("corpus-dialog");
+    await dialog.getByTestId("voicebank-preview").click();
+    await expect(dialog.getByTestId("voicebank-export-submit")).toBeEnabled();
+    await dialog.getByTestId("voicebank-clip").click();
+    await dialog.getByTestId("voicebank-clip-text").fill("temporary");
+    await dialog.getByTestId("voicebank-clip-save").click();
+    await expect(dialog.getByTestId("voicebank-export-submit")).toBeDisabled();
+    for (const name of ["WAV", "WAV + 文字", "GPT-SoVITS", "so-vits-svc"]) {
+      await dialog.getByText(name, { exact: true }).click();
+      await dialog.getByTestId("voicebank-preview").click();
+      await expect(dialog.getByTestId("voicebank-export-submit")).toBeEnabled();
+    }
+    await dialog.getByTestId("voicebank-export-submit").click();
+    await expect(dialog.getByRole("status").filter({ hasText: "Voicebanks" })).toBeVisible();
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await open();
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await page.getByTestId("sample-row").first().locator("label").first().click();
+    await page.getByTestId("page-library").getByTestId("batch-actions").click();
+    await page.getByTestId("menu-export").click();
+    await page.getByTestId("menu-corpus").click();
+    await expect(dialog.getByTestId("voicebank-clip").first()).toBeVisible();
+    expect(await cli(launched)("voicebanks.list")).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
+
+test("关闭开发功能时隐藏工具，旧语料项目仍能打开", async () => {
+  const workspace = reviewWorkspace();
+  const fresh = await launch({ workspace, dev: false });
+  try {
+    await expect(fresh.page.getByTestId("sample-row").first()).toBeVisible();
+    await expect(fresh.page.getByTestId("nav-tools")).toHaveCount(0);
+    await cli(fresh)("voicebanks.create", { name: "Legacy", kind: "corpus" });
+    await expect(fresh.page.getByTestId("nav-tools")).toHaveText("旧语料");
+  } finally {
+    await fresh.app.close();
+  }
+  const { app, page } = await launch({ workspace, dev: false });
+  try {
+    await page.getByTestId("nav-tools").click();
+    await expect(page.getByTestId("voicebank-new-corpus")).toHaveCount(0);
+    await expect(page.getByTestId("specimen-toggle")).toHaveCount(0);
+    await page.getByTestId("voicebank-open").click();
+    await expect(page.getByTestId("voicebank-project-title")).toHaveText("Legacy");
+  } finally {
+    await app.close();
   }
 });

@@ -1,9 +1,8 @@
-import { ArrowLeft, Archive, LibraryBig, Plus, RotateCcw } from "lucide-react";
+import { ArrowLeft, Archive, LibraryBig, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CoreFailure, call, useCoreEvent, useGeneration } from "../api/core";
 import { Button } from "../components/Button";
 import { Callout, EmptyState, Segmented } from "../components/Controls";
-import { TextField } from "../components/Fields";
 import { PagedTable } from "../components/PagedTable";
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
@@ -25,8 +24,6 @@ export function ToolsPage({ active }: { active: boolean }) {
   const [target, setTarget] = useState<TrainingTarget>("wav");
   const [busy, setBusy] = useState(false);
   const [archived, showArchived] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
   const currentId = useRef<string | null>(null);
   const restored = useRef(false);
   const nextList = useGeneration();
@@ -45,7 +42,6 @@ export function ToolsPage({ active }: { active: boolean }) {
   const open = async (id: string, nextStage: Stage = "setup", restoring = false) => {
     currentId.current = id;
     setStage(nextStage);
-    setCreating(false);
     try {
       const next = await call("voicebanks.get", { id });
       if (currentId.current !== id) return;
@@ -70,6 +66,8 @@ export function ToolsPage({ active }: { active: boolean }) {
     }, reportError);
   }, [active, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useCoreEvent("voicebanks.changed", (data) => {
+    const { hello, setHello } = useApp.getState();
+    if (hello && !hello.hasCorpusProjects) setHello({ ...hello, hasCorpusProjects: true });
     const { id } = data as { id: string };
     if (restored.current) loadList();
     if (id === currentId.current) reload(id);
@@ -88,20 +86,6 @@ export function ToolsPage({ active }: { active: boolean }) {
     } finally {
       setBusy(false);
     }
-  };
-  const create = () => {
-    if (!creating || !name.trim()) return;
-    void mutate(async () => {
-      const next = await call("voicebanks.create", { name: name.trim(), kind: "corpus" });
-      currentId.current = next.id;
-      setStage("setup");
-      setTarget("wav");
-      setName("");
-      setCreating(false);
-      remember(next.id, "setup");
-      loadList();
-      return next;
-    });
   };
   const close = () => {
     currentId.current = null;
@@ -133,32 +117,17 @@ export function ToolsPage({ active }: { active: boolean }) {
           collect={() => void mutate(() => call("voicebanks.collect", { id: project.id, version: project.version }))} />
       )}
     </div> : <>
-      <div className={s.cards}>
-        <section className={s.card}>
-          <h3>{t("voicebank.corpusTitle")}</h3>
-          <p>{t("voicebank.corpusIntro")}</p>
-          <Button icon={<Plus />} onPress={() => { setCreating(true); setName(""); }} data-testid="voicebank-new-corpus">{t("voicebank.newCorpus")}</Button>
-        </section>
-      </div>
-      {creating ? <section className={s.section}>
-        <h3>{t("voicebank.newCorpus")}</h3>
-        <div className={s.btns}>
-          <TextField autoFocus label={t("voicebank.projectName")} value={name} onChange={setName} onSubmit={create} testId="voicebank-project-name" />
-          <Button variant="primary" isDisabled={busy || !name.trim()} onPress={create} data-testid="voicebank-create">{t("voicebank.create")}</Button>
-          <Button variant="flat" onPress={() => setCreating(false)}>{t("common.cancel")}</Button>
-        </div>
-      </section> : null}
-      <section className={s.section}>
+      {list && list.length > 0 && <section className={s.section}>
         <div className={s.toolbar}>
           <h3>{t("voicebank.projects")}</h3>
           <Button size="sm" variant="flat" onPress={() => showArchived((value) => !value)}>{t(archived ? "voicebank.hideArchived" : "voicebank.showArchived")}</Button>
         </div>
-        {list ? <PagedTable testId="voicebank-projects" label={t("voicebank.projects")} rows={list.filter((project) => archived || !project.archived)} pageSize={20}
+        <PagedTable testId="voicebank-projects" label={t("voicebank.projects")} rows={list.filter((project) => archived || !project.archived)} pageSize={20}
           empty={<EmptyState size="inline" icon={<LibraryBig />} title={t("voicebank.noProjects")} />} columns={[
             { id: "name", label: t("voicebank.projectName"), isRowHeader: true, render: (project) => <Button variant="flat" size="sm" onPress={() => void open(project.id)} data-testid="voicebank-open"><span data-user-data>{project.name}</span></Button> },
             { id: "status", label: t("voicebank.status"), render: (project) => project.archived ? t("voicebank.archived") : t("voicebank.active") },
-          ]} /> : null}
-      </section>
+          ]} />
+      </section>}
       {dev ? <DeveloperTools /> : null}
     </>}
   </div>;

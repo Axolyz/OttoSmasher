@@ -25,6 +25,7 @@ import { errorText, t } from "../i18n";
 import { ImportDialog } from "../shell/ImportDialog";
 import { useCommands } from "../state/commands";
 import { type PaletteCommand, type PaletteSection, fromMenu } from "../components/CommandPalette";
+import { CorpusDialog } from "../tools/CorpusDialog";
 import { TopSlot } from "../shell/TopSlot";
 import { useUndo } from "../shell/useUndo";
 import { exportWords } from "../exportWords";
@@ -569,20 +570,26 @@ export function LibraryPage() {
     : bpm == null ? t("error.music-target-bpm-required")
     : t("music.tempo", { source: r.source_bpm, target: bpm });
   /** 「交接 ▾」与右键里的导出项，按性质选择适用的动作。 */
+  const [corpusIds, setCorpusIds] = useState<string[] | null>(null);
+  const closeCorpus = useCallback(() => setCorpusIds(null), []);
+  const corpusItem = (ids: string[]) => ({ id: "corpus", label: t("voicebank.direct"), run: () => setCorpusIds(ids) });
   const handoffItems = (r: SampleRow, opts: AuditionOpts = {}): MenuItems =>
     r.nature === "music"
       ? [
           { id: "wav", label: t("handoff.wav"), run: () => void exportOriginal([r.id]) },
+          corpusItem([r.id]),
           { id: "music-tempo", label: t("music.export", { tempo: musicTempoLabel(r) }), disabled: r.source_bpm == null || bpm == null, run: () => void exportStretched([r.id]) },
           { id: "video", label: t("video.menu"), run: () => setVideoFor({ sample: r, ...opts }) },
         ]
       : isSingle(r.nature)
       ? [
           { id: "wav", label: t("handoff.wav"), run: () => void exportOriginal([r.id]) },
+          corpusItem([r.id]),
           { id: "video", label: t("video.menu"), run: () => setVideoFor({ sample: r, ...opts }) },
         ]
       : [
           { id: "wav", label: t("handoff.wav"), run: () => void exportOriginal([r.id]) },
+          corpusItem([r.id]),
           { id: "stretched", label: t("handoff.stretchedWav"), run: () => void exportStretched([r.id], opts) },
           { id: "video", label: t("video.menu"), run: () => setVideoFor({ sample: r, ...opts }) },
           "-",
@@ -900,6 +907,7 @@ export function LibraryPage() {
       id: "export",
       label: t("handoff.export"),
       items: [
+        corpusItem(ids),
         { id: "wav", label: t("handoff.wavN", { n: ids.length }), run: () => void exportOriginal(ids) },
         { id: "stretched", label: t("handoff.stretchedWavN", { n: ids.length }), run: () => void exportStretched(ids) },
         { id: "video", label: t("video.menuN", { n: ids.length }), run: () => void exportVideos(ids) },
@@ -1638,6 +1646,7 @@ export function LibraryPage() {
       {hitMenu.node}
       {tagMenu.node}
       <SplitPane left={list} right={stage} ratio={split} onRatio={setSplit} label={t("library.splitter")} />
+      {corpusIds && <CorpusDialog ids={corpusIds} close={closeCorpus} />}
       <ConfirmDialog
         isOpen={!!deleteIds}
         title={t("library.deleteTitle", { n: deleteIds?.length ?? 0 })}

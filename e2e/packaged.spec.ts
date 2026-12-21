@@ -45,11 +45,11 @@ test("发布包：随包的模型、媒体工具、播放与命令行", async ()
       return seen.filter((s) => s.player === "audition");
     }, wav);
     expect(states.some((s) => s.ended)).toBe(true);
-    // 正式版提供活字声库与语料选材，组件样张与自检仍只在开发版显示。
-    await page.getByTestId("nav-tools").click();
+    // 新工作区直接从采样导出，不显示旧语料入口。
+    await expect(page.getByTestId("nav-tools")).toHaveCount(0);
     await expect(page.getByTestId("nav-voices")).toBeVisible();
     await expect(page.getByTestId("voicebank-new-utau")).toHaveCount(0);
-    await expect(page.getByTestId("voicebank-new-corpus")).toBeVisible();
+    await expect(page.getByTestId("voicebank-new-corpus")).toHaveCount(0);
     await expect(page.getByTestId("specimen-toggle")).toHaveCount(0);
     await expect(page.getByTestId("selftest-crash")).toHaveCount(0);
     // 设置里的 otto 指向包里的启动器

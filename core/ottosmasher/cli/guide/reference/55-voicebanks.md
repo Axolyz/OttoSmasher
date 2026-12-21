@@ -65,7 +65,9 @@ otto call voiceLibrary.edit '{"roleId":"ROLE","key":"n.i","version":6,"op":"revi
 
 ## Training corpora
 
-Find projects with `voicebanks.list` or create a `corpus` with `voicebanks.create`. Read the version with `voicebanks.get`. Freeze the source and range with `voicebanks.collect` using the project scope or explicit `sampleIds`. No alignment or per-clip approval is required.
+For a one-off export, call `voicebanks.selection` with sample `ids`. Pass the same `ids`, returned `snapshot`, `target` and `edits` (empty list or clip IDs with optional `text`, `speaker`, `excluded`) to `voicebanks.previewSelection`. Resolve blockers and repeat the same parameters with the preview `token` in `voicebanks.exportSelection --wait`. Reopen the selection if it changed. This saves no project and leaves subtitles unchanged.
+
+For legacy workflows, find projects with `voicebanks.list` or create a `corpus` with `voicebanks.create`. Read the version with `voicebanks.get`. Freeze the source and range with `voicebanks.collect` using the project scope or explicit `sampleIds`. No alignment or per-clip approval is required.
 
 Preview a `clip` or `clips` edit with `voicebanks.previewUpdate`, then pass the same draft, version and `previewToken` to `voicebanks.update`. Set `excluded`, `text` or `speaker` by clip id. Use `refresh` to reload the transcript from subtitles. Undo via `voicebanks.undo` or shared history.
 

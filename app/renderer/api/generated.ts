@@ -334,6 +334,26 @@ export interface ConfirmClosed {
   id: string;
 }
 
+export interface CorpusExportParams {
+  edits: VoicebankClipEdit[];
+  ids: string[];
+  snapshot: string;
+  target: "gpt-sovits" | "so-vits-svc" | "wav" | "wav-text";
+  token: string;
+}
+
+export interface CorpusPreviewParams {
+  edits: VoicebankClipEdit[];
+  ids: string[];
+  snapshot: string;
+  target: "gpt-sovits" | "so-vits-svc" | "wav" | "wav-text";
+}
+
+export interface CorpusSelection {
+  clips: VoicebankClip[];
+  snapshot: string;
+}
+
 export interface DeletePreview {
   activeJobs: string[];
   generatedAssets: number;
@@ -738,6 +758,7 @@ export interface GlobalTagReport {
 
 export interface Hello {
   dev: boolean;
+  hasCorpusProjects: boolean;
   interrupted_on_start: number;
   pid: number;
   schema_version: number;
@@ -4511,12 +4532,18 @@ export interface Commands {
   "voicebanks.exportPreview": { params: VoicebankExportPreviewParams; result: VoicebankExportPreview; effect: "read" };
   /** Read each frozen export item's encoding status and error. */
   "voicebanks.exportResults": { params: JobIdParams; result: VoicebankExportResultRow[]; effect: "read" };
+  /** Export the previewed sample selection without saving a project. */
+  "voicebanks.exportSelection": { params: CorpusExportParams; result: JobSummary; effect: "job" };
   /** Read a training corpus project with its selected clips and export metadata. */
   "voicebanks.get": { params: IdParams; result: VoicebankProject; effect: "read" };
   /** List training corpus projects, including archived projects. */
   "voicebanks.list": { params: NoParams; result: VoicebankSummary[]; effect: "read" };
+  /** Preview selected samples with temporary corpus edits. */
+  "voicebanks.previewSelection": { params: CorpusPreviewParams; result: VoicebankExportPreview; effect: "read" };
   /** Validate an edit and freeze the changed item IDs without saving. */
   "voicebanks.previewUpdate": { params: VoicebankUpdateParams; result: VoicebankUpdatePreview; effect: "read" };
+  /** Read selected samples as temporary training clips without saving a project. */
+  "voicebanks.selection": { params: IdsParams; result: CorpusSelection; effect: "read" };
   /** Undo the last saved project change. */
   "voicebanks.undo": { params: VoicebankVersionParams; result: VoicebankProject; effect: "write" };
   /** Edit a project at the stated version, with an optional token from previewUpdate. */

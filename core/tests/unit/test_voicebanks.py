@@ -187,3 +187,27 @@ def test_frozen_selection_intersects_filters_and_rejects_missing_samples(core):
     p = edit(core, p, scope={"sampleIds": []})
     p = rpc(core, "collect", id=p["id"], version=p["version"])
     assert p["collectionCoverage"]["attempted"] == 0
+
+
+def test_direct_selection_is_temporary_and_checks_inputs(core):
+    ids = [core.samples.create(core.aid, a, a+.6, name="Speech", nature="speech")["id"] for a in (1., 4.)]
+    draft = rpc(core, "selection", ids=ids)
+    assert [clip["id"] for clip in draft["clips"]] == ids
+    params = dict(ids=ids, snapshot=draft["snapshot"], target="wav-text", edits=[])
+    assert len(rpc(core, "previewSelection", **params)["blockers"]) == 2
+    params["edits"] = [{"id": ids[0], "speaker": "A", "text": "Temporary"}, {"id": ids[1], "excluded": True}]
+    preview = rpc(core, "previewSelection", **params)
+    assert preview["count"] == 1 and preview["items"][0]["speaker"] == "A"
+    assert preview["skipped"] == [{"id": ids[1], "reason": "excluded"}]
+    submit = dict(params, token=preview["token"])
+    def reject(p):
+        reply = core.dispatch({"id": 1, "m": "voicebanks.exportSelection", "p": p})
+        return reply["e"]["args"]["reason"]
+    assert reject(dict(submit, target="wav")) == "stale-preview"
+    job = rpc(core, "exportSelection", **submit)
+    payload = json.loads(core.conn.execute("SELECT params FROM job WHERE id=?", (job["id"],)).fetchone()[0])
+    assert [clip["text"] for clip in payload["items"]] == ["Temporary"]
+    assert rpc(core, "selection", ids=ids) == draft
+    assert not rpc(core, "list")
+    add_segment(core, 1., 1.6, "new transcript")
+    assert reject(submit) == "stale-selection"

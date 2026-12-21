@@ -2855,6 +2855,18 @@
    }
   },
   {
+   "name": "voicebanks.exportSelection",
+   "effect": "job",
+   "layer": "library",
+   "summary": "Export the previewed sample selection without saving a project.",
+   "params": {
+    "$ref": "#/$defs/CorpusExportParams"
+   },
+   "result": {
+    "$ref": "#/$defs/JobSummary"
+   }
+  },
+  {
    "name": "voicebanks.get",
    "effect": "read",
    "layer": "library",
@@ -2882,6 +2894,18 @@
    }
   },
   {
+   "name": "voicebanks.previewSelection",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Preview selected samples with temporary corpus edits.",
+   "params": {
+    "$ref": "#/$defs/CorpusPreviewParams"
+   },
+   "result": {
+    "$ref": "#/$defs/VoicebankExportPreview"
+   }
+  },
+  {
    "name": "voicebanks.previewUpdate",
    "effect": "read",
    "layer": "library",
@@ -2891,6 +2915,18 @@
    },
    "result": {
     "$ref": "#/$defs/VoicebankUpdatePreview"
+   }
+  },
+  {
+   "name": "voicebanks.selection",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Read selected samples as temporary training clips without saving a project.",
+   "params": {
+    "$ref": "#/$defs/IdsParams"
+   },
+   "result": {
+    "$ref": "#/$defs/CorpusSelection"
    }
   },
   {
@@ -6273,6 +6309,99 @@
     "id"
    ]
   },
+  "CorpusExportParams": {
+   "title": "CorpusExportParams",
+   "type": "object",
+   "properties": {
+    "edits": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoicebankClipEdit"
+     }
+    },
+    "ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "snapshot": {
+     "type": "string"
+    },
+    "target": {
+     "enum": [
+      "gpt-sovits",
+      "so-vits-svc",
+      "wav",
+      "wav-text"
+     ]
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "edits",
+    "ids",
+    "snapshot",
+    "target",
+    "token"
+   ]
+  },
+  "CorpusPreviewParams": {
+   "title": "CorpusPreviewParams",
+   "type": "object",
+   "properties": {
+    "edits": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoicebankClipEdit"
+     }
+    },
+    "ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "snapshot": {
+     "type": "string"
+    },
+    "target": {
+     "enum": [
+      "gpt-sovits",
+      "so-vits-svc",
+      "wav",
+      "wav-text"
+     ]
+    }
+   },
+   "required": [
+    "edits",
+    "ids",
+    "snapshot",
+    "target"
+   ]
+  },
+  "CorpusSelection": {
+   "title": "CorpusSelection",
+   "type": "object",
+   "properties": {
+    "clips": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VoicebankClip"
+     }
+    },
+    "snapshot": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "clips",
+    "snapshot"
+   ]
+  },
   "DeletePreview": {
    "title": "DeletePreview",
    "type": "object",
@@ -8050,6 +8179,9 @@
     "dev": {
      "type": "boolean"
     },
+    "hasCorpusProjects": {
+     "type": "boolean"
+    },
     "interrupted_on_start": {
      "type": "integer"
     },
@@ -8068,6 +8200,7 @@
    },
    "required": [
     "dev",
+    "hasCorpusProjects",
     "interrupted_on_start",
     "pid",
     "schema_version",

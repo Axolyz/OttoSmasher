@@ -153,7 +153,7 @@ app/                     Electron + 前端（TypeScript）
     library/             采样库：列表、查找栏与范围行、检索浮层与画布、详情区
     sources/             原素材页：列表（含台词搜索）、查看器（画面 + 台本 + 时间线）、准备清单、各种对话框
     workbenches/         设置、字幕规则等全屏工作台
-    tools/               工具页（训练语料，开发版另显示组件样张与 mpv 探针）
+    tools/               采样语料导出、旧语料项目、开发版组件样张与 mpv 探针
     components/          组件库（React Aria 包一层）：CollectionList / ActionList（统一选择规则）、Menu、Overlay、Fields、WaveCard（自研波形画布）……
     state/               zustand：store.ts（全局状态）、commands.ts（命令面板来源）、settings.ts
     i18n/                t()、locales/zh-CN.json、en.json、伪语言
@@ -387,7 +387,9 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 选区和标记用资产局部秒，通过 `domain.mapping` 关联原片。手工加样核对音轨或采样版本。拼合引用同角色的原声及对应修订，试听渲染到共用缓存，通过播放键交给全局试听。
 
-「工具」页通过 `voicebanks.*` 管理训练语料。按项目版本预览和更新选材，按未排除的区间导出。读取旧项目时从返回值去掉专用审批和音素信息，数据库保留原记录。`voicebanks.*` 仅对 `kind=corpus` 生效。旧开发版 UTAU 项目及其历史留在原表，不转换成角色收藏。
+采样库用 `voicebanks.selection` 按采样 ID 读取区间、声音指纹和字幕，返回临时片段及摘要。修改只留在导出窗口。`voicebanks.previewSelection` 和 `voicebanks.exportSelection` 重新读取并核对摘要，应用临时修改，共用原有预览令牌、任务和发布流程。清单用选区摘要作为 projectId，不写项目表。
+
+正式版按 `core.hello.hasCorpusProjects` 显示「旧语料」入口，开发版保留「工具」。旧项目继续通过 `voicebanks.*` 管理。按项目版本预览和更新选材，按未排除的区间导出。读取旧项目时从返回值去掉专用审批和音素信息，数据库保留原记录。`voicebanks.*` 仅对 `kind=corpus` 生效。旧开发版 UTAU 项目及其历史留在原表，不转换成角色收藏。
 
 ## 5. 统一编辑通道
 
@@ -608,7 +610,7 @@ class LanguageProfile:
 - 任务进程启动时加载需要的 ONNX 会话（统一会话工厂：CPU 默认；开启加速时 [CoreML/DirectML, CPU]，请求的 EP 没进入会话就报错；
   首次推理后用 profiling 统计各 EP 节点数，写 `model_probe`）。
 - 有逐条工作但一条都没做成的任务记为失败（`job-all-items-failed`），不显示成“完成”；部分失败记成完成 + 提醒（P6）。
-- 语料导出先冻结项目版本、入选素材和目标配置。worker 在任务暂存目录生成完整包和选材清单，Core 复验原素材绑定后将整包发布到 `Library/Exports/Voicebanks`。任务抽屉和 `voicebanks.exportResults` 可查看逐条处理结果。重试沿用任务冻结的项目版本及选区，并重新验证原素材。
+- 语料导出先冻结选区摘要或项目版本、入选素材和目标配置。worker 在任务暂存目录生成完整包和选材清单，Core 复验原素材绑定后将整包发布到 `Library/Exports/Voicebanks`。任务抽屉和 `voicebanks.exportResults` 可查看逐条处理结果。重试沿用任务冻结的项目版本及选区，并重新验证原素材。
 - 日志：每任务一个日志文件 + 外部工具的命令/版本/设备/输入输出路径；保留上限（按数量与天数滚动）。
 
 ### 11.1 PyMSS Studio 适配（规格 14 §14.6）
