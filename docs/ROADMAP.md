@@ -5,7 +5,7 @@
 
 ## 1. 当前版本
 
-最新发布版为 [**0.3.1**](https://github.com/Axolyz/OttoSmasher/releases/tag/v0.3.1)。两个平台的安装包已通过云端冒烟检查。已在 macOS 验证[旧库升级](DEVELOPMENT.md#从-022-升级)。本版 Windows 实机未验证。
+最新发布版为 [**0.3.2**](https://github.com/Axolyz/OttoSmasher/releases/tag/v0.3.2)。两个平台的安装包已通过云端冒烟检查。已在 macOS 验证[旧库升级](DEVELOPMENT.md#从-022-升级)。Windows 实机已验证部分流程，见[宣传前验收](history/acceptance-0.3.2.md)。
 
 ## 2. 接下来
 
@@ -76,3 +76,5 @@
 | L87 | HiFiShifter 正式交接 | 2026-12-13，macOS 0.2.0-beta 隔离副本通过合成音多 Take 实测。正式按钮已用内存剪贴板回读，绫乃对白与歌声已核对原速音频和落拍点。所有者将自行在实际乐曲中从正式按钮粘贴并切换试听。Windows 实机未验，多 Take 仅在 macOS 开放。 |
 | L88 | UTAU 导入与试听 | 活字声库导出已用合成拼合和开发克隆 14 条原声验证编号、WAV 与 OTO 时间。待在接收端加载，确认 `ka`、`ka2`、`i ka` 可独立选用并试听拼合，未验证 UTAU、OpenUtau 实机。 |
 | L89 | 部分 AAC 文件从中途解码与整段解码的波形不逐样本相同 | 2026-12-19，macOS，`test_decode.py::test_range_equals_full_decode[m4a-indexed]`。用 FFmpeg 9.1 编码测试斜坡，13.0001 秒起半秒内，9.1 和随包 9.0.1 解码的最大幅值差均约 0.0000232（满幅为 1）。长度一致，左右平移 1–2 个样本都让误差变大。9.1 编码时关掉感知噪声替代（`-aac_pns 0`）或用随包 9.0.1 编码，差异消失。后续分开验证定位与噪声重建，未改生产解码和原测试断言。 |
+| L90 | KF08 原混音批量分析后，392 条采样中 238 条因音素重叠无法卡拍，2 条分析过期。原字幕仅 4 对重叠。 | [复现记录](history/acceptance-0.3.2.md)。用分离人声和同一批采样对照，检查读取范围、对齐边界及手修保护。 |
+| L91 | Windows 工作区 Library/Exports 被同名文件占用时 Core 启动退出，macOS 只读导出目录返回 internal-error。 | 复查启动报错和恢复指引，保留冲突文件，不自动删除。 |
