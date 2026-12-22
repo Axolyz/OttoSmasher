@@ -1,3 +1,4 @@
+import { openSource } from "../state/navigation";
 import { AudioButton } from "../components/AudioButton";
 import { audioFile } from "../state/audition";
 import { Info, Repeat2 } from "lucide-react";
@@ -134,8 +135,7 @@ export function RecordingWave({ details, secondary, controls, preview, raw, requ
       {run !== undefined && <small data-testid="voice-run-details">{runDetails(run, onset)}</small>}
       <Button variant="flat" size="sm" onPress={() => {
         const app = useApp.getState();
-        app.setSourceJump({ sourceId: raw.sourceId, assetId: raw.assetId, a: raw.sourceStart, b: raw.sourceEnd });
-        app.setPage("sources");
+        void openSource({ sourceId: raw.sourceId, assetId: raw.assetId, a: raw.sourceStart, b: raw.sourceEnd });
       }}>{t("voices.openSource")}</Button>
     </AnchoredPanel>}
     fitLabel={t("voices.fit")} onFit={() => wave.current?.fit()} onZoomSel={() => wave.current?.zoomTo(v.start, v.end)} zoomSelDisabled={!media}

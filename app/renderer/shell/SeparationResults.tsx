@@ -1,3 +1,4 @@
+import { openSample } from "../state/navigation";
 import { AudioButton } from "../components/AudioButton";
 import { FileDrag, fileGroup } from "../components/FileDrag";
 import { audioFile } from "../state/audition";
@@ -28,8 +29,6 @@ export function SeparationResults({ jobId }: { jobId: string }) {
     return target?.kind === "stem" ? target.assetId : null;
   });
   const [clipFor, setClipFor] = useState<string | null>(null);
-  const setPage = useApp((st) => st.setPage);
-  const setOpenSample = useApp((st) => st.setOpenSample);
   useEffect(() => {
     void call("separation.results", { jobId }).then(setRows, () => setRows([]));
   }, [jobId]);
@@ -72,7 +71,7 @@ export function SeparationResults({ jobId }: { jobId: string }) {
             isOpen={clipFor === a.id}
             onOpenChange={(o) => setClipFor(o ? a.id : null)}
             afterSave={(id, name) =>
-              toast({ text: t("clip.savedHere", { name }), action: { label: t("clip.open"), run: () => (setOpenSample(id), setPage("library")) } })
+              toast({ text: t("clip.savedHere", { name }), action: { label: t("clip.open"), run: () => void openSample(id) } })
             }
             trigger={
               <Button size="sm" variant="flat" icon={<Save />} data-testid="sep-save">

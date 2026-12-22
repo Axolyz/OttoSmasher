@@ -1,3 +1,5 @@
+import { usePageChanges, usePageRead } from "../api/pageRead";
+import { openSample as showSample, takeSample } from "../state/navigation";
 import { navigate, type Position } from "../state/navigation";
 import { audioFile } from "../state/audition";
 import { AudioButton, type AudioFile } from "../components/AudioButton";
@@ -248,7 +250,7 @@ export function LibraryPage() {
   useEffect(() => {
     if (ready) loadFilters();
   }, [ready, loadFilters]);
-  useCoreEvent("data.changed", (d) => {
+  usePageChanges("library", (d) => {
     if ((d as Record<string, string[]>).saved_filter) loadFilters();
   });
 
@@ -298,7 +300,7 @@ export function LibraryPage() {
   // 只在真正更换筛选或排序时回第一页。尺寸变化、回到采样库、手动刷新都读当前位置。
   const paging = useRef<{ key: string; sort: Sort } | null>(null);
   useEffect(() => {
-    if (!ready || !browseRestored) return;
+    if (!ready || !browseRestored || !libraryVisible) return;
     const prev = paging.current;
     paging.current = { key: queryKey, sort };
     const changed = !!prev && prev.key !== queryKey;
@@ -323,7 +325,7 @@ export function LibraryPage() {
   const dataRef = useRef(data);
   dataRef.current = data;
   const patchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useCoreEvent("data.changed", (d) => {
+  usePageChanges("library", (d) => {
     if (!Object.keys(d as Record<string, string[]>).some((k) => k !== "setting" && k !== "saved_filter")) return;
     if (patchTimer.current) clearTimeout(patchTimer.current);
     patchTimer.current = setTimeout(() => {
@@ -362,19 +364,10 @@ export function LibraryPage() {
     setOpenSample(null);
   }, [openSample, ready, setOpenSample]);
 
-  const currentFocus = useRef(focus);
-  currentFocus.current = focus;
-  const focusRequest = useRef(0);
-  const reloadFocus = useCallback(() => {
-    const id = currentFocus.current;
-    const request = ++focusRequest.current;
-    if (!id || id.startsWith("asset:") || id.startsWith("gone:")) return setFocusRow(null);
-    void call("samples.get", { id }).then(
-      (row) => { if (request === focusRequest.current && id === currentFocus.current) setFocusRow(row); },
-      () => { if (request === focusRequest.current && id === currentFocus.current) setFocusRow(null); },
-    );
-  }, []);
-  useEffect(reloadFocus, [focus, reloadFocus]);
+  const reloadFocus = usePageRead("library",
+    focus && (!openSample || openSample === focus) && !focus.startsWith("asset:") && !focus.startsWith("gone:") ? focus : null,
+    async () => takeSample(focus!), setFocusRow, () => setFocusRow(null));
+  useEffect(() => { if (!focus) setFocusRow(null); }, [focus]);
 
   /** 在舞台波形上播放资产的一段（光标处、选区、循环） */
   const playRange = (r: SampleRow, a: number, b: number, loop = false) =>
@@ -451,7 +444,7 @@ export function LibraryPage() {
   useEffect(() => {
     if (inResult) void loadResult(results.active, resOffset);
   }, [inResult, loadResult, results.active, resOffset]);
-  useCoreEvent("data.changed", (event) => {
+  usePageChanges("library", (event) => {
     const changes = event;
     if (changes.translation || changes.setting?.some((key) => key.startsWith("subtitle.translation_"))) {
       reloadBrowse();
@@ -617,7 +610,6 @@ export function LibraryPage() {
       setData((d) => d && { ...d, rows: d.rows.map((r) => (ids.includes(r.id) ? { ...r, ...fields, version: r.version + 1 } : r)) });
       reloadActiveResult();
       setFocusRow((f) => (f && ids.includes(f.id) ? { ...f, ...fields, version: f.version + 1 } : f));
-      reloadFocus();
       toast({ text: t("library.edited", { n: all.length }), action: { label: t("common.undo"), run: () => void undo() } });
     } catch (e) {
       showFailure(e);
@@ -626,7 +618,7 @@ export function LibraryPage() {
   };
 
   // 舞台跟着资料变化（撤销、提升、原片属性、文本层的段与区段标签、读到的分析）重读焦点采样；列表不自动重排（P8：底部提示“刷新浏览列表”）
-  useCoreEvent("data.changed", (d) => {
+  usePageChanges("library", (d) => {
     const c = d;
     if (focus && (c.sample?.includes(focus) || c.measure?.includes(focus) || c.segment || c.range_tag || c.source || c.asset)) {
       reloadFocus();
@@ -896,7 +888,7 @@ export function LibraryPage() {
   };
   const [members, setMembers] = useState<{ tag: string; ids: Set<string> }>();
   const [projectRevision, setProjectRevision] = useState(0);
-  useCoreEvent("data.changed", (event) => {
+  usePageChanges("library", (event) => {
     if (currentTag && (event as Record<string, string[]>).sample) setProjectRevision((n) => n + 1);
   });
   useEffect(() => {
@@ -1674,7 +1666,7 @@ export function LibraryPage() {
         onClose={() => setImportPaths(null)}
         onImported={(r) => {
           reloadBrowse();
-          if (r.sampleIds[0]) setOpenSample(r.sampleIds[0]);
+          if (r.sampleIds[0]) void showSample(r.sampleIds[0]);
         }}
       />
       {composer ? (

@@ -1,3 +1,4 @@
+import { openSample } from "../state/navigation";
 // 拉平结果（规格 11 §11.4、§11.6、03 §3.1.3）：批量的逐条结果表（成品 / 失败原因）与「只重跑失败项」；单个的「打开结果」直接跳到成品采样。
 import { useEffect, useRef, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../api/core";
@@ -12,12 +13,9 @@ type Row = FlattenResultRow & { id: string };
 
 /** 跳到成品采样（采样库），不改当前列表的排序与勾选 */
 export function useOpenProduct(): (sampleId: string) => void {
-  const setOpenSample = useApp((st) => st.setOpenSample);
-  const setPage = useApp((st) => st.setPage);
   const setTasksOpen = useApp((st) => st.setTasksOpen);
   return (id) => {
-    setOpenSample(id);
-    setPage("library");
+    void openSample(id);
     setTasksOpen(false);
   };
 }

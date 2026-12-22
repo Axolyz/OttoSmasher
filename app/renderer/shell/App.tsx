@@ -1,3 +1,4 @@
+import { forgetDestination } from "../state/navigation";
 // 全局外壳（UI_PLAN §1）：三页常驻（切页只隐藏不卸载）、左侧导航、顶栏、全局播放条、任务抽屉、设置工作台。
 import { useEffect, useRef } from "react";
 import { call } from "../api/core";
@@ -151,6 +152,7 @@ export function App() {
     () =>
       window.otto.core.onEvent((ev) => {
         if (ev.e === "data.changed") {
+          forgetDestination();
           const d = ev.d as Record<string, string[]>;
           if (d.setting?.includes("general.ui_language")) void applyLanguage();
           // 自己的操作（本窗口的请求引起的）不提示；任务、后台、别的窗口改的才提示（L13）

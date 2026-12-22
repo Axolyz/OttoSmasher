@@ -1,3 +1,4 @@
+import { openSource } from "../state/navigation";
 import { AudioButton } from "../components/AudioButton";
 import { audioFile } from "../state/audition";
 import { Plus, Trash2 } from "lucide-react";
@@ -103,8 +104,8 @@ export function ManualRecording({ roleId, cell, page, scope, disabled, edit }: {
         <Button size="sm" onPress={() => {
           const app = useApp.getState();
           app.setVoiceSourcePage(page);
-          if (source) app.setSourceJump({ sourceId: source, a: 0, b: 0, assetId: asset || undefined });
-          app.setPage("sources");
+          if (source) void openSource({ sourceId: source, a: 0, b: 0, assetId: asset || undefined });
+          else app.setPage("sources");
         }}>{t("voices.pickOnSource")}</Button>
         {track && <>
           <label>{t("voices.mark.start")}<NumberField value={start} minValue={0} maxValue={track.duration} step={0.01} label={t("voices.mark.start")} onChange={setStart} /></label>

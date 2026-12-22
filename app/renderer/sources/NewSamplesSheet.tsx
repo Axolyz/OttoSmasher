@@ -1,3 +1,4 @@
+import { openSample } from "../state/navigation";
 // 批量建采样（所有者 2026-10-09：建采样是一个动作——单条用动作条上的小面板，批量用这个整页表格；背后同一个 samples.plan，规则与产物完全相同）。
 // 来源：文本层的段（默认人声轨，或当前查看的轨）/ 音效提示（默认音效轨，或当前查看的轨）/ 整段原片。
 // 缺默认轨时就地指定（同一个工作台里，不开第二层、不回退混音；选没有该角色的整轨 = 同时赋予角色并设为默认，一次可撤销）
@@ -23,8 +24,6 @@ export function NewSamplesSheet() {
   const req = useApp((st) => st.newSamplesRequest);
   const close = useApp((st) => st.requestNewSamples);
   const toast = useApp((st) => st.toast);
-  const setPage = useApp((st) => st.setPage);
-  const setOpenSample = useApp((st) => st.setOpenSample);
   const [pv, setPv] = useState<SamplePlan | null>(null);
   const [tracks, setTracks] = useState<Tracks | null>(null);
   const [detail, setDetail] = useState<SourceDetail | null>(null);
@@ -126,7 +125,7 @@ export function NewSamplesSheet() {
       const first = r.ids[0];
       toast({
         text: t("newsamples.done", { n: r.created }),
-        action: first ? { label: t("sources.openInLibrary"), run: () => (setOpenSample(first), setPage("library")) } : undefined,
+        action: first ? { label: t("sources.openInLibrary"), run: () => void openSample(first) } : undefined,
       });
       close(null);
     } catch (e) {

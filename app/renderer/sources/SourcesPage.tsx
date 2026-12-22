@@ -1,3 +1,5 @@
+import { usePageChanges, usePageRead } from "../api/pageRead";
+import { openSource } from "../state/navigation";
 // 原片页（UI_PLAN §4）：左边按作品分组的原片列表（可收起），右边查看器（画面、台本、时间线、动作条）。
 // 界面状态（当前原片、展开的作品组、列表是否收起）记在 ui_state 里，重启恢复（规格 03 §3.1）。
 import { Clapperboard, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
@@ -81,7 +83,7 @@ export function SourcesPage() {
     void (async () => {
       const r = await reload();
       const ui = await call("ui.get", { page: "sources" });
-      if (typeof ui.current === "string" && r.some((x) => x.id === ui.current)) setCurrent(ui.current);
+      if (!useApp.getState().sourceJump && typeof ui.current === "string" && r.some((x) => x.id === ui.current)) setCurrent(ui.current);
       if (Array.isArray(ui.expanded)) setExpanded(ui.expanded as string[]);
       if (typeof ui.listHidden === "boolean") setListHidden(ui.listHidden);
       if (typeof ui.listSplit === "number") setListSplit(ui.listSplit);
@@ -151,7 +153,7 @@ export function SourcesPage() {
   }, [rows]);
 
   // 原片列表是本页的资料：别处改了（撤销、编辑）就刷新这一页
-  useCoreEvent("data.changed", (d) => {
+  usePageChanges("sources", (d) => {
     const c = d;
     if (c.source || c.work_folder) void reload();
   });
@@ -486,7 +488,7 @@ export function SourcesPage() {
             menu={sourceMenu}
             groupMenu={groupMenu}
             onDelete={setDeleteIds}
-            onJumpLine={(h) => setSourceJump({ sourceId: h.sourceId, a: h.start, b: h.end, zoom: false })}
+            onJumpLine={(h) => void openSource({ sourceId: h.sourceId, a: h.start, b: h.end, zoom: false })}
             onImportMany={setBatchImport}
           />
         }

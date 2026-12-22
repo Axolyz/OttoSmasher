@@ -1,3 +1,5 @@
+import { usePageChanges, usePageRead } from "../api/pageRead";
+import { openSample } from "../state/navigation";
 import { segmentsChanged, timelineChanged } from "../api/changes";
 import { usePosition, useNavigation } from "../state/navigation";
 import { AudioButton, type AudioFile } from "../components/AudioButton";
@@ -103,8 +105,6 @@ export function StageSpeech(props: {
   const requestSpeech = useApp((st) => st.requestSpeech);
   const requestFlatten = useApp((st) => st.requestFlatten);
   const requestSeparation = useApp((st) => st.requestSeparation);
-  const setOpenSample = useApp((st) => st.setOpenSample);
-  const setPage = useApp((st) => st.setPage);
   const [clipOpen, setClipOpen] = useState(false);
   // 命中右键「保存命中区…」打开的截取记为 hit（建采样的来源之一），保存后留在当前采样
   const [clipVia, setClipVia] = useState<"manual" | "hit">("manual");
@@ -145,14 +145,13 @@ export function StageSpeech(props: {
   const judgeOn = useApp((st) => st.stageJudgeLane);
   const setJudgeOn = useApp((st) => st.setStageJudgeLane);
 
-  const loadSpeech = () => void call("speech.sample", { id: smp.id }).then(setView, () => setView(null));
+  const loadSpeech = usePageRead("library", smp.id, () => call("speech.sample", { id: smp.id }), setView, () => setView(null));
   useEffect(() => {
     setView(null);
     setUnitSel(null);
     setCurve(null);
     setSel(null);
     setCursor(smp.start);
-    loadSpeech();
     let live = true;
     void call("assets.get", { id: smp.asset_id }).then(
       (next) => { if (live) setAsset(next); },
@@ -200,7 +199,7 @@ export function StageSpeech(props: {
   }, [asset, smp.id, view?.head?.runId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 读到的段、它们的分析、判定区间变了都要重读（段在别处改了也会影响这里）
-  useCoreEvent("data.changed", (d) => {
+  usePageChanges("library", (d) => {
     const c = d;
     if (c.asset || segmentsChanged(c, smp.source_id) || c.measure?.includes(smp.id) || timelineChanged(c, smp.id)) loadSpeech();
   });
@@ -659,7 +658,7 @@ export function StageSpeech(props: {
                   formatRange={(a, b) => `${seconds(a)}–${seconds(b)}`}
                   afterSave={
                     clipVia === "hit"
-                      ? (id, name) => toast({ text: t("clip.savedHit", { name }), action: { label: t("clip.open"), run: () => (setOpenSample(id), setPage("library")) } })
+                      ? (id, name) => toast({ text: t("clip.savedHit", { name }), action: { label: t("clip.open"), run: () => void openSample(id) } })
                       : undefined
                   }
                 />
@@ -678,7 +677,7 @@ export function StageSpeech(props: {
         }
         actionsTestId="stage-actions"
       />
-      <ReimportDialog req={reimport} onClose={() => setReimport(null)} onSaved={(id) => setOpenSample(id)} />
+      <ReimportDialog req={reimport} onClose={() => setReimport(null)} onSaved={(id) => void openSample(id)} />
       <section className={s.card} data-testid="speech-panel">
         <div className={s.waveHead}>
           <h3 className={s.cardTitle}>{t("speech.panel")}</h3>

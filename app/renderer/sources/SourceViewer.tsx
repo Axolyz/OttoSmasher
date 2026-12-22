@@ -1,3 +1,5 @@
+import { takeSource } from "../state/navigation";
+import { usePageChanges, usePageRead } from "../api/pageRead";
 import { segmentsChanged, timelineChanged } from "../api/changes";
 import { usePosition, navigate } from "../state/navigation";
 import { AudioButton, type AudioFile } from "../components/AudioButton";
@@ -145,7 +147,7 @@ export function SourceViewer(props: {
   const [derived, setDerived] = useState<Derived[]>([]);
   const [annNonce, setAnnNonce] = useState(0);
   const [phNonce, setPhNonce] = useState(0);
-  useCoreEvent("data.changed", (d) => {
+  usePageChanges("sources", (d) => {
     const c = d;
     if (c.translation?.includes(row.id) || c.setting?.some((k) => k.startsWith("subtitle.translation_")) || segmentsChanged(c, row.id) || c.sfx_hint || c.range_tag || c.oped || c.source?.includes(row.id) || timelineChanged(c)) setAnnNonce((n) => n + 1);
     if (c.measure) setPhNonce((n) => n + 1); // 语音分析结果、人工修正（属于原素材时间线，不一定有采样）
@@ -160,22 +162,12 @@ export function SourceViewer(props: {
   const phOffset = useRef(0);
   // 资料（分离完成等资产变化时刷新音源列表）。音源与偏移要在图层（layer）之前定下来：资产作用域的区段标签用到它们
   const [assetsNonce, setAssetsNonce] = useState(0);
-  useCoreEvent("data.changed", (d) => {
+  usePageChanges("sources", (d) => {
     if ((d as Record<string, string[]>).asset) setAssetsNonce((n) => n + 1);
   });
-  useEffect(() => {
-    let live = true;
-    void Promise.all([call("sources.get", { id: row.id }), call("assets.listForSource", { sourceId: row.id })]).then(
-      ([d, a]) => {
-        if (!live) return;
-        setDetail(d);
-        setAssets(a);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [row.id, row.version, assetsNonce]);
+  usePageRead("sources", jump && jump.sourceId !== row.id ? null : JSON.stringify([row.id, row.version, assetsNonce]),
+    () => Promise.all([takeSource(row.id), call("assets.listForSource", { sourceId: row.id })]),
+    ([detail, assets]) => { setDetail(detail); setAssets(assets); });
 
   const mainAsset = useMemo(
     () => assets.find((a) => a.origin === "stream" && a.stream_ordinal === row.default_audio_stream) ?? assets.find((a) => a.origin === "stream") ?? null,
@@ -187,31 +179,18 @@ export function SourceViewer(props: {
   // 原片秒 = 局部秒 + offset（只列未变速的资产）
   const offset = asset ? (asset.hangOffset ?? 0) : 0;
   phOffset.current = offset;
-  useEffect(() => {
-    if (!asset) return setAligned([]);
-    let live = true;
-    void call("speech.forAsset", { assetId: asset.id, start: 0, end: asset.duration }).then(
-      (r) => live && setAligned(r),
-      () => live && setAligned([]),
-    );
-    return () => {
-      live = false;
-    };
-  }, [asset?.id, annNonce, phNonce]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    let live = true;
-    void call("textLayer.list", { sourceId: row.id, assetId: asset?.id ?? null }).then((r) => {
-      if (!live) return;
-      setSegs(r.segments);
-      setHints(r.hints);
-      setRtags(r.tags);
-      setOpeds(r.opeds);
-      setDerived(r.derived);
-    });
-    return () => {
-      live = false;
-    };
-  }, [row.id, asset?.id, annNonce, phNonce]);
+  const timelineKey = JSON.stringify([row.id, asset?.id, annNonce, phNonce]);
+  usePageRead("sources", asset ? timelineKey : null,
+    () => call("speech.forAsset", { assetId: asset!.id, start: 0, end: asset!.duration }),
+    setAligned, () => setAligned([]));
+  useEffect(() => { if (!asset) setAligned([]); }, [asset]);
+  usePageRead("sources", timelineKey, () => call("textLayer.list", { sourceId: row.id, assetId: asset?.id ?? null }), r => {
+    setSegs(r.segments);
+    setHints(r.hints);
+    setRtags(r.tags);
+    setOpeds(r.opeds);
+    setDerived(r.derived);
+  });
 
   const layer = (id: LaneId): Layer => {
     if (id === "ph")

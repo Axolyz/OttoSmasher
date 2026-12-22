@@ -1,3 +1,4 @@
+import { openSample } from "../state/navigation";
 // 回导（规格 06 §6.7、16 S8；UI_PLAN §8 动作条「回导」；原型 reimportModal）：起点 = 当前选区起点，终点按文件时长（手选终点被忽略），
 // 超出资产边界不保存；文件复制进素材库、保持原格式；不补静音、不裁切、不变速；新采样性质默认未分类，名称预填它落到的那段的建议名（可改）。
 // 采样之间没有父子关系（所有者 2026-10-12）：回导成品与原选区上的采样互为相关采样（原素材时间交叠）。
@@ -25,8 +26,6 @@ const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 export function ReimportDialog(props: { req: ReimportRequest | null; onClose: () => void; onSaved?: (sampleId: string) => void }) {
   const toast = useApp((st) => st.toast);
-  const setOpenSample = useApp((st) => st.setOpenSample);
-  const setPage = useApp((st) => st.setPage);
   const req = props.req;
   const [path, setPath] = useState<string | null>(null);
   const [pv, setPv] = useState<ReimportPreview | null>(null);
@@ -61,8 +60,7 @@ export function ReimportDialog(props: { req: ReimportRequest | null; onClose: ()
       props.onClose();
       if (props.onSaved) props.onSaved(r.id);
       else {
-        setOpenSample(r.id);
-        setPage("library");
+        void openSample(r.id);
       }
     } catch (e) {
       setError(messageOf(e));

@@ -1,3 +1,4 @@
+import { openSample } from "../state/navigation";
 // 建一个采样（所有者 2026-10-09：建采样是一个动作——单条用这个锚定小面板（原「截取」），批量用整页表格；背后同一个 samples.plan，规则与产物完全相同）。
 // 来源：选区（截取 / 详情区里截取 / 命中保存）、文本层的一段、一条音效提示、分离声部。
 // 面板：标题 + 区间、音源（段 / 提示可选“默认轨”或“当前查看的轨”）；名称（按规则预填，可改）+ 性质（按来源预填，可改）+ 判定区间 + 保存。
@@ -41,8 +42,6 @@ export function ClipPanel(props: {
 }) {
   const tag = useApp(autoProjectTag);
   const toast = useApp((st) => st.toast);
-  const setPage = useApp((st) => st.setPage);
-  const setOpenSample = useApp((st) => st.setOpenSample);
   const [plan, setPlan] = useState<SamplePlan | null>(null);
   const [name, setName] = useState("");
   const [tags, setTags] = useState("");
@@ -104,8 +103,7 @@ export function ClipPanel(props: {
       if (props.afterSave) props.afterSave(id, name);
       else {
         toast({ text: t("clip.saved", { name }) });
-        setOpenSample(id);
-        setPage("library");
+        void openSample(id);
       }
     } catch (e) {
       setError(messageOf(e));

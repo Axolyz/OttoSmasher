@@ -1,3 +1,4 @@
+import { usePageChanges, usePageRead } from "../api/pageRead";
 // 舞台画面（UI_PLAN §3：默认 400×225，⤢ 放大到舞台全宽 16:9；点击 = 试听原声 / 停止；规格 12 §12.4）。
 // 有效画面：采样自己的绑定 > 原片的画面 > 原片自带的视频流；同步视频与循环动画由 preload 的静音画面播放器显示（跟着试听走，音频是主时钟）；
 // 图片直接显示；没有画面时写“此采样没有画面”并给「画面绑定…」。
@@ -24,7 +25,7 @@ export function StagePicture(props: { sampleId: string; wide: boolean; onWide: (
       live = false;
     };
   }, [props.sampleId, tick]);
-  useCoreEvent("data.changed", (d) => {
+  usePageChanges("library", (d) => {
     const c = d;
     if (c.sample?.includes(props.sampleId) || c.source) setTick((x) => x + 1);
   });

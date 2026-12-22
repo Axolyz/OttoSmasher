@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { navigate, useNavigation, type Position } from "./navigation";
+import { navigate, openSample, takeSample, useNavigation, type Position } from "./navigation";
 import { useApp } from "./store";
 
 const sample = (id: string): Position => ({ page: "library", id });
@@ -46,4 +46,14 @@ it("returns to the existing search page when the original result had no sample d
   await navigate("back");
   expect(useApp.getState().page).toBe("library");
   expect(useApp.getState().openSample).toBeNull();
+});
+
+it("hands a validated sample to its first reader and preserves history for an implicit open", async () => {
+  request.mockResolvedValue({ ok: true, r: { id: "x" } });
+  await openSample("x");
+  expect(await takeSample("x")).toEqual({ id: "x" });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(useNavigation.getState().back).toEqual([]);
+  await takeSample("x");
+  expect(request).toHaveBeenCalledTimes(2);
 });

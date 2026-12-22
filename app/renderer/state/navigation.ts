@@ -1,3 +1,4 @@
+import type { SampleRow, SourceDetail } from "../api/types";
 // DECISIONS §13. Only explicit jumps create history. Each viewer reports its live
 // position, so scrolling, selecting, editing and listening never grow the stacks.
 import { useLayoutEffect } from "react";
@@ -42,15 +43,31 @@ function append(stack: Entry[], from: Entry | undefined, to: Entry) {
   return [...stack.slice(-99), from];
 }
 
+// One-shot handover. Never share a validation result with another navigation.
+let sample: SampleRow | undefined;
+let source: SourceDetail | undefined;
+export function takeSample(id: string) {
+  const row = sample;
+  sample = undefined;
+  return row?.id === id ? row : call("samples.get", { id });
+}
+export function takeSource(id: string) {
+  const row = source;
+  source = undefined;
+  return row?.id === id ? row : call("sources.get", { id });
+}
+export function forgetDestination() { sample = source = undefined; }
+
 async function valid(to: Entry) {
   if ("pageOnly" in to) return true;
   try {
     if (to.page === "library") {
-      await call("samples.get", { id: to.id });
+      sample = await call("samples.get", { id: to.id });
     } else {
       const row = await call("sources.get", { id: to.sourceId });
       if (row.media_state === "released" && (to.assetId || to.b > to.a)) return false;
       if (to.assetId && (await call("assets.get", { id: to.assetId })).source_id !== to.sourceId) return false;
+      source = row;
     }
     return true;
   } catch (e) {
@@ -61,10 +78,17 @@ async function valid(to: Entry) {
 
 // Re-read the destination before moving. Missing history entries can be skipped,
 // but a failed direct jump must leave the current view and audio intact.
-export async function navigate(request: Position | Direction) {
+export function openSample(id: string) {
+  return navigate({ page: "library", id }, false);
+}
+export function openSource(jump: SourceJump) {
+  return navigate({ page: "sources", ...jump }, false);
+}
+export async function navigate(request: Position | Direction, record = true) {
   const history = useNavigation.getState();
   if (history.busy) return;
   const app = useApp.getState();
+  forgetDestination();
   const from = current();
   const direction = typeof request === "string" ? request : null;
   const candidates = typeof request === "string" ? [...history[request]] : [request];
@@ -74,10 +98,10 @@ export async function navigate(request: Position | Direction) {
     while (candidates.length) {
       const to = candidates.pop()!;
       if (!(await valid(to))) continue;
-      if (app.page !== useApp.getState().page) return;
+      if (app.page !== useApp.getState().page) return forgetDestination();
       const back = direction === "back" ? candidates : append(history.back, from, to);
       const forward = direction === "forward" ? candidates : direction === "back" ? append(history.forward, from, to) : [];
-      useNavigation.setState({ back, forward, sample: "id" in to ? to : null });
+      useNavigation.setState({ ...(record ? { back, forward } : {}), sample: "id" in to ? to : null });
       if ("id" in to) app.setOpenSample(to.id);
       if ("sourceId" in to) app.setSourceJump(to);
       app.setPage(to.page);
