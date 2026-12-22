@@ -12,6 +12,8 @@ test("台词相接时从下方把手单独拖短上一句", async () => {
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=2", wav]);
   const { app, page } = await launch();
   try {
+    // Keep the whole editor visible while dragging, including the save controls.
+    await page.setViewportSize({ width: 1536, height: 864 });
     const sourceId = await page.evaluate(async (path) => {
       const req = window.otto.core.request;
       const result = await req<Array<{ sourceId: string }>>("sources.add", { paths: [path] });
@@ -29,6 +31,8 @@ test("台词相接时从下方把手单独拖短上一句", async () => {
     const timeline = page.getByTestId("source-viewer").getByTestId("timeline");
     await expect(timeline).toHaveAttribute("data-peaks", "ready");
     await page.getByTestId("edit-bounds").click();
+    await expect(page.getByTestId("edit-save")).toBeVisible();
+    await timeline.scrollIntoViewIfNeeded();
     const [start, end] = (await timeline.getAttribute("data-view"))!.split(",").map(Number);
     const box = (await timeline.boundingBox())!;
     const x = (t: number) => box.x + (t - start!) / (end! - start!) * box.width;

@@ -40,6 +40,7 @@ test("台词搜索：台本里跳转、全部原素材里搜、没导入的提�
   await page.getByTestId("source-group").first().click();
   await page.getByTestId("source-row").filter({ hasText: "01" }).click();
   const search = page.getByTestId("transcript-search");
+  await expect(search).toBeVisible();
   await page.keyboard.press("ControlOrMeta+Shift+f");
   await expect(search).toBeFocused();
   await search.fill("天気");

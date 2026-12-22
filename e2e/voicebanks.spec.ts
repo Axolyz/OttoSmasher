@@ -132,6 +132,8 @@ test("采样音高在波形右上角固定，切换音名和无声帧不挤动�
     const timeline = page.getByTestId("stage-wave").getByTestId("timeline");
     const pitch = timeline.getByTestId("pitch-readout");
     await expect(pitch).toContainText("A3");
+    // Playwright scrolls a clipped waveform before clicking it on short displays.
+    await timeline.scrollIntoViewIfNeeded();
     const frame = (await timeline.boundingBox())!;
     const box = (await pitch.boundingBox())!;
     expect(frame.x + frame.width - box.x - box.width).toBeLessThan(10);
