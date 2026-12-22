@@ -24,7 +24,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.12.19"
+      - run: tools/uv sync --locked
+      - name: 复用原生库、许可和随包源码
+        id: native
+        uses: actions/cache@v5
+        with:
+          key: &native-key win2025-x64-native-v1-${{ hashFiles('.python-version', 'tools/third_party.json', 'tools/build_media.*', 'tools/build_domino.py', 'core/native/**', '.github/workflows/windows.yml') }}
+          path: &native-path |
+            third_party/native/win32-x64
+            third_party/media-build/sdk/runtime-notices
+            third_party/media-build/*/LICENSE*
+            third_party/media-build/*/COPYING*
+            third_party/media-build/*/AUTHORS.rst
+            third_party/media-src/ffmpeg-*.tar.xz
+            third_party/media-src/lame-*.tar.gz
+      - name: 获取原生库源码
+        if: steps.native.outputs.cache-hit != 'true'
+        run: .venv/Scripts/python.exe tools/fetch_third_party.py --only media-src pydomino-src
+      - uses: msys2/setup-msys2@v2
+        if: steps.native.outputs.cache-hit != 'true'
+        with:
+          msystem: UCRT64
+          install: make diffutils tar xz mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
+      - name: 构建 LGPL FFmpeg 和 OpenH264
+        if: steps.native.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: bash tools/build_media.sh
+      - name: 编译 PyAV 和 Signalsmith
+        if: steps.native.outputs.cache-hit != 'true'
+        run: tools/uv run --with setuptools --with 'cython>=3.3,<4' python tools/build_media.py
+      - name: pydomino 扩展
+        if: steps.native.outputs.cache-hit != 'true'
+        run: tools/uv run --with setuptools python tools/build_domino.py
+      - name: 验证原生媒体库
+        run: .venv/Scripts/python.exe -m pytest core/tests/unit/test_native_media.py
+
   core:
+    needs: native
     if: ${{ !inputs.spec }}
     runs-on: windows-2025
     timeout-minutes: 45
@@ -39,18 +86,13 @@ jobs:
       - name: Python 环境
         run: tools/uv sync --locked
       - name: 第三方文件
-        run: .venv/Scripts/python.exe tools/fetch_third_party.py
-      - uses: msys2/setup-msys2@v2
+        run: .venv/Scripts/python.exe tools/fetch_third_party.py --exclude media-src
+      - name: 载入本次验证过的原生库
+        uses: actions/cache/restore@v5
         with:
-          msystem: UCRT64
-          install: make diffutils tar xz mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
-      - name: 构建 LGPL FFmpeg 和 OpenH264
-        shell: msys2 {0}
-        run: bash tools/build_media.sh
-      - name: 编译 PyAV 和 Signalsmith
-        run: tools/uv run --with setuptools --with 'cython>=3.3,<4' python tools/build_media.py
-      - name: pydomino 扩展
-        run: tools/uv run --with setuptools python tools/build_domino.py
+          key: *native-key
+          path: *native-path
+          fail-on-cache-miss: true
       - name: 媒体工具加入 PATH
         run: |
           # GITHUB_PATH 要 Windows 格式的路径（bash 的 /d/a/... 原生程序不认）
@@ -78,6 +120,7 @@ jobs:
           retention-days: 14
 
   app:
+    needs: native
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -94,18 +137,13 @@ jobs:
       - name: Python 环境
         run: tools/uv sync --locked
       - name: 第三方文件
-        run: .venv/Scripts/python.exe tools/fetch_third_party.py
-      - uses: msys2/setup-msys2@v2
+        run: .venv/Scripts/python.exe tools/fetch_third_party.py --exclude media-src
+      - name: 载入本次验证过的原生库
+        uses: actions/cache/restore@v5
         with:
-          msystem: UCRT64
-          install: make diffutils tar xz mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
-      - name: 构建 LGPL FFmpeg 和 OpenH264
-        shell: msys2 {0}
-        run: bash tools/build_media.sh
-      - name: 编译 PyAV 和 Signalsmith
-        run: tools/uv run --with setuptools --with 'cython>=3.3,<4' python tools/build_media.py
-      - name: pydomino 扩展
-        run: tools/uv run --with setuptools python tools/build_domino.py
+          key: *native-key
+          path: *native-path
+          fail-on-cache-miss: true
       - name: 媒体工具加入 PATH
         run: |
           cygpath -w "$PWD/third_party/media-tools/ffmpeg/bin" >> "$GITHUB_PATH"
@@ -150,6 +188,7 @@ jobs:
           retention-days: 14
 
   package:
+    needs: native
     if: ${{ !inputs.spec }}
     runs-on: windows-2025
     timeout-minutes: 60
@@ -167,18 +206,13 @@ jobs:
       - name: Python 环境
         run: tools/uv sync --locked
       - name: 第三方文件
-        run: .venv/Scripts/python.exe tools/fetch_third_party.py
-      - uses: msys2/setup-msys2@v2
+        run: .venv/Scripts/python.exe tools/fetch_third_party.py --exclude media-src
+      - name: 载入本次验证过的原生库
+        uses: actions/cache/restore@v5
         with:
-          msystem: UCRT64
-          install: make diffutils tar xz mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
-      - name: 构建 LGPL FFmpeg 和 OpenH264
-        shell: msys2 {0}
-        run: bash tools/build_media.sh
-      - name: 编译 PyAV 和 Signalsmith
-        run: tools/uv run --with setuptools --with 'cython>=3.3,<4' python tools/build_media.py
-      - name: pydomino 扩展
-        run: tools/uv run --with setuptools python tools/build_domino.py
+          key: *native-key
+          path: *native-path
+          fail-on-cache-miss: true
       - name: 媒体工具加入 PATH
         run: cygpath -w "$PWD/third_party/media-tools/ffmpeg/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@v5

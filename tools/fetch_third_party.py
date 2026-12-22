@@ -114,11 +114,12 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--exclude", nargs="+", default=[])
     args = ap.parse_args()
     manifest = json.loads((ROOT / "tools" / "third_party.json").read_text(encoding="utf-8"))
     plat = this_platform()
     for item in manifest["items"]:
-        if args.only and item["id"] not in args.only:
+        if item["id"] in args.exclude or (args.only and item["id"] not in args.only):
             continue
         if "*" not in item["platforms"] and plat not in item["platforms"]:
             continue

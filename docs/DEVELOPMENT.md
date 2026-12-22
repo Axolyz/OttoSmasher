@@ -121,6 +121,8 @@ GitHub 已于 2026-11-02 停用 macOS 14 runner，现用 macOS 15。打包仍检
 
 **版本固定**：Python 版本写在 `.python-version`；工作流里的 uv 版本写在 `setup-uv` 的 `version`，因为同一个 Python 版本在不同 uv 下可能下载到不同的构建；其他 Python 依赖由 `uv.lock` 固定。升级 Python 时这几处一起改，并确认本机 uv 也能下载到这个版本。
 
+Windows 的 native 任务在缓存缺失时编译一次，经原生媒体测试后缓存平台模块、许可和随包源码。core、app 和 package 必须读取相同缓存。缓存键包括 Python 版本、第三方清单、原生源码、构建脚本和工作流。仅升版可复用 main 的缓存。若缓存被清理，重跑整个工作流。普通推送不上传到 Release，版本标签触发两端构建并更新草稿。
+
 **媒体库**。修改源码版本时更新 tools/third_party.json 的固定地址和 SHA，换版本用干净的 third_party/media-build 目录。两端按上面的两步从源码编译，产物和 _domino 放在同一平台目录。不要安装 PyPI 的 av 二进制替代。运行 tools/uv run pytest core/tests/unit/test_native_media.py 核对许可、帧数、声道及无外部程序时的往返。打包前核对 licenses/media-sources/、上游声明和 ROADMAP L93，另做替换兼容动态库的验收。
 
 Windows 还要在所有者的电脑上过一遍真实素材、DirectML、PyMSS Studio、声音和 REAPER（大版本时）；真实素材不放云端（AGENTS §5）。
