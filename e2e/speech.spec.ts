@@ -70,8 +70,9 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await expect(page.getByTestId("speech-results")).toBeHidden();
   // 列表里的分析状态：任务完成后已有的行就地更新，不用点「刷新浏览列表」（所有者 2026-11-05）
   // 合成正弦上模型把发音放在字幕之前，采样多留了 200 ms，保证能读到实际发音。
-  await expect(rows.filter({ hasText: "ああ" }).getByTestId("row-analysis")).toHaveText(/^(手动截取 · 已分析( ◐)?|\d+ 块( · .*)?)$/); // 索引建好后显示节奏字形 + 音块数
-  await expect(rows.filter({ hasText: "おと" }).getByTestId("row-analysis")).toHaveText("手动截取 · 分析失败");
+  // 正常分析不再显示文字，索引完成后同一行还可能有节奏图形。
+  await expect(rows.filter({ hasText: "ああ" }).getByTestId("row-analysis")).toHaveAttribute("data-analysis", /^(ok|partial)$/);
+  await expect(rows.filter({ hasText: "おと" }).getByTestId("row-analysis")).toContainText("分析失败");
 
   await page.getByTestId("batch-actions").click();
   await page.getByRole("menuitem", { name: "语音分析所选 3 项…" }).click();
@@ -189,5 +190,6 @@ test("语音分析：确认框、任务、结果表、再发起", async () => {
   await versions.getByTestId("phoneme-use").click();
   await conflict.getByTestId("confirm-ok").click();
   await expect(versions.getByTestId("phoneme-archive")).toHaveCount(2);
+  await expect(page.getByTestId("speech-conflict")).toContainText("音素重叠，无法卡拍");
   await app.close();
 });

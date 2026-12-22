@@ -18,8 +18,6 @@ export function WaveCard(props: {
   headExtra?: ReactNode;
   /** 「频谱」之后（原素材页：采样 n、说明） */
   headTail?: ReactNode;
-  /** 标题栏里固定位置的读数（播放指针处的音高） */
-  readout?: ReactNode;
   fitLabel: string;
   fitTip?: string;
   onFit: () => void;
@@ -63,7 +61,6 @@ export function WaveCard(props: {
     >
       <div className={s.head}>
         {props.title}
-        {props.readout}
         <span className={s.grow} />
         {props.headExtra}
         <Button size="sm" variant="flat" onPress={props.onFit} title={props.fitTip}>

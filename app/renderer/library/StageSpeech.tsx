@@ -4,7 +4,7 @@ import { audioFile } from "../state/audition";
 // - 波形卡：“声音：绑定资产名”（只显示，不能切换，Q7）；图层栏选一个覆盖层（音素 / mora / 无），其他图层用车道；金色 F0 线；
 // - 语音面板：音素按 mora 分组（假名在上、音素在下）、分析状态、「语音分析…」；没读到段时「提供台词并分析」（= 在判定区间上加一段）。
 // - 采样不拥有分析，只读取（所有者 2026-10-09）：读与判定区间正长度交叠的所有文本段在这条轨上的分析；只读到一部分的音素标 ◐；
-//   某段没有可用分析（没分析过 / 改过待重新分析）→ 不可用并写明哪段；两段音素重叠 → 不可用 + 原因（第 X 段与第 Y 段在 a–b 秒重叠），用户自己缩判定区间。
+//   某段没有可用分析（没分析过 / 改过待重新分析）→ 不可用并写明哪段；两段音素重叠 → 无法卡拍 + 原因（第 X 段与第 Y 段在 a–b 秒重叠），用户自己缩判定区间。
 //   判定区间可见可改（这里的时间框 + 波形上的带子；必须在采样范围内）。修音素时间、切换版本、编辑文本都作用于所选的那一段，
 //   所有读这段的采样和原片页音素层同时生效（P13：面板上写明）。「添加台词…」= 在文本层加一段（与已有段重叠时选替换 / 切开 / 取消）。
 // 时间：这里的时间轴是采样绑定资产的局部秒（测量里的音素时间也是资产局部秒）。
@@ -138,7 +138,8 @@ export function StageSpeech(props: {
   };
   const lastPh = useRef<number | null>(null);
   const wasPlaying = useRef(false);
-  const [mode, setMode] = useState<"play" | "sel" | "loop" | null>(null);
+  // List and dock playback share the ordinary play button. Only selection and loop opt out.
+  const [mode, setMode] = useState<"play" | "sel" | "loop">("play");
   const card = useRef<HTMLElement>(null);
   const judgeOn = useApp((st) => st.stageJudgeLane);
   const setJudgeOn = useApp((st) => st.setStageJudgeLane);
@@ -383,7 +384,7 @@ export function StageSpeech(props: {
     if (last != null) setCursor(clampT(last));
     if (!props.playing) {
       lastPh.current = null;
-      setMode(null);
+      setMode("play");
     }
     wasPlaying.current = props.playing;
   }, [props.playing]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -469,7 +470,7 @@ export function StageSpeech(props: {
   const inSel = (a: number, b: number) => sel !== null && (a + b) / 2 >= sel.a - 1e-6 && (a + b) / 2 <= sel.b + 1e-6;
   const pickRange = (a: number, b: number, extend: boolean) => setSel(extend && sel ? { a: Math.min(sel.a, a), b: Math.max(sel.b, b) } : { a, b });
 
-  // 音高（所有者 2026-10-13）：拉平成品的目标音（虚线 + 偏差）；标题栏固定位置的读数 = 播放指针 / 光标处的音高（播放时每 0.1 秒更新）
+  // 音高（所有者 2026-10-13）：拉平成品的目标音（虚线 + 偏差）；波形右上角的读数 = 播放指针 / 光标处的音高（播放时每 0.1 秒更新）
   const pitchTarget = asset?.origin === "flatten" ? ((asset.production?.target as { midi?: number } | undefined)?.midi ?? null) : null;
   const [readAt, setReadAt] = useState(cursor);
   useEffect(() => {
@@ -488,14 +489,17 @@ export function StageSpeech(props: {
     return c.length ? Math.round(c[Math.min(c.length - 1, Math.floor(c.length * 0.9))]!) : null;
   }, [curve, pitchTarget]);
   const nowPitch = f0At(readAt);
+  const pitch = nowPitch == null ? null : readPitch(nowPitch);
   const pitchReadout = curve ? (
-    <span className={s.pitchReadout} data-testid="pitch-readout">
-      {nowPitch == null ? t("pitch.none") : (() => {
-        const r = readPitch(nowPitch);
-        return t("pitch.readout", { note: r.name, cents: `${r.cents > 0 ? "+" : r.cents < 0 ? "\u2212" : "\u00b1"}${Math.abs(r.cents)}` });
-      })()}
-      {pitchTarget != null && deviation != null ? <span className={s.mutedText}>{t("pitch.deviation", { note: noteName(Math.round(pitchTarget)), n: deviation })}</span> : null}
-    </span>
+    <div className={s.pitchReadout} data-testid="pitch-readout">
+      <span>{t("pitch.label")}</span>
+      <span className={s.pitchNote}>{pitch?.name ?? "—"}</span>
+      <span className={s.pitchCents}>{pitch && `${pitch.cents > 0 ? "+" : pitch.cents < 0 ? "−" : "±"}${Math.abs(pitch.cents)}`}</span>
+      <span style={{ visibility: pitch ? "visible" : "hidden" }}>{t("pitch.cents")}</span>
+      {pitchTarget != null && deviation != null && (
+        <span className={s.pitchTarget}>{t("pitch.deviation", { note: noteName(Math.round(pitchTarget)), n: deviation })}</span>
+      )}
+    </div>
   ) : null;
 
   return (
@@ -506,10 +510,9 @@ export function StageSpeech(props: {
         cardRef={card}
         focusable
         onKeyDown={onWaveKey}
-        data={{ cursor: cursor.toFixed(3), mode: props.playing ? (mode ?? "play") : undefined }}
+        data={{ cursor: cursor.toFixed(3), mode: props.playing ? mode : undefined }}
         ariaLabel={t("speech.sound", { name: assetLabel(asset) })}
         title={<WaveTitle>{t("speech.sound", { name: assetLabel(asset) })}</WaveTitle>}
-        readout={pitchReadout}
         fitLabel={t("speech.fit")}
         onFit={() => tl.current?.zoomTo(smp.start, smp.end)}
         onZoomSel={() => sel && tl.current?.zoomTo(sel.a, sel.b)}
@@ -581,7 +584,8 @@ export function StageSpeech(props: {
                   lanes={lanes}
                   onLaneDoubleClick={(id) => !editing && setLayer(id as LayerId)}
                   curve={curve}
-              pitchTarget={pitchTarget}
+                  pitchTarget={pitchTarget}
+                  readout={pitchReadout}
                   editing={editing}
                   editFocus={editFocus}
                   onEditBands={setEditBands}

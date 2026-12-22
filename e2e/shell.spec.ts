@@ -5,6 +5,22 @@ import { launch } from "./helpers";
 
 test("四页常驻、设置走编辑通道且可撤销、任务可取消与重试", async () => {
   const { app, page } = await launch();
+  const logo = page.getByTestId("nav-logo");
+  const icon = logo.locator("img");
+  const animated = logo.locator("svg");
+  await expect(icon).toBeVisible();
+  const box = await logo.boundingBox();
+  await logo.click();
+  await expect(animated).toBeVisible();
+  const mask = animated.locator("mask").first();
+  const firstId = await mask.getAttribute("id");
+  await logo.click();
+  await expect(mask).toHaveAttribute("id", firstId!);
+  await expect(animated.locator("polygon[opacity]").first()).toHaveAttribute("opacity", "1");
+  await logo.screenshot({ path: ".cache/playwright-results/logo-motion.png" });
+  await expect(icon).toBeVisible();
+  expect(await logo.boundingBox()).toEqual(box);
+  await expect(page.getByTestId("page-library")).toBeVisible();
   // 四页常驻：切页只隐藏
   await page.getByTestId("nav-sources").click();
   await expect(page.getByTestId("page-sources")).toBeVisible();

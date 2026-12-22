@@ -26,10 +26,10 @@ type Tab = "saved" | "candidates" | "excluded";
 type Choice = { id: string; take: VoiceLibraryTake } | { id: string; raw: VoiceLibraryRaw; jobId: string };
 type Edit = Omit<VoiceLibraryEdit, "roleId" | "key" | "version">;
 
-export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, settings, changeFilters, legend, suggestions, listRatio, resizeList }: {
+export function VoiceCell({ autoListen, setAutoListen, role, cell, retired, refresh, settings, changeFilters, legend, suggestions, listRatio, resizeList }: {
   suggestions?: number; listRatio: number; resizeList: (ratio: number) => void;
   autoListen: boolean; setAutoListen: (value: boolean) => void;
-  legend: ReactNode; role: VoiceLibraryRole; cell: string; refresh: () => void;
+  legend: ReactNode; role: VoiceLibraryRole; cell: string; retired: boolean; refresh: () => void;
   settings: CandidateSettings; changeFilters: (value: CandidateSettings) => void;
 }) {
   const drags = useVoiceDrag();
@@ -229,7 +229,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
       </div>
       {legend}
       <div className={s.actions}>
-        {cell.includes(">") && <Button size="sm" onPress={() => void edit({ op: "list", listed: !entry.listed })} isDisabled={disabled}>
+        {!retired && cell.includes(">") && <Button size="sm" onPress={() => void edit({ op: "list", listed: !entry.listed })} isDisabled={disabled}>
           {t(entry.listed ? "voices.unlist" : "voices.watch")}
         </Button>}
         <Button size="sm" icon={<Plus />} data-testid="voice-library-manual" isDisabled={disabled} onPress={() => setEditor(editor === "manual" ? null : "manual")}>{t("voices.manual")}</Button>

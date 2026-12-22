@@ -1,6 +1,11 @@
 .app { display: grid; grid-template-columns: 68px minmax(0, 1fr); height: 100vh; }
 .rail { background: var(--rail); border-right: 1px solid var(--line2); display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 4px; }
-.logo { width: 34px; height: 34px; border-radius: 9px; margin-bottom: 14px; display: block; }
+.logo { flex: none; margin-bottom: 14px; }
+.logo > button, .logo > button[data-hovered], .logo > button[data-pressed] {
+  width: 34px; height: 34px; padding: 0; border: none; border-radius: 9px; overflow: hidden;
+  background: linear-gradient(135deg, #197bf2 50%, #1263cf 50%); transform: none;
+}
+.logo img { width: 100%; height: 100%; }
 .ri { width: 56px; padding: 7px 0 5px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--muted); font-size: 10.5px; position: relative; border: none; background: transparent; cursor: default; outline: none; }
 .ri svg { width: 20px; height: 20px; stroke-width: 1.6; }
 .ri[data-hovered] { color: var(--text); background: var(--s2); }

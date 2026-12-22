@@ -40,6 +40,7 @@
 .transcriptHead { color: var(--sub); font-weight: 600; }
 .timeline { position: relative; height: 150px; margin: 0 10px; border: 1px solid var(--line2); border-radius: var(--r-md); background: var(--bg); overflow: hidden; touch-action: none; cursor: text; user-select: none; }
 .tlCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tlReadout { position: absolute; right: 5px; pointer-events: none; }
 .tlStatus { position: absolute; inset: 20px 0 18px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: var(--fs-sm); pointer-events: none; }
 .groupLabel { color: var(--muted); font-size: var(--fs-sm); padding: 0 6px 0 8px; }
 .arrow { color: var(--muted); }

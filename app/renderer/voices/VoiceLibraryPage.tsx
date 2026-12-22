@@ -148,7 +148,19 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   const [filters, setFilters] = useState<Record<string, CandidateSettings>>({});
   const next = useGeneration();
   const [transitionVowel = "i", transitionTarget = "k"] = transition.split(">");
-  const key = view === "pronunciations" ? pronunciation : transition;
+  // Read gaps from the grid so custom keys and restored selections follow the same rules.
+  const gaps = new Set<string>();
+  if (overview) {
+    const { rows, extendedRows, vowels } = overview.grid;
+    for (const row of [...rows, ...extendedRows]) row.cells.forEach((cell, i) => {
+      if (cell === null) gaps.add((row.head + vowels[i]).replaceAll(".", ""));
+    });
+  }
+  const removed = (sound: string) => gaps.has(sound.replaceAll(".", "").toLowerCase());
+  const selected = view === "pronunciations" ? pronunciation : transition;
+  const legacy = removed(view === "pronunciations" ? pronunciation : transitionTarget);
+  const saved = legacy && overview?.entries.some((e) => e.key === selected && (e.raw || e.assembled));
+  const key = legacy && !saved ? (view === "pronunciations" ? "a" : transitionVowel + ">k") : selected;
   const role = overview?.role;
   const rolePage = `voiceLibrary.${id}`;
   const drags = useVoiceDrags(rolePage);
@@ -226,8 +238,9 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   };
   if (!overview || !role || !restore) return <Button variant="flat" onPress={close}>{t("voices.back")}</Button>;
   const selectCell = view === "pronunciations" ? setPronunciation : setTransition;
+  const canAdd = (v: string) => phoneKey.test(v.trim()) && !removed(v.trim());
   const listed = (v: string) => {
-    if (!phoneKey.test(v.trim())) return;
+    if (!canAdd(v)) return;
     const cell = view === "pronunciations" ? v.trim() : `${transitionVowel}>${v.trim()}`;
     void call("voiceLibrary.entry", { roleId: id, key: cell }).then((entry) =>
       call("voiceLibrary.edit", { roleId: id, key: cell, version: entry.version, op: "list" })).then(() => {
@@ -284,7 +297,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
           <div className={s.actions}>
             <TextField value={add} onChange={setAdd} onSubmit={() => listed(add)} autoFocus
               label={t(prefix ? "voices.addTarget" : "voices.custom")} placeholder="ts.a" testId="voice-library-custom" />
-            <Button variant="primary" size="sm" isDisabled={role.archived || !phoneKey.test(add.trim())} onPress={() => listed(add)} data-testid="voice-library-add-key">{t("voices.add")}</Button>
+            <Button variant="primary" size="sm" isDisabled={role.archived || !canAdd(add)} onPress={() => listed(add)} data-testid="voice-library-add-key">{t("voices.add")}</Button>
           </div>
         </AnchoredPanel>
       </div>
@@ -328,7 +341,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
         min={compact ? 0 : 155 / height} max={compact ? 0 : Math.min(0.5, 285 / height, 1 - 310 / height)}
         label={t("voices.resizeGrid")} testId="voice-grid-split" leftHidden={folded || compact}
         left={matrix}
-        right={<VoiceCell autoListen={autoListen} setAutoListen={setAutoListen} key={key} role={role} cell={key}
+        right={<VoiceCell autoListen={autoListen} setAutoListen={setAutoListen} key={key} role={role} cell={key} retired={!!saved}
           suggestions={overview.entries.find((item) => item.key === key)?.suggestions}
           listRatio={listRatio} resizeList={(v) => resize("listRatio", v)}
           refresh={refresh} settings={settings} changeFilters={changeFilters}

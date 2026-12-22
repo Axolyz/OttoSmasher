@@ -3,7 +3,7 @@ import { AudioLines, Clapperboard, Settings, SquareStack, UsersRound, Wrench } f
 import type { ReactNode } from "react";
 import { Button as RacButton } from "react-aria-components";
 import { t } from "../i18n";
-import logo from "../assets/logo-136.png";
+import { RailLogo } from "./RailLogo";
 import { type Page, useApp } from "../state/store";
 import s from "./Shell.module.css";
 
@@ -30,7 +30,7 @@ export function Rail(props: { activeJobs: number }) {
   };
   return (
     <nav className={s.rail}>
-      <img className={s.logo} src={logo} alt="" aria-hidden draggable={false} />
+      <RailLogo />
       <Item testId="nav-library" on={page === "library"} icon={<SquareStack />} label={t("nav.library")} onPress={go("library")} />
       <Item testId="nav-sources" on={page === "sources"} icon={<Clapperboard />} label={t("nav.sources")} onPress={go("sources")} />
       {(hello?.dev || hello?.hasCorpusProjects) && <Item testId="nav-tools" on={page === "tools"} icon={<Wrench />} label={t(hello.dev ? "nav.tools" : "nav.legacy")} onPress={go("tools")} />}

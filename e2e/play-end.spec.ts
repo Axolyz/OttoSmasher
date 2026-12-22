@@ -33,6 +33,13 @@ test("采样列表：播完、改 BPM、切换试听和手动停止都复位", a
     }
 
     const dock = page.getByTestId("dock-now");
+    await page.getByTestId("sample-row").filter({ hasText: "长A" }).click();
+    const play = page.getByTestId("stage-play");
+    await button("长A").click();
+    await expect(play).toHaveText("停止");
+    await play.click();
+    await expect(button("长A")).not.toHaveAttribute("data-playing", "true");
+    await expect(play).toHaveText("播放");
     await button("长A").click();
     await expect(dock).toContainText("长A");
     await expect(button("长A")).toHaveAttribute("data-playing", "true");
@@ -48,6 +55,7 @@ test("采样列表：播完、改 BPM、切换试听和手动停止都复位", a
     await expect(dock).toContainText("长A");
     await button("长B").click();
     await expect(dock).toContainText("长B");
+    await expect(play).toHaveText("播放");
     await expect(button("长A")).not.toHaveAttribute("data-playing", "true");
     await expect(button("长B")).toHaveAttribute("data-playing", "true");
     await page.getByTestId("dock-stop").click();

@@ -14,10 +14,19 @@ PALATALS = {f"{c}y": (c, "y") for c in ("k", "g", "n", "h", "b", "p", "m", "r")}
 PAUSE = {"pau", "sil", "sp", "br", "breath", "spn", "ap", "asp", ""}
 
 
+# DECISIONS §13. Keep old keys readable, including their transition forms.
+_REMOVED = {"yi", "wu", *(c + "i" for c in PALATALS)}
+
+
+def removed_target(key: str) -> bool:
+    target = key.rpartition(">")[2]
+    return target.lower().replace(".", "") in _REMOVED
+
+
 def grid(custom=()) -> dict:
-    """The rows are consonant sounds and clusters, with all five vowel combinations."""
+    """The rows are consonant sounds and clusters, with gaps at removed combinations."""
     def row(c):
-        return {"head": c, "cells": [f"{c}.{v}" for v in VOWELS]}
+        return {"head": c, "cells": [None if removed_target(f"{c}.{v}") else f"{c}.{v}" for v in VOWELS]}
 
     extra_rows = list(EXTENDED)
     special = list(SPECIAL)
@@ -35,7 +44,7 @@ def grid(custom=()) -> dict:
 
 def all_pronunciations() -> list[str]:
     layout = grid()
-    return [*VOWELS, *(p for row in [*layout["rows"], *layout["extendedRows"]] for p in [row["head"], *row["cells"]]), "N"]
+    return [*VOWELS, *(p for row in [*layout["rows"], *layout["extendedRows"]] for p in [row["head"], *row["cells"]] if p), "N"]
 
 
 def normalize(phone: str) -> tuple[str, ...]:

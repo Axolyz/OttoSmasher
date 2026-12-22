@@ -1685,7 +1685,7 @@ function RowExtra(props: { r: SampleRow; g: SampleGlyph | undefined }) {
 function RowGlyph({ r, g }: { r: SampleRow; g: SampleGlyph }) {
   if (g.blocks)
     return (
-      <span className={s.extra} data-analysis={r.analysis} data-testid="row-analysis">
+      <span className={s.extra}>
         <span className={s.extraGlyph} data-nature={r.nature}>
           <RhythmGlyph blocks={g.blocks} label={t("library.blocks", { n: g.blocks.length })} />
         </span>

@@ -3,7 +3,7 @@
 // - 手势：单击移动播放头；拖动（>3 px）新建选区，拖两端调整，不能整体拖动；双击从此处播放；
 //   滚轮以指针为中心缩放，Shift+滚轮平移；总览条点击/拖动跳到该处。
 // - 两层画布：波形与刻度（视口或峰值变化时重画）、选区与播放头（每帧）。
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { type ReactNode, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
 import { beginDragOut } from "../dragout";
 import { clock } from "../format";
@@ -207,6 +207,7 @@ export const Timeline = forwardRef<
     spectrum?: "log" | "linear" | "mel" | null;
     /** 目标音（MIDI；拉平成品）：音高线上画一条虚线 */
     pitchTarget?: number | null;
+    readout?: ReactNode;
     /** 覆盖层标签最多显示几行；不给 = 设置 general.label_max_lines（默认 3）。车道上的标签只排一行（避让 + 截短） */
     labelMaxLines?: number;
     /** 可视范围（默认 [0, duration]）：缩放、平移、总览条、选区都只在这里面（详情区 = 采样范围 + 余量，所有者 2026-10-12） */
@@ -1025,6 +1026,7 @@ export const Timeline = forwardRef<
     >
       <canvas ref={base} className={s.tlCanvas} />
       <canvas ref={over} className={s.tlCanvas} />
+      {props.readout && <div className={s.tlReadout} style={{ top: waveTop + 4 }}>{props.readout}</div>}
       {status !== "ok" ? (
         <div className={s.tlStatus} data-testid="timeline-status">
           {status === "pending" ? t("sources.timeline.pending") : status}

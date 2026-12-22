@@ -52,14 +52,24 @@ try:
            "sustain": [2.3], "char": ["character:Speaker 1"]}}
     core.conn.execute("INSERT INTO speech_index(sample_id,input_key,status,data,built_at) VALUES (?,?,'ok',?,?)",
                       (item, key, msgspec.msgpack.encode(row), now_iso()))
-    if many:
+    if "legacy-cell" in sys.argv:
+        role = core.voice_library.create({"name": "Saved"})
+        core.voice_library.edit(dict(roleId=role["id"], key="y.i", version=0, op="add",
+                                     manual=dict(assetId=core.aid, sourceVersion=1, start=1., end=1.5)))
+    if many or "pitch" in sys.argv:
         from ottosmasher.models import f0store
-        _, identity = core.speech.f0_identity(core.aid, 0., 55.)
-        frames = np.tile(np.array([220., .9, .01], np.float32), (f0store.total_frames(55.), 1))
-        frames[430:460, 2] = .001
+        duration = 55. if many else 4.
+        _, identity = core.speech.f0_identity(core.aid, 0., duration)
+        frames = np.tile(np.array([220., .9, .01], np.float32), (f0store.total_frames(duration), 1))
+        if many:
+            frames[430:460, 2] = .001
+        else:
+            frames[140:180, 0] = 440 * 2 ** ((66.03 - 69) / 12)
+            frames[180:220, 1] = 0.
         chunk = workspace / "fixture.npy"
         np.save(chunk, frames)
         f0store.adopt_chunk(core.ws.f0, core.aid, identity, 0, chunk, {})
+    if many:
         for i in range(126):
             start = 4.0 + i * 0.68 if i < 46 else 36.0 + (i - 46) * .22
             end = start + (0.65 if i < 46 else 0.2)
@@ -68,7 +78,7 @@ try:
             # Use whole 10 ms frames so sustain rounding cannot tie adjacent rows.
             add_analysis(core, start, end, [{"label": "i", "start": start, "end": start + max(.11, .6 - i * .010)}], segment_id=segment)
             core.samples.create(core.aid, start, end, name=title, nature="speech")
-    elif len(sys.argv) > 2:
+    elif "short-vowel" in sys.argv:
         start, onset, end = 3.55, 3.62, 3.95
         segment = add_segment(core, start, end, "Short vowel", speakers=["Speaker 1"])
         add_analysis(core, start, end, [{"label": "a", "start": onset, "end": onset + 0.055}], segment_id=segment)
@@ -111,6 +121,34 @@ async function pinFixtureSample(page: Page) {
 async function stage(page: Page, label: string) {
   await page.getByTestId("voicebank-steps").getByText(label, { exact: true }).click();
 }
+
+test("采样音高在波形右上角固定，切换音名和无声帧不挤动布局", async () => {
+  const workspace = join(mkdtempSync(join(tmpdir(), "otto-pitch-")), "pitch");
+  execFileSync(python, ["-c", seed, workspace, "pitch"]);
+  const { page, app } = await launch({ workspace });
+  try {
+    await page.getByTestId("nav-library").click();
+    await page.getByTestId("sample-row").first().click();
+    const timeline = page.getByTestId("stage-wave").getByTestId("timeline");
+    const pitch = timeline.getByTestId("pitch-readout");
+    await expect(pitch).toContainText("A3");
+    const frame = (await timeline.boundingBox())!;
+    const box = (await pitch.boundingBox())!;
+    expect(frame.x + frame.width - box.x - box.width).toBeLessThan(10);
+    expect(box.y - frame.y).toBeGreaterThanOrEqual(20);
+    await expect(pitch).toHaveCSS("pointer-events", "none");
+    const [a, b] = (await timeline.getAttribute("data-view"))!.split(",").map(Number);
+    for (const [time, label] of [[1.6, "F♯4"], [2, "—"], [2.3, "A3"]] as const) {
+      await timeline.click({ position: { x: (time - a!) / (b! - a!) * frame.width, y: 45 } });
+      await expect(pitch).toContainText(label);
+      expect(await pitch.boundingBox()).toEqual(box);
+      expect(await timeline.boundingBox()).toEqual(frame);
+      if (time === 1.6) await timeline.screenshot({ path: ".cache/playwright-results/pitch-overlay.png" });
+    }
+  } finally {
+    await app.close();
+  }
+});
 
 test("发音检索用 V 找长元音，试听从元音开始，再搜保留通配和条件", async () => {
   const { app, page } = await launch({ workspace: reviewWorkspace(true) });
@@ -223,7 +261,11 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     const matrix = page.getByTestId("voice-matrix");
     const fold = page.getByTestId("voice-fold");
     await expect(matrix).toBeVisible();
-    await expect(matrix.locator("button")).toHaveCount(173);
+    await expect(matrix.locator("button")).toHaveCount(163);
+    expect(await matrix.locator("thead button").allTextContents()).toEqual(
+      "k g ky gy s sh z j t ch ts d n ny h f b p hy by py m my y r ry w v".split(" "),
+    );
+    for (const key of ["y.i", "w.u", "k.y.i", "r.y.i"]) await expect(matrix.getByTestId("voice-cell-" + key)).toHaveCount(0);
     await expect(page.getByTestId("voice-cell-sh.i")).toBeInViewport();
     await expect(page.getByTestId("voice-cell-ts.u")).toBeInViewport();
     await expect(page.getByTestId("voice-cell-ch.i")).toBeInViewport();
@@ -312,6 +354,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await checkFrame();
     await page.getByTestId("voice-library-views").getByText("过渡").click();
     await fold.click();
+    await expect(matrix.getByTestId("voice-cell-i>w.u")).toHaveCount(0);
     await page.getByTestId("voice-cell-i>k.a").click();
     await expect(matrix).toHaveCount(0);
     await expect(page.getByTestId("voice-library-current")).toHaveText("i → ka");
@@ -916,6 +959,32 @@ test("关闭开发功能时隐藏工具，旧语料项目仍能打开", async ()
     await expect(page.getByTestId("specimen-toggle")).toHaveCount(0);
     await page.getByTestId("voicebank-open").click();
     await expect(page.getByTestId("voicebank-project-title")).toHaveText("Legacy");
+  } finally {
+    await app.close();
+  }
+});
+
+test("移除的发音不再占格或接受自定义添加，旧收藏仍能打开", async () => {
+  const workspace = join(mkdtempSync(join(tmpdir(), "otto-legacy-cell-")), "library");
+  execFileSync(python, ["-c", seed, workspace, "legacy-cell"]);
+  const { page, app } = await launch({ workspace });
+  try {
+    await page.getByTestId("nav-voices").click();
+    await page.getByTestId("voice-library-open").click();
+    const matrix = page.getByTestId("voice-matrix");
+    await expect(matrix).toBeVisible();
+    await expect(matrix.locator("table").getByTestId("voice-cell-y.i")).toHaveCount(0);
+    await matrix.getByTestId("voice-cell-y.i").click();
+    await expect(page.getByTestId("voice-library-current")).toHaveText("yi");
+    await expect(page.getByTestId("voice-library-take")).toHaveCount(1);
+    await page.getByTestId("voice-open-custom").click();
+    const field = page.getByTestId("voice-library-custom");
+    for (const key of ["y.i", "w.u", "ky.i", "k.y.i"]) {
+      await field.fill(key);
+      await expect(page.getByTestId("voice-library-add-key")).toBeDisabled();
+    }
+    await field.fill("k.y.e");
+    await expect(page.getByTestId("voice-library-add-key")).toBeEnabled();
   } finally {
     await app.close();
   }

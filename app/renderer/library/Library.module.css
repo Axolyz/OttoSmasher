@@ -157,5 +157,12 @@
 .stagePicTag { position: absolute; right: 8px; bottom: 6px; font-size: var(--fs-xs); color: var(--sub); background: color-mix(in srgb, var(--s1) 70%, transparent); border-radius: 5px; padding: 0 5px; }
 .stagePicWide { position: absolute; right: 4px; top: 4px; }
 
-/* 波形卡标题栏里的音高读数（所有者 2026-10-13） */
-.pitchReadout { display: inline-flex; gap: 8px; align-items: baseline; font-size: var(--fs-sm); color: var(--gold); font-variant-numeric: tabular-nums; margin-left: 8px; }
+/* Stable field widths also reserve space during unvoiced frames. */
+.pitchReadout {
+  display: grid; grid-template-columns: auto 2.15em 1.95em auto; align-items: baseline; column-gap: 4px;
+  width: max-content; padding: 2px 6px; border-radius: var(--r-sm); white-space: nowrap;
+  background: rgb(12 15 20 / 78%); color: var(--gold); font-size: var(--fs-sm); font-variant-numeric: tabular-nums;
+}
+.pitchNote, .pitchCents { font-family: var(--font-mono); }
+.pitchCents { text-align: right; }
+.pitchTarget { grid-column: 1 / -1; color: #d4d8df; font-size: var(--fs-xs); }

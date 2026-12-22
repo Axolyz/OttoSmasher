@@ -18,7 +18,7 @@ from .edits import dumps, loads, new_id
 from .errors import CoreError
 from .search_index import speech_keys
 from .voice_library_filters import candidate_rank, needs_rescan, passes, ranking_for, validate_filter
-from .voice_library_phones import VOWELS, all_pronunciations, grid, split
+from .voice_library_phones import VOWELS, all_pronunciations, grid, removed_target, split
 from .voice_library_search import KIND, RESULT_DB
 from .pronunciation import Frames, default_fixed, query, resolve
 
@@ -84,6 +84,8 @@ def _recordings(state):
     if state.get("layouts") and "mergedColors" not in state:
         state["listed"] |= any(layout["listed"] for layout in state["layouts"].values())
         state["mergedColors"] = True
+    if removed_target(state["key"]):
+        state["listed"] = False
     return state
 
 
@@ -243,7 +245,7 @@ class VoiceLibrary:
         } for s in states}
         current, pending, _, _ = self._searches(role_id)
         hidden = {s["key"]: {x["id"] for x in s["excluded"]} | {t["raw"]["id"] for t in s["takes"] if t["raw"]} for s in states}
-        sources = {k: v["id"] for k, v in current.items()}
+        sources = {k: v["id"] for k, v in current.items() if not removed_target(k)}
         for jid in set(sources.values()):
             path = self.jobs.jobs_dir / jid / RESULT_DB
             if not path.is_file():
@@ -354,6 +356,9 @@ class VoiceLibrary:
             targets = list(dict.fromkeys([*all_pronunciations(), *(k for k in custom if ">" not in k and k != "cl")]))
             keys = targets if mode != "transitions" else list(dict.fromkeys([
                 *(f"{v}>{key}" for v in VOWELS for key in targets), *(k for k in custom if ">" in k)]))
+        # Old search snapshots and custom entries may still refer to retired cells.
+        if "keys" not in p:
+            keys = [key for key in keys if not removed_target(key)]
         if len(keys) > 2500:
             raise invalid("entry")
         grouped = {}
@@ -593,6 +598,8 @@ class VoiceLibrary:
         if op in ("adopt", "add", "assemble"):
             self._add(state, p)
         elif op == "list":
+            if p.get("listed", True) and removed_target(key):
+                raise invalid("entry")
             state["listed"] = p.get("listed", True)
         elif op in ("exclude", "restore"):
             candidate = p.get("candidate")

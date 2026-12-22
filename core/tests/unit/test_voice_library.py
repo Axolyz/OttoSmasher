@@ -419,6 +419,25 @@ def test_matrix_lists_rare_and_custom_combinations_without_duplicate_cells(core)
     assert "cl" not in loads_job(core, job["id"])["keys"]
 
 
+def test_removed_targets_leave_gaps_and_skip_batches_but_keep_saved_audio(core):
+    rid = role(core)
+    removed = {"y.i", "w.u", *(f"{c}.y.i" for c in "kgnhbpmr")}
+    take = edit(core, rid, "y.i", "add", manual=dict(assetId=core.aid, sourceVersion=1, start=1, end=1.5))
+    overview = call(core, "overview", id=rid)
+    layout = overview["grid"]
+    rows = layout["rows"] + layout["extendedRows"]
+    assert {f"{r['head']}.{v}" for r in rows for v, cell in zip(layout["vowels"], r["cells"]) if not cell} == removed
+    assert get(core, rid, "y.i")["takes"] == take["takes"]
+    assert any(e["key"] == "y.i" and e["raw"] == 1 for e in overview["entries"])
+    for mode in ("pronunciations", "transitions"):
+        keys = loads_job(core, search(core, rid, mode=mode))["keys"]
+        assert {k.rpartition(">")[2] for k in keys}.isdisjoint(removed)
+        assert len(keys) == (164 if mode == "pronunciations" else 820)
+    search(core, rid, keys=["i>w.u"])
+    refreshed = search(core, rid, mode="transitions", batch="refresh")
+    assert "i>w.u" not in loads_job(core, refreshed)["keys"]
+
+
 def test_candidate_refresh_does_not_retire_kept_sound_or_collected_clip(core):
     from test_subtitle_candidates import change, set_default
     from test_voicebanks import rpc
@@ -610,6 +629,16 @@ def pronounce(core, phones, **opts):
     core.search._adopt_pronunciation(dict(core.conn.execute("SELECT * FROM job WHERE id=?", (job,)).fetchone()), result)
     core.conn.execute("UPDATE job SET status='succeeded',result=? WHERE id=?", (json.dumps(result), job))
     return job, invoke("Results", jobId=job)["rows"]
+
+
+def test_rhythm_conflict_keeps_pronunciation_search_per_group(core):
+    sid = seed(core, 1., [("k", 0, .08), ("a", .08, .30), ("i", .30, .55)])
+    seed(core, 1.45, [("s", 0, .08), ("u", .08, .18)])
+    assert core.rhythm.view(sid)["reason"]["code"] == "rhythm-units-conflict"
+    scope = dict(sampleIds=[sid])
+    for phones in ("k a", "i", "s u"):
+        assert pronounce(core, phones, scope=scope)[1][0]["hits"][0]["sampleId"] == sid
+    assert not pronounce(core, "i s", scope=scope)[1]
 
 
 def test_pronunciation_interior_zero_long_multiple_and_cut(core):

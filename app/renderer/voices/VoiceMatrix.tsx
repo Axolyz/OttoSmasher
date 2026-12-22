@@ -8,8 +8,8 @@ import s from "./VoiceLibrary.module.css";
 
 // Presentation order only. The API's dotted phone keys stay intact (DECISIONS §13).
 const halves = [
-  [["k", "k.y", "g", "g.y"], ["s", "sh", "z", "j"], ["t", "ch", "ts", "d"], ["n", "n.y"]],
-  [["h", "h.y", "f", "b", "b.y", "p", "p.y"], ["m", "m.y", "y"], ["r", "r.y"], ["w", "v"]],
+  [["k", "g", "k.y", "g.y"], ["s", "sh", "z", "j"], ["t", "ch", "ts", "d"], ["n", "n.y"]],
+  [["h", "f", "b", "p", "h.y", "b.y", "p.y"], ["m", "m.y"], ["y"], ["r", "r.y"], ["w", "v"]],
 ];
 const states = ["raw", "assembled", "pending", "missing"] as const;
 
