@@ -70,14 +70,12 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   const rows = page.getByTestId("sample-row");
   await expect(rows).toHaveCount(2);
   for (const i of [0, 1]) await rows.nth(i).locator("label").first().click();
-  const rb = (await page.getByText("か\u3099 #一", { exact: true }).boundingBox())!;
-  await page.keyboard.down("Alt");
+  const rb = (await page.getByTestId("batch-actions").boundingBox())!;
   await page.mouse.move(rb.x + rb.width * 0.5, rb.y + rb.height / 2);
   await page.mouse.down();
   await page.mouse.move(rb.x + rb.width * 0.5 + 40, rb.y + rb.height / 2, { steps: 4 });
   await expect.poll(async () => (await drags()).length).toBe(2);
   await page.mouse.up();
-  await page.keyboard.up("Alt");
   const second = (await drags())[1]!;
   expect(second).toHaveLength(2);
   expect(second.map((p) => basename(p).split("__")[0]).sort()).toEqual(["が #一", "二"]);

@@ -49,9 +49,8 @@ describe("勾选规则（UI_PLAN §6.1）", () => {
     expect(menuTarget(new Set(["a"]), "a")).toEqual({ ids: ["a"], multi: false });
   });
 
-  it("删除对象：有勾选 → 勾选集；否则焦点", () => {
-    expect(actionTarget(new Set(["a", "b"]), "c")).toEqual(["a", "b"]);
-    expect(actionTarget(new Set(), "c")).toEqual(["c"]);
-    expect(actionTarget(new Set(), null)).toEqual([]);
+  it("删除只作用于当前项", () => {
+    expect(actionTarget("c")).toEqual(["c"]);
+    expect(actionTarget(null)).toEqual([]);
   });
 });

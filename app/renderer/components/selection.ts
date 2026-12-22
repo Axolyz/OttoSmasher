@@ -64,8 +64,7 @@ export function menuTarget(checked: Checked, id: string): { ids: string[]; multi
   return { ids: [id], multi: false };
 }
 
-/** Delete / 批量动作的对象：有勾选 → 勾选集；无勾选 → 焦点项（没有焦点则为空）。 */
-export function actionTarget(checked: Checked, focus: string | null): string[] {
-  if (checked.size) return [...checked];
+/** DECISIONS §13: shortcuts never promote a single action to a batch. */
+export function actionTarget(focus: string | null): string[] {
   return focus ? [focus] : [];
 }

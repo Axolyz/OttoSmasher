@@ -3,9 +3,9 @@ import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { Beta } from "../components/Beta";
 // 采样库（UI_PLAN §2；阶段 2 最小版 + 阶段 3.0 组件对齐）：顶栏用途切换、查找栏（文字 + ★）、结果头（浏览、分页）与状态行、
 // 统一列表（CollectionList：UI_PLAN §6.1 的全部集合规则）、批量条、可拖动的分栏、右侧舞台。
-// 本页自己的键（集合区）：Space 试听焦点的原声 · B 试听默认卡拍（近快；单音没有）· 1/2/3/0 设性质（勾选集或焦点，可撤销；改完留在原位，刷新后归位）·
+// 本页自己的键（集合区）：Space 试听焦点的原声 · B 试听默认卡拍（近快；单音没有）· 1/2/3/4/0 设性质（焦点，可撤销；改完留在原位，刷新后归位）·
 // S 星标 · ⌘F 聚焦查找栏的文字。条件变化清空勾选并提示；翻页保留勾选。
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Crosshair, MoreHorizontal, Plus, SquareStack, Star } from "lucide-react";
+import { ArrowUpRight, Folder, FolderCheck, ChevronDown, ChevronLeft, ChevronRight, Crosshair, MoreHorizontal, Plus, SquareStack, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
 import { useThumb } from "../api/thumbs";
@@ -875,14 +875,14 @@ export function LibraryPage() {
 
   // 「返回原素材」（所有者 2026-10-12）：每次都换到采样来自的整轨（沿加工链往上第一条整轨），跳到它的原素材起止，在“采样”车道上突出它
   const backToSource = (r: SampleRow) => {
-    if (r.source_start == null || r.source_end == null) return;
+    if (r.media_state === "released" || r.source_start == null || r.source_end == null) return;
     setSourceJump({ sourceId: r.source_id, assetId: r.back_asset_id ?? undefined, a: r.source_start, b: r.source_end, highlight: r.id });
     setPage("sources");
   };
 
   // 菜单（UI_PLAN §6.1、§8）：右键、舞台 ⋯、批量操作 ▾ 共用同一组动作
   const natureItems = (ids: string[]): MenuItems =>
-    NATURES.map((n) => ({ id: `nature-${n}`, label: t(`nature.${n}`), shortcut: KEY_OF[n], run: () => void edit(ids, { nature: n }, "sample-nature") }));
+    NATURES.map((n) => ({ id: `nature-${n}`, label: t(`nature.${n}`), shortcut: ids.length === 1 ? KEY_OF[n] : undefined, run: () => void edit(ids, { nature: n }, "sample-nature") }));
   // 批量局部分离（所有者 2026-11-03）：同一条音轨上的采样并成一个任务（模型只加载一次）；每个声部照旧建一个采样
   const separateMany = async (ids: string[]) => {
     const all = await Promise.all(ids.map(async (id) => rows.find((r) => r.id === id) ?? call("samples.get", { id })));
@@ -891,27 +891,53 @@ export function LibraryPage() {
     const jobs = [...byAsset].map(([assetId, ranges]) => ({ assetId, ranges }));
     requestSeparation({ assetId: jobs[0]!.assetId, trackLabel: "", duration: 0, selection: null, scope: "sel", batch: { kind: "samples", n: ids.length, jobs } });
   };
+  const [members, setMembers] = useState<{ tag: string; ids: Set<string> }>();
+  const [projectRevision, setProjectRevision] = useState(0);
+  useCoreEvent("data.changed", (event) => {
+    if (currentTag && (event as Record<string, string[]>).sample) setProjectRevision((n) => n + 1);
+  });
+  useEffect(() => {
+    if (!ready || !currentTag) return;
+    let live = true;
+    void call("samples.ids", { projectTag: currentTag }).then(
+      (ids) => { if (live) setMembers({ tag: currentTag, ids: new Set(ids) }); },
+      (e) => { if (live) { setMembers(undefined); toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" }); } },
+    );
+    return () => { live = false; };
+  }, [ready, currentTag, projectRevision, refreshTick, toast]);
+  const changeProject = async (ids: string[], remove = false) => {
+    if (!currentTag) return;
+    try {
+      const fields = remove ? { removeTags: [currentTag] } : { addTags: [currentTag] };
+      const { batch } = await call("samples.batchEdit", { ids, fields });
+      const n = batch.ops.length;
+      if (!n) return remove ? undefined : toast({ text: t("project.already") });
+      const code = remove ? "batch-tags-remove" : "batch-tags-add";
+      await call("edits.apply", { batch: { ...batch, label: { code, args: { n, tag: currentTag } } } });
+      toast({ text: t("batch.done", { n }), action: { label: t("common.undo"), run: () => void undo() } });
+    } catch (e) {
+      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+    }
+  };
   const projectItems = (ids: string[]): MenuItems => currentTag ? [{
-    id: "project-add",
-    label: t("project.add"),
-    run: async () => {
-      try {
-        const { batch } = await call("samples.batchEdit", { ids, fields: { addTags: [currentTag] } });
-        const n = batch.ops.length;
-        if (!n) return toast({ text: t("project.already") });
-        await call("edits.apply", { batch: { ...batch, label: { code: "batch-tags-add", args: { n, tag: currentTag } } } });
-        toast({ text: t("batch.done", { n }), action: { label: t("common.undo"), run: () => void undo() } });
-      } catch (e) {
-        toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
-      }
-    },
+    id: "project-add", label: t("project.add"), run: () => changeProject(ids),
   }] : [];
+  const projectButton = (r: SampleRow, detail = false) => {
+    if (!currentTag) return null;
+    const joined = members?.tag === currentTag && members.ids.has(r.id);
+    return <span className={detail ? undefined : s.projectButton} data-joined={joined || undefined}>
+      <Button variant="flat" size="sm" title={t(joined ? "project.remove" : "project.add")}
+        data-testid={detail ? "stage-project" : "row-project"} aria-pressed={joined}
+        icon={joined ? <FolderCheck className={s.joined} /> : <Folder />}
+        isDisabled={members?.tag !== currentTag} onPress={() => void changeProject([r.id], joined)} />
+    </span>;
+  };
   const groupItems = (ids: string[]): MenuItems => [
     ...projectItems(ids),
     { id: "tags-add", label: t("library.addTags"), run: () => setBatch({ kind: "tags-add", ids }) },
     { id: "tags-remove", label: t("library.removeTags"), run: () => setBatch({ kind: "tags-remove", ids }) },
     { id: "nature", label: t("library.setNature"), items: natureItems(ids) },
-    { id: "star", label: t("library.starOn"), shortcut: "S", run: () => void edit(ids, { starred: true }, "sample-star") },
+    { id: "star", label: t("library.starOn"), run: () => void edit(ids, { starred: true }, "sample-star") },
     { id: "unstar", label: t("library.starOff"), run: () => void edit(ids, { starred: false }, "sample-star") },
     { id: "edit", label: t("library.editInfo"), run: () => setBatch({ kind: "edit", ids }) },
     { id: "independ", label: t("indep.menuN", { n: ids.length }), run: () => setIndependFor(ids) },
@@ -940,7 +966,7 @@ export function LibraryPage() {
       ],
     },
     "-",
-    { id: "delete", label: t("library.deleteDots"), danger: true, shortcut: "⌫", run: () => setDeleteIds(ids) },
+    { id: "delete", label: t("library.deleteDots"), danger: true, run: () => setDeleteIds(ids) },
   ];
   /** 舞台上的临时选择（方案、纯 mora）只作用于舞台上的试听与交接（所有者 2026-10-08） */
   const stageOpts = (id: string): AuditionOpts =>
@@ -966,23 +992,25 @@ export function LibraryPage() {
       : {
           head: t("menu.on", { name: r.name }),
           items: [
+            ...(entry === "detail" ? [] : [
             { id: "audition", label: t("library.auditionOriginal"), shortcut: "Space", run: () => void audition(r) },
             ...(isSingle(r.nature) ? [] : [{ id: "auditionStretched", label: t(r.nature === "music" ? "music.audition" : "library.auditionStretched"), shortcut: "B", run: () => void audition(r, "stretched") }]),
-            "-",
+            "-" as const,
             ...projectItems([r.id]),
+            ]),
             { id: "tags-add", label: t("library.addTags"), run: () => setBatch({ kind: "tags-add", ids: [r.id] }) },
             { id: "tags-remove", label: t("library.removeTags"), run: () => setBatch({ kind: "tags-remove", ids: [r.id] }) },
-            { id: "nature", label: t("library.setNature"), items: natureItems([r.id]) },
-            { id: "star", label: r.starred ? t("library.starOff") : t("library.starOn"), shortcut: "S", run: () => void edit([r.id], { starred: !r.starred }, "sample-star") },
+            ...(entry === "detail" ? [] : [{ id: "nature", label: t("library.setNature"), items: natureItems([r.id]) }]),
+            ...(entry === "detail" ? [] : [{ id: "star", label: r.starred ? t("library.starOff") : t("library.starOn"), shortcut: "S", run: () => void edit([r.id], { starred: !r.starred }, "sample-star") }]),
             { id: "edit", label: t("library.editInfo"), run: () => setBatch({ kind: "edit", ids: [r.id] }) },
             { id: "visual", label: t("visual.menu"), run: () => setVisualFor({ ownerType: "sample", id: r.id, name: r.name }) },
             { id: "independ", label: t("indep.menu"), disabled: r.independent, run: () => setIndependFor([r.id]) },
             "-",
-            { id: "back", label: t("library.backToSource"), disabled: r.source_start == null || r.media_state === "released", run: () => backToSource(r) },
+            ...(entry === "detail" ? [] : [{ id: "back", label: t("library.backToSource"), disabled: r.source_start == null || r.media_state === "released", run: () => backToSource(r) }]),
             { id: "speech", label: t("speech.menu"), run: () => requestSpeech({ entry: "samples", ids: [r.id] }) },
             { id: "flatten", label: t("flatten.menu"), run: () => requestFlatten({ kind: "single", assetId: r.asset_id, start: r.start, end: r.end, entry, sampleId: r.id }) },
             "-",
-            ...handoffItems(r, entry === "detail" ? stageOpts(r.id) : {}),
+            ...(entry === "detail" ? [] : handoffItems(r)),
             ...(entry === "detail" && r.media_state === "available" && r.source_id ? [
               { id: "replace-media", label: t("sources.replaceMedia"), run: () => void pickReplacement(r.source_id, setReplaceFor) },
             ] : []),
@@ -1024,7 +1052,7 @@ export function LibraryPage() {
     return out;
   });
 
-  // ⌘C（所有者 2026-10-08 选丙）：采样库里复制 REAPER 交接——勾选集，没有勾选就是当前采样；哪种按设置「导出」。
+  // ⌘C（所有者 2026-10-08 选丙）：采样库里复制 REAPER 交接——只复制当前采样；哪种按设置「导出」。
   // macOS 上应用菜单的「拷贝」先接走按键、变成页面的 copy 事件；按键直接到页面时（Windows 或没有菜单时）听 keydown。两路去重。
   // 输入框里、或页面上选中了文字时照常复制文字；舞台上的方案与临时纯 mora 只作用于当前采样（勾选集用默认）。
   const lastCopy = useRef(0);
@@ -1033,7 +1061,7 @@ export function LibraryPage() {
     const run = (ev: Event): void => {
       const el = document.activeElement as HTMLElement | null;
       if (el?.closest("input, textarea, [contenteditable=true], [role=dialog]") || (window.getSelection()?.toString() ?? "") !== "") return;
-      const ids = checked.size ? [...checked] : focusRow ? [focusRow.id] : [];
+      const ids = focusRow ? [focusRow.id] : [];
       if (!ids.length) return;
       ev.preventDefault();
       if (performance.now() - lastCopy.current < 500) return;
@@ -1052,8 +1080,8 @@ export function LibraryPage() {
   });
 
   const onKey = (e: React.KeyboardEvent, it: SampleRow | null): boolean => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return false;
-    const ids = checked.size ? [...checked] : it ? [it.id] : [];
+    if (e.metaKey || e.ctrlKey || e.altKey || window.getSelection()?.toString()) return false;
+    const ids = it ? [it.id] : [];
     if (e.key === " ") {
       if (it) void audition(it);
       return true;
@@ -1067,10 +1095,7 @@ export function LibraryPage() {
       return true;
     }
     if (e.key === "s" || e.key === "S") {
-      if (ids.length) {
-        const all = rows.filter((r) => ids.includes(r.id));
-        void edit(ids, { starred: !all.every((r) => r.starred) }, "sample-star");
-      }
+      if (it) void edit(ids, { starred: !it.starred }, "sample-star");
       return true;
     }
     return false;
@@ -1208,14 +1233,14 @@ export function LibraryPage() {
         fixedRowHeight={fitBrowse ? FIT_ROW_HEIGHT : undefined}
         rowTestId="sample-row"
         // 行里的试听按钮跟着这些状态变（所有者 2026-10-30：播完按钮停在“停止”，因为行被缓存、没重画）
-        renderDeps={[playing, playingVer, hitPlaying, bpm, pad, stageRhythm]}
+        renderDeps={[playing, playingVer, hitPlaying, bpm, pad, stageRhythm, currentTag, members]}
         rowData={(r): Record<string, string> => (r._res ? { "data-nature": r.nature, "data-top": "" } : { "data-nature": r.nature })}
         onRowPointerDown={(e, r) => {
           if (!e.altKey || e.button !== 0 || r.dead || (r._res && !r._res.sample)) return;
           const target = e.target as Element;
           if (target.closest("button, input, label, [data-file-drag]")) return;
-          const ids = checked.has(r.id) && checked.size >= 2 ? [...checked] : [r.id];
-          const firstHit = r._res && resPage?.result.kind === "speech" && ids.length === 1 && (e.shiftKey || e.metaKey || e.ctrlKey);
+          const ids = [r.id];
+          const firstHit = r._res && resPage?.result.kind === "speech" && (e.shiftKey || e.metaKey || e.ctrlKey);
           const file = firstHit ? planFile(r._res!, 0) : sampleFile(ids, "list");
           beginDragOut(e, () => file(true, e));
         }}
@@ -1263,6 +1288,7 @@ export function LibraryPage() {
                   {r.name}
                 </span>
                 {r.subtitle_candidate && <span className={s.badge}>{t("library.subtitleShort")}</span>}
+                {projectButton(r)}
                 <button
                   type="button"
                   className={s.star}
@@ -1362,14 +1388,19 @@ export function LibraryPage() {
       {focusRow ? (
         <>
           <div className={s.stageHead}>
+            <AudioButton file={sampleFile([focusRow.id], "stage")} playing={playing === focusRow.id}
+              secondary={isSingle(focusRow.nature) ? undefined : () => void audition(focusRow, "stretched", stageOpts(focusRow.id))}
+              aria-label={t(focusRow.nature === "music" ? "music.auditionBoth" : isSingle(focusRow.nature) ? "handoff.dragSample" : "library.auditionBoth")} data-testid="stage-drag" onPress={() => void audition(focusRow)} />
             <h2 className={s.stageTitle} lang={focusRow.language ?? "ja"} data-testid="stage-title" data-user-data="">
               {focusRow.name}
             </h2>
+            {!focusItem && <span className={s.badge}>{t("library.outsidePage")}</span>}
             {focusRow.subtitle_candidate ? (
               <Button variant="flat" size="sm" onPress={() => void edit([focusRow.id], { candidate_state: 0 }, "sample-keep-candidate")}>
                 {t("library.keepSubtitleCandidate")}
               </Button>
             ) : null}
+            {projectButton(focusRow, true)}
             <Button
               variant="flat"
               size="sm"
@@ -1389,9 +1420,6 @@ export function LibraryPage() {
                 </Button>
               }
             />
-            <AudioButton file={sampleFile([focusRow.id], "stage")} playing={playing === focusRow.id}
-              secondary={isSingle(focusRow.nature) ? undefined : () => void audition(focusRow, "stretched", stageOpts(focusRow.id))}
-              aria-label={t(focusRow.nature === "music" ? "music.auditionBoth" : isSingle(focusRow.nature) ? "handoff.dragSample" : "library.auditionBoth")} data-testid="stage-drag" onPress={() => void audition(focusRow)} />
             <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail")} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} />} />
           </div>
           {focusRow.translations?.length ? (
@@ -1410,10 +1438,11 @@ export function LibraryPage() {
           />
           <div className={s.stageTopInfo}>
           <div className={s.stageMeta}>
-            <span className={s.natBadge} data-nature={focusRow.nature}>
-              <NatureDot nature={focusRow.nature} />
-              {t(`nature.${focusRow.nature}`)}
-            </span>
+            <Menu head={t("library.setNature")} items={natureItems([focusRow.id])} trigger={
+              <Button variant="flat" size="sm" data-testid="stage-nature" icon={<NatureDot nature={focusRow.nature} />}>
+                {t(`nature.${focusRow.nature}`)} <ChevronDown size={12} />
+              </Button>
+            } />
             <span className="num">{t("format.sec", { v: seconds(focusRow.duration) })}</span>
             <span>{t(`library.via.${focusRow.created_via}`)}</span>
             {focusRow.nature === "music" ? (
@@ -1421,7 +1450,10 @@ export function LibraryPage() {
                 {musicTempoLabel(focusRow)}
               </Button>
             ) : null}
-            <span className={s.stageSource} data-user-data="" data-testid="stage-source">
+            <span className={s.sourceLink} data-disabled={focusRow.source_start == null || focusRow.media_state === "released" || undefined}>
+            <span className={s.stageSource} data-user-data="" data-testid="stage-source" onClick={() => {
+              if (!window.getSelection()?.toString()) backToSource(focusRow);
+            }}>
               {focusRow.source_name} · {clock(focusRow.source_start)}
             </span>
             <Button
@@ -1431,10 +1463,9 @@ export function LibraryPage() {
               onPress={() => backToSource(focusRow)}
               isDisabled={focusRow.source_start == null || focusRow.media_state === "released"}
               title={focusRow.media_state === "released" ? t("indep.noBack") : undefined}
-              data-testid="back-to-source"
-            >
-              {t("library.backToSource")}
-            </Button>
+              data-testid="back-to-source" aria-label={t("library.backToSource")}
+            />
+            </span>
             {focusRow.independent ? <span className={s.badge} data-testid="stage-independent">{t("indep.badge")}</span> : null}
             {focusRow.media_state === "released" ? <span className={s.mutedText}>{t("indep.released")}</span> : null}
           </div>

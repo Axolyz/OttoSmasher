@@ -358,7 +358,7 @@ export function SourcesPage() {
               },
             },
             "-",
-            { id: "delete", label: t("sources.delete"), danger: true, shortcut: "⌫", run: () => setDeleteIds(ids) },
+            { id: "delete", label: t("sources.delete"), danger: true, run: () => setDeleteIds(ids) },
           ],
         }
       : {

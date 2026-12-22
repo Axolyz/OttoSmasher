@@ -61,6 +61,7 @@ test("采样详情文字可拖选，复制有选区时让给文字", async () =>
       const label = page.getByTestId(id);
       await expect(label).toHaveText(expected);
       await label.scrollIntoViewIfNeeded();
+      await label.hover();
       const { x, y, width, height } = await label.evaluate((el) => {
         const text = document.createRange();
         text.selectNodeContents(el);
@@ -410,6 +411,15 @@ test("当前项目：筛选、跨项目选材、自动加入开关与恢复", as
     await expect(tags.getByText("project:mix A", { exact: false })).toBeVisible();
     await expect(tags.getByText("project:mix B", { exact: false })).toBeVisible();
 
+    const folder = row(candidate).getByTestId("row-project");
+    await expect(folder).toHaveAttribute("aria-pressed", "true");
+    await row(candidate).hover();
+    await folder.click();
+    await expect(tags.getByText("project:mix B", { exact: false })).toHaveCount(0);
+    await expect(tags.getByText("project:mix A", { exact: false })).toBeVisible();
+    await expect(page.getByTestId("stage-project")).toHaveAttribute("aria-pressed", "false");
+    await page.getByTestId("stage-project").click();
+    await expect(folder).toHaveAttribute("aria-pressed", "true");
     const recut = async (name: string) => {
       await expect(page.getByTestId("stage-title")).toHaveText("Project candidate");
       const startInput = page.getByTestId("stage-sel-start");

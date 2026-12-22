@@ -50,15 +50,18 @@
 .starOn { color: var(--gold); fill: var(--gold); }
 
 .stage { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; min-width: 0; overflow: auto; }
-.stageHead { display: flex; align-items: flex-start; gap: 4px; }
-.stageTitle { margin: 0; font-size: var(--fs-2xl); font-weight: 650; line-height: 1.4; word-break: break-word; flex: 1; }
+.stageHead { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; }
+.stageTitle { min-width: min(100%, 8ch); margin: 0; font-size: var(--fs-2xl); font-weight: 650; line-height: 1.4; word-break: break-word; flex: 1; }
 .stageTitle, .stageSource, .speechText { user-select: text; }
 .stageMeta { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: var(--fs-sm); flex-wrap: wrap; }
-.natBadge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; color: var(--text); }
-.natBadge[data-nature="speech"] { border-color: var(--nat-speech); color: var(--nat-speech); }
-.natBadge[data-nature="pitched"] { border-color: var(--nat-pitched); color: var(--nat-pitched); }
-.natBadge[data-nature="unpitched"] { border-color: var(--nat-unpitched); color: var(--nat-unpitched); }
-.natBadge[data-nature="music"] { border-color: var(--nat-music); color: var(--nat-music); }
+.projectButton { flex: none; display: flex; }
+.projectButton:not([data-joined]) { opacity: 0; pointer-events: none; }
+[role=row]:is(:hover, :focus-within) .projectButton, .projectButton:focus-within { opacity: 1; pointer-events: auto; }
+.joined { color: var(--accent); }
+.sourceLink { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+.stageSource { overflow-wrap: anywhere; }
+.sourceLink:not([data-disabled]):hover .stageSource { cursor: pointer; color: var(--accent); text-decoration: underline; }
+
 .stageActions { display: flex; gap: 8px; }
 .card { border: 1px solid var(--line2); border-radius: var(--r-xl); background: var(--s1); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .cardTitle { margin: 0; font-size: var(--fs-sm); color: var(--sub); font-weight: 600; }

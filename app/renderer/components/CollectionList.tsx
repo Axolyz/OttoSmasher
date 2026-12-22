@@ -3,7 +3,7 @@
 // 规则（勾选的计算在 selection.ts）：
 // - 单击 = 设为焦点（查看），从不改变勾选；双击 = 主动作（onPrimary）；Enter = onEnter（采样：焦点移到波形；命中：定位）
 // - 复选框 / ⌘(Ctrl)+单击 / X = 切换勾选；Shift+单击 = 从锚点连续勾选（并入）；Shift+↑↓ = 移动并勾选；⌘A = 勾选全部匹配（跨页，onCheckAll）
-// - Esc = 清空勾选（菜单、面板开着时先由它们吃掉 Esc）；Delete/⌫ = 删除勾选项，无勾选时删焦点项（页面确认）
+// - Esc = 清空勾选（菜单、面板开着时先由它们吃掉 Esc）；Delete/⌫ = 只删焦点项（页面确认）
 // - 右键 = 菜单：在已勾选项上且勾选 ≥2 → 对象是勾选集，否则只这一项；不改变勾选和焦点；该行描边直到菜单关闭；空白处 = 集合级菜单
 // - 失效项（dead）：保留位置、不可勾选、↑↓ 跳过
 // - 分组行（kind: "group"）：单击/Enter 展开收起，← 收起、→ 展开；不可勾选
@@ -184,7 +184,7 @@ export function CollectionList<T extends CollectionRow>(props: {
       return handled();
     }
     if ((k === "Delete" || k === "Backspace") && props.onDelete) {
-      const ids = actionTarget(props.checked, props.focus);
+      const ids = actionTarget(focusItem && selectable(focusItem.id) ? focusItem.id : null);
       if (ids.length) props.onDelete(ids);
       return handled();
     }
