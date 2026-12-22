@@ -66,3 +66,14 @@ Thumbs.db
 /bangumi/
 *.mid
 /dev-workspace-clones/
+
+# 本机技能、私人讨论与旧版品牌存档
+/.agents/skills/compress-small-mkv/
+/docs/history/brand-v1/
+/docs/history/STATUS-archive-2026-10.md
+/docs/ideas/12.11 next step.md
+/docs/ideas/new decision.md
+/docs/ideas/old decision.md
+/docs/ideas/mit-license-audit.md
+/assets/brand/logo.ai
+/assets/brand/logo-v1.ai
