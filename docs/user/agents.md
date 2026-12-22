@@ -91,8 +91,6 @@ Agent 可以从 `otto status` 的 `context` 读到顶栏的当前项目、完整
 | 名字                   | 做什么                                       |
 | -------------------- | ----------------------------------------- |
 | `preparing-subtitles` | 复用库内字幕质检，听审边界、查漏和标说话人，也可在导入前处理字幕。只有选用声纹脚本才需要额外的声纹模型 |
-| `picking-lines` | 按台词含义、情绪和角色个性挑素材，结合实际声音和画面核验，支持跨场景重组 |
-| `picking-instruments` | 实验性的「都爆模式」，按 MIDI、参考音频或用途找乐器采样，比较音色并提供试听。选音方法和候选数量都可以自己定 |
 | `finding-op-ed`      | 没有字幕时找片头片尾                                |
 
 你也可以新建文件夹，加自己的 skill。格式是 [Agent Skills](https://agentskills.io/specification)：一个文件夹，里面一个 `SKILL.md`，开头写 `name` 和 `description`。

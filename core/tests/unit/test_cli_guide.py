@@ -199,7 +199,9 @@ def test_removed_playbook_leaves_existing_user_files_alone(tmp_path, capsys, mon
 def test_audio_and_caption_guidance_in_workspace(tmp_path, lang):
     skills.sync(tmp_path, lang)
     d = skills.skills_dir(tmp_path)
-    for name in ("preparing-subtitles", "picking-lines", "picking-instruments", "finding-op-ed"):
+    names = {"preparing-subtitles", "finding-op-ed"}
+    assert {p.parent.name for p in d.glob("*/SKILL.md")} == names
+    for name in names:
         text = (d / name / "SKILL.md").read_text(encoding="utf-8")
         assert "otto guide audio" in text
         assert ("原生听辨" if lang == "zh-CN" else "native listening") in text

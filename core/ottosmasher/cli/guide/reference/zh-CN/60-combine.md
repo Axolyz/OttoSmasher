@@ -36,4 +36,4 @@
 
 ## 继续查方法
 
-精度选择见 `otto guide workflow`，音频接入见 otto guide audio。核对声音时结合原文、完整句子和相邻对白，转写用于检查内容和粗定位。选台词可读 picking-lines，挑单音及拉平见 `otto guide flatten`。
+精度选择见 `otto guide workflow`，音频接入见 otto guide audio。核对声音时结合原文、完整句子和相邻对白，转写用于检查内容和粗定位。挑单音及拉平见 `otto guide flatten`。
