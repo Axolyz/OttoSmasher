@@ -3,23 +3,66 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { launch } from "./helpers";
 
-test("四页常驻、设置走编辑通道且可撤销、任务可取消与重试", async () => {
+test("标志可中途反转，左右连点只弹出一次并回正", async () => {
   const { app, page } = await launch();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const start = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 1000));
   const logo = page.getByTestId("nav-logo");
   const icon = logo.locator("img");
-  const animated = logo.locator("svg");
   await expect(icon).toBeVisible();
-  const box = await logo.boundingBox();
-  await logo.click();
-  await expect(animated).toBeVisible();
-  const mask = animated.locator("mask").first();
+  const box = (await logo.boundingBox())!;
+  const hit = async (button: "left" | "right", ms: number) => {
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button });
+    await page.clock.runFor(ms);
+  };
+  const svg = logo.locator("svg").first();
+  const mask = svg.locator("mask").first();
+  const offset = () => svg.locator("polygon[transform]").first().evaluate((el: SVGPolygonElement) =>
+    el.transform.baseVal.getItem(0).matrix.e);
+  const previous = page.getByTestId("nav-library");
+  await previous.focus();
+  await hit("left", 320);
   const firstId = await mask.getAttribute("id");
-  await logo.click();
+  const before = await offset();
+  expect(before).toBeGreaterThan(0);
+  await hit("right", 80);
+  await expect(previous).toBeFocused();
+  expect(await offset()).toBeLessThan(before);
+  await hit("left", 80);
+  await hit("right", 80);
+  await hit("left", 80);
   await expect(mask).toHaveAttribute("id", firstId!);
-  await expect(animated.locator("polygon[opacity]").first()).toHaveAttribute("opacity", "1");
-  await logo.screenshot({ path: ".cache/playwright-results/logo-motion.png" });
+  await expect(logo.locator("svg")).toHaveCount(1);
+  await hit("right", 224);
+  const flight = logo.locator("svg").nth(1);
+  await expect(flight).toBeVisible();
+  expect(await flight.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return Math.abs(r.x + r.width / 2 - innerWidth / 2) < 1 &&
+      Math.abs(r.y + r.height / 2 - innerHeight / 2) < 1 &&
+      !el.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2));
+  })).toBe(true);
+  await page.screenshot({ path: ".cache/playwright-results/logo-motion.png", scale: "css" });
+  await hit("right", 520);
   await expect(icon).toBeVisible();
   expect(await logo.boundingBox()).toEqual(box);
+  await hit("right", 160);
+  expect(await offset()).toBeLessThan(0);
+  await page.clock.runFor(1320);
+  await expect(icon).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (let i = 0; i < 6; i++) await hit("left", 96);
+  await page.clock.runFor(128);
+  await expect(logo.locator("svg")).toHaveCount(1);
+  await page.clock.runFor(1800);
+  await expect(icon).toBeVisible();
+  await app.close();
+});
+
+test("四页常驻、设置走编辑通道且可撤销、任务可取消与重试", async () => {
+  const { app, page } = await launch();
   await expect(page.getByTestId("page-library")).toBeVisible();
   // 四页常驻：切页只隐藏
   await page.getByTestId("nav-sources").click();

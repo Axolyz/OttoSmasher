@@ -1,6 +1,10 @@
 .app { display: grid; grid-template-columns: 68px minmax(0, 1fr); height: 100vh; }
 .rail { background: var(--rail); border-right: 1px solid var(--line2); display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 4px; }
-.logo { flex: none; margin-bottom: 14px; }
+.logo { flex: none; margin-bottom: 14px; anchor-name: --rail-logo; }
+.logoFlight {
+  position: fixed; position-anchor: --rail-logo; z-index: 35; pointer-events: none;
+  height: auto; overflow: visible; filter: drop-shadow(0 0.8vmin 1.8vmin rgb(0 32 96 / 24%));
+}
 .logo > button, .logo > button[data-hovered], .logo > button[data-pressed] {
   width: 34px; height: 34px; padding: 0; border: none; border-radius: 9px; overflow: hidden;
   background: linear-gradient(135deg, #197bf2 50%, #1263cf 50%); transform: none;
