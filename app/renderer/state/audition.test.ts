@@ -18,6 +18,7 @@ const state = (fields: Partial<PlayerState> = {}): PlayerState =>
   ({ player: "audition", gen, time: null, playing: false, loading: false, ended: false, ...fields });
 
 beforeEach(() => {
+  useAudition.setState({ last: null });
   gen = 0;
   vi.stubGlobal("otto", { player });
   player.position.mockReturnValue(null);
@@ -83,4 +84,22 @@ it("当前试听失败只清理和提示一次", async () => {
   } finally {
     toast.mockRestore();
   }
+});
+
+it("只保留成功播出的范围，失败、停止和过时代次不替换", async () => {
+  await start("first");
+  onAuditionState(state({ ended: true, time: audio.end - audio.start }));
+  const first = useAudition.getState().last;
+  expect(first?.audio).toEqual(audio);
+  await start("cancelled");
+  const stale = gen;
+  stopAudition();
+  await start("broken");
+  onAuditionState(state({ gen: stale, playing: true, time: 0 }));
+  onAuditionState(state({ error: { code: "playback-failed", args: { detail: "unreadable" } } }));
+  expect(useAudition.getState().last).toBe(first);
+  await start("next");
+  onAuditionState(state({ playing: true, time: 0 }));
+  stopAudition();
+  expect(useAudition.getState().last?.request.name).toBe("next");
 });

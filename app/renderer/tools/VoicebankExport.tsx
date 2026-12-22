@@ -1,3 +1,5 @@
+import { AudioButton } from "../components/AudioButton";
+import { audioFile, startAudition } from "../state/audition";
 import { Download, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { call, type Result, useCoreEvent, useGeneration } from "../api/core";
@@ -93,7 +95,15 @@ export function VoicebankExport({ project, target, onTarget, disabled, selection
       {preview.items.length > 0 ? <PagedTable label={t("voicebank.exportReady")} rows={preview.items} pageSize={20} columns={[
         { id: "item", label: t("voicebank.exportItem"), isRowHeader: true, render: (item) => <span lang="ja" data-user-data>{label(item.id)}</span> },
         { id: "speaker", label: t("voicebank.speaker"), render: (item) => <span data-user-data>{item.speaker}</span> },
-        { id: "length", label: t("voicebank.duration"), render: (item) => t("voicebank.seconds", { n: Number((item.end - item.start).toFixed(2)) }) },
+        { id: "length", label: t("voicebank.duration"), render: (item) => {
+          const clip = project.clips.find((c) => c.id === item.id);
+          const duration = t("voicebank.seconds", { n: Number((item.end - item.start).toFixed(2)) });
+          if (!clip) return duration;
+          const prepare = () => ({ assetId: clip.assetId, start: item.start, end: item.end });
+          const name = label(item.id);
+          return <AudioButton file={audioFile(name, prepare)} duration={duration} onPress={() =>
+            void startAudition({ target: { kind: "voicebank", id: item.id }, name }, prepare)} />;
+        } },
       ]} /> : null}
       {preview.blockers.length + preview.skipped.length > 0 ? <PagedTable label={t("voicebank.exportDiagnostics")} pageSize={20}
         rows={[...preview.blockers.map((item, index) => ({ ...item, id: `block-${index}`, itemId: item.id, blocked: true })), ...preview.skipped.map((item, index) => ({ ...item, id: `skip-${index}`, itemId: item.id, blocked: false }))]}

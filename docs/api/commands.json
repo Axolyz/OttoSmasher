@@ -361,6 +361,18 @@
    }
   },
   {
+   "name": "exports.render",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Copy an exact rendered audition to a WAV by its render key.",
+   "params": {
+    "$ref": "#/$defs/RenderExportParams"
+   },
+   "result": {
+    "$ref": "#/$defs/VoiceLibraryWav"
+   }
+  },
+  {
    "name": "exports.samples",
    "effect": "write",
    "layer": "library",
@@ -964,6 +976,18 @@
    },
    "result": {
     "$ref": "#/$defs/SourceHandle"
+   }
+  },
+  {
+   "name": "playback.retainRender",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Protect the last successful audition from cache cleanup until replaced.",
+   "params": {
+    "$ref": "#/$defs/RetainRenderParams"
+   },
+   "result": {
+    "type": "boolean"
    }
   },
   {
@@ -1986,6 +2010,19 @@
    },
    "result": {
     "$ref": "#/$defs/StorageCleaned"
+   },
+   "danger": "always"
+  },
+  {
+   "name": "storage.cleanDragOut",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Delete registered drag-out WAVs only. Collect media in all DAW projects first.",
+   "params": {
+    "$ref": "#/$defs/NoParams"
+   },
+   "result": {
+    "$ref": "#/$defs/DragOutCleaned"
    },
    "danger": "always"
   },
@@ -6621,6 +6658,26 @@
    },
    "required": []
   },
+  "DragOutCleaned": {
+   "title": "DragOutCleaned",
+   "type": "object",
+   "properties": {
+    "bytes": {
+     "type": "integer"
+    },
+    "files": {
+     "type": "integer"
+    },
+    "skipped": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "bytes",
+    "files",
+    "skipped"
+   ]
+  },
   "EditApplied": {
    "title": "EditApplied",
    "type": "object",
@@ -7082,6 +7139,12 @@
     "assetId": {
      "type": "string"
     },
+    "content": {
+     "type": "string"
+    },
+    "dragOut": {
+     "type": "boolean"
+    },
     "end": {
      "type": "number"
     },
@@ -7105,6 +7168,9 @@
    "title": "ExportSamplesParams",
    "type": "object",
    "properties": {
+    "dragOut": {
+     "type": "boolean"
+    },
     "ids": {
      "type": "array",
      "items": {
@@ -7194,6 +7260,9 @@
        "type": "null"
       }
      ]
+    },
+    "dragOut": {
+     "type": "boolean"
     },
     "end": {
      "type": "number"
@@ -8236,6 +8305,9 @@
    "title": "HitExportParams",
    "type": "object",
    "properties": {
+    "dragOut": {
+     "type": "boolean"
+    },
     "index": {
      "type": "integer"
     },
@@ -11885,6 +11957,25 @@
     "ids"
    ]
   },
+  "RenderExportParams": {
+   "title": "RenderExportParams",
+   "type": "object",
+   "properties": {
+    "content": {
+     "type": "string"
+    },
+    "dragOut": {
+     "type": "boolean"
+    },
+    "key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "content",
+    "key"
+   ]
+  },
   "RenderKeyParams": {
    "title": "RenderKeyParams",
    "type": "object",
@@ -12205,6 +12296,25 @@
    "required": [
     "id",
     "uiState"
+   ]
+  },
+  "RetainRenderParams": {
+   "title": "RetainRenderParams",
+   "type": "object",
+   "properties": {
+    "key": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key"
    ]
   },
   "RhythmBlock": {
@@ -17603,6 +17713,7 @@
       "backups",
       "cache",
       "database",
+      "dragOut",
       "exports",
       "independent",
       "jobs",
@@ -21529,6 +21640,9 @@
    "title": "VoiceLibraryExportWav",
    "type": "object",
    "properties": {
+    "dragOut": {
+     "type": "boolean"
+    },
     "recording": {
      "$ref": "#/$defs/VoiceLibraryAudition"
     },

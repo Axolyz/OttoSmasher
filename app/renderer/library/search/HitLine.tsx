@@ -1,3 +1,4 @@
+import { AudioButton, type AudioFile } from "../../components/AudioButton";
 // 命中的呈现（UI_PLAN §2.4、03 §3.4.4；原型 itemHtml 的 hitline / hchips）：
 // 行下一条命中时间线（绿 = 严格、琥珀 = 近似；悬停看证据；单击 = 定位）；当前行展开命中小卡：▶ 左键原声、右键卡拍（该命中证据所选的方案）+「前后 0.3 s」。
 import { Play, Square } from "lucide-react";
@@ -100,6 +101,7 @@ export function HitChips(props: {
   playing: number | null;
   pad: boolean;
   onPad: (v: boolean) => void;
+  file: (i: number) => AudioFile;
   onPlay: (i: number, version: "original" | "stretched") => void;
   onLocate: (i: number) => void;
   onMenu: (i: number, e: React.MouseEvent) => void;
@@ -134,7 +136,7 @@ export function HitChips(props: {
               if (props.kind === "speech") props.onPlay(i, "stretched");
             }}
           >
-            <Button
+            <AudioButton file={props.file(i)} secondary={props.kind === "speech" ? () => props.onPlay(i, "stretched") : undefined}
               size="sm"
               variant="flat"
               icon={props.playing === i ? <Square /> : <Play />}

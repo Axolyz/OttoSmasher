@@ -1,14 +1,13 @@
+import { AudioButton } from "../../components/AudioButton";
+import { audioFile } from "../../state/audition";
 import { call } from "../../api/core";
 import type { PronunciationCondition, PronunciationHit, HitRefParams } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Disclosure, Segmented } from "../../components/Controls";
 import { OptionalNumber, Select, TextField } from "../../components/Fields";
-import { beginDragOut } from "../../dragout";
-import { exportWords } from "../../exportWords";
 import { t } from "../../i18n";
 import { startAudition } from "../../state/audition";
-import { useApp } from "../../state/store";
-import { label, notes, rankOptions, report, runDetails, type SearchRank, targetHint } from "../../voices/voiceLibrary";
+import { label, notes, rankOptions, runDetails, type SearchRank, targetHint } from "../../voices/voiceLibrary";
 import s from "./Search.module.css";
 
 export type PronunciationDraft = { text: string; who: string; selection: SearchRank; rules: PronunciationCondition[] };
@@ -74,23 +73,13 @@ export function PronunciationDetail({ hit, fixed, index, onSelect: select }: {
     const { assetId, start, end } = await resolve();
     return { assetId, start, end, loop: false };
   });
-  const wav = async () => {
-    const { assetId, start, end } = await resolve();
-    return (await call("exports.range", { assetId, start, end, words: exportWords() })).path;
-  };
   return <section className={s.pronHit} data-testid="pron-hit">
     <div className={s.row}>
       <span className="num">{t("pron.assetRange", { start: cut.start.toFixed(3), end: cut.end.toFixed(3) })}</span>
       <span data-user-data>{hit.speaker}</span>
       <Select label={t("pron.range")} testId="pron-cut" value={String(index)} onChange={(v) => select(Number(v))}
         options={hit.cuts.map((c, i) => ({ id: String(i), label: t(`pron.${c.kind}`) + (c.key ? " · " + (c.index+1) + " " + label(c.key) : "") }))} />
-      <Button size="sm" onPress={play}>{t("voices.listen")}</Button>
-      <span onPointerDown={(e) => beginDragOut(e, async () => [await wav()], true)}>
-        <Button size="sm" onPress={() => void wav().then((file) => {
-          useApp.getState().setLastExport([file]);
-          return window.otto.files.reveal(file);
-        }, report)}>{t("pron.drag")}</Button>
-      </span>
+      <AudioButton file={audioFile(hit.name, resolve)} onPress={play}>{t("voices.listen")}</AudioButton>
     </div>
     <div className={s.row}>{hit.sounds.map((x, i) => <span key={i} className={s.pronPhone}>
       <b>{x.label}</b> {x.effectiveMs == null ? "—" : t("pron.effective", { ms: Math.round(x.effectiveMs) })} · {x.midi == null ? "—" : notes(x.midi)} · {x.spread == null ? "—" : Math.round(x.spread) + " ¢"}

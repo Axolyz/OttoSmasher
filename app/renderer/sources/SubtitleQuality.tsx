@@ -1,3 +1,4 @@
+import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { ChevronDown, ChevronUp, Info, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call, CoreFailure, useCoreEvent } from "../api/core";
@@ -33,6 +34,7 @@ export function SubtitleQuality(props: {
   loaded: string | null;
   onClose: () => void;
   onLocate: (row: SubtitleQualityRow, assetId: string | null, play: boolean) => void;
+  file: (a: number, b: number) => AudioFile;
   onPlay: (a: number, b: number) => void;
   onMenu: (id: string, at: { x: number; y: number }) => void;
 }) {
@@ -92,13 +94,13 @@ export function SubtitleQuality(props: {
     const target = rows[index + dir];
     if (target) locate(target.id, true);
   };
-  const playEdge = (side: "head" | "tail") => {
-    if (!row || !ready) return;
+  const edgeRange = (side: "head" | "tail"): [number, number] => {
+    if (!row || !ready) return [0, 0];
     const point = side === "head" ? row.start : row.end;
     const edge = row[side];
     // 非重叠接话的两个端点合在同一段上下文里听。不能用筛选列表里的上一条代替真正的邻句。
     const gap = edge.reason === "shared" && edge.gapMs != null ? Math.max(0, edge.gapMs) / 1000 : 0;
-    props.onPlay(Math.max(0, point - 0.45 - (side === "head" ? gap : 0)), point + 0.45 + (side === "tail" ? gap : 0));
+    return [Math.max(0, point - 0.45 - (side === "head" ? gap : 0)), point + 0.45 + (side === "tail" ? gap : 0)];
   };
   const [marking, setMarking] = useState(false);
   const mark = async (advance: boolean) => {
@@ -119,7 +121,7 @@ export function SubtitleQuality(props: {
     if (timing.review.length || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.nativeEvent.isComposing || isTyping(document.activeElement)
       || !e.currentTarget.contains(e.target as Node)) return;
     const actions: Record<string, () => void> = {
-      j: () => step(1), k: () => step(-1), a: () => playEdge("head"), d: () => playEdge("tail"),
+      j: () => step(1), k: () => step(-1), a: () => props.onPlay(...edgeRange("head")), d: () => props.onPlay(...edgeRange("tail")),
       r: () => row && locate(row.id, true), h: () => void mark(true),
       ...(fine ? {
         t: () => ready && timing.draft && !timing.conflict && props.onPlay(timing.draft.start, timing.draft.end),
@@ -175,13 +177,13 @@ export function SubtitleQuality(props: {
         <div className={s.qualityBar}>
           <Button size="sm" variant="flat" icon={<ChevronUp />} title={t("qc.prev")} isDisabled={index <= 0 || marking} onPress={() => step(-1)} data-testid="qc-prev" />
           <Button size="sm" variant="flat" icon={<ChevronDown />} title={t("qc.next")} isDisabled={index + 1 >= rows.length || marking} onPress={() => step(1)} data-testid="qc-next" />
-          <Button size="sm" isDisabled={!ready || !row} onPress={() => playEdge("head")} data-testid="qc-head">{t("qc.playHead")}</Button>
-          <Button size="sm" isDisabled={!ready || !row} onPress={() => playEdge("tail")} data-testid="qc-tail">{t("qc.playTail")}</Button>
+          <AudioButton file={props.file(...edgeRange("head"))} size="sm" isDisabled={!ready || !row} onPress={() => props.onPlay(...edgeRange("head"))} data-testid="qc-head">{t("qc.playHead")}</AudioButton>
+          <AudioButton file={props.file(...edgeRange("tail"))} size="sm" isDisabled={!ready || !row} onPress={() => props.onPlay(...edgeRange("tail"))} data-testid="qc-tail">{t("qc.playTail")}</AudioButton>
           <Button size="sm" isDisabled={!row?.token || marking} data-testid="qc-listened" onPress={() => void mark(false)}>
             {t(row?.listened ? "qc.undo" : "qc.listened")}
           </Button>
         </div>
-        {fine && <TimingEditor timing={timing} row={row} ready={ready} play={props.onPlay} />}
+        {fine && <TimingEditor file={props.file} timing={timing} row={row} ready={ready} play={props.onPlay} />}
         <div className={s.qualityList}>
           <ActionList<SubtitleQualityRow> label={t("qc.title")} items={rows} textValue={(r) => r.text}
             current={row?.id ?? null} rowTestId="qc-row" pauseFollowMs={0}

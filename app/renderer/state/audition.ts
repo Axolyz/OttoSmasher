@@ -1,8 +1,10 @@
 // 试听入口共用当前请求与结束处理（ARCHITECTURE §10.1）。
 import { create } from "zustand";
 import type { PlayerState } from "../../shared/protocol";
-import { CoreFailure } from "../api/core";
+import { call, CoreFailure } from "../api/core";
 import type { HitRefParams, RhythmRendered, RhythmSound } from "../api/types";
+import type { AudioFile } from "../components/AudioButton";
+import { exportWords } from "../exportWords";
 import { errorText } from "../i18n";
 import { useApp } from "./store";
 
@@ -13,7 +15,7 @@ type AuditionTarget =
   | { kind: "hit"; ref: HitRefParams }
   | { kind: "stem"; assetId: string }
   | { kind: "voicebank" | "voiceLibrary"; id: string }
-  | { kind: "flatten" };
+  | { kind: "flatten" | "source" };
 
 interface AuditionRequest {
   target: AuditionTarget;
@@ -22,8 +24,8 @@ interface AuditionRequest {
   sound?: RhythmSound;
 }
 
-type AuditionAudio =
-  | { assetId: string; start: number; end: number; loop?: boolean } // 资产局部秒
+export type AuditionAudio =
+  | { assetId: string; start: number; end: number; loop?: boolean; content?: string; track?: string } // 资产局部秒
   | (Pick<RhythmRendered, "key" | "duration" | "plan" | "bpm" | "originalSpeed"> & { assetStart?: number; loop?: boolean });
 
 export type AuditionDetails = Pick<RhythmRendered, "duration" | "plan" | "bpm" | "originalSpeed"> & {
@@ -35,7 +37,56 @@ interface Audition {
   details: AuditionDetails | null;
 }
 
-export const useAudition = create<{ current: Audition | null }>(() => ({ current: null }));
+interface Snapshot extends Audition {
+  audio: AuditionAudio;
+  details: AuditionDetails;
+}
+
+export const useAudition = create<{
+  current: Audition | null;
+  last: Snapshot | null;
+  sourceStart: number | null;
+}>(() => ({ current: null, last: null, sourceStart: null }));
+let pending: Snapshot | null = null;
+let source: { gen: number; start: number; snapshot: Snapshot } | null = null;
+
+function releaseSource() {
+  source = null;
+  if (useAudition.getState().sourceStart != null) useAudition.setState({ sourceStart: null });
+}
+
+export function stopSourceRange() {
+  releaseSource();
+  window.otto.player.pause();
+}
+
+export function audioFile(name: string, prepare: () => AuditionAudio | Promise<AuditionAudio>): AudioFile {
+  return async (dragOut) => {
+    const audio = await prepare();
+    if ("key" in audio) return [(await call("exports.render", { key: audio.key, content: name, dragOut })).path];
+    const { assetId, start, end, track, content } = audio;
+    if (track != null) return [(await call("exports.wav", { assetId, start, end, content: content ?? name, track, dragOut })).path];
+    return [(await call("exports.range", { assetId, start, end, ...(content == null ? {} : { content }), words: exportWords(), dragOut })).path];
+  };
+}
+
+function remember(snapshot: Snapshot) {
+  const previous = useAudition.getState().last;
+  if (previous === snapshot) return;
+  useAudition.setState({ last: snapshot });
+  const key = "key" in snapshot.audio ? snapshot.audio.key : null;
+  if (key || (previous && "key" in previous.audio)) void call("playback.retainRender", { key }).catch(reportError);
+}
+
+// The source player uses source seconds. Only the asset-local snapshot is replayed/exported.
+export function sourceAudition(a: number, b: number, audio: Extract<AuditionAudio, { assetId: string }>, name: string) {
+  if (useAudition.getState().current) stopAudition();
+  releaseSource();
+  source = { gen: window.otto.player.playRange(a, b, audio.loop), start: a, snapshot: {
+    request: { target: { kind: "source" }, name, version: "original", sound: "voice" }, audio,
+    details: { duration: audio.end - audio.start, assetStart: audio.start, originalSpeed: false, bpm: null, plan: null },
+  } };
+}
 
 let gen: number | null = null;
 let started = false;
@@ -65,6 +116,7 @@ function finish(position: number | null): void {
     const start = current.details?.assetStart;
     lastSample = { id: target.sampleId, position: start == null || position == null ? null : start + position };
   }
+  pending = null;
   gen = null;
   started = false;
   useAudition.setState({ current: null });
@@ -79,7 +131,22 @@ function reportError(e: unknown): void {
 }
 
 export function onAuditionState(state: PlayerState): void {
-  if (state.player !== "audition" || gen == null || state.gen < gen) return;
+  const success = state.ended || (state.playing && !state.loading && state.time != null);
+  if (state.player === "source") {
+    if (!source || state.gen < source.gen) return;
+    if (state.gen > source.gen || state.error) return releaseSource();
+    if (success && useAudition.getState().sourceStart == null) {
+      remember(source.snapshot);
+      useAudition.setState({ sourceStart: source.start });
+    }
+    if (state.ended || (!state.playing && useAudition.getState().sourceStart != null)) releaseSource();
+    return;
+  }
+  if (gen == null || state.gen < gen) return;
+  if (state.gen === gen && !state.error && success && pending) {
+    remember(pending);
+    pending = null;
+  }
   if (state.gen > gen) {
     finish(auditionPosition()); // 原片接管时，引擎先结束当前试听
   } else if (state.error) {
@@ -103,6 +170,7 @@ export async function startAudition(
   prepare: () => AuditionAudio | Promise<AuditionAudio>,
 ): Promise<void> {
   if (useAudition.getState().current) stopAudition();
+  releaseSource();
   const request = { target, name, version, sound };
   const isCurrent = () => useAudition.getState().current?.request === request;
   useAudition.setState({ current: { request, details: null } });
@@ -112,6 +180,7 @@ export async function startAudition(
     const details = "assetId" in audio
       ? { duration: audio.end - audio.start, plan: null, bpm: null, originalSpeed: false, assetStart: audio.start }
       : { duration: audio.duration, plan: audio.plan, bpm: audio.bpm, originalSpeed: audio.originalSpeed, assetStart: audio.assetStart ?? null };
+    pending = { request, audio, details };
     useAudition.setState({ current: { request, details } });
     const onBegin = (value: number) => {
       if (isCurrent()) gen = value;

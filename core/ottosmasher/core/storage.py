@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import shutil
 import sqlite3
@@ -62,11 +63,60 @@ class StorageService:
         self.jobs = jobs
         self.last_input = time.time()  # 界面上报的最后一次真实输入
         self.last_auto = 0.0
+        self.retained_render: Path | None = None
+
+    def retain_render(self, path: Path | None) -> bool:
+        self.retained_render = path
+        return True
+
+    def _cache_files(self) -> list[tuple[Path, int, float]]:
+        return [f for f in _walk(self.ws.data / "Cache") if f[0] != self.retained_render] + _walk(self.ws.staging)
+
+    def _drag_files(self, *, verify: bool = False):
+        root = self.ws.library / "DragOut"
+        for key, name, size, modified, digest in self.conn.execute(
+            "SELECT stable_key, path, size, mtime_ns, sha256 FROM export_file WHERE kind='drag-wav'"
+        ).fetchall():
+            path = Path(name)
+            if path.parent != root or path.suffix != ".wav" or root.is_symlink() or root.is_junction() or path.is_symlink():
+                continue
+            try:
+                stat = path.stat()
+            except FileNotFoundError:
+                yield key, path, 0, True
+                continue
+            unchanged = (stat.st_size, stat.st_mtime_ns) == (size, modified)
+            if verify and unchanged:
+                try:
+                    with path.open("rb") as f:
+                        unchanged = hashlib.file_digest(f, "sha256").hexdigest() == digest
+                except OSError:
+                    unchanged = False
+            yield key, path, stat.st_size, unchanged
+
+    def clean_drag_out(self) -> dict[str, int]:
+        """Explicit only. Never follow links, delete unregistered files or touch another workspace."""
+        self._require_idle()
+        files = freed = skipped = 0
+        for key, path, size, unchanged in self._drag_files(verify=True):
+            if not unchanged:
+                skipped += 1
+                continue
+            if size:
+                try:
+                    path.unlink()
+                except OSError:
+                    skipped += 1
+                    continue
+                files += 1
+                freed += size
+            self.conn.execute("DELETE FROM export_file WHERE stable_key=? AND kind='drag-wav'", (key,))
+        return {"files": files, "bytes": freed, "skipped": skipped}
 
     # ------------------------------------------------------------ 统计
 
     def _cleanable(self) -> list[tuple[Path, int, float, Path | None]]:
-        return [(*f, None) for f in _walk(self.ws.data / "Cache") + _walk(self.ws.staging)] + self._job_cleanable()
+        return [(*f, None) for f in self._cache_files()] + self._job_cleanable()
 
     def _job_cleanable(self) -> list[tuple[Path, int, float, Path | None]]:
         files = []
@@ -101,8 +151,11 @@ class StorageService:
         backups = self._backups()
         speech_index = self.conn.execute("SELECT COALESCE(SUM(length(data)), 0), COUNT(*) FROM speech_index").fetchone()
         metrics = self.conn.execute("SELECT COALESCE(SUM(length(metrics)), 0), COUNT(*) FROM acoustic_metric").fetchone()
+        drag = [f for f in self._drag_files() if f[2]]
         cats = [
-            {"key": "cache", "bytes": sum(s for _p, s, _m in cache), "cleanable": sum(s for _p, s, m in cache if now - m >= RECENT),
+            {"key": "dragOut", "bytes": sum(f[2] for f in drag), "cleanable": sum(f[2] for f in drag if f[3]),
+             "files": len(drag), "recent": 0},
+            {"key": "cache", "bytes": sum(s for _p, s, _m in cache), "cleanable": sum(s for _p, s, m in cache if _p != self.retained_render and now - m >= RECENT),
              "files": len(cache), "recent": sum(1 for _p, _s, m in cache if now - m < RECENT)},
             {"key": "searchIndex", "bytes": int(speech_index[0]) + int(metrics[0]), "cleanable": int(speech_index[0]) + int(metrics[0]),
              "files": int(speech_index[1]) + int(metrics[1]), "recent": 0},
@@ -132,7 +185,7 @@ class StorageService:
             row["files"] += 1
         return {"categories": cats, "sources": sorted(per.values(), key=lambda r: -r["bytes"]), "idleCleanup": bool(settings_mod.values(self.conn)["storage.idle_cleanup"]),
                 "jobHistory": self.history_preview(),
-                "lastAuto": self.last_auto or None, "folders": {"exports": str(lib / "Exports"), "reaper": str(lib / "REAPER")}}
+                "lastAuto": self.last_auto or None, "folders": {"dragOut": str(lib / "DragOut"), "exports": str(lib / "Exports"), "reaper": str(lib / "REAPER")}}
 
     def _backups(self) -> list[tuple[Path, int, float]]:
         """升级前的数据库备份，旧的在前。"""

@@ -1,10 +1,12 @@
-import { Info, Play, Repeat2 } from "lucide-react";
+import { AudioButton } from "../components/AudioButton";
+import { audioFile } from "../state/audition";
+import { Info, Repeat2 } from "lucide-react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { call } from "../api/core";
 import type { VoiceLibraryAudition, VoiceLibraryRaw } from "../api/types";
 import { Button } from "../components/Button";
 import { AnchoredPanel } from "../components/Panel";
-import { VoiceDrag, useVoiceDrag, prepareVoice, exportVoice } from "./VoiceDrag";
+import { useVoiceDrag, exportVoice } from "./VoiceDrag";
 import { Disclosure } from "../components/Controls";
 import { NumberField } from "../components/Fields";
 import { WaveCard, WaveTitle } from "../components/WaveCard";
@@ -15,12 +17,15 @@ import { useApp } from "../state/store";
 import { MARK_NAMES, MARK_STEP, marks, report, runDetails, useDraft } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
+export const prepareVoiceAudio = (p: VoiceLibraryAudition) => async () => {
+  const result = await call("voiceLibrary.audition", p);
+  const loop = p.mode === "loop" || p.mode === "seam";
+  if (result.audio) return { ...result.audio, loop };
+  return { ...result.render!, plan: null, bpm: null, originalSpeed: true, loop };
+};
+
 export async function playVoice(p: VoiceLibraryAudition, id: string, name: string) {
-  await startAudition({ target: { kind: "voiceLibrary", id }, name }, async () => {
-    const result = await call("voiceLibrary.audition", p);
-    if (result.audio) return { ...result.audio, loop: p.mode === "loop" || p.mode === "seam" };
-    return { ...result.render!, plan: null, bpm: null, originalSpeed: true, loop: p.mode === "loop" || p.mode === "seam" };
-  });
+  await startAudition({ target: { kind: "voiceLibrary", id }, name }, prepareVoiceAudio(p));
   const active = useAudition.getState().current?.request.target;
   return active?.kind === "voiceLibrary" && active.id === id;
 }
@@ -96,6 +101,8 @@ export function RecordingWave({ details, secondary, controls, preview, raw, requ
     id: request.takeId ?? raw.id, key: request.key, revision: request.revision, jobId: request.candidate?.jobId, recording: clip,
   }));
   const play = (mode: VoiceLibraryAudition["mode"]) => void playVoice({ ...request, mode, marks: v }, raw.id, raw.name);
+  const voiceFile = (mode: VoiceLibraryAudition["mode"]) =>
+    audioFile(raw.name, prepareVoiceAudio({ ...request, mode, marks: v }));
   const commit = () => {
     if (!disabled && draft.ready && media) void save(v).then((ok) => { if (ok) draft.clear(); });
   };
@@ -119,7 +126,6 @@ export function RecordingWave({ details, secondary, controls, preview, raw, requ
   return <WaveCard testId="voice-library-wave" data={request.manual ? { manual: "true" } : { fill: "true" }}
     title={<span className={s.waveName}>
       <WaveTitle><span data-user-data>{raw.name}</span></WaveTitle>
-      <VoiceDrag grip="title" testId="voice-cut-drag" draft={edited} prepare={prepareVoice(clip)} />
     </span>}
     headTail={<AnchoredPanel title={t("voices.details")} placement="bottom end"
       trigger={<Button size="sm" variant="flat" icon={<Info />} aria-label={t("voices.details")} data-testid="voice-details" />}>
@@ -149,10 +155,13 @@ export function RecordingWave({ details, secondary, controls, preview, raw, requ
       markers={MARK_NAMES.map((id) => ({ id, time: v[id], label: t(`voices.mark.${id}`), selectionEdge: id === "start" || id === "end" }))}
       onMoveMarker={(id, time) => marker(id as keyof typeof v, time)} />}
     play={<>
-      <Button size="sm" icon={<Play />} onPress={() => playing ? stopAudition() : play("cut")}>{t(playing ? "voices.stop" : "voices.listen")}</Button>
-      <Button size="sm" onPress={() => play("context")}>{t("voices.context")}</Button>
-      <Button size="sm" icon={<Repeat2 />} onPress={() => play("loop")}>{t("voices.loopOnset")}</Button>
-      {raw.transition?.consonantStart != null && <Button size="sm" onPress={() => play("seam")}>{t("voices.loopConsonant")}</Button>}
+      <AudioButton data-testid="voice-cut-drag" file={(drag) => exportVoice(clip, drag)} playing={playing}
+        aria-label={edited ? t(playing ? "voices.stop" : "voices.listen") + " · " + t("voices.dragDraft") : undefined} onPress={() => playing ? stopAudition() : play("cut")}>
+        {t(playing ? "voices.stop" : "voices.listen")}
+      </AudioButton>
+      <AudioButton file={voiceFile("context")} onPress={() => play("context")}>{t("voices.context")}</AudioButton>
+      <AudioButton file={voiceFile("loop")} icon={<Repeat2 />} onPress={() => play("loop")}>{t("voices.loopOnset")}</AudioButton>
+      {raw.transition?.consonantStart != null && <AudioButton file={voiceFile("seam")} onPress={() => play("seam")}>{t("voices.loopConsonant")}</AudioButton>}
     </>}
     selection={null}
     process={<><Button size="sm" variant="primary" isDisabled={disabled || !draft.ready || !media} data-testid="voice-library-save-take"

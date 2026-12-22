@@ -18,3 +18,18 @@
 .danger[data-hovered] { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); border-color: var(--bad); }
 .icon { display: inline-flex; }
 .icon svg { width: 15px; height: 15px; }
+
+.sound { flex: none; display: inline-grid; place-items: center; vertical-align: middle; }
+.sound > .btn { grid-area: 1/1; cursor: grab; position: relative; padding-inline: 5px 12px; min-height: 25px; }
+.sound > .btn[data-pressed] { cursor: grabbing; }
+.sound .btn > .grip { position: absolute; width: 11px; height: 11px; right: 0; bottom: 1px; color: currentColor; opacity: .68; pointer-events: none; }
+.sound[data-round] > .btn { width: 32px; height: 32px; padding: 0 2px 0 0; border-radius: 50%; background: var(--s3); justify-content: center; }
+.sound[data-round] .btn > .grip { right: -1px; bottom: 0; }
+.sound[data-playing] > .btn, .sound > .btn:hover { color: var(--accent); }
+.sound > .btn[data-disabled] { cursor: default; }
+.time { grid-area: 1/1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sound[data-swap] > .btn { opacity: 0; }
+:is([role=row], [role=option], [data-audio-row]):is(:hover, :focus-within) .sound[data-swap] > .btn,
+.sound[data-swap]:is(:hover, :focus-within, [data-playing]) > .btn { opacity: 1; }
+:is([role=row], [role=option], [data-audio-row]):is(:hover, :focus-within) .time,
+.sound:is(:hover, :focus-within, [data-playing]) .time { visibility: hidden; }

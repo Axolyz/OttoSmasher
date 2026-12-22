@@ -754,10 +754,8 @@ class VoiceLibrary:
         return role, raw, parts
 
     def export_wav(self, p, exports):
-        from datetime import datetime
         from ..algo.flatten import note_name
-        from ..domain.filename import portable, truncate_utf8
-        from .exports import export_keys, processing_label, track_label
+        from .exports import processing_label, track_label
 
         ref = p["recording"]
         if ref.get("mode", "cut") != "cut":
@@ -785,16 +783,13 @@ class VoiceLibrary:
 
         if "marks" in ref:
             raise invalid("markers")
-        pcm, rate, _, _ = self._mix(parts)
-        name += "_" + words.get("assembled", "mix") + f"_{round(1000 * len(pcm) / rate)}ms"
-        keys = export_keys(["voice-mix", 1, self._mix_key(parts), rate], name)
-        if existing := exports.find_reusable(keys):
-            return dict(key=existing[0], path=existing[1], reused=True)
-        key = keys[0]
-        filename = truncate_utf8(portable(name), 100) + f"__{key[:12]}.wav"
-        target = self.ws.library / "Exports" / datetime.now().strftime("%Y-%m-%d") / filename
-        exports.write_wav(target, key, pcm, rate)
-        return dict(path=str(target), key=key, reused=False)
+        rendered = self._render(parts, False)
+        path = self.rhythm.render_dir / f"{rendered['key']}.wav"
+        rate, _, _, frames = wavfile.info(path)
+        name += "_" + words.get("assembled", "mix") + f"_{round(1000 * frames / rate)}ms"
+        # Keep the established mix identity even when the render includes UI metadata.
+        keys = exports.keys(["voice-mix", 1, self._mix_key(parts), rate], name)
+        return exports.copy_render(path, keys, name)
 
     def audition(self, p):
         _, raw, parts = self._recording(p)

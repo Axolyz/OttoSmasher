@@ -1,3 +1,5 @@
+import { AudioButton } from "../components/AudioButton";
+import { audioFile } from "../state/audition";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { call } from "../api/core";
@@ -10,11 +12,11 @@ import { Callout, Disclosure, Segmented } from "../components/Controls";
 import { NumberField, Select, TextField } from "../components/Fields";
 import { t } from "../i18n";
 import { useApp } from "../state/store";
-import { VoiceDrag, useVoiceDrag, prepareVoice } from "./VoiceDrag";
+import { useVoiceDrag, exportVoice } from "./VoiceDrag";
 import { sourceOption } from "./ScopeFields";
 import { ScopePicker } from "./ScopePicker";
 import { label, MARK_NAMES, MARK_STEP, marks, report, useDraft } from "./voiceLibrary";
-import { playVoice, RecordingWave } from "./VoiceRecordingWave";
+import { playVoice, prepareVoiceAudio, RecordingWave } from "./VoiceRecordingWave";
 import s from "./VoiceLibrary.module.css";
 
 type Edit = Omit<VoiceLibraryEdit, "roleId" | "key" | "version">;
@@ -211,12 +213,11 @@ export function AssemblyEditor({ roleId, cell, page, take, disabled, edit }: {
       </div>;
     })}
     <div className={s.mixActions}>
-      <Button size="sm" isDisabled={!usable} onPress={() => {
+      <AudioButton file={(drag) => exportVoice(clip, drag)} title={t(edited ? "voices.dragDraft" : "voices.dragHint")} isDisabled={!usable} onPress={() => {
         void playVoice(take && !edited ? { ...ref, takeId: take.id, revision: take.revision } : { ...ref, parts }, take?.id ?? name, name)
           .then((ok) => { if (ok && latest.current === parts) setHeard(parts); });
-      }} data-testid="voice-library-play-assembly">{t("voices.listen")}</Button>
-      <VoiceDrag testId="voice-mix-drag" draft={edited} prepare={prepareVoice(clip)} />
-      <Button size="sm" isDisabled={!usable} onPress={() => void playVoice({ ...ref, parts, mode: "loop" }, take?.id ?? name, name)}>{t("voices.loopJoin")}</Button>
+      }} data-testid="voice-library-play-assembly">{t("voices.listen")}</AudioButton>
+      <AudioButton file={audioFile(name, prepareVoiceAudio({ ...ref, parts, mode: "loop" }))} isDisabled={!usable} onPress={() => void playVoice({ ...ref, parts, mode: "loop" }, take?.id ?? name, name)}>{t("voices.loopJoin")}</AudioButton>
       <Button size="sm" variant="primary" isDisabled={!usable || disabled || heard !== parts} data-testid="voice-library-save-assembly" onPress={() =>
         void edit(take ? { op: "revise", takeId: take.id, parts } : { op: "assemble", parts }).then((ok) => { if (ok) draft.clear(); })
       }>{t(take ? "voices.saveRecording" : "voices.retainAssembly")}</Button>

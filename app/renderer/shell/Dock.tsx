@@ -1,11 +1,11 @@
-import { FileAudio, Play, Square, X } from "lucide-react";
+import { FileAudio, Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { RhythmSound } from "../api/types";
-import { Button } from "../components/Button";
+import { AudioButton } from "../components/AudioButton";
 import { ProgressBar } from "../components/Controls";
 import { seconds } from "../format";
 import { t } from "../i18n";
-import { type AuditionDetails, type AuditionVersion, auditionPosition, stopAudition, useAudition } from "../state/audition";
+import { type AuditionDetails, type AuditionVersion, audioFile, startAudition, auditionPosition, stopAudition, stopSourceRange, useAudition } from "../state/audition";
 import { useApp } from "../state/store";
 import s from "./Shell.module.css";
 
@@ -25,30 +25,36 @@ function versionLabel(version: AuditionVersion, sound: RhythmSound, { plan, bpm,
 export function Dock() {
   const stale = useApp((st) => st.stale);
   const refreshLists = useApp((st) => st.refreshLists);
-  const preview = useAudition((st) => st.current);
+  const active = useAudition((st) => st.current);
+  const sourceStart = useAudition((st) => st.sourceStart);
+  const playing = !!active || sourceStart != null;
+  const preview = useAudition((st) => st.last);
   const details = preview?.details;
   const lastExport = useApp((st) => st.lastExport);
   const setLastExport = useApp((st) => st.setLastExport);
   const [pos, setPos] = useState(0);
   useEffect(() => {
-    if (!details) return;
     setPos(0);
-    const id = setInterval(() => setPos(auditionPosition() ?? 0), 100);
+    if (!active?.details && sourceStart == null) return;
+    const id = setInterval(() => {
+      if (sourceStart == null) setPos(auditionPosition() ?? 0);
+      else setPos(Math.max(0, (window.otto.player.position("source") ?? sourceStart) - sourceStart));
+    }, 100);
     return () => clearInterval(id);
-  }, [details]);
+  }, [active, sourceStart]);
   return (
     <footer className={s.dock}>
       <div className={s.np} data-testid="dock-now">
         {preview && details ? (
           <>
-            <Button
-              variant="flat"
-              size="sm"
-              icon={<Square />}
-              onPress={stopAudition}
-              aria-label={t("library.stop")}
-              data-testid="dock-stop"
-            />
+            <AudioButton playing={playing} file={audioFile(preview.request.name, () => preview.audio)}
+              onPress={() => {
+                if (sourceStart != null) stopSourceRange();
+                else if (active) stopAudition();
+                else void startAudition(preview.request, () => preview.audio);
+              }}
+              aria-label={t(playing ? "library.stop" : "player.play")}
+              data-testid={playing ? "dock-stop" : "dock-replay"} />
             <span className={s.npName} lang="ja" data-user-data="">
               {preview.request.name}
             </span>

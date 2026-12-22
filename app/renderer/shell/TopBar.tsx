@@ -1,3 +1,4 @@
+import { Beta } from "../components/Beta";
 import { Command, Ellipsis, Folder, Tag, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
@@ -64,7 +65,7 @@ export function TopBar() {
   useCoreEvent("data.changed", refreshPeek);
   return (
     <header className={s.top}>
-      <div className={s.ptitle}>{t(page === "tools" && !dev ? "nav.legacy" : `nav.${page}`)}</div>
+      <div className={s.ptitle}>{t(page === "tools" && !dev ? "nav.legacy" : `nav.${page}`)}<Beta feature={page} /></div>
       <WorkspaceTag />
       {(["library", "sources", "tools", "voices"] as const).map((p) => (
         <TopSlotHost key={p} page={p} active={p === page} className={s.slot!} />

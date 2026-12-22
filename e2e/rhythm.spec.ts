@@ -95,7 +95,38 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格�
   await panel.getByTestId("rhythm-play-stretched").click();
   await expect(page.getByTestId("dock-version")).toHaveText("卡拍 · 180 BPM · 近慢 · 纯咔哒");
   await page.getByTestId("dock-stop").click();
-  await expect(page.getByTestId("dock-now")).toContainText("没有在播放");
+  await expect(page.getByTestId("dock-replay")).toBeVisible();
+
+  // Changing BPM must not re-render the retained click-only audition.
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.startDrag = (item) => {
+      (globalThis as unknown as { dragged: string }).dragged = item.file || item.files![0]!;
+    };
+  });
+  const dragClick = async () => {
+    await app.evaluate(() => { (globalThis as unknown as { dragged: string }).dragged = ""; });
+    const button = page.getByTestId("dock-replay");
+    await button.hover();
+    const box = (await button.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 10, box.y + box.height / 2);
+    const path = () => app.evaluate(() => (globalThis as unknown as { dragged: string }).dragged);
+    await expect.poll(path).toContain("DragOut");
+    await page.mouse.up();
+    return path();
+  };
+  const clickPath = await dragClick();
+  await page.getByTestId("bpm").fill("140");
+  await page.getByTestId("bpm").press("Enter");
+  await expect(panel.getByTestId("rhythm-bpm")).toHaveText("BPM 140");
+  await page.getByTestId("dock-replay").click();
+  await expect(page.getByTestId("dock-stop")).toBeVisible();
+  await expect(page.getByTestId("dock-version")).toHaveText("卡拍 · 180 BPM · 近慢 · 纯咔哒");
+  await page.getByTestId("dock-stop").click();
+  expect(await dragClick()).toBe(clickPath);
+  await page.getByTestId("bpm").fill("180");
+  await page.getByTestId("bpm").press("Enter");
+  await expect(panel.getByTestId("rhythm-bpm")).toHaveText("BPM 180");
 
   // ---- 分组与停顿：一处停顿切出两个语段；单击自动切口 = 合并（可撤销）
   await page.getByTestId("rhythm-grouping").click();

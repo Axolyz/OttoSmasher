@@ -1,3 +1,5 @@
+import { AudioButton } from "../components/AudioButton";
+import { audioFile } from "../state/audition";
 import { useState } from "react";
 import { BatchBar } from "../components/BatchBar";
 import { Button } from "../components/Button";
@@ -67,8 +69,10 @@ export function ClipTable({ project, busy, update, onEditing }: {
             <span data-user-data className={s.ellipsis}>{c.text || t("voicebank.addTranscript")}</span></Button> },
         { id: "speaker", label: t("voicebank.speaker"), render: (c) => <span data-user-data>{c.speaker || "—"}</span> },
         { id: "audio", label: t("voices.listen"), render: (c) =>
-          <Button size="sm" onPress={() => void startAudition({target:{kind:"voicebank",id:c.id}, name:name(c)},
-            () => ({ assetId:c.assetId, start:c.start, end:c.end }))}>{(c.end-c.start).toFixed(3)} s</Button> },
+          <AudioButton file={audioFile(name(c), () => ({ assetId:c.assetId, start:c.start, end:c.end }))}
+            duration={t("voicebank.seconds", { n: Number((c.end-c.start).toFixed(3)) })}
+            onPress={() => void startAudition({target:{kind:"voicebank",id:c.id}, name:name(c)},
+              () => ({ assetId:c.assetId, start:c.start, end:c.end }))} /> },
         { id: "status", label: t("voicebank.status"), render: (c) => <div className={s.btns}>
           {c.stale && <span>{t("voicebank.stale")}</span>}
           {c.excluded && <span>{t("voicebank.excluded")}</span>}

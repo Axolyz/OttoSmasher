@@ -1,3 +1,5 @@
+import { AudioButton } from "../components/AudioButton";
+import { Beta } from "../components/Beta";
 // 组件样张（ARCHITECTURE §1.3、AGENTS §9）：设计令牌与组件清单一页看全；页面只用这些组件，缺了先补到这里。
 import { AudioLines, ChevronDown, ChevronRight, Film, Inbox, MoreHorizontal, Plus } from "lucide-react";
 import { useState } from "react";
@@ -103,7 +105,7 @@ export function Specimen() {
       <section>
         <h4>{t("specimen.buttons")}</h4>
         <div className={s.row}>
-          <Button variant="primary">{t("specimen.primary")}</Button>
+          <Button variant="primary">{t("specimen.primary")}</Button><Beta feature="voices" />
           <Button>{t("specimen.secondary")}</Button>
           <Button variant="flat">{t("specimen.flat")}</Button>
           <Button variant="danger">{t("specimen.menu.item3")}</Button>
@@ -260,7 +262,7 @@ export function Specimen() {
           </div>
         </div>
         <div className={s.row}>
-          <Thumb url={null} play={{ playing: thumbPlaying, onPress: () => setThumbPlaying((x) => !x), label: t("library.audition") }} />
+          <Thumb url={null} /><AudioButton round playing={thumbPlaying} onPress={() => setThumbPlaying((x) => !x)} file={() => Promise.reject(new Error(t("dock.idle")))} />
           <Thumb url={null} size="sm" placeholder={<Film />} />
           <Thumb url={null} size="sm" placeholder={<AudioLines />} />
         </div>

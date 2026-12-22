@@ -413,6 +413,12 @@ export interface DismissMissedParams {
   ids?: string[] | null;
 }
 
+export interface DragOutCleaned {
+  bytes: number;
+  files: number;
+  skipped: number;
+}
+
 export interface EditApplied {
   changes: EditChange[];
   edit_id: string | null;
@@ -521,12 +527,15 @@ export interface ErrorWire {
 /** 时间：资产局部秒。words：导出文件名的固定词（音轨名、flatten、fragment「 · 片段」、local「局部」），随界面语言。 */
 export interface ExportRangeParams {
   assetId: string;
+  content?: string;
+  dragOut?: boolean;
   end: number;
   start: number;
   words?: Record<string, string>;
 }
 
 export interface ExportSamplesParams {
+  dragOut?: boolean;
   ids: string[];
   longVowel?: boolean | null;
   mora?: boolean | null;
@@ -540,6 +549,7 @@ export interface ExportWavParams {
   assetId: string;
   content: string;
   directory?: string | null;
+  dragOut?: boolean;
   end: number;
   localPrefix?: string | null;
   processing?: string;
@@ -774,6 +784,7 @@ export interface HintAddParams {
 }
 
 export interface HitExportParams {
+  dragOut?: boolean;
   index: number;
   rank: number;
   resultId: string;
@@ -1561,6 +1572,12 @@ export interface RelocatePlanParams {
   ids: string[];
 }
 
+export interface RenderExportParams {
+  content: string;
+  dragOut?: boolean;
+  key: string;
+}
+
 export interface RenderKeyParams {
   key: string;
 }
@@ -1637,6 +1654,10 @@ export interface ResultRow {
 export interface ResultUiParams {
   id: string;
   uiState: unknown;
+}
+
+export interface RetainRenderParams {
+  key: string | null;
 }
 
 /** 一个音块（资产局部秒）与逐音属性（未知为 null）。 */
@@ -2664,7 +2685,7 @@ export interface StorageCategory {
   bytes: number;
   cleanable: number;
   files: number;
-  key: "backups" | "cache" | "database" | "exports" | "independent" | "jobs" | "measurements" | "searchIndex" | "tracks";
+  key: "backups" | "cache" | "database" | "dragOut" | "exports" | "independent" | "jobs" | "measurements" | "searchIndex" | "tracks";
   recent: number;
 }
 
@@ -3578,6 +3599,7 @@ export interface VoiceLibraryExportUtau {
 }
 
 export interface VoiceLibraryExportWav {
+  dragOut?: boolean;
   recording: VoiceLibraryAudition;
   words?: Record<string, string>;
 }
@@ -4076,6 +4098,8 @@ export interface Commands {
   "edits.undoSession": { params: SessionParams; result: SessionUndone; effect: "write" };
   /** Export an asset range as WAV named by the naming rule (+ fragment word). */
   "exports.range": { params: ExportRangeParams; result: ExportedWav; effect: "write" };
+  /** Copy an exact rendered audition to a WAV by its render key. */
+  "exports.render": { params: RenderExportParams; result: VoiceLibraryWav; effect: "write" };
   /** Export samples as WAV files (original, or stretched per sample); returns file paths. */
   "exports.samples": { params: ExportSamplesParams; result: string[]; effect: "write" };
   /** Export a whole sample as a stretched WAV at the global BPM (scheme computed on demand; manifest with the composed mapping). */
@@ -4172,6 +4196,8 @@ export interface Commands {
   "playback.resolveRender": { params: RenderKeyParams; result: AssetHandle; effect: "read" };
   /** Playback handle for the source player (file, audio track, external stem). */
   "playback.resolveSource": { params: ResolveSourceParams; result: SourceHandle; effect: "read" };
+  /** Protect the last successful audition from cache cleanup until replaced. */
+  "playback.retainRender": { params: RetainRenderParams; result: boolean; effect: "write" };
   /** Copy the original WAVs to the REAPER folder and build the REAPERMedia clipboard text: kind=original puts 1x stretch markers on the onsets, kind=fitted beat-fits with stretch markers. */
   "reaper.handoff": { params: ReaperParams; result: ReaperHandoff; effect: "write" };
   /** Write the same items as an .RTrackTemplate file; dropping it into REAPER gives items with stretch markers. */
@@ -4332,6 +4358,8 @@ export interface Commands {
   "storage.clean": { params: StorageCleanParams; result: StorageCleaned; effect: "write" };
   /** Delete old pre-upgrade database backups, keeping the newest one. */
   "storage.cleanBackups": { params: NoParams; result: StorageCleaned; effect: "write" };
+  /** Delete registered drag-out WAVs only. Collect media in all DAW projects first. */
+  "storage.cleanDragOut": { params: NoParams; result: DragOutCleaned; effect: "write" };
   /** Delete terminal jobs and their private files older than the jobHistory cutoff in storage.report. */
   "storage.cleanJobHistory": { params: NoParams; result: StorageCleaned; effect: "write" };
   /** Disk usage by category (cleanable vs. never cleaned) and persistent tracks per source. */

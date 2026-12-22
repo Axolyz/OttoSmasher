@@ -49,6 +49,7 @@ export function ActionList<T extends { id: string }>(props: {
         if (e.target === wrap.current) userScrollAt.current = performance.now();
       }}
       onDoubleClick={(e) => {
+        if ((e.target as Element).closest("button")) return;
         const row = (e.target as HTMLElement).closest<HTMLElement>("[data-key]");
         if (row && wrap.current?.contains(row)) props.onDouble?.(row.dataset.key!);
       }}

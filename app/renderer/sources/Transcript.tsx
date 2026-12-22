@@ -1,3 +1,4 @@
+import { AudioButton, type AudioFile } from "../components/AudioButton";
 // 台本（规格 03 §3.4 字幕上下文、UI_PLAN §4；原型 renderSources 的 .line）：文本层的段（所有者 2026-10-09：字幕上下文显示文本层的段）。
 // 当前播放的那段高亮并跟随（手动滚动后 3.5 秒内暂停跟随）；单击 = 选区设为该段并跳到开头（不播放）；Shift 单击 = 扩展选区到该段；
 // 双击 = 播放该段；右键 = 这段的菜单（建采样、语音分析、编辑……，由查看器给）；OP/ED 内的连续段折成一块“♪ OP”（单击选中整段）。
@@ -72,6 +73,7 @@ export function Transcript(props: {
   onSelect: (a: number, b: number, mode: "set" | "extend") => void;
   /** 搜索跳到一处：选区设为该段、跳到开头（焦点留在搜索框） */
   onJump: (a: number, b: number) => void;
+  file: (a: number, b: number) => AudioFile;
   onPlay: (a: number, b: number) => void;
   onImport: () => void;
   onQuickImport: () => void;
@@ -187,7 +189,7 @@ export function Transcript(props: {
           textValue={(r) => (r.kind === "seg" ? r.seg.text : r.oped.kind)}
           current={current}
           selected={selected}
-          renderDeps={[hits]}
+          renderDeps={[hits, props.file]}
           testId="transcript-list"
           rowTestId="transcript-row"
           onPress={(id, m) => {
@@ -206,12 +208,13 @@ export function Transcript(props: {
             r.kind === "oped" ? (
               <div className={s.opedBlock}>
                 <span className={s.opedNote}>♪ {r.oped.kind}</span>
-                <span className="num">{`${r.oped.start.toFixed(1)}–${r.oped.end.toFixed(1)} s`}</span>
+                <AudioButton file={props.file(...range(r))} duration={`${r.oped.start.toFixed(1)}–${r.oped.end.toFixed(1)} s`} onPress={() => props.onPlay(...range(r))} />
                 <span className={s.muted}>{t("transcript.opedNote", { n: r.n })}</span>
               </div>
             ) : (
               <>
-                <span className={`${s.muted} num ${dim(r.seg.id) ?? ""}`}>{clock(r.seg.start, 1)}</span>
+                <AudioButton file={props.file(...range(r))} data-testid="transcript-play" onPress={() => props.onPlay(...range(r))}
+                  duration={<span className={`${s.muted} num ${dim(r.seg.id) ?? ""}`}>{clock(r.seg.start, 1)}</span>} />
                 <span className={`${s.who} ${dim(r.seg.id) ?? ""}`} lang="ja" data-user-data="">
                   {r.seg.speakers.join(t("settings.subtitle.speakerSep"))}
                   {r.seg.speakersWithheld ? (

@@ -300,7 +300,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 | `edit` | id, created_at, label_code + args（可本地化的“这次修改”描述）, changes[(entity, id, field, before, after, version_before, version_after)], undo_of, undone_by | 统一编辑通道（§5）；没有重做 |
 | `job` | id, kind, channel(`model`/`light`), status(`queued`/`running`/`succeeded`/`failed`/`cancelled`/`interrupted`), params（提交时冻结的业务输入）, device（冻结）, progress（阶段、done/total、消息码）, error（码 + 参数 + 日志路径）, affects（原片/采样 ID）, result, retry_of, items_total/ok/failed, background, promote_seq（§11） | 先持久化再执行（R19.1）；批量任务的逐条结果在 `job_item` |
 | `job_item` | job_id, idx, target, status, error, result_ref | 批量语音分析/批量拉平的结果表，可只重跑失败项 |
-| `export_file` | stable_key, path, kind(wav/video/reaper_wav/manifest), size, mtime, sha256, created_at | 按稳定键复用；被外部改过就报错不覆盖；从不自动删除 |
+| `export_file` | stable_key, path, kind(wav/drag-wav/video/reaper_wav/manifest), size, mtime, sha256, created_at | 按稳定键复用；被外部改过就报错不覆盖；从不自动删除 |
 | `visual_binding` | id, owner_type(source/sample), mode(`sync`/`image`/`loop`/`materialized_clip`), media_file_id, clip_offset, version | 采样 > 原片 > 原片自带视频流 |
 | `user_dictionary` | version, source_text, compiled_path, created_at | 全局一份；编译成功才原子启用 |
 | `setting` | key, value, version | 走编辑通道（可撤销）；只作用于之后的操作 |
@@ -379,7 +379,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 拼合 `parts` 保存同角色原声、修订、四点、增益及交叠。每次编辑核对组件修订。混音返回 PCM、采样率、第一处接缝和各段实际起始帧。预览可循环首处接缝。
 
-`voiceLibrary.exportWav` 与试听共用录音解析。原声按资产局部秒取切点，按保存修订的规则读已有音高，走 `ExportService.export_wav`。拼合以各源、范围、增益、交叠、输出采样率和名称确定复用键，整条 PCM 经 `ExportService.write_wav` 持久化到 `Library/Exports/<日期>`，不引用试听缓存。矩阵用角色页 `ui.*` 的 `drag.<格键>` 保存收藏引用和草稿位置。拖动时冻结当前编辑器请求，跨格时读取匹配修订的草稿，Core 校验候选任务或收藏版本和音源。见 DECISIONS §6。
+`voiceLibrary.exportWav` 与试听共用录音解析。原声按资产局部秒取切点，按保存修订的规则读已有音高，走 `ExportService.export_wav`。拼合以各源、范围、增益、交叠、输出采样率和名称确定复用键，通过 `ExportService.copy_render` 将完整的试听渲染结果独立复制到正式或拖出目录，原缓存清理后仍可使用。矩阵用角色页 `ui.*` 的 `drag.<格键>` 保存收藏引用和草稿位置。拖动时冻结当前编辑器请求，跨格时读取匹配修订的草稿，Core 校验候选任务或收藏版本和音源。见 DECISIONS §6。
 
 `voiceLibrary.exportUtau` 直接冻结角色收藏、四点和各组件音源，复用 `media.voice_mix.mix_parts` 的单声道重采样、增益和交叠位置。拼合从末段实际起始帧计算先行发音及固定区末端。按显示拼写分组，首条使用原别名，其余从 2 起追加序号。任务在暂存目录写入 44.1 kHz PCM16 WAV、CP932 的 `character.txt` 与 `oto.ini`、UTF-8 的 `manifest.json`。OTO 用文件毫秒，偏移为 0，固定区与先行发音相对文件起点，负截止值表示保留整个切片。Core 成功复核音源后才将目录移入 `Library/Exports/UTAU`。重试使用原快照。
 
@@ -412,7 +412,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ```
 <Workspace>/                         初次默认目录：源码运行用仓库内 dev-workspace/，发布版用 ~/Documents/OttoSmasher Workspace/
-├── Library/                         素材库：用户可见，不是缓存，不自动清理
+├── Library/                         素材库：用户可见，不自动清理
 │   ├── Tracks/
 │   │   └── <作品 集数> [<id8>]/      每个原片一个目录，名字可读（建立时按作品与集数取名，之后不随改名移动）
 │   │       ├── Separation/          分离声部（LAME VBR V0 MP3）
@@ -420,6 +420,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 │   │       └── Reimport/            回导成品（复制进来，保持原格式）
 │   ├── Independent/
 │   │   └── <作品 集数> [<id8>]/      独立化物化：WAV 声音切片、视频片段
+│   ├── DragOut/                     拖出 WAV 缓存，仅单独手动清空
 │   ├── Exports/
 │   │   └── 2026-10-05/              默认导出（WAV、视频片段），按导出日期分目录
 │   └── REAPER/
@@ -441,7 +442,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 任务历史手动清理只删超过 90 天的终止任务，保留较新重试链。`Jobs/.history-cleanup/` 记录待清理的目录，清理器只移除任务行已经删除的目录。被占用的文件稍后重试。正式产物仍按素材库和测量目录的引用读取。
 
 - 原片目录名按 `<作品 集数> [<原片 ID 前 8 位>]` 在第一次生成文件时取（`core/libdirs.py`），之后按末尾的 `[id8]` 找回、不随改名移动（L23，阶段 9 统一了分离 / 拉平 / 回导 / 独立化）。
-- **长期固定的目录名一律英文**（`Library/`、`Tracks/`、`Separation/`、`Flatten/`、`Reimport/`、`Independent/`、`Exports/`、`REAPER/`、`Models/`、`Data/` 及其下各目录）；按原片、按日期生成的子目录不受限制，可以用中日文（所有者 2026-10-06）。子目录与文件名都经过可移植处理（规格 12 §12.1）。界面里每个原片/采样都有“打开所在目录”。
+- **长期固定的目录名一律英文**（`Library/`、`Tracks/`、`Separation/`、`Flatten/`、`Reimport/`、`Independent/`、`DragOut/`、`Exports/`、`REAPER/`、`Models/`、`Data/` 及其下各目录）；按原片、按日期生成的子目录不受限制，可以用中日文（所有者 2026-10-06）。子目录与文件名都经过可移植处理（规格 12 §12.1）。界面里每个原片/采样都有“打开所在目录”。
 - Core 生成导出文件名时用 NFC 合成可合成的假名和浊点（`domain/filename.py`），登记外部素材时保留原路径。REAPER 可在导出目录的 `peaks/` 里自行生成 `.reapeaks` 波形缓存，缓存名可能使用分解写法，即使对应 WAV 的文件名是 NFC。
 - **原子发布**：先写 `Data/Staging/`，校验后 `os.replace` 到目标；导出到其他卷（自定义导出目录）时先复制为同目录下的隐藏临时名再改名，
   未完成的发布记录在数据库里，启动时清理残留——用户可见目录里不会长期留下 `.part`/`.lock`（规格 12 §12.6）。
@@ -548,7 +549,7 @@ class LanguageProfile:
 
 - **mpv 渲染桥**（`app/native/mpv-bridge`，C++/node-addon-api）：在 preload 中加载，管理每个窗口的两个 libmpv 实例——
   **原片播放器**（视频 + 音频）与**试听播放器**（`vid=no`，列表/命中/详情/工作台试听共用）。
-- **试听状态**（`app/renderer/state/audition.ts`）：缩略图、命中卡、采样详情、分离声部、拉平工作台与全局播放条共用当前试听。准备结果只交给发起它的当前请求；preload 在解析音频前交出播放代次，界面按代次处理播完、失败与原片接管。手动停止、切换试听和改 BPM 都走同一个停止入口。波形继续按各自的时间坐标取播放位置。
+- **试听状态**（`app/renderer/state/audition.ts`）：列表播放键、命中卡、采样详情、分离声部、拉平工作台与全局播放条共用当前试听。准备结果只交给发起它的当前请求；preload 在解析音频前交出播放代次，界面按代次处理播完、失败与原片接管。手动停止、切换试听和改 BPM 都走同一个停止入口。波形继续按各自的时间坐标取播放位置。首次有效播放状态或短片段正常结束时，记下资产局部区间或渲染键。原片范围播放也按代次提交局部区间。最近渲染用 `playback.retainRender` 排除在缓存清理之外，重播和 `exports.render` 直接用该版本。
 - **画面**：用 libmpv render API 渲染到离屏缓冲（先用软件渲染 `MPV_RENDER_API_TYPE_SW`，按画布实际像素尺寸输出 RGBA，例如 1280×720），
   写入与渲染进程共享的帧缓冲，页面用 WebGL 把它贴到 `<canvas>`。画面因此是普通 DOM 元素：弹窗、菜单、抽屉、缩放、切页都不需要任何特殊处理。
   解码仍用硬件（`hwdec=videotoolbox-copy` / `d3d11va-copy`）。性能不够时改为 GL 渲染到共享纹理（同一接口）。
@@ -583,8 +584,9 @@ class LanguageProfile:
 
 ### 10.4 拖出与 REAPER
 
-- 拖出：Option/Alt 按下时冻结请求 → 移动 > 4 px 才请求 Core 生成 → 生成期间提示，Esc/松手/失焦放弃 → 完成且仍按住时由主进程启动系统拖拽。
+- `AudioButton` 合并试听和拖出手势。播放键、批量栏直接拖出，也保留 Option/Alt 拖动行或选区。按下时冻结请求 → 移动 > 4 px 才请求 Core 生成 → 生成期间提示，Esc/松手/失焦放弃 → 完成且仍按住时由主进程启动系统拖拽。
   进入系统拖拽后 Esc 交给系统。生成失败或无法启动原生拖拽时显示错误。（阶段 2 探针验证了“生成后再发起”的时序。）
+- Core 为拖出使用独立的 ExportService 实例。稳定键加用途前缀，`export_file.kind=drag-wav`，与正式导出互不替换。仅 `storage.cleanDragOut` 按登记清理本工作区 DragOut 中的 WAV，保留未登记或外部改动文件。普通清理和自动清理都不扫描这个目录。
 - macOS 上 Electron 的 `webContents.startDrag` 用 `CFURLCreateWithFileSystemPath` 把路径转为拖拽 URL，会分解 `が.wav` 的浊点。遇到含可分解字符的路径时，主进程用 Node 的 `pathToFileURL` 编码原路径，再由 `app/native/mpv-bridge/src/file-drag-mac.mm` 将 URL 直接交给 AppKit。原生接收窗口实测 `public.file-url` 保留单码位假名。接收端取 `fileSystemRepresentation` 时仍可能分解，具体 DAW 待按 ROADMAP L82 验证。
   [Electron 的 macOS 拖拽实现](https://github.com/electron/electron/blob/v44.6.0/shell/browser/ui/drag_util_mac.mm#L51-L55) · [Chromium 的路径转换](https://github.com/chromium/chromium/blob/152.0.7977.130/base/apple/foundation_util.mm#L346-L374)
 - REAPER：Core 生成未烘焙原声 WAV（`Library/REAPER/<日期>/`）与 `<ITEM …>` 文本（规格 12 §12.3，12 位小数、引号选择、单调性校验；`domain/reaper.py`、`core/handoff.py`）；

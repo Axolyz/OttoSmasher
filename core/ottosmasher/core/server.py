@@ -313,7 +313,7 @@ class Core:
           lambda p: self.samples.delete(list(p["ids"])), danger=True)
         r("exports.samples", "write", T.ExportSamplesParams, list[str],
           "Export samples as WAV files (original, or stretched per sample); returns file paths.",
-          lambda p: self.handoff.export_samples(list(p["ids"]), dict(p.get("words", {})), dict(p.get("versions") or {}),
+          lambda p: (self.drag_handoff if p.get("dragOut") else self.handoff).export_samples(list(p["ids"]), dict(p.get("words", {})), dict(p.get("versions") or {}),
                                                 p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")), target_bpm=p.get("targetBpm")))
         r("exports.stretched", "write", T.StretchedExportParams, T.ExportedWav,
           "Export a whole sample as a stretched WAV at the global BPM (scheme computed on demand; manifest with the composed mapping).",
@@ -326,12 +326,12 @@ class Core:
           lambda p: self.handoff.reaper_template(list(p["ids"]), dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")),
                                                  p.get("kind"), hits=p.get("hits")))
         r("exports.wav", "write", T.ExportWavParams, T.ExportedWav, "Export an asset range as a WAV file (reuses an identical export).",
-          lambda p: self.exports.export_wav(
+          lambda p: (self.drag_exports if p.get("dragOut") else self.exports).export_wav(
               p["assetId"], float(p["start"]), float(p["end"]), content=p["content"], track=p["track"],
               local_prefix=p.get("localPrefix"), processing=p.get("processing", ""), directory=p.get("directory"),
           ))
         r("exports.range", "write", T.ExportRangeParams, T.ExportedWav, "Export an asset range as WAV named by the naming rule (+ fragment word).",
-          lambda p: export_range(self.exports, self.samples.suggest, p["assetId"], float(p["start"]), float(p["end"]), dict(p.get("words", {}))))
+          lambda p: export_range(self.drag_exports if p.get("dragOut") else self.exports, self.samples.suggest, p["assetId"], float(p["start"]), float(p["end"]), dict(p.get("words", {})), p.get("content")))
         r("tags.promoteBatch", "read", T.PromoteParams, T.PromoteInfo, "Edit batch that promotes local tags to a segment tag (apply with edits.apply).",
           lambda p: text_layer_mod.promote_batch(self.conn, p["sampleId"], list(p["tags"]), role=p.get("role"), start=p.get("start"), end=p.get("end")))
         # ---- 字幕导入、文本层、音效提示、区段标签、OP/ED（所有者 2026-10-09）
@@ -466,7 +466,7 @@ class Core:
           lambda p: self.voice_library.export_utau(p))
         r("voiceLibrary.exportWav", "write", T.VoiceLibraryExportWav, T.VoiceLibraryWav,
           "Export one original-speed cut or full mix to a persistent WAV without saving a take.",
-          lambda p: self.voice_library.export_wav(p, self.exports), layer="library")
+          lambda p: self.voice_library.export_wav(p, self.drag_exports if p.get("dragOut") else self.exports), layer="library")
         r("voiceLibrary.handoff", "write", T.VoiceHandoffParams, T.VoiceHandoff, "Write original-speed WAVs, beat and phone metadata and one HiFiShifter clipboard item.",
           lambda p: self.voice_library.handoff(p))
         r("voiceLibrary.audition", "write", T.VoiceLibraryAudition, T.VoiceLibraryAudio, "Resolve cut or context audio, or cache an assembled audition.",
@@ -574,7 +574,7 @@ class Core:
           "Render a hit for audition: stretched with the scheme its evidence chose (whole scope rendered, hit range cut out), or original with clicks.",
           lambda p: self.hits.render(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], p["sound"]))
         r("hits.export", "write", T.HitExportParams, T.ExportedWav, "Export a hit as WAV; wholePlan includes the full sentence or phrase of the stretched scheme.",
-          lambda p: self.hits.export(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], dict(p.get("words", {})), whole_plan=bool(p.get("wholePlan"))))
+          lambda p: (self.drag_hits if p.get("dragOut") else self.hits).export(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], dict(p.get("words", {})), whole_plan=bool(p.get("wholePlan"))))
         r("exports.video", "write", T.VideoExportParams, T.VideoExportStarted,
           "Export a whole sample as a video clip (original, or stretched with synced or original-speed picture); queued as a job, reuses identical exports.",
           lambda p: self.video_export.sample(p["id"], version=p["version"], picture=p.get("picture") or "synced", audio=p.get("audio", True),
@@ -593,6 +593,9 @@ class Core:
         r("storage.clean", "write", T.StorageCleanParams, T.StorageCleaned,
           "Clean rebuildable caches and adopted job intermediates, archive old alignment results, and optionally clear the derived search index.",
           lambda p: self.storage.clean(derived=bool(p.get("derived"))), danger=True)
+        r("storage.cleanDragOut", "write", T.NoParams, T.DragOutCleaned,
+          "Delete registered drag-out WAVs only. Collect media in all DAW projects first.",
+          lambda p: self.storage.clean_drag_out(), danger=True, layer="library")
         r("storage.cleanBackups", "write", T.NoParams, T.StorageCleaned, "Delete old pre-upgrade database backups, keeping the newest one.",
           lambda p: self.storage.clean_backups(), danger=True)
         r("storage.cleanJobHistory", "write", T.NoParams, T.StorageCleaned,
@@ -623,6 +626,13 @@ class Core:
           lambda p: self.rhythm.render(p["id"], p["version"], p["sound"], p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel"))))
         r("music.render", "write", T.MusicRenderParams, T.RhythmRendered, "Render a music audition at the target BPM, preserving pitch.",
           lambda p: self.handoff.render_music(p["id"], p.get("targetBpm", self.rhythm.bpm())))
+        r("exports.render", "write", T.RenderExportParams, T.VoiceLibraryWav,
+          "Copy an exact rendered audition to a WAV by its render key.",
+          lambda p: (self.drag_exports if p.get("dragOut") else self.exports).export_render(
+              p["key"], Path(self.rhythm.resolve_render(p["key"])["path"]), p["content"]), layer="library")
+        r("playback.retainRender", "write", T.RetainRenderParams, bool,
+          "Protect the last successful audition from cache cleanup until replaced.",
+          lambda p: self.storage.retain_render(Path(self.rhythm.resolve_render(p["key"])["path"]) if p["key"] is not None else None), layer="library")
         r("playback.resolveRender", "read", T.RenderKeyParams, T.AssetHandle, "Playback handle of a rendered audition (by key, never by path).",
           lambda p: self.rhythm.resolve_render(p["key"]))
         r("separation.results", "read", T.JobIdParams, list[T.AssetRecord], "Assets registered by a separation job.", lambda p: self.separation.results(p["jobId"]))
@@ -641,6 +651,7 @@ class Core:
         self.edits = EditService(self.conn, on_change=self._on_change)
         self.sources = SourceService(self.conn, on_change=self._on_change, workspace_root=self.ws.root)
         self.exports = ExportService(self.conn, self.ws)
+        self.drag_exports = ExportService(self.conn, self.ws, drag_out=True)
         self.reader = text_search.Reader(self.ws.dictionary)
         self.samples = SampleService(self.conn, on_change=self._on_change, reader=self.reader)
         self.subtitles = SubtitleImporter(self.conn, self.edits, on_change=self._on_change)
@@ -691,6 +702,8 @@ class Core:
 
         self.hits = HitService(self.conn, self.search, self.rhythm, self.handoff, self.exports)
         self.handoff.hits = self.hits
+        self.drag_handoff = HandoffService(self.conn, self.ws, self.drag_exports, self.rhythm)
+        self.drag_hits = HitService(self.conn, self.search, self.rhythm, self.drag_handoff, self.drag_exports)
         from .video_export import VideoExportService
         from .independence import IndependenceService
 

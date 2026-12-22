@@ -127,3 +127,5 @@
 .tabCount { color: var(--muted); }
 .tabClose { border: none; background: transparent; color: var(--muted); padding: 2px 6px 2px 0; display: inline-flex; cursor: default; outline: none; }
 .tabClose[data-hovered] { color: var(--text); }
+
+.beta { display: inline-block; flex: none; vertical-align: middle; margin-inline-start: 4px; color: var(--sub); font-size: 9px; font-weight: 600; line-height: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }

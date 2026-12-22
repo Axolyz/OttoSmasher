@@ -1,8 +1,11 @@
+import { audioFile } from "../state/audition";
+import { AudioButton, type AudioFile } from "../components/AudioButton";
+import { Beta } from "../components/Beta";
 // 采样库（UI_PLAN §2；阶段 2 最小版 + 阶段 3.0 组件对齐）：顶栏用途切换、查找栏（文字 + ★）、结果头（浏览、分页）与状态行、
 // 统一列表（CollectionList：UI_PLAN §6.1 的全部集合规则）、批量条、可拖动的分栏、右侧舞台。
 // 本页自己的键（集合区）：Space 试听焦点的原声 · B 试听默认卡拍（近快；单音没有）· 1/2/3/0 设性质（勾选集或焦点，可撤销；改完留在原位，刷新后归位）·
 // S 星标 · ⌘F 聚焦查找栏的文字。条件变化清空勾选并提示；翻页保留勾选。
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Crosshair, GripVertical, MoreHorizontal, Plus, SquareStack, Star } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Crosshair, MoreHorizontal, Plus, SquareStack, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
 import { useThumb } from "../api/thumbs";
@@ -16,7 +19,7 @@ import { TextField } from "../components/Fields";
 import { Menu, type MenuItems, type MenuSpec, useContextMenu } from "../components/Menu";
 import { NATURES, NATURE_KEYS, NatureDot, NaturePicker } from "../components/NaturePicker";
 import { AnchoredPanel } from "../components/Panel";
-import { ConfirmDialog, Tip } from "../components/Overlay";
+import { ConfirmDialog } from "../components/Overlay";
 import { SplitPane } from "../components/SplitPane";
 import { Thumb } from "../components/Thumb";
 import { beginDragOut } from "../dragout";
@@ -376,7 +379,7 @@ export function LibraryPage() {
 
   /** 在舞台波形上播放资产的一段（光标处、选区、循环） */
   const playRange = (r: SampleRow, a: number, b: number, loop = false) =>
-    startAudition({ target: { kind: "sample", sampleId: r.id }, name: r.name }, () => ({ assetId: r.asset_id, start: a, end: b, loop }));
+    startAudition({ target: { kind: "sample", sampleId: r.id }, name: r.name }, () => ({ assetId: r.asset_id, start: a, end: b, loop, content: a === r.start && b === r.end ? r.name : undefined }));
 
   // 固定结果（04 §4.2.10）：恢复不重搜；翻页只读；检索完成 → 新标签并激活、收起浮层
   const [resultPositions, setResultPositions] = useState<Record<string, number>>({});
@@ -494,11 +497,15 @@ export function LibraryPage() {
       return;
     }
     if (version === "original" && sound === "voice") return playRange(r, r.start, r.end);
-    return startAudition({ target: { kind: "sample", sampleId: r.id }, name: r.name, version, sound }, async () => {
-      if (version === "stretched" && r.nature === "music") return call("music.render", { id: r.id, ...tempoParams });
-      const audio = await call("rhythm.render", { id: r.id, version, sound, plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false });
-      return { ...audio, assetStart: version === "original" ? r.start : undefined };
-    });
+    return startAudition({ target: { kind: "sample", sampleId: r.id }, name: r.name, version, sound }, prepareSample(r, version, opts));
+  };
+
+  const prepareSample = (r: SampleRow, version: AuditionVersion, opts: AuditionOpts) => async () => {
+    const sound = opts.sound ?? "voice";
+    if (version === "original" && sound === "voice") return { assetId: r.asset_id, start: r.start, end: r.end, content: r.name };
+    if (version === "stretched" && r.nature === "music") return call("music.render", { id: r.id, ...tempoParams });
+    const audio = await call("rhythm.render", { id: r.id, version, sound, plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false });
+    return { ...audio, assetStart: version === "original" ? r.start : undefined };
   };
 
   // 导出与交接（12 §12.1、§12.3）：舞台上的卡拍导出/交接用舞台的临时方案与纯 mora；列表、批量用默认（近快、原节奏）
@@ -769,16 +776,17 @@ export function LibraryPage() {
     if (hitPlaying?.rank === hit.rank && hitPlaying.index === hit.index && auditionRequest?.version === version) {
       return stopAudition();
     }
-    return startAudition({ target: { kind: "hit", ref: hit }, name: it.name, version }, async () => {
-      const info = await call("hits.resolve", hit);
-      if (version === "original") {
-        const p = pad && info.kind === "speech" ? 0.3 : 0;
-        const dur = p ? (await call("assets.get", { id: info.assetId })).duration : info.end;
-        return { assetId: info.assetId, start: Math.max(0, info.start - p), end: Math.min(dur, info.end + p) };
-      }
-      if (!info.stretch) throw new CoreFailure({ code: "hit-no-stretch", args: {} });
-      return call("hits.render", { ...hit, version, sound: "voice" });
-    });
+    return startAudition({ target: { kind: "hit", ref: hit }, name: it.name, version }, prepareHit(hit, version));
+  };
+  const prepareHit = (hit: ReturnType<typeof hitRef>, version: AuditionVersion) => async () => {
+    const info = await call("hits.resolve", hit);
+    if (version === "original") {
+      const p = pad && info.kind === "speech" ? 0.3 : 0;
+      const dur = p ? (await call("assets.get", { id: info.assetId })).duration : info.end;
+      return { assetId: info.assetId, start: Math.max(0, info.start - p), end: Math.min(dur, info.end + p) };
+    }
+    if (!info.stretch) throw new CoreFailure({ code: "hit-no-stretch", args: {} });
+    return call("hits.render", { ...hit, version, sound: "voice" });
   };
   const exportHit = async (r: ResultRow, i: number, version: "original" | "stretched") => {
     try {
@@ -929,17 +937,15 @@ export function LibraryPage() {
   const stageOpts = (id: string): AuditionOpts =>
     stageRhythm.sampleId === id ? { plan: stageRhythm.plan, mora: stageRhythm.mora, longVowel: stageRhythm.longVowel } : {};
 
-  const dragSamples = (e: React.PointerEvent, ids: string[], handle = false) => {
-    const opts = ids.length === 1 ? stageOpts(ids[0]!) : {};
-    const plan: RhythmPlan = opts.plan ?? "near_fast";
-    const params = { ids, words: trackWords(), plan, mora: opts.mora ?? false, longVowel: opts.longVowel ?? false };
-    if (e.altKey && (e.metaKey || e.ctrlKey)) {
-      beginDragOut(e, async () => [(await call("reaper.template", params)).path], handle);
-      return;
-    }
-    const version = e.altKey && e.shiftKey ? "stretched" : "original";
-    const versions = Object.fromEntries(ids.map((id) => [id, version] as const));
-    beginDragOut(e, () => call("exports.samples", { ...params, versions, ...tempoParams }), handle);
+  const sampleFile = (ids: string[], stage = false): AudioFile => {
+    const opts = stage && ids.length === 1 ? stageOpts(ids[0]!) : {};
+    const params = { ids, words: trackWords(), plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false };
+    return async (dragOut, e) => {
+      if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", params)).path];
+      const version = e?.altKey && e.shiftKey ? "stretched" : "original";
+      const versions = Object.fromEntries(ids.map((id) => [id, version] as const));
+      return call("exports.samples", { ...params, versions, ...tempoParams, dragOut });
+    };
   };
   /** ``entry``：舞台的 ⋯ 是“采样详情”入口（拉平默认首元音起 + 交界左），列表右键是其他单个入口（11 §11.2） */
   const sampleMenu = (r: SampleRow, ids: string[], multi: boolean, entry: "detail" | "single" = "single"): MenuSpec =>
@@ -1106,12 +1112,12 @@ export function LibraryPage() {
             onPress={() => setComposer((c) => (c ? null : HUNT[purpose]!))}
             data-testid="hunt-open"
           >
-            <span className={s.toolbarLabel}>{searchEntryLabel(HUNT[purpose]!, "hunt")}</span>
+            <span className={s.toolbarLabel}>{t(`search.hunt.${HUNT[purpose]}`)}<Beta feature={HUNT[purpose]!} /></span>
           </Button>
           ) : null}
           <Menu
             head={t("search.kindMenu")}
-            items={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: searchEntryLabel(k), run: () => setComposer(k) }))}
+            items={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), mark: <Beta feature={k} />, run: () => setComposer(k) }))}
             placement="bottom end"
             trigger={<Button size="sm" variant={composer ? "primary" : "secondary"} icon={<ChevronDown />} aria-label={t("search.kindMenu")} data-testid="hunt" />}
           />
@@ -1167,7 +1173,7 @@ export function LibraryPage() {
         )}
       </div>
       <div className={s.listBox} data-fit={fitBrowse || undefined}>
-      <CollectionList<Item>
+      <CollectionList<Item> overlayCheck
         label={t("library.listLabel")}
         items={rows}
         textValue={(r) => r.name}
@@ -1205,10 +1211,13 @@ export function LibraryPage() {
             const words = trackWords();
             beginDragOut(e, async () => [reaper
               ? (await call("reaper.template", { ids: [], hits: [hit], words })).path
-              : (await call("hits.export", { ...hit, version: "stretched", words })).path]);
+              : (await call("hits.export", { ...hit, version: "stretched", words, dragOut: true })).path]);
             return;
           }
-          if (!marker) dragSamples(e, ids);
+          if (!marker) {
+            const file = sampleFile(ids, true);
+            beginDragOut(e, () => file(true, e));
+          }
         }}
         empty={
           inResult ? (
@@ -1241,22 +1250,29 @@ export function LibraryPage() {
             </div>
           ) : (
           <>
-            <SampleThumb
-              id={r.id}
-              play={{
-                playing: playing === r.id,
-                onPress: () => void audition(r),
-                onSecondary: isSingle(r.nature) ? undefined : () => void audition(r, "stretched"),
-                label: playing === r.id ? t("library.stop") : t(r.nature === "music" ? "music.auditionBoth" : isSingle(r.nature) ? "library.audition" : "library.auditionBoth"),
-                testId: "sample-play",
-              }}
-            />
+            <SampleThumb id={r.id} />
+            <AudioButton round file={sampleFile([r.id], true)} playing={playing === r.id}
+              onPress={() => void audition(r)}
+              secondary={isSingle(r.nature) ? undefined : () => void audition(r, "stretched")}
+              aria-label={playing === r.id ? t("library.stop") : t(r.nature === "music" ? "music.auditionBoth" : isSingle(r.nature) ? "library.audition" : "library.auditionBoth")}
+              data-testid="sample-play" />
             <div className={s.body} data-nature={r.nature} data-translated={r.translations?.length ? "" : undefined}>
               <div className={s.nameLine}>
                 <NatureDot nature={r.nature} />
                 <span className={s.name} lang={r.language ?? "ja"} title={r.name} data-user-data="">
                   {r.name}
                 </span>
+                {r.subtitle_candidate && <span className={s.badge}>{t("library.subtitleShort")}</span>}
+                <button
+                  type="button"
+                  className={s.star}
+                  data-on={r.starred || undefined}
+                  onClick={() => void edit([r.id], { starred: !r.starred }, "sample-star")}
+                  aria-label={t("library.star")}
+                  aria-pressed={r.starred}
+                >
+                  <Star size={14} />
+                </button>
               </div>
               {r.translations?.length ? (
                 <div className={s.translation} title={r.translations.join("\n")} data-user-data="" data-testid="sample-translation">
@@ -1270,14 +1286,13 @@ export function LibraryPage() {
                     {t("library.reclassified", { nature: t(`nature.${r.nature}`) })}
                   </span>
                 ) : null}
-                <RowExtra r={r} g={glyphs[r.id]} />
-                {r.subtitle_candidate ? <span className={s.badge}>{t("library.subtitleCandidate")}</span> : null}
-                {r.independent ? <span className={s.badge}>{t("indep.badge")}</span> : null}
                 {r.people.length ? (
                   <span className={s.who} lang="ja" data-user-data="">
                     {r.people.join(t("settings.subtitle.speakerSep"))}
                   </span>
                 ) : null}
+                <RowExtra r={r} g={glyphs[r.id]} />
+                {r.independent && <span className={s.badge}>{t("indep.badge")}</span>}
                 <span className={s.src} data-user-data="">
                   {r.source_name} · {clock(r.source_start)}
                 </span>
@@ -1310,6 +1325,7 @@ export function LibraryPage() {
                       playing={hitPlaying?.rank === r._res.rank ? hitPlaying.index : null}
                       pad={pad}
                       onPad={setPad}
+                      file={(i) => audioFile(r.name, prepareHit(hitRef(r._res!, i), "original"))}
                       onPlay={(i, v) => void playHit(r, i, v)}
                       onLocate={(i) => locate(r, i)}
                       onMenu={(i, e) => openHitMenu(r, i, e)}
@@ -1318,22 +1334,15 @@ export function LibraryPage() {
                 </>
               ) : null}
             </div>
-            <button
-              type="button"
-              className={s.star}
-              data-on={r.starred || undefined}
-              onClick={() => void edit([r.id], { starred: !r.starred }, "sample-star")}
-              aria-label={t("library.star")}
-              aria-pressed={r.starred}
-            >
-              <Star size={14} />
-            </button>
+
           </>
           )
         }
         footer={
           <BatchBar
             count={checked.size}
+            drag={<AudioButton file={sampleFile([...checked])} icon={null} aria-label={t("dragout.batch")}
+              data-testid="batch-drag" onPress={() => void exportOriginal([...checked])}>{t("dragout.batch")}</AudioButton>}
             total={total}
             onCheckAll={() => void checkAllMatching()}
             items={groupItems([...checked])}
@@ -1378,12 +1387,8 @@ export function LibraryPage() {
                 </Button>
               }
             />
-            <span className={s.stageDrag} onPointerDownCapture={(e) => dragSamples(e, [focusRow.id], true)}>
-              <Tip content={t("handoff.dragSample")}>
-                <Button size="sm" variant="flat" icon={<GripVertical />} aria-label={t("handoff.dragSample")} data-testid="stage-drag"
-                  onPress={(e) => { if (e.pointerType === "keyboard" || e.pointerType === "virtual") void exportOriginal([focusRow.id]); }} />
-              </Tip>
-            </span>
+            <AudioButton file={sampleFile([focusRow.id], true)} playing={playing === focusRow.id}
+              aria-label={t("handoff.dragSample")} data-testid="stage-drag" onPress={() => void audition(focusRow)} />
             <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail")} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} />} />
           </div>
           {focusRow.translations?.length ? (
@@ -1407,6 +1412,7 @@ export function LibraryPage() {
               {t(`nature.${focusRow.nature}`)}
             </span>
             <span className="num">{t("format.sec", { v: seconds(focusRow.duration) })}</span>
+            <span>{t(`library.via.${focusRow.created_via}`)}</span>
             {focusRow.nature === "music" ? (
               <Button size="sm" variant="flat" onPress={() => setSourceSettings(focusRow.source_id)} title={t("sources.originalBpm")} data-testid="stage-music-tempo">
                 {musicTempoLabel(focusRow)}
@@ -1494,6 +1500,7 @@ export function LibraryPage() {
             onPlayRange={(a, b, loop) => void playRange(focusRow, a, b, loop)}
             onStop={stopAudition}
             lastPlayed={() => lastSampleAuditionPosition(focusRow.id)}
+            stretchedFile={audioFile(focusRow.name, prepareSample(focusRow, "stretched", stageOpts(focusRow.id)))}
             onStretched={isSingle(focusRow.nature) ? undefined : () => void audition(focusRow, "stretched", stageOpts(focusRow.id))}
             stretchedPlaying={playing === focusRow.id && playingVer === "stretched:voice"}
             hit={stageHit && stageRange ? { a: stageRange.start, b: stageRange.end, approx: !!stageHit.evidence && !stageHit.evidence.strict, key: `${results.active}:${focusRow.id}:${hitIndex}:${cutIndex}` } : null}
@@ -1503,6 +1510,7 @@ export function LibraryPage() {
             <StageRhythm
               sample={focusRow}
               playingKey={playing === focusRow.id ? playingVer : null}
+              file={(version, sound) => audioFile(focusRow.name, prepareSample(focusRow, version, { ...stageOpts(focusRow.id), sound }))}
               onAudition={(version, sound) => void audition(focusRow, version, { ...stageOpts(focusRow.id), sound })}
             />
           )}
@@ -1664,15 +1672,17 @@ export function LibraryPage() {
 }
 
 /** 第二行的副信息（UI_PLAN §2.2）：语音 / 未分类 = 节奏字形 + 音块数；调谐 = 音名 + 音高曲线；非调谐 = 起音时间 + 包络；
- *  还没有这些测量时显示建立方式与分析状态（例如“手动截取 · 未分析”）。 */
+ *  只提示例外状态，裁切用 ◐。 */
 function RowExtra(props: { r: SampleRow; g: SampleGlyph | undefined }) {
   const { r, g } = props;
-  const status = (
-    <span data-testid="row-analysis" data-analysis={r.analysis}>
-      {t(`library.via.${r.created_via}`)} · {t(`library.analysis.${r.analysis}`)}
-    </span>
-  );
-  if (!g) return status;
+  const status = r.analysis === "ok" ? null : r.analysis === "partial"
+    ? <span title={t("library.analysis.partial")}>◐</span> : t(`library.analysis.${r.analysis}`);
+  return <span className={s.extra} data-testid="row-analysis" data-analysis={r.analysis}>
+    {g && <RowGlyph r={r} g={g} />}{status}
+  </span>;
+}
+
+function RowGlyph({ r, g }: { r: SampleRow; g: SampleGlyph }) {
   if (g.blocks)
     return (
       <span className={s.extra} data-analysis={r.analysis} data-testid="row-analysis">
@@ -1680,7 +1690,6 @@ function RowExtra(props: { r: SampleRow; g: SampleGlyph | undefined }) {
           <RhythmGlyph blocks={g.blocks} label={t("library.blocks", { n: g.blocks.length })} />
         </span>
         <span>{t("library.blocks", { n: g.blocks.length })}</span>
-        {r.analysis === "partial" || r.analysis === "manual" ? <span>· {t(`library.analysis.${r.analysis}`)}</span> : null}
       </span>
     );
   if (r.nature === "pitched")
@@ -1710,6 +1719,6 @@ function RowExtra(props: { r: SampleRow; g: SampleGlyph | undefined }) {
   );
 }
 
-function SampleThumb(props: { id: string; play: { playing: boolean; onPress: () => void; onSecondary?: () => void; label: string; testId?: string } }) {
-  return <Thumb url={useThumb("sample", props.id)} play={props.play} testId="sample-thumb" />;
+function SampleThumb(props: { id: string }) {
+  return <Thumb url={useThumb("sample", props.id)} testId="sample-thumb" />;
 }

@@ -112,7 +112,7 @@ export function SourceList(props: {
           {t("import.button")}
         </Button>
       </div>
-      <CollectionList<Item>
+      <CollectionList<Item> overlayCheck
         label={t("sources.listLabel")}
         items={items}
         virtual={{ rowHeight: 52 }}

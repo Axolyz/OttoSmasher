@@ -1,7 +1,7 @@
 """导出 WAV（规格 12 §12.1、16 R21.1–R21.3、R21.6；ARCHITECTURE §6、§10.3）。
 
 - 内容：资产的真实区间，PCM 24-bit，采样率与声道跟随源；不含试听留白，不新增采样、分析、任务；
-- 位置：显式目录优先，否则素材库 ``Library/Exports/<日期>/``；
+- 位置：拖出单独使用 Library/DragOut；正式导出显式目录优先，否则素材库 ``Library/Exports/<日期>/``；
 - 复用：按“资产 + 文件身份 + 区间 + 版本 + 名称”的稳定键复用已生成的文件；文件被外部改过 → 报错不覆盖；
   目标位置已有不是本应用记录的同名文件 → 报错不覆盖；
 - 安全：导出前后都核对源文件快照（生成期间源文件变化 → 报错）；绑定音轨缺失 → 报错，绝不换成原混音；
@@ -50,9 +50,42 @@ def _sha256(path: Path) -> str:
 
 
 class ExportService:
-    def __init__(self, conn: sqlite3.Connection, ws: Workspace) -> None:
+    def __init__(self, conn: sqlite3.Connection, ws: Workspace, *, drag_out: bool = False) -> None:
         self.conn = conn
         self.ws = ws
+        self.drag_out = drag_out
+
+    def target_dir(self) -> Path:
+        if self.drag_out:
+            root = self.ws.library / "DragOut"
+            if root.is_symlink() or root.is_junction() or (root.exists() and not root.is_dir()):
+                raise CoreError("export-exists", path=str(root))
+            return root
+        return self.ws.library / "Exports" / datetime.now().strftime("%Y-%m-%d")
+
+    def keys(self, prefix: list[Any], *labels: str) -> list[str]:
+        # A separate key space keeps old and explicitly exported files permanent.
+        return export_keys(["drag-out", *prefix] if self.drag_out else prefix, *labels)
+
+    def export_render(self, render_key: str, rendered: Path, content: str) -> dict[str, Any]:
+        """Publish the exact audition, including clicks and processed audio."""
+        return self.copy_render(rendered, self.keys(["render", render_key], content), content)
+
+    def copy_render(self, rendered: Path, keys: list[str], content: str) -> dict[str, Any]:
+        if existing := self.find_reusable(keys):
+            return dict(key=existing[0], path=existing[1], reused=True)
+        key = keys[0]
+        target = self.target_dir() / (fname.truncate_utf8(fname.portable(content), 100) + f"__{key[:12]}.wav")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        self.ws.staging.mkdir(parents=True, exist_ok=True)
+        staged = self.ws.staging / f"{new_id()}.wav"
+        try:
+            shutil.copyfile(rendered, staged)
+            self._publish(staged, target)
+        finally:
+            staged.unlink(missing_ok=True)
+        self._register(target, key)
+        return dict(key=key, path=str(target), reused=False)
 
     # ------------------------------------------------------------ 导出
 
@@ -69,6 +102,8 @@ class ExportService:
         directory: str | None = None,
     ) -> dict[str, Any]:
         """原声：资产区间的真实样本。"""
+        if self.drag_out and directory:
+            raise CoreError("bad-request", method="exports.wav", reason="dragOut and directory are mutually exclusive")
 
         def make(ref: Any, a: int, b: int) -> tuple[Any, int]:
             return dec.decode_frames(ref, a, b, cache=self.ws.data / "Cache"), ref.sample_rate
@@ -116,8 +151,8 @@ class ExportService:
             return {"sourceId": asset["source_id"], "assetId": asset_id, "range": [round(lo, 6), round(hi, 6)],
                     "sampleRate": rate, "frames": frames, "mapping": m}
 
-        keys = export_keys([asset_id, media["media_file_id"], media["snapshot"], a, b, sr, *version], content, track, processing)
-        target_dir = Path(directory) if directory else self.ws.library / "Exports" / datetime.now().strftime("%Y-%m-%d")
+        keys = self.keys([asset_id, media["media_file_id"], media["snapshot"], a, b, sr, *version], content, track, processing)
+        target_dir = Path(directory) if directory else self.target_dir()
         reuse = self.find_reusable(keys, target_dir if directory else None)
         if reuse is not None:
             key, path = reuse
@@ -166,10 +201,13 @@ class ExportService:
             self._publish(staged, target)
         finally:
             staged.unlink(missing_ok=True)
+        self._register(target, key)
+
+    def _register(self, target: Path, key: str) -> None:
         st = target.stat()
         self.conn.execute(
-            "INSERT OR REPLACE INTO export_file(stable_key, path, kind, size, mtime_ns, sha256, created_at) VALUES (?, ?, 'wav', ?, ?, ?, ?)",
-            (key, str(target), st.st_size, st.st_mtime_ns, _sha256(target), now_iso()),
+            "INSERT OR REPLACE INTO export_file(stable_key, path, kind, size, mtime_ns, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (key, str(target), "drag-wav" if self.drag_out else "wav", st.st_size, st.st_mtime_ns, _sha256(target), now_iso()),
         )
 
     def find_reusable(self, keys: list[str], directory: Path | None = None) -> tuple[str, str] | None:
@@ -182,6 +220,8 @@ class ExportService:
             if row is None:
                 continue
             path = Path(row["path"])
+            if self.drag_out and (path.parent != self.target_dir() or path.is_symlink()):
+                continue
             if not path.is_file():
                 continue
             if directory is not None and path.parent != directory and not (directory.is_dir() and path.parent.samefile(directory)):
@@ -256,10 +296,11 @@ def export_samples(svc: ExportService, ids: list[str], words: dict[str, str]) ->
     return out
 
 
-def export_range(svc: ExportService, suggest: Any, asset_id: str, start: float, end: float, words: dict[str, str]) -> dict[str, Any]:
+def export_range(svc: ExportService, suggest: Any, asset_id: str, start: float, end: float, words: dict[str, str], content: str | None = None) -> dict[str, Any]:
     """导出资产的一段（舞台选区等，12 §12.1）：内容 = 建议名（04 §4.7）+「 · 片段」；音轨与处理信息按资产。时间：资产局部秒。"""
     asset = assets_mod.get(svc.conn, asset_id)
-    name = suggest(asset_id, start, end, local_marker=words.get("local", ""))["name"]
+    if content is None:
+        content = suggest(asset_id, start, end, local_marker=words.get("local", ""))["name"] + words.get("fragment", "")
     return svc.export_wav(
-        asset_id, start, end, content=name + words.get("fragment", ""), track=track_label(asset, words), processing=processing_label(asset, words)
+        asset_id, start, end, content=content, track=track_label(asset, words), processing=processing_label(asset, words)
     )

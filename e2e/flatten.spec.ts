@@ -55,7 +55,7 @@ test("拉平：拉平台、任务、成品、批量", async () => {
   await expect(listen).toHaveText("停止");
   await expect(page.getByTestId("dock-version")).toHaveText("原声");
   await expect(listen).toHaveText("试听外选区");
-  await expect(page.getByTestId("dock-now")).toContainText("没有在播放");
+  await expect(page.getByTestId("dock-replay")).toBeVisible();
   // 手动目标：纯数字拒绝；带单位的频率精确换算、不吸附
   await sheet.getByTestId("flatten-target-manual").click();
   await sheet.getByTestId("flatten-manual").fill("440");

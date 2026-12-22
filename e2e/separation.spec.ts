@@ -57,7 +57,7 @@ test("分离：确认框选模型、排队、任务结果里的声部", async ()
     await expect(vocals).toHaveAccessibleName("停止");
     await expect(page.getByTestId("dock-now")).toContainText("Vocals");
     await expect(vocals).toHaveAccessibleName("试听");
-    await expect(page.getByTestId("dock-now")).toContainText("没有在播放");
+    await expect(page.getByTestId("dock-replay")).toBeVisible();
   }
   // 再提交同一模型 → 再跑一次
   await page.keyboard.press("Escape");

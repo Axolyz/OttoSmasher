@@ -1,3 +1,4 @@
+import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { useEffect, useState } from "react";
 import { call, CoreFailure } from "../api/core";
 import type { SubtitleDraft, SubtitleQualityRow, SubtitleTimingPreview } from "../api/types";
@@ -63,7 +64,8 @@ export function useTimingDrafts(sourceId: string, row: Row | undefined, rows: Ro
 
 type Timing = ReturnType<typeof useTimingDrafts>;
 
-export function TimingEditor({ timing, row, ready, play }: {
+export function TimingEditor({ timing, row, ready, play, file }: {
+  file: (a: number, b: number) => AudioFile;
   timing: Timing; row?: Row; ready: boolean; play: (a: number, b: number) => void;
 }) {
   const { draft, current, proposed, conflict, nudge, adjust, setReview, drop } = timing;
@@ -88,8 +90,8 @@ export function TimingEditor({ timing, row, ready, play }: {
     })}
     {conflict && <span className={s.warn}>{t("qc.stale")}</span>}
     <div className={s.qualityBar}>
-      <Button size="sm" isDisabled={!ready || !row} onPress={() => row && play(row.start, row.end)} data-testid="qc-original">{t("qc.original")}</Button>
-      <Button size="sm" isDisabled={!ready || !draft || !!conflict} onPress={() => draft && play(draft.start, draft.end)} data-testid="qc-draft">{t("qc.draft")}</Button>
+      <AudioButton file={file(row?.start ?? 0, row?.end ?? 0)} size="sm" isDisabled={!ready || !row} onPress={() => row && play(row.start, row.end)} data-testid="qc-original">{t("qc.original")}</AudioButton>
+      <AudioButton file={file(draft?.start ?? 0, draft?.end ?? 0)} size="sm" isDisabled={!ready || !draft || !!conflict} onPress={() => draft && play(draft.start, draft.end)} data-testid="qc-draft">{t("qc.draft")}</AudioButton>
       <Button size="sm" variant="flat" isDisabled={!draft} onPress={() => draft && drop(new Set([draft.id]))} data-testid="qc-reset">{t("qc.reset")}</Button>
       <Button size="sm" variant="primary" isDisabled={!draft || !!conflict} onPress={() => draft && setReview([draft])} data-testid="qc-one">{t("qc.one")}</Button>
     </div>

@@ -1,3 +1,5 @@
+import { AudioButton, type AudioFile } from "../components/AudioButton";
+import { audioFile, sourceAudition } from "../state/audition";
 // 原片查看器（UI_PLAN §4）：画面（原生播放画到画布，底部控制条）、台本（阶段 3）、时间线卡片（音源、适合/放大选区、波形、动作条）。
 // 页面头（收起列表、当前原片、⋯）在顶栏里，由 SourcesPage 放。
 // 快捷键（UI_PLAN §7，焦点在查看器时）：Space 播放/暂停 · Shift+Space 播放选区（引擎截停）· L 循环选区 ·
@@ -419,7 +421,7 @@ export function SourceViewer(props: {
     if (z.play) {
       const from = Math.max(cov[0], z.a), to = Math.min(cov[1], z.b);
       if (from >= to) return void outOfCover();
-      window.otto.player.playRange(from, to);
+      playBounded(from, to);
     } else {
       window.otto.player.seek(z.a);
     }
@@ -438,21 +440,29 @@ export function SourceViewer(props: {
   const playSel = (loop = false) => {
     if (!sel) return;
     if (!covers(sel.a, sel.b)) return outOfCover();
-    window.otto.player.playRange(sel.a, sel.b, loop);
+    playBounded(sel.a, sel.b, loop);
   };
   const seekBy = (d: number) => {
     const p = playhead();
     if (p != null) window.otto.player.seek(Math.max(0, Math.min(duration, p + d)));
   };
 
-  const exportSelection = async (r: Sel) => {
-    if (!asset) throw new Error("no asset");
-    if (!covers(r.a, r.b)) throw new CoreFailure({ code: "out-of-coverage", args: { a: clock(cov[0]), b: clock(cov[1]) } });
-    const content = t("sources.exportContent", { name: displayName(row), a: clock(r.a), b: clock(r.b) });
-    const l = local(r);
-    const out = await call("exports.wav", { assetId: asset.id, start: l.a, end: l.b, content, track: exportTrack });
-    return [out.path];
-  };
+  // 导出文件名的“音轨”段（规格 12 §12.1）：原混音 / 声部名
+  const exportTrack = asset && asset.origin !== "stream" ? (asset.stem_name ?? t(`track.origin.${asset.origin}`)) : t("track.original");
+  const boundedAudio = useCallback((a: number, b: number) => {
+    if (!asset || a < cov[0] - 1e-6 || b > cov[1] + 1e-6 || b <= a)
+      throw new CoreFailure({ code: "out-of-coverage", args: { a: clock(cov[0]), b: clock(cov[1]) } });
+    const content = t("sources.exportContent", { name: displayName(row), a: clock(a), b: clock(b) });
+    return { assetId: asset.id, start: a - offset, end: b - offset, content, track: exportTrack };
+  }, [asset, cov[0], cov[1], offset, row, exportTrack]);
+  function playBounded(a: number, b: number, loop = false) {
+    if (!asset || !covers(a, b) || b <= a) return outOfCover();
+    const audio = boundedAudio(a, b);
+    sourceAudition(a, b, { ...audio, loop }, audio.content);
+  }
+  const selectionFile = useCallback((a: number, b: number): AudioFile =>
+    audioFile("", () => boundedAudio(a, b)), [boundedAudio]);
+  const exportSelection = (r: Sel) => selectionFile(r.a, r.b)(true);
 
   /** 拉平台（11 §11.1：原片页选区操作栏与波形右键；默认整段 + 段内自动）。外选区是当前音源资产的局部秒 */
   const flattenSel = () => {
@@ -466,14 +476,7 @@ export function SourceViewer(props: {
     if (!selLocal) return outOfCover();
     setExporting(true);
     try {
-      const content = t("sources.exportContent", { name: displayName(row), a: clock(sel.a), b: clock(sel.b) });
-      const r = await call("exports.wav", {
-        assetId: asset.id,
-        start: selLocal.a,
-        end: selLocal.b,
-        content,
-        track: exportTrack,
-      });
+      const r = await call("exports.wav", boundedAudio(sel.a, sel.b));
       useApp.getState().setLastExport([r.path]);
       toast({
         text: t(r.reused ? "sources.exportReused" : "sources.exported", { name: basename(r.path) }),
@@ -553,8 +556,6 @@ export function SourceViewer(props: {
     })
     .sort((x, y) => Number(x.origin !== "stream") - Number(y.origin !== "stream") || Number(!x.isFullTrack) - Number(!y.isFullTrack));
   const trackName = asset ? assetLabel(asset) : "";
-  // 导出文件名的“音轨”段（规格 12 §12.1）：原混音 / 声部名
-  const exportTrack = asset && asset.origin !== "stream" ? (asset.stem_name ?? t(`track.origin.${asset.origin}`)) : t("track.original");
   const setViewerAsset = useApp((st) => st.setViewerAsset);
   useEffect(() => setViewerAsset(asset ? { sourceId: row.id, id: asset.id, label: trackName } : null), [row.id, asset?.id, trackName, setViewerAsset]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => setViewerAsset(null), [setViewerAsset]);
@@ -714,6 +715,7 @@ export function SourceViewer(props: {
           }
           right={quality ? (
             <SubtitleQuality
+              file={(a, b) => selectionFile(Math.max(cov[0], a), Math.min(cov[1], b))}
               key={row.id}
               sourceId={row.id}
               duration={duration}
@@ -738,11 +740,12 @@ export function SourceViewer(props: {
               onPlay={(a, b) => {
                 const from = Math.max(cov[0], a), to = Math.min(cov[1], b);
                 if (from >= to) return outOfCover();
-                window.otto.player.playRange(from, to);
+                playBounded(from, to);
               }}
             />
           ) : (
             <Transcript
+              file={selectionFile}
               onQuality={() => setQuality(true)}
               sourceId={row.id}
               segs={segs}
@@ -770,7 +773,7 @@ export function SourceViewer(props: {
               onPlay={(a, b) => {
                 setSel({ a, b });
                 if (!covers(a, b)) return outOfCover();
-                window.otto.player.playRange(a, b);
+                playBounded(a, b);
               }}
             />
           )}
@@ -960,10 +963,10 @@ export function SourceViewer(props: {
             <Button variant="flat" icon={playing ? <Pause /> : <Play />} onPress={playPause} data-testid="play-pause">
               {playing ? t("player.pause") : t("player.play")}
             </Button>
-            <Button variant="flat" icon={<SquarePlay />} onPress={() => playSel(false)} isDisabled={!sel} data-testid="play-selection">
+            <AudioButton file={selectionFile(sel?.a ?? 0, sel?.b ?? 0)} variant="flat" icon={<SquarePlay />} onPress={() => playSel(false)} isDisabled={!sel} data-testid="play-selection">
               {t("player.selection")}
-            </Button>
-            <Button variant="flat" icon={<Repeat />} onPress={() => playSel(true)} isDisabled={!sel} aria-label={t("player.loop")} title={t("player.loop")} />
+            </AudioButton>
+            <AudioButton file={selectionFile(sel?.a ?? 0, sel?.b ?? 0)} variant="flat" icon={<Repeat />} onPress={() => playSel(true)} isDisabled={!sel} aria-label={t("player.loop")} title={t("player.loop")} />
           </>
         }
         selection={<WaveSelection a={sel?.a ?? null} b={sel?.b ?? null} onCommit={commitSel} isDisabled={!sel} testId="readout" startTestId="sel-start" endTestId="sel-end" />}

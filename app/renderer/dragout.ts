@@ -4,7 +4,7 @@
 //   之后即使生成完成也不再发起系统拖拽（已生成的文件保留）；
 // - 生成完成且仍按住 → 主进程启动系统拖拽；之后 Esc 归系统；
 // - 生成失败要提示，不吞掉。
-// 只认左键 + 修饰键；按钮、输入框、选区把手上按下由调用方排除。
+// 播放键、批量栏等显式入口直接拖动；行与时间线保持 ⌥/Alt 修饰键规则。
 import type React from "react";
 import { CoreFailure } from "./api/core";
 import { errorText, t } from "./i18n";
@@ -28,7 +28,7 @@ export class DragOut {
   private deps: DragOutDeps | null = null;
   private token = 0;
 
-  /** 按下：只有左键 + ⌥/Alt 才接管。返回是否接管（接管时调用方应阻止普通的选区/拖动行为）。 */
+  /** 按下：显式入口接管左键，其他位置还要按住 ⌥/Alt。返回是否接管（接管时调用方应阻止普通的选区/拖动行为）。 */
   press(e: { button: number; altKey: boolean; clientX: number; clientY: number }, deps: DragOutDeps, handle = false): boolean {
     if (e.button !== 0 || (!e.altKey && !handle)) return false;
     this.x0 = e.clientX;

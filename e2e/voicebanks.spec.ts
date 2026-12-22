@@ -624,7 +624,7 @@ async function captureVoiceDrags(app: Launched["app"], page: Page) {
   return { drag, revealed };
 }
 
-test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件", async () => {
+test("活字声库单条拖出锁定切点和矩阵选择，右键导出并定位文件", async () => {
   const { page, app } = await launch({ workspace: reviewWorkspace() });
   try {
     const { drag, revealed } = await captureVoiceDrags(app, page);
@@ -650,7 +650,6 @@ test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件",
     await end.fill("2");
     await end.press("Enter");
     const titleGrip = wave.getByTestId("voice-cut-drag");
-    await expect(titleGrip).toHaveText("");
     await expect(titleGrip).toHaveAccessibleName(/当前编辑版本/);
     const cut = await drag(titleGrip);
     expect(cut).toContain("ka_Drag_950ms");
@@ -658,10 +657,15 @@ test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件",
     expect(await drag(handle)).toBe(cut);
     await expect(ka).toHaveAttribute("data-draggable", "false");
     expect(await revealed()).toEqual([]);
-    await handle.click();
-    await expect.poll(revealed).toEqual([cut]);
-    await titleGrip.click();
-    await expect.poll(revealed).toEqual([cut, cut]);
+    await handle.click({ button: "right" });
+    await page.getByTestId("menu-export-reveal").click();
+    await expect.poll(revealed).toHaveLength(1);
+    const formal = (await revealed())[0]!;
+    expect(formal).toContain("Exports");
+    expect(formal).not.toBe(cut);
+    await titleGrip.click({ button: "right" });
+    await page.getByTestId("menu-export-reveal").click();
+    await expect.poll(revealed).toEqual([formal, formal]);
     await page.getByTestId("voice-cell-i").click();
     await expect(ka).toHaveAttribute("data-draggable", "false");
     await expect(page.getByTestId("voice-library-current")).toHaveText("i");
@@ -689,7 +693,7 @@ test("活字声库单条拖出锁定切点和矩阵选择，单击定位文件",
     await add.click();
     const saveMix = page.getByTestId("voice-library-save-assembly");
     await expect(saveMix).toBeDisabled();
-    const mix = await drag(page.getByTestId("voice-mix-drag"));
+    const mix = await drag(page.getByTestId("voice-library-play-assembly"));
     await page.getByTestId("voice-library-play-assembly").click();
     await saveMix.click();
     await expect(dest).toHaveAttribute("data-status", "assembled");

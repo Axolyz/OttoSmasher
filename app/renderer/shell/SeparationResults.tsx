@@ -1,7 +1,9 @@
+import { AudioButton } from "../components/AudioButton";
+import { audioFile } from "../state/audition";
 // 分离结果 · 声音资产（规格 05 §5.5.2；任务抽屉「打开结果」）：每个声部可试听、保存为采样、⌥/Alt 拖出。
 // 保存为采样 = 统一的建采样动作（所有者 2026-10-09；来源 = 分离声部）：小面板里名称按规则预填（原片 · 模型 · 声部），性质按声部角色预填（C2），都可改。
 // 结果不会自动保存为采样，也不会自动设为默认轨。
-import { GripVertical, Play, Save, Square } from "lucide-react";
+import { Save } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ClipPanel } from "../sources/ClipPanel";
 import { call } from "../api/core";
@@ -30,9 +32,10 @@ export function SeparationResults({ jobId }: { jobId: string }) {
   useEffect(() => {
     void call("separation.results", { jobId }).then(setRows, () => setRows([]));
   }, [jobId]);
+  const clip = (a: ResultAsset) => ({ assetId: a.id, start: 0, end: a.duration, content: a.stem_name ?? "", track: a.stem_name ?? "" });
   const audition = (a: ResultAsset) => {
     if (playing === a.id) return stopAudition();
-    return startAudition({ target: { kind: "stem", assetId: a.id }, name: assetLabel(a) }, () => ({ assetId: a.id, start: 0, end: a.duration }));
+    return startAudition({ target: { kind: "stem", assetId: a.id }, name: assetLabel(a) }, () => clip(a));
   };
   if (!rows) return null;
   if (!rows.length) return <div className={s.none}>{t("sep.resultsNone")}</div>;
@@ -46,17 +49,15 @@ export function SeparationResults({ jobId }: { jobId: string }) {
           title={t("sep.dragHint")}
           onPointerDown={(e) => {
             if ((e.target as Element).closest("button")) return;
-            beginDragOut(e, async () => [
-              (await call("exports.wav", { assetId: a.id, start: 0, end: a.duration, content: a.stem_name ?? "", track: a.stem_name ?? "" })).path,
-            ]);
+            beginDragOut(e, () => audioFile(assetLabel(a), () => clip(a))(true));
           }}
+          data-audio-row=""
         >
-          <GripVertical size={13} className={s.grip} />
           <b>{a.stem_name}</b>
-          <span className="num">{t("format.sec", { v: seconds(a.duration) })}</span>
+          <AudioButton file={audioFile(assetLabel(a), () => clip(a))} playing={playing === a.id}
+            duration={t("format.sec", { v: seconds(a.duration) })} onPress={() => void audition(a)} data-testid="sep-play" />
           {a.roles.length ? <span className={s.chip}>{a.roles.map((r) => t(`role.${r}`)).join(" + ")}</span> : null}
           <span className={s.grow} />
-          <Button size="sm" variant="flat" icon={playing === a.id ? <Square /> : <Play />} onPress={() => void audition(a)} aria-label={t(playing === a.id ? "library.stop" : "library.audition")} data-testid="sep-play" />
           <ClipPanel
             from={{ kind: "stem", assetId: a.id }}
             assetId={a.id}

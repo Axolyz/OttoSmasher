@@ -1,3 +1,4 @@
+import { featureLabel } from "../components/Beta";
 // 命令面板（⌘K，所有者 2026-10-10：简单版、按业务来）：
 // - 最上面是“作用于”当前对象的命令——采样库：已勾选集，没有勾选就是当前查看的采样；原片页：已勾选的原片，没有勾选就是当前原片。
 //   这一组就是右键菜单本身（同一份菜单项），所以面板与右键同源；
@@ -49,7 +50,7 @@ function useGlobalCommands(peek: EditLabel | null) {
       st.setPage(p);
     };
     const items: PaletteCommand[] = [
-      ...visiblePages().map((p, i) => ({ key: `global/page-${p}`, label: t("cmd.goto", { page: p === "voices" ? `${t("nav.voices")} ${t("common.beta")}` : t(p === "tools" && !st.hello?.dev ? "nav.legacy" : `nav.${p}`) }), group: g, shortcut: `⌘${i + 1}`, disabled: st.page === p && !st.settingsOpen, run: go(p) })),
+      ...visiblePages().map((p, i) => ({ key: `global/page-${p}`, label: t("cmd.goto", { page: p === "voices" ? featureLabel(p, t("nav.voices")) : t(p === "tools" && !st.hello?.dev ? "nav.legacy" : `nav.${p}`) }), group: g, shortcut: `⌘${i + 1}`, disabled: st.page === p && !st.settingsOpen, run: go(p) })),
       {
         key: "global/undo",
         label: peek ? t("top.undo.tip", { label: describeLabel(peek) }) : t("top.undo.none"),

@@ -41,7 +41,8 @@ test("采样列表：播完、改 BPM、切换试听和手动停止都复位", a
     await bpm.press("Enter");
     await expect(page.getByText(/BPM 180 · 已停止试听/)).toBeVisible();
     await expect(button("长A")).not.toHaveAttribute("data-playing", "true");
-    await expect(dock).toContainText("没有在播放");
+    await expect(dock).toContainText("长A");
+    await expect(page.getByTestId("dock-replay")).toBeVisible();
 
     await button("长A").click();
     await expect(dock).toContainText("长A");
@@ -51,7 +52,9 @@ test("采样列表：播完、改 BPM、切换试听和手动停止都复位", a
     await expect(button("长B")).toHaveAttribute("data-playing", "true");
     await page.getByTestId("dock-stop").click();
     await expect(button("长B")).not.toHaveAttribute("data-playing", "true");
-    await expect(dock).toContainText("没有在播放");
+    await expect(dock).toContainText("长B");
+    await page.getByTestId("dock-replay").click();
+    await expect(button("长B")).toHaveAttribute("data-playing", "true");
   } finally {
     await app.close();
   }

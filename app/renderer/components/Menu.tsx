@@ -19,6 +19,7 @@ import s from "./Overlay.module.css";
 export interface MenuEntry {
   id: string;
   label: string;
+  mark?: ReactNode;
   shortcut?: string;
   danger?: boolean;
   disabled?: boolean;
@@ -75,7 +76,7 @@ function MenuBody(props: MenuSpec & { onClose?: () => void; testId?: string }) {
             it.items ? (
               <SubmenuTrigger key={it.id}>
                 <MenuItem id={it.id} className={s.item} textValue={it.label} data-testid={`menu-${it.id}`}>
-                  <span>{it.label}</span>
+                  <span>{it.label}{it.mark}</span>
                   <ChevronRight size={13} className={s.subArrow} />
                 </MenuItem>
                 <Popover className={s.popover} offset={-4}>
@@ -84,7 +85,7 @@ function MenuBody(props: MenuSpec & { onClose?: () => void; testId?: string }) {
               </SubmenuTrigger>
             ) : (
               <MenuItem key={it.id} id={it.id} className={`${s.item} ${it.danger ? s.danger : ""}`} textValue={it.label} data-testid={`menu-${it.id}`}>
-                <span>{it.label}</span>
+                <span>{it.label}{it.mark}</span>
                 {it.shortcut ? <kbd className={s.kbd}>{keys(it.shortcut)}</kbd> : null}
               </MenuItem>
             ),

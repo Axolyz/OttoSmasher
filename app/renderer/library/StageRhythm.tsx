@@ -1,3 +1,4 @@
+import { AudioButton, type AudioFile } from "../components/AudioButton";
 // 舞台「节奏与卡拍」面板（UI_PLAN §3；原型 natPanel、drawMap；规格 09 §9.4–§9.5、03 §3.3）与语音面板里的「分组与停顿」小弹出（L20）。
 // - 卡拍方案直接可选（近快 / 近慢 / 倍快，带倍速与 n 格/拍）；映射图常驻（原句与卡拍同比例秒数轴 + 对应连线）；
 // - 试听（所有者 2026-10-08）：声音 原声 / 原声＋咔哒 / 纯咔哒 ×「▶ 不卡拍」「♩ 卡拍」；咔哒声与音块起音同步；
@@ -87,7 +88,7 @@ function StaleManual(props: { view: RhythmView }) {
   );
 }
 
-export function StageRhythm(props: { sample: SampleRow; playingKey: string | null; onAudition: (version: AuditionVersion, sound: RhythmSound) => void }) {
+export function StageRhythm(props: { sample: SampleRow; playingKey: string | null; file: (version: AuditionVersion, sound: RhythmSound) => AudioFile; onAudition: (version: AuditionVersion, sound: RhythmSound) => void }) {
   const smp = props.sample;
   const toast = useApp((st) => st.toast);
   const bpm = useApp((st) => st.bpm);
@@ -190,12 +191,12 @@ export function StageRhythm(props: { sample: SampleRow; playingKey: string | nul
               testId="rhythm-sounds"
             />
             <div className={s.grow} />
-            <Button size="sm" variant="flat" icon={playing("original") ? <Square /> : <Play />} onPress={() => props.onAudition("original", sound)} data-testid="rhythm-play-original">
+            <AudioButton file={props.file("original", sound)} size="sm" variant="flat" icon={playing("original") ? <Square /> : <Play />} onPress={() => props.onAudition("original", sound)} data-testid="rhythm-play-original">
               {playing("original") ? t("library.stop") : t("rhythm.playOriginal")}
-            </Button>
-            <Button size="sm" variant="primary" icon={playing("stretched") ? <Square /> : <Music2 />} isDisabled={!scheme} onPress={() => props.onAudition("stretched", sound)} data-testid="rhythm-play-stretched">
+            </AudioButton>
+            <AudioButton file={props.file("stretched", sound)} size="sm" variant="primary" icon={playing("stretched") ? <Square /> : <Music2 />} isDisabled={!scheme} onPress={() => props.onAudition("stretched", sound)} data-testid="rhythm-play-stretched">
               {playing("stretched") ? t("library.stop") : t("rhythm.playStretched")}
-            </Button>
+            </AudioButton>
           </div>
           <div className={s.speechActions}>
             <AnchoredPanel

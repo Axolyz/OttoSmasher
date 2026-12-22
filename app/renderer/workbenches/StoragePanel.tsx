@@ -23,6 +23,21 @@ export function StoragePanel() {
   const [unused, setUnused] = useState<UnusedAsset[]>([]);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  const [confirmingDrag, setConfirmingDrag] = useState(false);
+  const cleanDrag = async () => {
+    setBusy(true);
+    try {
+      const result = await call("storage.cleanDragOut");
+      toast({ text: t("storage.dragCleaned", { n: result.files, size: fileSize(result.bytes), skipped: result.skipped }),
+        tone: result.skipped ? "error" : undefined });
+    } catch (e) {
+      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+    } finally {
+      setBusy(false);
+      setConfirmingDrag(false);
+      load();
+    }
+  };
   const [confirmingHistory, setConfirmingHistory] = useState(false);
   const load = () => {
     void call("storage.report", {}).then(setRep, () => setRep(null));
@@ -82,6 +97,7 @@ export function StoragePanel() {
   };
   if (!rep) return null;
   const selectedRows = unused.filter((u) => checked.has(u.assetId));
+  const drag = rep.categories.find((c) => c.key === "dragOut");
   const backups = rep.categories.find((c) => c.key === "backups");
   return (
     <div className={s.itemWide} data-testid="storage-panel">
@@ -94,7 +110,7 @@ export function StoragePanel() {
         columns={[
           { id: "k", label: t("storage.col.category"), isRowHeader: true, render: (c) => <span title={t(`storage.cat.${c.key}.hint`)}>{t(`storage.cat.${c.key}`)}</span> },
           { id: "b", label: t("storage.col.size"), width: "90px", align: "end", render: (c) => <span className="num">{fileSize(c.bytes)}</span> },
-          { id: "c", label: t("storage.col.cleanable"), width: "90px", align: "end", render: (c) => <span className="num">{c.key === "cache" || c.key === "searchIndex" || c.key === "jobs" || c.key === "backups" ? fileSize(c.cleanable) : t("storage.never")}</span> },
+          { id: "c", label: t("storage.col.cleanable"), width: "90px", align: "end", render: (c) => <span className="num">{c.key === "dragOut" || c.key === "cache" || c.key === "searchIndex" || c.key === "jobs" || c.key === "backups" ? fileSize(c.cleanable) : t("storage.never")}</span> },
           { id: "r", label: t("storage.col.recent"), width: "90px", align: "end", render: (c) => <span className="num">{c.recent || ""}</span> },
         ]}
       />
@@ -120,6 +136,23 @@ export function StoragePanel() {
           {t("storage.openReaper")}
         </Button>
       </div>
+      {drag && <>
+        <div className={s.label}>{t("storage.dragSummary", { n: drag.files, size: fileSize(drag.bytes) })}</div>
+        <Callout tone="warn">{t("storage.dragWarning")}</Callout>
+        <div className={s.storageActions}>
+          <Button variant="flat" isDisabled={!drag.files} onPress={() => void window.otto.files.reveal(rep.folders.dragOut!)}>
+            {t("storage.openDrag")}
+          </Button>
+          <Button variant="danger" isDisabled={busy || !drag.files} data-testid="storage-clean-drag" onPress={() => setConfirmingDrag(true)}>
+            {t("storage.cleanDrag")}
+          </Button>
+        </div>
+        <ConfirmDialog isOpen={confirmingDrag} title={t("storage.dragSummary", { n: drag.files, size: fileSize(drag.bytes) })}
+          confirmLabel={t("storage.cleanDrag")} danger busy={busy} onConfirm={() => void cleanDrag()}
+          onClose={() => setConfirmingDrag(false)} testId="storage-drag-confirm">
+          {t("storage.dragWarning")}
+        </ConfirmDialog>
+      </>}
       <ConfirmDialog
         isOpen={confirmingHistory}
         title={t("storage.jobHistoryConfirmTitle", { count: rep.jobHistory.count })}

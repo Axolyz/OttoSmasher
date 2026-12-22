@@ -201,7 +201,3 @@
   background: currentColor;
 }
 .waveName { display: flex; align-items: center; min-width: 0; gap: 4px; }
-.grip, .drag { display: inline-flex; align-items: center; flex-shrink: 0; }
-.grip { opacity: .55; }
-.choice:hover .grip, .choice:focus-within .grip { opacity: 1; }
-.draftDot { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }

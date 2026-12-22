@@ -66,9 +66,17 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   const [first] = await drags();
   expect(first).toHaveLength(1);
   expect(existsSync(first![0]!)).toBe(true);
-  expect(first![0]!.startsWith(join(workspace, "Library", "Exports"))).toBe(true);
+  expect(first![0]!.startsWith(join(workspace, "Library", "DragOut"))).toBe(true);
   // 选区没被这次拖动改掉（⌥ 拖动不是普通选区拖动）
   await expect(page.getByTestId("readout")).toHaveAttribute("data-a", /\d/);
+
+  // A bounded source selection also becomes the last successful audition.
+  await page.getByTestId("play-selection").click();
+  await expect(page.getByTestId("dock-stop")).toBeVisible();
+  await expect(page.getByTestId("dock-replay")).toBeVisible();
+  await page.getByTestId("dock-replay").click();
+  await expect(page.getByTestId("dock-stop")).toBeVisible();
+  await page.getByTestId("dock-stop").click();
 
   // 采样库：两个采样都勾选，在其中一行上 ⌥ 拖 → 整个勾选集
   await page.evaluate(async (s) => {
@@ -110,5 +118,48 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   await expect.poll(async () => (await drags()).length).toBe(3);
   await page.mouse.up();
   expect((await drags())[2]).toHaveLength(1);
+  for (const [control, count] of [[rows.first().getByTestId("sample-play"), 1], [page.getByTestId("batch-drag"), 2]] as const) {
+    const before = (await drags()).length;
+    await control.hover();
+    const box = (await control.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 10, box.y + box.height / 2, { steps: 2 });
+    await expect.poll(async () => (await drags()).length).toBe(before + 1);
+    await page.mouse.up();
+    const paths = (await drags())[before]!;
+    expect(paths).toHaveLength(count);
+    expect(paths.every((p) => second.includes(p))).toBe(true);
+    await expect(page.getByTestId("dock-stop")).toHaveCount(0);
+    await expect(page.getByTestId("library-checked")).toBeVisible();
+  }
+  // The dock keeps the exact last audition and reuses the same single-item WAV.
+  await rows.first().getByTestId("sample-play").click();
+  const replay = page.getByTestId("dock-replay");
+  await expect(replay).toBeVisible();
+  await replay.hover();
+  const pos = (await replay.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(pos.x + pos.width / 2 + 8, pos.y + pos.height / 2);
+  await expect.poll(async () => (await drags()).length).toBe(6);
+  await page.mouse.up();
+  expect((await drags())[5]).toEqual((await drags())[3]);
+  await expect(page.getByTestId("dock-stop")).toHaveCount(0);
+  const formal = await page.evaluate(async (id) => {
+    const x = await window.otto.core.request<string[]>("exports.samples", { ids: [id] });
+    return x.ok ? x.r[0] : "";
+  }, await rows.first().getAttribute("data-id"));
+  expect(formal).toContain("Exports");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByTestId("palette-input").fill("存储");
+  await page.keyboard.press("Enter");
+  await page.getByTestId("storage-clean-drag").scrollIntoViewIfNeeded();
+  await page.getByTestId("storage-panel").screenshot({ path: ".cache/playwright-results/storage-drag.png" });
+  await page.getByTestId("storage-clean-drag").click();
+  const confirm = page.getByTestId("storage-drag-confirm");
+  await expect(confirm).toContainText("DAW");
+  await confirm.getByTestId("confirm-ok").click();
+  await expect(page.getByTestId("storage-clean-drag")).toBeDisabled();
+  expect(second.every((p) => !existsSync(p))).toBe(true);
+  expect(existsSync(formal!)).toBe(true);
   await app.close();
 });

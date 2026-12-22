@@ -1,10 +1,11 @@
+import { AudioButton } from "../components/AudioButton";
+import { audioFile } from "../state/audition";
 // 拉平台（规格 11 §11.2、§11.6；UI_PLAN §8 拉平行、D3 全屏工作台；原型 flattenSheet）。
 // - 单个：打开时冻结音源与外选区（标题写明“已固定”）；独立的小波形与试听（关闭即停）；处理范围与目标音高都由用户选，默认值按入口给出，
 //   改范围不自动改定音（Q6）；交界选侧；手动目标由 Core 即时解析（纯数字拒绝、带单位的频率不吸附）；内部拉平在波形上拖金色内区；
 //   预估只读缓存（Core 的 flatten.estimate）；成品名（不加音名）；「开始拉平」提交时 Core 核对冻结的资产。
 // - 批量：同一套选项，但只有自动定音、没有内部拉平（Q10）；每项按自己的范围与边界独立定音；没有对齐的项单独失败。
 // 时间：波形与内区用输入局部秒（外选区起点 = 0）；标题里的外选区是资产局部秒。
-import { Play, Square } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CoreFailure, call } from "../api/core";
 import type { AssetRecord, FlattenEstimate, FlattenOpened, FlattenOptions, ModelsStatus } from "../api/types";
@@ -185,6 +186,9 @@ function SingleFlatten({ req, onClose }: { req: Extract<FlattenRequest, { kind: 
   }, [op, options, req?.sampleId]);
 
   // 播放区间由输入局部秒换成资产局部秒。
+  const file = (a: number, b: number) => audioFile(op?.name ?? "", () => ({
+    assetId: op!.token.assetId, start: op!.token.start + a, end: op!.token.start + b,
+  }));
   const play = (a: number, b: number) => {
     if (!op) return;
     if (playing) return stopAudition();
@@ -284,13 +288,13 @@ function SingleFlatten({ req, onClose }: { req: Extract<FlattenRequest, { kind: 
                 ) : null}
               </div>
               <div className={s.row}>
-                <Button variant="flat" icon={playing ? <Square /> : <Play />} onPress={() => void play(0, d)} isDisabled={!op} data-testid="flatten-play">
+                <AudioButton file={file(0, d)} playing={playing} onPress={() => void play(0, d)} isDisabled={!op} data-testid="flatten-play">
                   {playing ? t("library.stop") : t("flatten.play")}
-                </Button>
+                </AudioButton>
                 {range === "inner" && inner ? (
-                  <Button variant="flat" onPress={() => void play(inner.a, inner.b)}>
+                  <AudioButton file={file(inner.a, inner.b)} onPress={() => void play(inner.a, inner.b)}>
                     {t("flatten.playInner")}
-                  </Button>
+                  </AudioButton>
                 ) : null}
                 <div className={s.grow} />
                 <span className={s.estimate} data-testid="flatten-estimate">

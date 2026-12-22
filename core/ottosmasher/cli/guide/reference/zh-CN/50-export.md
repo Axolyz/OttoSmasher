@@ -27,3 +27,7 @@ WAV 导出（`exports.wav`、`exports.range`、`exports.stretched`、`hits.expor
 `exports.wav`、`exports.range`、`exports.stretched`、`hits.export` 返回 range、sampleRate、frames 与 mapping（导出文件秒 → 原片秒）。content 与 track 是命名用词，assetId 决定实际声音。视频复用时直接返回 path，不带新任务；新任务完成的路径也在 jobs.get 的 result 中。
 
 性质为 `music` 时，变速导出用原素材的 `original_bpm` 与目标 BPM 整段等比例保音高缩放。`exports.samples`、`exports.stretched` 可显式传 `targetBpm`，`music.render {"id", "targetBpm"}` 生成音乐变速试听。语音命中给 `hits.export` 传 `version: "stretched", wholePlan: true`，会导出计算该方案的完整采样或语段。`reaper.template` 的命中引用也可以传 `wholePlan`。
+
+仅拖出时给 `exports.samples`、`exports.wav`、`exports.range`、`hits.export`、`voiceLibrary.exportWav` 或 `exports.render` 传 `dragOut: true`，省略 `directory`。拖出 WAV 放在 `Library/DragOut`，正式导出独立保留。`exports.range` 可用 `content` 指定名称。`exports.render { "key": "...", "content": "..." }` 复制对应的试听结果。桌面端用 `playback.retainRender` 保护最近一次试听的渲染键，替换或传 null 后解除保护。
+
+`storage.cleanDragOut` 单独删除已登记的拖出 WAV。先在各 DAW 工程收集媒体并保存工程，再查看 `storage.report` 中的数量和占用。应用无法检查外部工程引用。

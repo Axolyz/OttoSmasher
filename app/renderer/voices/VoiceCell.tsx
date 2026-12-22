@@ -1,4 +1,5 @@
-import { ArrowLeft, Layers2, Play, Plus, Search, Undo2 } from "lucide-react";
+import { AudioButton } from "../components/AudioButton";
+import { ArrowLeft, Layers2, Plus, Search, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
 import type {
@@ -15,7 +16,7 @@ import { CellSearch, type CandidateSettings } from "./CandidateFilters";
 import { useCandidates } from "./useCandidates";
 import { AnchoredPanel } from "../components/Panel";
 import { SplitPane } from "../components/SplitPane";
-import { DragSurface, useVoiceDrag, VoiceDrag } from "./VoiceDrag";
+import { DragSurface, useVoiceDrag } from "./VoiceDrag";
 import { AssemblyEditor, ManualRecording } from "./VoiceEditors";
 import { playVoice, RecordingWave, type WaveActions } from "./VoiceRecordingWave";
 import { label, notes, report } from "./voiceLibrary";
@@ -314,8 +315,8 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, refresh, sett
                   <span className={s.takeName} data-user-data>{r?.name ?? t("voices.assembled")}</span>
                 </Button>
               </span></DragSurface>
-              <Button size="sm" variant="flat" icon={<Play />} aria-label={t("voices.listen")} onPress={() => navigate(c, true)} />
-              <VoiceDrag grip="row" prepare={prepare} testId="voice-row-drag" />
+              <AudioButton freeze={prepare} file={(drag) => prepare!()(drag)} isDisabled={!prepare}
+                title={t("voices.dragRow")} aria-label={t("voices.listen")} onPress={() => navigate(c, true)} data-testid="voice-row-drag" />
             </div>;
           })}
           {view === "candidates" && failed && <Button size="sm" onPress={more}>{t("voices.moreRows")}</Button>}

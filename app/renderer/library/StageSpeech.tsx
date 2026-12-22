@@ -1,3 +1,5 @@
+import { AudioButton, type AudioFile } from "../components/AudioButton";
+import { audioFile } from "../state/audition";
 // 舞台的“声音与语音”（UI_PLAN §3、§3.1；原型 renderStage 的波形卡与 speechPanel）：
 // - 波形卡：“声音：绑定资产名”（只显示，不能切换，Q7）；图层栏选一个覆盖层（音素 / mora / 无），其他图层用车道；金色 F0 线；
 // - 语音面板：音素按 mora 分组（假名在上、音素在下）、分析状态、「语音分析…」；没读到段时「提供台词并分析」（= 在判定区间上加一段）。
@@ -87,6 +89,7 @@ export function StageSpeech(props: {
   /** 刚结束的这次原声试听最后播到的资产局部秒（没有则 null） */
   lastPlayed: () => number | null;
   /** 「♩ 卡拍」（UI_PLAN §3：单音没有，不给）：整个采样按舞台上的方案卡拍试听 */
+  stretchedFile: AudioFile;
   onStretched?: () => void;
   stretchedPlaying?: boolean;
   /** 定位到的检索命中（资产局部秒；UI_PLAN §2.4）：选区 = 命中，波形画命中框，滚到命中前 0.3 秒 */
@@ -337,12 +340,20 @@ export function StageSpeech(props: {
   // 播放（与原素材页同构，所有者 2026-10-12）：▶ 播放 = 从光标播到采样末尾（光标在余量里就播到余量末尾）；选区 / 循环 = 选区
   const clampT = (v: number) => Math.min(bounds[1], Math.max(bounds[0], v));
   const endFrom = (v: number) => (v < smp.end - 1e-3 ? smp.end : bounds[1]);
-  const play = () => {
-    if (props.playing) return props.onStop();
+  const fromCursor = () => {
     let from = cursorRef.current;
     if (Math.abs(from - smp.end) < 1e-3 || from >= bounds[1] - 1e-3) from = smp.start; // 停在末尾：从头播
+    return { a: from, b: endFrom(from) };
+  };
+  const rangeFile = (part: { a: number; b: number }) => audioFile(smp.name, () => ({
+    assetId: smp.asset_id, start: part.a, end: part.b,
+    content: part.a === smp.start && part.b === smp.end ? smp.name : undefined,
+  }));
+  const play = () => {
+    if (props.playing) return props.onStop();
+    const { a, b } = fromCursor();
     setMode("play");
-    props.onPlayRange(from, endFrom(from));
+    props.onPlayRange(a, b);
   };
   const playSel = (loop: boolean) => {
     if (!sel) return;
@@ -581,13 +592,13 @@ export function StageSpeech(props: {
         }
         play={
           <>
-            <Button variant="flat" icon={props.playing && mode === "play" ? <Square /> : <Play />} onPress={play} data-testid="stage-play">
+            <AudioButton freeze={() => rangeFile(fromCursor())} file={(drag) => rangeFile(fromCursor())(drag)} variant="flat" icon={props.playing && mode === "play" ? <Square /> : <Play />} onPress={play} data-testid="stage-play">
               {props.playing && mode === "play" ? t("library.stop") : t("player.play")}
-            </Button>
-            <Button variant="flat" icon={props.playing && mode === "sel" ? <Square /> : <SquarePlay />} onPress={() => playSel(false)} isDisabled={!sel} data-testid="stage-play-range" data-start={sel?.a} data-end={sel?.b}>
+            </AudioButton>
+            <AudioButton file={rangeFile(range)} variant="flat" icon={props.playing && mode === "sel" ? <Square /> : <SquarePlay />} onPress={() => playSel(false)} isDisabled={!sel} data-testid="stage-play-range" data-start={sel?.a} data-end={sel?.b}>
               {props.playing && mode === "sel" ? t("library.stop") : t("player.selection")}
-            </Button>
-            <Button
+            </AudioButton>
+            <AudioButton file={rangeFile(range)}
               variant="flat"
               icon={props.playing && mode === "loop" ? <Square /> : <Repeat />}
               onPress={() => playSel(true)}
@@ -597,9 +608,9 @@ export function StageSpeech(props: {
               data-testid="stage-loop"
             />
             {props.onStretched ? (
-              <Button variant="flat" icon={props.stretchedPlaying ? <Square /> : <Music2 />} onPress={props.onStretched} isDisabled={editing} data-testid="stage-stretched">
+              <AudioButton file={props.stretchedFile} variant="flat" icon={props.stretchedPlaying ? <Square /> : <Music2 />} onPress={props.onStretched} isDisabled={editing} data-testid="stage-stretched">
                 {props.stretchedPlaying ? t("library.stop") : t(smp.nature === "music" ? "music.audition" : "stage.stretched")}
-              </Button>
+              </AudioButton>
             ) : null}
           </>
         }

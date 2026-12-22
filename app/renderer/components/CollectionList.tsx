@@ -66,6 +66,7 @@ export function CollectionList<T extends CollectionRow>(props: {
   /** 行内容还依赖的其他状态（例如正在试听哪一行）：GridList 按 items 缓存行，不声明就不重画 */
   renderDeps?: unknown[];
   renderGroup?: (item: T, open: boolean) => ReactNode;
+  overlayCheck?: boolean;
   checkLabel: (item: T) => string;
   empty?: ReactNode;
   /** 放在列表底部的浮动物（批量条） */
@@ -151,6 +152,7 @@ export function CollectionList<T extends CollectionRow>(props: {
     if (!wrap.current?.contains(e.target as Node)) return;
     pointer.current = null;
     if (isTyping(e.target)) return;
+    if ((e.key === " " || e.key === "Enter") && (e.target as Element).closest("button, label")) return;
     const handled = () => {
       e.preventDefault();
       e.stopPropagation();
@@ -302,7 +304,9 @@ export function CollectionList<T extends CollectionRow>(props: {
                 data-dead={item.dead || undefined}
                 {...(props.rowData?.(item) ?? {})}
               >
-                <Checkbox isSelected={st.checked} isDisabled={item.dead} onChange={() => toggle(item.id)} label={props.checkLabel(item)} />
+                <span className={props.overlayCheck ? s.overlayCheck : undefined}>
+                  <Checkbox isSelected={st.checked} isDisabled={item.dead} onChange={() => toggle(item.id)} label={props.checkLabel(item)} />
+                </span>
                 {props.renderItem(item, st)}
               </GridListItem>
             );

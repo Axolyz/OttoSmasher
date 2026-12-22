@@ -1451,6 +1451,7 @@ class Deleted(TypedDict):
 
 
 class ExportSamplesParams(TypedDict):
+    dragOut: NotRequired[bool]
     ids: list[str]
     # 导出文件名里的固定词（按语言由界面给出）
     words: NotRequired[dict[str, str]]
@@ -1464,6 +1465,7 @@ class ExportSamplesParams(TypedDict):
 
 
 class ExportWavParams(TypedDict):
+    dragOut: NotRequired[bool]
     assetId: str
     start: float
     end: float
@@ -1476,7 +1478,8 @@ class ExportWavParams(TypedDict):
 
 class ExportRangeParams(TypedDict):
     """时间：资产局部秒。words：导出文件名的固定词（音轨名、flatten、fragment「 · 片段」、local「局部」），随界面语言。"""
-
+    dragOut: NotRequired[bool]
+    content: NotRequired[str]
     assetId: str
     start: float
     end: float
@@ -3170,6 +3173,7 @@ class HitHandoffRefParams(HitRefParams):
 
 
 class HitExportParams(HitHandoffRefParams):
+    dragOut: NotRequired[bool]
     version: Literal["original", "stretched"]
     words: NotRequired[dict[str, str]]
 
@@ -3258,8 +3262,23 @@ class IndependParams(TypedDict):
     deleteSource: NotRequired[str | None]
 
 
+class RenderExportParams(RenderKeyParams):
+    content: str
+    dragOut: NotRequired[bool]
+
+
+class RetainRenderParams(TypedDict):
+    key: str | None
+
+
+class DragOutCleaned(TypedDict):
+    files: int
+    bytes: int
+    skipped: int
+
+
 class StorageCategory(TypedDict):
-    key: Literal["cache", "searchIndex", "measurements", "tracks", "independent", "exports", "jobs", "database", "backups"]
+    key: Literal["cache", "dragOut", "searchIndex", "measurements", "tracks", "independent", "exports", "jobs", "database", "backups"]
     bytes: int
     # 现在可以清理的量（15 分钟内生成的不算）；永不当缓存删的类别为 0
     cleanable: int
@@ -4137,6 +4156,7 @@ class VoiceLibraryAudition(VoiceLibraryCell):
 
 
 class VoiceLibraryExportWav(TypedDict):
+    dragOut: NotRequired[bool]
     recording: VoiceLibraryAudition
     words: NotRequired[dict[str, str]]
 

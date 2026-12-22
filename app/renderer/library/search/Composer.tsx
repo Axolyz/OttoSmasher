@@ -1,3 +1,4 @@
+import { featureLabel, Beta } from "../../components/Beta";
 // 检索浮层（UI_PLAN §2.1：横跨采样库、从顶部展开，查找后自动收起变成结果标签；Esc 收起）。
 // 覆盖预检：语音“n/m 已就绪”、音高“已索引 a/b”；为 0 时禁用查找并给「准备当前范围索引」；准备完成只刷新覆盖数，不重新搜索（10 §10.2.5）。
 import { useEffect, useState } from "react";
@@ -17,7 +18,7 @@ export type ComposerMode = "pronunciation" | "speech" | "pitch" | "timbre" | "tr
 
 export function searchEntryLabel(mode: ComposerMode, group: "kind" | "hunt" = "kind") {
   const label = group === "hunt" && mode !== "pronunciation" ? t(`search.hunt.${mode}`) : t(`search.kind.${mode}`);
-  return mode === "pitch" || mode === "timbre" || mode === "transient" ? `${label} ${t("common.beta")}` : label;
+  return featureLabel(mode, label);
 }
 
 export function Composer(props: {
@@ -90,7 +91,7 @@ export function Composer(props: {
           onChange={props.setMode}
           label={t("search.kind")}
           size="sm"
-          options={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: searchEntryLabel(k), data: { "data-testid": `composer-${k}` } }))}
+          options={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), suffix: <Beta feature={k} />, data: { "data-testid": `composer-${k}` } }))}
         />
         {mode === "speech" ? <SpeechHeader d={props.speech} set={props.setSpeech} bpm={props.bpm} /> : null}
         {mode === "pitch" ? <PitchHeader d={props.pitch} set={props.setPitch} /> : null}

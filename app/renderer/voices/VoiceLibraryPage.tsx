@@ -1,3 +1,4 @@
+import { Beta } from "../components/Beta";
 import { Archive, ArrowLeft, ChevronDown, ChevronUp, Plus, Ellipsis, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
@@ -53,7 +54,7 @@ export function VoiceLibraryPage({ active }: { active: boolean }) {
   };
   return <div className={role ? s.workspacePage : s.page} data-testid="page-voices">
     {role ? <RoleLibrary id={role} close={() => setRole(null)} key={role} /> : <>
-      <div className={s.toolbar}><h2>{t("voices.roles")}</h2><div className={s.actions}>
+      <div className={s.toolbar}><h2>{t("voices.roles")}<Beta feature="voices" /></h2><div className={s.actions}>
         <Button variant="flat" onPress={() => setArchived(!archived)}>{t(archived ? "voices.hideArchived" : "voices.showArchived")}</Button>
         <Button variant="primary" icon={<Plus />} data-testid="voice-library-new" onPress={() => {
           setScope({});
@@ -115,7 +116,7 @@ function UtauExport({ role, count, close }: { role: VoiceLibraryRole; count: num
       setBusy(false);
     }
   };
-  return <DialogBox isOpen onClose={close} title={t("voices.utau")} width={350}
+  return <DialogBox isOpen onClose={close} title={t("voices.utau")} mark={<Beta feature="utau" />} width={350}
     footer={<Button variant="primary" size="sm" isDisabled={busy || !name.trim() || !count}
       data-testid="voice-utau-submit" onPress={() => void submit()}>{t("voices.utauCount", { n: count })}</Button>}>
     <label>{t("voices.utauName")}<TextField label={t("voices.utauName")} value={name} onChange={setName} /></label>
@@ -296,7 +297,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
           { id: "voice-library-refresh", label: t("voices.refreshSearched"),
             disabled: busy || !overview.searched.some((c) => c.includes(">") === (view === "transitions")), run: () => batchSearch("refresh") },
           "-",
-          { id: "voice-utau", label: t("voices.utau"), disabled: !count, run: () => setExporting(true) },
+          { id: "voice-utau", label: t("voices.utau"), mark: <Beta feature="utau" />, disabled: !count, run: () => setExporting(true) },
         ]} />
         <DialogBox isOpen={editingScope} onClose={() => setEditingScope(false)} title={t("voices.defaultScope")}
           width={540} testId="voice-scope-panel"

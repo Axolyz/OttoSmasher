@@ -8,6 +8,7 @@ import s from "./Collection.module.css";
 
 export function BatchBar(props: {
   count: number;
+  drag?: React.ReactNode;
   /** 全部匹配的数量（跨页）；给了且大于勾选数才显示“全选全部 N” */
   total?: number;
   onCheckAll?: () => void;
@@ -24,6 +25,7 @@ export function BatchBar(props: {
           {t("batch.checkAll", { n: props.total })}
         </Button>
       ) : null}
+      {props.drag}
       <Menu
         head={t("menu.checkedN", { n: props.count })}
         items={props.items}
