@@ -32,7 +32,7 @@
 
 ## 许可
 
-OttoSmasher 是 GPL-3.0-or-later。随包的拉平声码器 PC-NSF-HiFiGAN 是单独的组件，许可为 CC BY-NC-SA 4.0（**非商业**），不属于 GPL 部分；商业再分发前请删掉包内 `models/flatten/`（macOS 在 `OttoSmasher.app/Contents/Resources/` 下，Windows 在 `resources/` 下）。各组件的许可见包内的 `licenses/`。
+OttoSmasher 自有程序源码、脚本和测试采用 MIT。第三方组件和模型保留各自许可。PC-NSF-HiFiGAN 权重采用 CC BY-NC-SA 4.0，详见包内 licenses/ 和 [OpenVPI](https://openvpi.github.io/vocoders/)。
 
 ## 已知限制
 

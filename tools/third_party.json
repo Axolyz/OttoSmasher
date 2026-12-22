@@ -15,19 +15,6 @@
       "note": "tools/build_libmpv_macos.sh 在云端从官方源码编译：mpv 8ca245f2 + FFmpeg n9.0.2，只开 LGPL，静态并进一个 dylib。"
     },
     {
-      "id": "media-tools-macos-arm64",
-      "platforms": [
-        "darwin-arm64"
-      ],
-      "kind": "archive",
-      "url": "https://github.com/Axolyz/OttoSmasher/releases/download/third-party-1/media-tools-macos-arm64-9.0.1.tar.gz",
-      "sha256": "b1045fc01469f3ac5a570b6a82967b07163bdbb4526e440931624d5dbbd04de4",
-      "size": 18954616,
-      "dest": "media-tools/macos-arm64",
-      "strip_components": 1,
-      "note": "tools/build_media_tools_macos.py 在云端 macOS 14 上生成：Homebrew 的 ffmpeg 9.0.1、rubberband 4.0.0 和它们依赖的动态库，最低系统版本 14。只用于打包，开发期仍用本机 Homebrew。"
-    },
-    {
       "id": "libmpv-windows-x64",
       "platforms": [
         "win32-x64"
@@ -51,20 +38,7 @@
       "size": 195112301,
       "dest": "media-tools/ffmpeg",
       "strip_components": 1,
-      "note": "BtbN/FFmpeg-Builds autobuild-2026-11-03-12-50 的 GPL 静态版（n9.0.2，与 Homebrew 的 macOS 版同一大版本；带 libx264）。原件存在 third-party-1，上游的旧构建会被清理。"
-    },
-    {
-      "id": "rubberband-windows-x64",
-      "platforms": [
-        "win32-x64"
-      ],
-      "kind": "archive",
-      "url": "https://github.com/Axolyz/OttoSmasher/releases/download/third-party-1/rubberband-4.0.0-gpl-executable-windows.zip",
-      "sha256": "f2d47fc64dbb42f6cc62edf7933ac4fa89d8f0ef8b9cf97b6afc263a7fe05644",
-      "size": 1765785,
-      "dest": "media-tools/rubberband",
-      "strip_components": 1,
-      "note": "breakfastquay.com 官方的 Windows 版 4.0.0（与 Homebrew 的 macOS 版同版本），原件存在 third-party-1。"
+      "note": "仅测试夹具生成与构建图标，禁止装入应用。"
     },
     {
       "id": "rcedit",
@@ -178,6 +152,74 @@
         }
       ],
       "note": "pydomino @4930396 的音素转移 tokenizer 与 Viterbi 解码（C++，MIT）。只编译这两部分成本机扩展（tools/build_domino.py）；ONNX 推理由应用统一的会话工厂做（规格 14 §14.3、§14.7），不用上游内置的 ONNX Runtime 1.16。"
+    },
+    {
+      "id": "media-src",
+      "platforms": [
+        "*"
+      ],
+      "kind": "files",
+      "files": [
+        {
+          "url": "https://codeload.github.com/Signalsmith-Audio/signalsmith-stretch/tar.gz/88061fd4eda56a2353c5d65c74aa3f4ccf76f9da",
+          "dest": "media-src/stretch.tar.gz",
+          "sha256": "4dc468e46f208415ca66567cacfd8fb22b01d321fcdb4c2452278fee2426b09d"
+        },
+        {
+          "url": "https://codeload.github.com/Signalsmith-Audio/linear/tar.gz/7bb1c8f36794d6980080ce817c91f8da8fe56a66",
+          "dest": "media-src/linear.tar.gz",
+          "sha256": "07dfbe843844f6f15b732e6f7e53c9fcfc9f224b2581e4fc572b7ef922037034"
+        },
+        {
+          "url": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+          "dest": "media-src/ffmpeg-9.0.2.tar.xz",
+          "sha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
+        },
+        {
+          "url": "https://codeload.github.com/cisco/openh264/tar.gz/refs/tags/v2.6.0",
+          "dest": "media-src/openh264-2.6.0.tar.gz",
+          "sha256": "558544ad358283a7ab2930d69a9ceddf913f4a51ee9bf1bfb9e377322af81a69"
+        },
+        {
+          "url": "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz",
+          "dest": "media-src/lame-3.100.tar.gz",
+          "sha256": "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e"
+        },
+        {
+          "url": "https://distfiles.dereferenced.org/pkgconf/pkgconf-2.3.0.tar.xz",
+          "dest": "media-src/pkgconf-2.3.0.tar.xz",
+          "sha256": "3a9080ac51d03615e7c1910a0a2a8df08424892b5f13b0628a204d3fcce0ea8b"
+        },
+        {
+          "url": "https://files.pythonhosted.org/packages/source/a/av/av-19.1.0.tar.gz",
+          "dest": "media-src/av-19.1.0.tar.gz",
+          "sha256": "ad3b5d28670c1fe1ea8d4754f723ed9a05748fc882ff1af41455c9c76e6262b8"
+        },
+        {
+          "url": "https://downloads.videolan.org/pub/videolan/dav1d/1.5.4/dav1d-1.5.4.tar.xz",
+          "dest": "media-src/dav1d-1.5.4.tar.xz",
+          "sha256": "686616b7c69eb88d44459391ab25cac13b6647a3b288835c5784e71c1514a5c5"
+        }
+      ]
+    },
+    {
+      "id": "model-notices",
+      "platforms": [
+        "*"
+      ],
+      "kind": "files",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/ARounder-183/HiFiShifter/6432687173ae343ef0f2f824695650e877739ee0/LICENSE",
+          "dest": "model-notices/HiFiShifter-LICENSE.txt",
+          "sha256": "872e2d9be837e24fe76da57e04abdf60f237e7619fb5941f75335e76bf116750"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/CNChTu/FCPE/6a149c1afb1c7e7821b71869dfb31ad50c95b516/LICENSE",
+          "dest": "model-notices/FCPE-LICENSE.txt",
+          "sha256": "a7bc5dbde7b601271495b838ac903ad57657b791b14a9f9de70f35300ae8d4d8"
+        }
+      ]
     }
   ]
 }

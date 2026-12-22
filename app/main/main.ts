@@ -65,10 +65,6 @@ if (paths.repo) {
   // 字节码打包时已经编译好；运行时不往 .app 里写 __pycache__（会改动签过名的内容）
   process.env.PYTHONDONTWRITEBYTECODE = "1";
   process.env.OTTO_RESOURCES = paths.resources;
-  const exe = process.platform === "win32" ? ".exe" : "";
-  process.env.OTTO_FFMPEG = join(paths.resources, "bin", `ffmpeg${exe}`);
-  process.env.OTTO_FFPROBE = join(paths.resources, "bin", `ffprobe${exe}`);
-  process.env.OTTO_RUBBERBAND = join(paths.resources, "bin", `rubberband${exe}`);
 }
 
 const history = new WorkspaceHistory(process.env.OTTO_REGISTRY_DIR && !process.env.OTTO_USER_DATA

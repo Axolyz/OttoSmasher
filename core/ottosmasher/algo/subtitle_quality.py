@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import subprocess
+from itertools import chain
 from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 
-from ..media import tools
+from ..media.native import av, audio_layout, operation
 
 RATE = 16000
 HOP = 160
@@ -19,29 +19,41 @@ LEVEL = {"all": 0, "wide": 1, "normal": 2, "strong": 3}
 
 def measure(path: str, ordinal: int, register: Callable[[Any], None]) -> bytes:
     """顺序解码一条完整音频流。每 10 ms 一个居中 25 ms 窗，存为 0.1 dBFS 小端 int16。"""
-    cmd = [tools.find("ffmpeg"), "-nostdin", "-v", "error", "-xerror", "-i", path, "-map", f"0:a:{ordinal}",
-           "-af", "highpass=f=250,lowpass=f=4500", "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"]
+    def blocks():
+        with operation(register) as task, av.open(path, timeout=60) as f:
+            stream = f.streams.audio[ordinal]
+            c = stream.codec_context
+            graph = av.filter.Graph()
+            graph.link_nodes(
+                graph.add_abuffer(sample_rate=c.sample_rate, format=c.format, layout=audio_layout(c), time_base=stream.time_base),
+                graph.add("highpass", "f=250"), graph.add("lowpass", "f=4500"),
+                graph.add("aformat", f"sample_fmts=flt:sample_rates={RATE}:channel_layouts=mono"),
+                graph.add("abuffersink"))
+            graph.configure()
+            for frame in chain(f.decode(stream), [None]):
+                task.check()
+                graph.push(frame)
+                while True:
+                    try:
+                        yield graph.pull().to_ndarray().tobytes()
+                    except (av.error.BlockingIOError, av.error.EOFError):
+                        break
+
     frames = bytearray()
     pad = (WINDOW - HOP) // 2
     rest = bytes(pad * 4)
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
-        register(proc)
-        assert proc.stdout
-        while True:
-            block = proc.stdout.read(4 * RATE * 10)
-            data = rest + (block or bytes((pad + HOP - 1) * 4))
-            samples = np.frombuffer(data, "<f4")
-            if len(samples) >= WINDOW:
-                windows = np.lib.stride_tricks.sliding_window_view(samples, WINDOW)[::HOP]
-                db = 10 * np.log10(np.maximum(1e-12, np.mean(np.square(windows), axis=1)))
-                if not np.isfinite(db).all():
-                    raise ValueError("non-finite waveform")
-                frames.extend(np.rint(db * 10).astype("<i2").tobytes())
-                rest = data[len(windows) * HOP * 4:]
-            if not block:
-                break
-    if proc.returncode or not frames:
-        raise ValueError(f"ffmpeg: {proc.returncode}, frames: {len(frames) // 2}")
+    for block in chain(blocks(), [b""]):
+        data = rest + (block or bytes((pad + HOP - 1) * 4))
+        samples = np.frombuffer(data, "<f4")
+        if len(samples) >= WINDOW:
+            windows = np.lib.stride_tricks.sliding_window_view(samples, WINDOW)[::HOP]
+            db = 10 * np.log10(np.maximum(1e-12, np.mean(np.square(windows), axis=1)))
+            if not np.isfinite(db).all():
+                raise ValueError("non-finite waveform")
+            frames.extend(np.rint(db * 10).astype("<i2").tobytes())
+            rest = data[len(windows) * HOP * 4:]
+    if not frames:
+        raise ValueError("empty waveform")
     return bytes(frames)
 
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import shutil
 import threading
 import time
 from pathlib import Path
@@ -56,7 +55,6 @@ def test_speech_search_end_to_end(core, tmp_path):
     assert e.value.code == "speech-query-invalid"
 
 
-@pytest.mark.skipif(shutil.which("rubberband") is None, reason="rubberband not installed")
 @pytest.mark.parametrize("scope", ["sentence", "segment"])
 def test_hit_drag_exports_the_computed_plan_window(core, tmp_path, scope):
     inline(core)

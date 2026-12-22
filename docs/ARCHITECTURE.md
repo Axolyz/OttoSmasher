@@ -20,7 +20,7 @@
 | 数据库 | **SQLite（WAL）**，Core 单写多读 | 本地单用户；事务原子；检索 worker 只读并发打开 |
 | 数值与特征 | numpy；F0 帧与音高索引用 `.npy`（内存映射） | 逐帧无损、按声音内容共享 |
 | 模型推理 | ONNX Runtime（Windows 用 onnxruntime-directml），统一会话工厂 | 规格 14 §14.7；包入口 `ottosmasher/__init__.py` 在导入 onnxruntime 前设 `ORT_DISABLE_TELEMETRY=1`：1.30 在 macOS 自带遥测上传，退出时与静态析构竞争偶发 SIGABRT（134），也违背“不上传任何东西” |
-| 媒体工具 | ffmpeg/ffprobe、Rubber Band CLI（R3） | 规格 14 建议项 |
+| 媒体工具 | PyAV + LGPL FFmpeg、Signalsmith Stretch | DECISIONS §6、§10 |
 | 界面国际化 | **只翻译文字**：自写的小型 `t(key, 参数)` + 每种语言一个 JSON 文案文件；伪语言测试；后端只返回“错误码 + 参数” | 所有者 2026-10-06：只要翻译文字，不需要按语言格式化日期数字；不引入国际化框架（§7） |
 | 打包 | `tools/package_mac.py` 直接组装 `.app`（复制 Electron、随包 python-build-standalone + 按 uv.lock 装 Core、媒体工具、模型）→ ZIP（§14） | macOS 和 Windows 分别由云端构建（§14） |
 | 测试 | Python：pytest；前端：Vitest + Testing Library；端到端：Playwright 驱动 Electron；发布包冒烟（§12） | 规格 16 第三部分的合成测试做法 |
@@ -53,7 +53,7 @@
 | msgspec、numpy、scipy、regex、onnxruntime 1.30.0（Windows：onnxruntime-directml 1.24.4）、pyopenjtalk-plus[tsqyomi] 0.4.1.post9 | 见 `pyproject.toml` | Core；pydomino 只编译上游 tokenizer + Viterbi 成 `_domino` 扩展（`core/native/domino_ext.cpp` + `tools/build_domino.py`），ONNX 推理走统一会话工厂 |
 | pytest、hypothesis；vitest、@testing-library/react、@playwright/test | — | 测试 |
 
-外部可执行文件与库：ffmpeg / ffprobe 与 Rubber Band（开发期用 Homebrew 的，发布包用固定版本的）、libmpv（media-kit 的 macOS 构建，`tools/third_party.json` 固定版本与 SHA-256）。
+原生库位于 third_party/native/<平台>/。PyAV 只从此处加载相邻的 FFmpeg 动态库，避免误用系统或 PyPI 的 GPL 构建。_stretch 与 _domino 使用同一个扩展加载器。播放器单独动态加载 libmpv。
 
 ### 1.3 组件库与设计语言
 
@@ -87,7 +87,7 @@
                                                    ┌────────▼─────────┐     ┌───────▼──────────┐
                                                    │ 任务进程           │     │ 检索进程池          │
                                                    │ 分析/测量/拉平/分离 │     │ 语音、音高、单音指标 │
-                                                   │ → Studio、ffmpeg…  │     └──────────────────┘
+                                                   │ → Studio           │     └──────────────────┘
                                                    └──────────────────┘
 ```
 
@@ -103,13 +103,13 @@
 | 语音分析、音高测量与索引、拉平、分离 | 任务进程（模型通道） | 一个批量任务 = 一个进程处理全部条目（避免逐句起进程） |
 | 单音指标、派生重建、视频片段导出 | 任务进程（轻量通道） | |
 | 节奏、音高检索和单音指标筛选 | 检索进程池 | 交互式；可取消；写成固定结果 |
-| 波形峰值、缩略图、频谱 | Core 的低优先级线程池调用 ffmpeg | 可清理缓存 |
+| 波形峰值、缩略图、频谱 | Core 的后台线程调用 PyAV，帧间检查取消 | 可清理缓存 |
 | 命令行 `otto`（agent / 脚本） | 外部进程，经 Core 的本机端点（§15） | 请求进 Core 主线程同一个队列；只在应用开着时可用 |
 
 ### 2.2 取消
 
 - **任务**：POSIX 上 `start_new_session=True`（独立进程组），Windows 上加入 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 作业对象；
-  取消 = `killpg` / `TerminateJobObject`，连带结束 Studio worker 或 CLI、ffmpeg、rubberband；只影响本任务；不用 `kill(pid, 0)` 在 Windows 探活。
+  取消 = `killpg` / `TerminateJobObject`，连带结束 Studio worker 或 CLI，媒体处理随任务进程一起停止；只影响本任务；不用 `kill(pid, 0)` 在 Windows 探活。
 - **排队任务**：直接改为已取消，从不启动进程。
 - **检索**：每次检索一个取消令牌（共享内存标志），worker 每个采样检查一次；超过 2 秒不退出就强制结束并重建进程池；被取消的检索不写固定结果。
 - **拖出准备**：Esc/松手/失焦 → 取消；已生成的持久文件保留。
@@ -169,7 +169,7 @@ core/
     algo/                基线算法（纯函数 + numpy）：音块、停顿、语段、量化、拉伸映射、语音检索、音高检索、拉平定音、声学指标
     lang/                语言插拔（LanguageProfile；本轮只有 ja：文本前端、用户辞典、pyopenjtalk 适配）
     models/              onnx.py（统一会话工厂）、registry.py（模型位置与 SHA-256、随包模型）、download.py、probe.py、domino.py、fcpe.py、hifigan.py、f0store.py
-    media/               ffprobe、区间解码、MP3 V0 编码、WAV、峰值、缩略图、拉伸渲染、视频片段
+    media/               媒体探测、区间解码、MP3 V0 编码、WAV、峰值、缩略图、拉伸渲染、视频片段
     studio/              PyMSS Studio 适配（发现、worker 协议、官方 CLI）
     jobs/                任务进程入口（worker.py 按任务种类分发）
     store/               db.py（连接、迁移、备份）、migrations/（只增不改）、workspace.py（工作区布局与锁）
@@ -583,12 +583,12 @@ class LanguageProfile:
 
 ### 10.3 解码、编码、导出
 
-- 按区间解码：ffmpeg `-ss` 精确定位 + `-t`，输出 float32 PCM 管道；MP3 正式音轨依赖 LAME/Xing 头去编码延迟，随机读预滚 2 秒再丢弃（规格 14 §14.9）。
+- 按区间解码：PyAV 按流时间基定位，以解码帧 PTS 对齐，直接读取 float32 PCM。索引和波形缓存按新版本重建，探测时长保留原有六位小数；MP3 正式音轨依赖 LAME/Xing 头去编码延迟，随机读预滚 2 秒再丢弃（规格 14 §14.9）。
   用 24 kHz 斜坡信号的合成测试保证首样本不错位（R21.5）。
 - MP3 V0 编码：ffmpeg + libmp3lame，写 Xing/LAME 头；编码后解码校验长度（只允许尾部 0–1152 帧填充），否则失败并保留原 PCM（规格 13 §13.3.2）。
 - 导出 WAV：PCM 24-bit，采样率/声道跟随源；文件名按模板（§7、规格 12 §12.1）；稳定键复用；被外部改动报错不覆盖。WAV 和视频的稳定键对名称字段用 NFC，查找既有导出时也尝试旧键，复用原路径与清单。
-- 视频片段：ffmpeg 生成 H.264 MP4 + AAC；卡拍版“同映射变速”逐帧按逆映射取最近源帧（不插帧）；超出视频流的部分补黑帧并提示（规格 12 §12.5）。
-  实现（阶段 9，`media/video.py`、`core/video_export.py`）：Core 算好每个输出帧要的画面时间，任务进程按区间解码源视频（`-copyts` + `-to`，`showinfo` 报每帧真实时间）流式选最近帧、写进编码器；
+- 视频片段：libopenh264 质量模式、禁跳帧，目标码率 max(256000, 宽 × 高 × fps × 0.20)，MP4 + AAC。另可选 ProRes 422 HQ + PCM 24-bit；卡拍版“同映射变速”逐帧按逆映射取最近源帧（不插帧）；超出视频流的部分补黑帧并提示（规格 12 §12.5）。
+  实现（阶段 9，`media/video.py`、`core/video_export.py`）：Core 算好每个输出帧要的画面时间，任务进程按区间解码源视频（直接读取解码帧的时间戳）流式选最近帧、写进编码器；
   帧数 ⌈时长 × 帧率⌉、按音频时长截断、帧率写成分数；可选 ProRes 422 HQ。
 
 ### 10.4 拖出与 REAPER
@@ -607,7 +607,7 @@ class LanguageProfile:
 2026-12-22。Core 用 `SoundPlan` 固定分析身份、资产局部秒窗口、有序占格、方案与输出帧裁切。检索命中从原查询证据重建方案。整条采样和命中都在 RhythmService 生成最终 WAV，缓存键包含有序休止、裁切和渲染版本，纯人声与含节拍的版本分开。视频映射和 REAPER 标记取同一组时间结点。音乐按原曲与目标 BPM 匀速变换，独立于语音卡拍。
 
 - 算法：`algo/rhythm.py`（音块、停顿、语段、时值、原节奏束搜索、纯 mora、目标拍、逐音属性）、`algo/stretch.py`（控制点、帧域时间映射、语音速度、候选密度、原速二分）；纯函数。
-- 渲染：`media/stretch.py`，桥与弹性停顿片分别用 Rubber Band CLI `-3 -D <秒>` 伸缩到精确帧数（实测精确；time map 偏 20 ms 以上所以不用），核心逐样本复制，桥两端 3 ms 交叉淡化。
+- 渲染：`media/stretch.py`，桥与弹性停顿片分别用 Signalsmith Stretch exact 处理平面 float32 缓冲区，窗口取 120 ms、输入半长、输出半长的最小值，步长为窗口的四分之一。任一端短于 64 帧沿用线性插值，核心逐样本复制，桥两端 3 ms 交叉淡化。
 - Core：`core/rhythm.py`（逐采样参数 `sample.rhythm`、节奏视图、方案按需计算、试听渲染缓存 `Data/Cache/rhythm/<键>.wav`、全局 BPM 设置 `rhythm.bpm`），
   试听播放器按键解析渲染结果（`playback.resolveRender`），不接受路径。导出与交接在 `core/handoff.py`（卡拍 WAV 的清单写 `Data/Manifests/`，组合两层映射）。
 
@@ -680,11 +680,11 @@ Windows：`tools/package_win.py` 由云端构建，免安装文件夹 + ZIP，�
 - `Contents/Resources/` 布局（`app/main/paths.ts` 与 `core/ottosmasher/resources.py` 按它找；源码运行时同样的相对路径在仓库里）：
   `app/`（`out/` 与界面文案、mpv 渲染桥 + `libmpv/`）、`python/`（与开发环境同一个 python-build-standalone 3.12 + 按 uv.lock 装的 Core 与依赖）、
   `third_party/`（模型支持文件、pydomino 扩展）、`models/`（四个模型权重；工作区 `Models/` 里有同名文件时优先用工作区的）、
-  `bin/` + `lib/`（ffmpeg、ffprobe、rubberband 来自固定版本的压缩包（`tools/build_media_tools_macos.py` 在 macOS 14 上生成），依赖的动态库一起复制、改成 `@loader_path`；`otto` 启动器）、`licenses/`。
-- 发布版运行时：主进程设 `OTTO_RESOURCES`、`OTTO_FFMPEG` / `OTTO_FFPROBE` / `OTTO_RUBBERBAND`，清掉 `PYTHONHOME` / `PYTHONPATH` / Conda 等变量；
+  `third_party/native/`（含 PyAV 和动态库、Signalsmith 扩展）、`bin/`（otto 启动器）、`licenses/`。
+- 发布版运行时：主进程设 `OTTO_RESOURCES`，清掉 `PYTHONHOME` / `PYTHONPATH` / Conda 等变量；
   默认工作区 `系统文档目录下的 OttoSmasher Workspace`（L3，`OTTO_WORKSPACE` 可改）；随包的模型文件直接算已核对（构建时按 SHA-256 核对、.app 有签名）。
 - 程序目录只读；工作区与程序分离；不需要首次启动“释放运行库”。冒烟检查：`e2e/packaged.spec.ts`（清空环境变量、中文与空格路径、空工作区、随包模型就绪、登记、试听截停、otto 路径）。
-- 许可：GPL-3.0-or-later（Rubber Band、带 libx264 的 ffmpeg 为 GPL）；模型各按自己的许可作为单独组件随包，PC-NSF-HiFiGAN 是 CC BY-NC-SA 4.0（非商业），
+- 许可：自有程序、脚本和测试为 MIT；模型各按自己的许可作为单独组件随包，PC-NSF-HiFiGAN 是 CC BY-NC-SA 4.0（非商业），
   见 [THIRD_PARTY.md](THIRD_PARTY.md) 与包内 `licenses/`。
 - **PyMSS Studio 不随包**：设置 → PyMSS Studio 没找到时说明要另外安装，并给发布页（主进程 `links:open` 只开固定列表里的网址）。
 - 构建时预编译 Python 字节码，运行时设 `PYTHONDONTWRITEBYTECODE`：.app 里不会生成 `__pycache__`（否则签名失效）。

@@ -3,6 +3,7 @@
   "productName": "OttoSmasher",
   "version": "0.3.3",
   "private": true,
+  "license": "MIT",
   "description": "音MAD 素材工作站",
   "main": "out/main/main.cjs",
   "type": "module",

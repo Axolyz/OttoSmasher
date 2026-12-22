@@ -39,11 +39,13 @@
 tools/uv sync                                         # Python 3.12 与 Core 依赖 → .venv/
 tools/npm install                                     # Node 依赖与 Electron → node_modules/
 tools/uv run python tools/fetch_third_party.py           # libmpv、mpv 头文件、模型支持文件、pydomino 源码 → third_party/（校验 SHA-256）
+bash tools/build_media.sh                              # Windows 仅这一步在 MSYS2 UCRT64 运行
+tools/uv run --with setuptools --with 'cython>=3.3,<4' python tools/build_media.py
 tools/uv run --with setuptools python tools/build_domino.py   # pydomino 的 Viterbi 解码扩展 → third_party/native/<平台>/
 node tools/build-native.mjs                           # mpv 渲染桥（Electron 原生扩展）
 ```
 
-macOS 开发期使用本机已有的 Homebrew `ffmpeg` / `ffprobe` 与 `rubberband`（只调用，不改动）。libmpv 是编好的压缩包（`tools/third_party.json`），要换版本时改 `tools/build_libmpv_macos.sh`，推送后由云端重新编译（`.github/workflows/build-libmpv.yml`），再把产物传到 Release `third-party-1`。
+macOS 的 ffmpeg / ffprobe 命令只用于合成测试素材、外部脚本和独立验收。libmpv 是编好的压缩包（`tools/third_party.json`），要换版本时改 `tools/build_libmpv_macos.sh`，推送后由云端重新编译（`.github/workflows/build-libmpv.yml`），再把产物传到 Release `third-party-1`。
 
 **模型权重**放在工作区的 `Models/` 下；开发工作区是仓库内的 `dev-workspace/`（不进 Git）。
 两种办法：启动后在 设置 → 环境与模型「下载缺少的模型」，或手动按 `core/ottosmasher/models/registry.py` 里的直链下载后放进
@@ -51,7 +53,7 @@ macOS 开发期使用本机已有的 Homebrew `ffmpeg` / `ffprobe` 与 `rubberba
 
 ### Windows（x64）
 
-日常不需要 Windows 电脑：推送后云端自动在 Windows 上构建、测试、打包（`.github/workflows/windows.yml`）。要在实机上开发时：装 [uv](https://docs.astral.sh/uv/)、Node 26、Git for Windows、Visual Studio 的 C++ 桌面开发组件，然后在 Git Bash 里运行上面同样的命令，再把媒体工具加进 PATH：`third_party/media-tools/ffmpeg/bin`、`third_party/media-tools/rubberband`。没有界面的机器用 `tools/uv run python tools/fetch_models.py` 下载模型。
+日常不需要 Windows 电脑：推送后云端自动在 Windows 上构建、测试、打包（`.github/workflows/windows.yml`）。要在实机上开发时：装 [uv](https://docs.astral.sh/uv/)、Node 26、Git for Windows、Visual Studio 的 C++ 桌面开发组件，在 Git Bash 里执行上面的命令，其中 build_media.sh 使用 MSYS2 UCRT64（工具清单见 .github/workflows/windows.yml）。为测试和生成图标将 third_party/media-tools/ffmpeg/bin 加入 PATH。没有界面的机器用 `tools/uv run python tools/fetch_models.py` 下载模型。
 
 **云端查问题**：`gh run list` / `gh run view <id> --log-failed` 看结果；`gh run download <id> -n e2e-results` 取失败截图（`failure.png`）和 Core、任务日志。卡死时单跑一个测试并导出全部线程的调用栈（写进工作区的 `Data/Logs/hang-dump.log`）：`gh workflow run windows.yml --ref <分支> -f spec=e2e/xxx.spec.ts`。
 
@@ -92,7 +94,7 @@ tools/npm run e2e                                     # Playwright 驱动真实 
 
 两个平台的发布包都由云端构建（macOS 在 macOS 15 上，Windows x64 为正式版），传到同一个 GitHub Release（所有者说要发才发）；除 PyMSS Studio 外模型随包。
 
-GitHub 已于 2026-11-02 停用 macOS 14 runner，现用 macOS 15。打包仍检查二进制的最低系统版本；本轮冒烟不代表在 macOS 14 上实测通过。固定媒体工具沿用此前在 macOS 14 上生成并校验的版本。
+GitHub 已于 2026-11-02 停用 macOS 14 runner，现用 macOS 15。打包仍检查二进制的最低系统版本；本轮冒烟不代表在 macOS 14 上实测通过。原生媒体库按 macOS 14 部署目标构建。
 
 **构建前先跑全量 e2e**（所有者 2026-11-04）：`tools/npm run e2e` 全部通过后才更新版本号。一般提交只跑相关的文件。
 
@@ -119,12 +121,12 @@ GitHub 已于 2026-11-02 停用 macOS 14 runner，现用 macOS 15。打包仍检
 
 **版本固定**：Python 版本写在 `.python-version`；工作流里的 uv 版本写在 `setup-uv` 的 `version`，因为同一个 Python 版本在不同 uv 下可能下载到不同的构建；其他 Python 依赖由 `uv.lock` 固定。升级 Python 时这几处一起改，并确认本机 uv 也能下载到这个版本。
 
-**媒体工具**（`tools/build_media_tools_macos.py`）只生成一次：更新前先解决 macOS 14 构建机停用和最低系统版本兼容问题，再手动运行 `build-media-tools` 工作流，把产物传到 `third-party-1`，再更新 `tools/third_party.json` 的地址、大小和 SHA-256。打包时会检查所有文件的最低系统版本，超过 14 就报错。
+**媒体库**。修改源码版本时更新 tools/third_party.json 的固定地址和 SHA，换版本用干净的 third_party/media-build 目录。两端按上面的两步从源码编译，产物和 _domino 放在同一平台目录。不要安装 PyPI 的 av 二进制替代。运行 tools/uv run pytest core/tests/unit/test_native_media.py 核对许可、帧数、声道及无外部程序时的往返。打包前核对 licenses/media-sources/、上游声明和 ROADMAP L93，另做替换兼容动态库的验收。
 
 Windows 还要在所有者的电脑上过一遍真实素材、DirectML、PyMSS Studio、声音和 REAPER（大版本时）；真实素材不放云端（AGENTS §5）。
 
 构建前要有：上面“准备环境”的全部产物（`.venv`、`third_party/`、mpv 渲染桥、pydomino 扩展）、`dev-workspace/Models` 里四个模型（脚本按 SHA-256 核对）、
-`tools/fetch_third_party.py` 拉到的固定版本媒体工具。
+自建的原生媒体库和第三方许可材料。
 包是 ad-hoc 签名、没有公证（没有 Apple 开发者证书），README 写了用户第一次打开的办法。
 布局与原因见 [ARCHITECTURE.md §14](ARCHITECTURE.md)，随包组件与许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。
 

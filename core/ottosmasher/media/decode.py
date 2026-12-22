@@ -3,22 +3,20 @@
 时间口径：一条音频流的“文件秒” t 对应第 round(t × 采样率) 个样本，样本 0 = 从头解码得到的第一个样本
 （MP3 的编码延迟已由解码器按 LAME/Xing 头去掉）。
 
-实测（2026-10-07，FFmpeg 9.0.2，30 秒锯齿斜坡，见 STATUS）：
-- WAV、FLAC：``-ss`` 精确定位逐样本正确 → **直接定位**；
+定位策略（AAC 感知噪声重建差异见 ROADMAP L89）：
+- WAV、FLAC：按时间基定位 → **直接定位**；
 - MP3：从目标前 2 秒起解码再丢弃（预滚）后逐样本正确 → **预滚定位**；
 - MKV（时间戳只到毫秒）里的 FLAC 偏 ±19 个样本、M4A/AAC 偏上百个样本 → **帧索引定位**：
   整条流解码一次，记下每一帧的时间戳与它在整段里的确切样本序号（缓存在 ``Data/Cache/FrameIndex``，可重建；
   文件大小或修改时间变了就失效）；读区间时从目标前 2 秒的那一帧起解码（不让 ffmpeg 修剪），
-  从 ashowinfo 读出实际输出的第一帧时间戳，查索引得到它的确切样本序号，再精确裁切。
+  从原生帧读出实际输出的第一帧时间戳，查索引得到它的确切样本序号，再精确裁切。
 """
 
 from __future__ import annotations
 
 import hashlib
 import os
-import re
-import subprocess
-import threading
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,7 +24,7 @@ import numpy as np
 
 from ottosmasher.core.errors import CoreError
 
-from . import tools
+from .native import av
 
 PREROLL = 2.0
 DIRECT_FORMATS = {"wav", "flac", "aiff", "w64", "caf"}
@@ -85,30 +83,38 @@ class FrameIndex:
 
 def _index_path(cache: Path, ref: StreamRef) -> Path:
     st = os.stat(ref.path)
-    key = hashlib.sha256(f"{os.path.abspath(ref.path)}|{st.st_size}|{st.st_mtime_ns}|{ref.ordinal}".encode()).hexdigest()[:24]
+    key = hashlib.sha256(f"av9|{os.path.abspath(ref.path)}|{st.st_size}|{st.st_mtime_ns}|{ref.ordinal}".encode()).hexdigest()[:24]
     return cache / "FrameIndex" / f"{key}.npz"
 
 
+def audio_frames(ref: StreamRef, seek: float = 0):
+    """Yield stream PTS, first-stream PTS and packed float PCM. No rate change."""
+    try:
+        with av.open(ref.path, timeout=60) as f:
+            stream = f.streams.audio[ref.ordinal]
+            origin = float((stream.start_time or 0) * stream.time_base)
+            if seek > 0:
+                f.seek(int(seek / stream.time_base), stream=stream)
+            converter = av.AudioResampler(format="flt")
+            for frame in f.decode(stream):
+                if frame.sample_rate != ref.sample_rate or frame.layout.nb_channels != ref.channels:
+                    raise ValueError("audio stream parameters changed")
+                pts = frame.time
+                if pts is None:
+                    raise ValueError("frame without timestamp")
+                converted = converter.resample(frame)
+                if len(converted) != 1 or converted[0].samples != frame.samples:
+                    raise ValueError("unexpected resampling")
+                yield pts, origin, converted[0].to_ndarray().reshape(-1, ref.channels)
+    except (av.FFmpegError, OSError, ValueError, IndexError) as e:
+        raise CoreError("decode-failed", path=ref.path, detail=str(e)[-300:]) from e
+
+
 def build_index(ref: StreamRef) -> FrameIndex:
-    cmd = [
-        tools.find("ffprobe"), "-v", "error", "-select_streams", f"a:{ref.ordinal}",
-        "-show_entries", "frame=pts_time,best_effort_timestamp_time,nb_samples", "-of", "csv=p=0", "-i", ref.path,
-    ]  # fmt: skip
-    out = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL)
-    if out.returncode != 0:
-        raise CoreError("decode-failed", path=ref.path, detail=out.stderr.decode("utf-8", "replace").strip()[-300:])
-    pts: list[float] = []
-    counts: list[int] = []
-    for line in out.stdout.decode("ascii", "replace").splitlines():
-        f = line.strip().split(",")
-        if len(f) < 3:
-            continue
-        t = f[0] if f[0] not in ("", "N/A") else f[1]
-        try:
-            pts.append(float(t))
-            counts.append(int(f[2]))
-        except ValueError:
-            raise CoreError("decode-failed", path=ref.path, detail=f"frame without timestamp: {line[:80]}") from None
+    pts, counts = [], []
+    for t, _, chunk in audio_frames(ref):
+        pts.append(t)
+        counts.append(len(chunk))
     if not pts:
         raise CoreError("decode-failed", path=ref.path, detail="no-frames")
     c = np.asarray(counts, dtype=np.int64)
@@ -138,81 +144,22 @@ def save_index(ref: StreamRef, cache: Path, idx: FrameIndex) -> None:
 # ---------------------------------------------------------------- 解码
 
 
-_SHOWINFO = re.compile(r"Parsed_ashowinfo_\d+ @ [^\]]*\] n:\s*0 .*?pts_time:\s*(-?[\d.]+).*?nb_samples:\s*(\d+)")
-
-
-def _run_ffmpeg(ref: StreamRef, seek: float, duration: float) -> np.ndarray:
-    """精确定位（ffmpeg 修剪到 seek）后解码 ``duration`` 秒。只用于直接定位与预滚定位。"""
-    cmd = [tools.find("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"]
-    if seek > 0:
-        cmd += ["-ss", f"{float(seek):.9f}"]
-    cmd += ["-t", f"{float(duration):.9f}", "-i", ref.path, "-map", f"0:a:{ref.ordinal}", "-f", "f32le", "-c:a", "pcm_f32le", "-"]
-    out = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL)
-    err = out.stderr.decode("utf-8", "replace")
-    if out.returncode != 0:
-        raise CoreError("decode-failed", path=ref.path, detail=err.strip()[-300:])
-    pcm = np.frombuffer(out.stdout, dtype="<f4")
-    if pcm.size % ref.channels:
-        raise CoreError("decode-failed", path=ref.path, detail="partial-frame")
-    return pcm.reshape(-1, ref.channels)
-
-
-def _stream_indexed(ref: StreamRef, seek: float, b: int, idx: FrameIndex) -> tuple[np.ndarray, int]:
-    """不让 ffmpeg 修剪、不设终点：边读边从 ashowinfo 得到第一帧时间戳，够 b 个样本就停。
-
-    （容器可能定位到比 seek 早几秒的索引点，输出端/输入端的 -t、-to 都按时长算，会读不够——实测。）
-    """
-    cmd = [tools.find("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-loglevel", "info", "-copyts", "-noaccurate_seek"]
-    if seek > 0:
-        cmd += ["-ss", f"{seek:.9f}"]
-    cmd += ["-i", ref.path, "-map", f"0:a:{ref.ordinal}", "-af", "ashowinfo", "-f", "f32le", "-c:a", "pcm_f32le", "-"]
-    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    found: list[tuple[float, int]] = []
-    log: list[str] = []
-    seen = threading.Event()
-
-    def read_err() -> None:
-        assert p.stderr is not None
-        for raw in p.stderr:
-            line = raw.decode("utf-8", "replace")
-            log.append(line)
-            if not found:
-                m = _SHOWINFO.search(line)
-                if m:
-                    found.append((float(m.group(1)), int(m.group(2))))
-                    seen.set()
-        seen.set()
-
-    t = threading.Thread(target=read_err, daemon=True)
-    t.start()
-    frame_bytes = 4 * ref.channels
-    buf = bytearray()
-    first: int | None = None
-    killed = False
-    assert p.stdout is not None
-    while True:
-        chunk = p.stdout.read(1 << 16)
-        if not chunk:
-            break
-        buf += chunk
-        if first is None and found:
-            first = idx.sample_of_pts(found[0][0], ref.sample_rate, found[0][1])
-        if first is not None and len(buf) // frame_bytes >= b - first:
-            killed = True
-            p.kill()
-            break
-    p.stdout.close()
-    p.wait()
-    t.join(timeout=5)
+def _read(ref: StreamRef, seek: float, end: int | None, idx: FrameIndex | None = None) -> tuple[np.ndarray, int]:
+    chunks = []
+    first = None
+    count = 0
+    with closing(audio_frames(ref, seek)) as frames:
+        for pts, origin, x in frames:
+            if first is None:
+                first = (idx.sample_of_pts(pts, ref.sample_rate, len(x)) if idx is not None
+                         else round((pts - origin) * ref.sample_rate))
+            chunks.append(x)
+            count += len(x)
+            if end is not None and first + count >= end:
+                break
     if first is None:
-        seen.wait(timeout=5)
-        if not found:
-            raise CoreError("decode-failed", path=ref.path, detail="".join(log).strip()[-300:] or "no-first-frame-info")
-        first = idx.sample_of_pts(found[0][0], ref.sample_rate, found[0][1])
-    if not killed and p.returncode != 0:
-        raise CoreError("decode-failed", path=ref.path, detail="".join(log).strip()[-300:])
-    usable = len(buf) - len(buf) % frame_bytes
-    return np.frombuffer(bytes(buf[:usable]), dtype="<f4").reshape(-1, ref.channels), first
+        raise CoreError("decode-failed", path=ref.path, detail="no-frames")
+    return np.concatenate(chunks), first
 
 
 def decode_frames(ref: StreamRef, a: int, b: int, *, cache: Path) -> np.ndarray:
@@ -226,17 +173,16 @@ def decode_frames(ref: StreamRef, a: int, b: int, *, cache: Path) -> np.ndarray:
         pre = 0 if method == "direct" else int(round(PREROLL * sr))
         s0 = max(0, a - pre)
         seek = s0 / sr
-        pcm = _run_ffmpeg(ref, seek, (b - s0) / sr + 0.05)
-        first = int(round(seek * sr))
+        pcm, first = _read(ref, seek, b)
     else:
         idx = frame_index(ref, cache)
         if b > idx.total:
             raise CoreError("range-invalid", reason="out-of-bounds", start=a / sr, end=b / sr, duration=idx.total / sr)
         k = idx.frame_at_or_before(max(0, a - int(round(PREROLL * sr))))
-        pcm, first = _stream_indexed(ref, float(idx.pts_time[k]), b, idx)
+        pcm, first = _read(ref, float(idx.pts_time[k]), b, idx)
         if first > a:
             # 容器把定位放到了目标之后（极少见）：从头解码，不猜
-            pcm, first = _stream_indexed(ref, 0.0, b, idx)
+            pcm, first = _read(ref, 0.0, b, idx)
     off = a - first
     seg = pcm[off : off + need]
     if off < 0 or len(seg) != need:
@@ -252,4 +198,4 @@ def decode_range(ref: StreamRef, start: float, end: float, *, cache: Path) -> np
 
 def decode_all(ref: StreamRef) -> np.ndarray:
     """从头解码整条流（测试的对照、峰值生成）。"""
-    return _run_ffmpeg(ref, 0.0, 1e9)  # 1e9 秒 = 不设终点
+    return _read(ref, 0, None)[0]

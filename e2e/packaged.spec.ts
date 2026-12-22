@@ -1,5 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
@@ -9,7 +8,6 @@ import type { PlayerState } from "../app/shared/protocol";
 // 只在 OTTO_PACKAGED_E2E=1 时运行（平时的 e2e 测的是源码运行）。
 const WIN = process.platform === "win32";
 const APP = resolve(WIN ? "out/release/OttoSmasher/OttoSmasher.exe" : "out/release/OttoSmasher.app/Contents/MacOS/OttoSmasher");
-const RESOURCES = join(APP, "..", "..", "Resources"); // macOS：.app/Contents/Resources；测试音频用包里的 ffmpeg，顺便证明它能在这台机器上运行
 test.skip(!process.env.OTTO_PACKAGED_E2E || !existsSync(APP), "需要 OTTO_PACKAGED_E2E=1 和打好的发布包（tools/package_mac.py、tools/package_win.py）");
 // 不继承开发环境（没有 Homebrew、没有 .venv）
 const ENV: Record<string, string> = WIN
@@ -20,7 +18,23 @@ test("发布包：随包的模型、媒体工具、播放与命令行", async ()
   const dir = mkdtempSync(join(tmpdir(), "otto-packaged-"));
   const wav = join(dir, "素材 目录", "试听 片段.wav");
   mkdirSync(join(dir, "素材 目录"), { recursive: true });
-  execFileSync(WIN ? "ffmpeg" : join(RESOURCES, "bin", "ffmpeg"), ["-v", "error", "-f", "lavfi", "-i", "sine=f=330:sample_rate=48000:duration=3", wav]);
+  // Synthesize a PCM fixture without a system or bundled CLI.
+  const samples = 48000 * 3;
+  const bytes = Buffer.alloc(44 + samples * 2);
+  bytes.write("RIFF");
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write("WAVEfmt ", 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(48000, 24);
+  bytes.writeUInt32LE(96000, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write("data", 36);
+  bytes.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) bytes.writeInt16LE(Math.round(4096 * Math.sin(2 * Math.PI * 330 * i / 48000)), 44 + 2 * i);
+  writeFileSync(wav, bytes);
   const workspace = join(dir, "工作 区");
   const app = await electron.launch({
     executablePath: APP,
@@ -33,7 +47,7 @@ test("发布包：随包的模型、媒体工具、播放与命令行", async ()
     // 随包的模型全部就绪（不需要下载）
     const models = await page.evaluate(async () => ((await window.otto.core.request("models.status")) as { r: { files: Array<{ model: string; state: string }> } }).r.files);
     expect(models.map((m) => m.state)).toEqual(models.map(() => "ready"));
-    // 登记（随包的 ffprobe）、试听播完（mpv 渲染桥与随包的 libmpv）
+    // 登记（随包的 libavformat）、试听播完（mpv 渲染桥与随包的 libmpv）
     const states = await page.evaluate(async (p) => {
       const req = window.otto.core.request;
       const add = (await req("sources.add", { paths: [p] })) as { r: Array<{ assets: Array<{ assetId: string }> }> };

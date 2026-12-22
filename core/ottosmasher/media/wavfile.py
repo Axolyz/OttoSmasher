@@ -70,7 +70,7 @@ def save_wav_f32(path: Path, pcm: np.ndarray, rate: int) -> None:
 
 
 def load_wav_f32(path: Path) -> tuple[np.ndarray, int]:
-    """读 32 位浮点 WAV（Rubber Band 等外部工具按输入格式写回的中间结果）：返回 ([帧, 声道] float32, 采样率)。
+    """读 32 位浮点 WAV：返回 ([帧, 声道] float32, 采样率)。
     只认 IEEE float 32 位（普通头或 EXTENSIBLE）；其他格式报错，不猜。"""
     data = Path(path).read_bytes()
     if data[:4] != b"RIFF" or data[8:12] != b"WAVE":

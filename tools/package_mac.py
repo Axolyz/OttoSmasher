@@ -7,9 +7,9 @@
 .app 的 Contents/Resources 布局（``app/main/paths.ts``、``core/ottosmasher/resources.py`` 按这个找）：
 - ``app/``：应用代码（``out/`` 的主进程、preload、界面；``app/renderer/i18n/locales``；mpv 渲染桥与 libmpv）
 - ``python/``：python-build-standalone（与开发环境同一个）+ Core 及依赖（按 uv.lock，不含开发依赖）
-- ``third_party/``：模型支持文件、pydomino 扩展
+- ``third_party/``：模型支持文件、pydomino 扩展、原生媒体库
 - ``models/``：随包的模型权重（按 registry 的 SHA-256 核对后复制）
-- ``bin/``、``lib/``：ffmpeg、ffprobe、rubberband（third_party 里固定版本的那一份，由 tools/build_media_tools_macos.py 在云端生成）与 ``otto`` 启动器
+- ``bin/``：otto 启动器，媒体库随 third_party/native 分发
 - ``licenses/``：本项目与第三方的许可
 全部 Mach-O 文件逐个 ad-hoc 签名，最后签整个 .app（没有 Apple 开发者证书，不公证）。
 """
@@ -34,8 +34,6 @@ NAME = "OttoSmasher"
 BUNDLE_ID = "io.github.axolyz.ottosmasher"
 MIN_MACOS = "14.0"
 HELPERS = ("", " (GPU)", " (Renderer)", " (Plugin)")
-TOOLS = ("ffmpeg", "ffprobe", "rubberband")
-SYSTEM_PREFIXES = ("/usr/lib/", "/System/")
 
 
 def run(*cmd: str | Path, **kw) -> subprocess.CompletedProcess:
@@ -60,9 +58,11 @@ def preflight() -> dict[str, Path]:
         "libmpv": ROOT / "third_party" / "libmpv" / "macos-arm64",
         "support": ROOT / "third_party" / "model-support",
         "native": ROOT / "third_party" / "native" / "darwin-arm64",
-        "media": ROOT / "third_party" / "media-tools" / "macos-arm64",
         "models": ROOT / "dev-workspace" / "Models",
     }
+    need["pyav"] = need["native"] / "av" / "__init__.py"
+    if not any(need["native"].glob("_stretch.*")):
+        sys.exit("缺少 Signalsmith 扩展，请运行 tools/build_media.py")
     missing = [f"{k}: {v}" for k, v in need.items() if not v.exists()]
     if missing:
         sys.exit("缺少：\n  " + "\n  ".join(missing))
@@ -90,7 +90,7 @@ def make_shell(src: Path, app: Path, version: str) -> None:
     edit_plist(c / "Info.plist", {
         "CFBundleExecutable": NAME, "CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": BUNDLE_ID,
         "CFBundleShortVersionString": version, "CFBundleVersion": version, "CFBundleIconFile": f"{NAME}.icns",
-        "LSMinimumSystemVersion": MIN_MACOS, "LSApplicationCategoryType": "public.app-category.music", "NSHumanReadableCopyright": "GPL-3.0-or-later",
+        "LSMinimumSystemVersion": MIN_MACOS, "LSApplicationCategoryType": "public.app-category.music", "NSHumanReadableCopyright": "MIT",
     })
     res = c / "Resources"
     for f in ("default_app.asar", "electron.icns"):
@@ -138,6 +138,18 @@ def copy_app_code(res: Path, need: dict[str, Path], version: str) -> None:
 # ---------------------------------------------------------------- Python
 
 
+def check_python(exe: Path, res: Path) -> None:
+    env = dict(os.environ, OTTO_RESOURCES=str(res.resolve()), PYTHONDONTWRITEBYTECODE="1")
+    env.pop("OTTO_NATIVE_DIR", None)
+    run(exe, "-I", "-B", "-c", """
+import ottosmasher.core.server, onnxruntime, pyopenjtalk, numpy, scipy, regex, msgspec
+from ottosmasher.media.native import av
+from ottosmasher.native import load
+load("_stretch")
+print("python ok", onnxruntime.get_available_providers(), av.Codec("libopenh264", "w"))
+""", env=env)
+
+
 def copy_python(res: Path, need: dict[str, Path]) -> None:
     py = res / "python"
     run("ditto", need["python"], py)
@@ -151,7 +163,7 @@ def copy_python(res: Path, need: dict[str, Path]) -> None:
         run(uv, "export", "--frozen", "--no-dev", "--no-hashes", "--no-emit-project", "--format", "requirements-txt", "-o", req, stdout=subprocess.DEVNULL)
         run(uv, "pip", "install", "--python", exe, "-r", req)
     run(uv, "pip", "install", "--python", exe, "--no-deps", "--reinstall-package", "ottosmasher-core", ROOT)
-    run(exe, "-c", "import ottosmasher.core.server, onnxruntime, pyopenjtalk, numpy, scipy, regex, msgspec; print('python ok')")
+    check_python(exe, res)
     # 预先编译字节码，运行时也不再写（PYTHONDONTWRITEBYTECODE）：否则用户第一次运行就往 .app 里写 __pycache__，改动签过名的内容
     # （个别第三方包里带的旧语法测试文件编译不了，不影响运行，所以不检查返回码）
     subprocess.run([str(exe), "-m", "compileall", "-q", "-j", "0", str(py / "lib" / "python3.12")], check=False, stdout=subprocess.DEVNULL)
@@ -163,7 +175,7 @@ def copy_python(res: Path, need: dict[str, Path]) -> None:
 def copy_support(res: Path, need: dict[str, Path]) -> None:
     tp = res / "third_party"
     shutil.copytree(need["support"], tp / "model-support")
-    shutil.copytree(need["native"], tp / "native" / "darwin-arm64")
+    shutil.copytree(need["native"], tp / "native" / need["native"].name, ignore=shutil.ignore_patterns("__pycache__"))
 
 
 def copy_models(res: Path, need: dict[str, Path]) -> None:
@@ -180,75 +192,6 @@ def copy_models(res: Path, need: dict[str, Path]) -> None:
                 sys.exit(f"模型文件缺失或不对：{src}（先在开发版里下载 / 导入模型）")
             (dst / f.rel_path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst / f.rel_path)
-
-
-# ---------------------------------------------------------------- 媒体工具（bundle_tools 由 build_media_tools_macos.py 调用）
-
-
-def macho_deps(path: Path) -> list[str]:
-    out = subprocess.run(["otool", "-L", str(path)], capture_output=True, text=True, check=True).stdout.splitlines()[1:]
-    return [ln.strip().split(" (")[0] for ln in out if ln.strip()]
-
-
-def rpaths(path: Path) -> list[str]:
-    out = subprocess.run(["otool", "-l", str(path)], capture_output=True, text=True, check=True).stdout.splitlines()
-    return [out[i + 2].split()[1] for i, ln in enumerate(out) if "LC_RPATH" in ln]
-
-
-def resolve_dep(dep: str, owner: Path) -> Path | None:
-    if dep.startswith(SYSTEM_PREFIXES):
-        return None
-    if dep.startswith("@rpath/"):
-        for rp in rpaths(owner):
-            p = Path(rp.replace("@loader_path", str(owner.parent)).replace("@executable_path", str(owner.parent))) / dep[len("@rpath/") :]
-            if p.exists():
-                return p.resolve()
-        raise SystemExit(f"找不到 {dep}（{owner}）")
-    if dep.startswith("@loader_path/"):
-        return (owner.parent / dep[len("@loader_path/") :]).resolve()
-    return Path(dep).resolve()
-
-
-def bundle_tools(res: Path, need: dict[str, Path]) -> None:
-    bin_dir, lib_dir = res / "bin", res / "lib"
-    bin_dir.mkdir()
-    lib_dir.mkdir()
-    queue: list[tuple[Path, Path]] = []  # (原文件, 包内文件)
-    for t in TOOLS:
-        dst = bin_dir / t
-        shutil.copy2(need[t], dst)
-        queue.append((need[t], dst))
-    done: dict[Path, str] = {}
-    while queue:
-        src, dst = queue.pop()
-        os.chmod(dst, 0o755)
-        for dep in macho_deps(dst):
-            real = resolve_dep(dep, src)
-            if real is None or real == src:
-                continue
-            name = real.name
-            if real not in done:
-                target = lib_dir / name
-                if not target.exists():
-                    shutil.copy2(real, target)
-                    queue.append((real, target))
-                done[real] = name
-            new = f"@loader_path/{'../lib/' if dst.parent == bin_dir else ''}{name}"
-            run("install_name_tool", "-change", dep, new, dst, stderr=subprocess.DEVNULL)
-        if dst.parent == lib_dir:
-            run("install_name_tool", "-id", f"@loader_path/{dst.name}", dst, stderr=subprocess.DEVNULL)
-        for rp in rpaths(dst):
-            subprocess.run(["install_name_tool", "-delete_rpath", rp, str(dst)], stderr=subprocess.DEVNULL)
-    for t in TOOLS:
-        bad = [d for d in macho_deps(bin_dir / t) if not d.startswith(SYSTEM_PREFIXES + ("@loader_path/",))]
-        if bad:
-            sys.exit(f"{t} 还引用包外的库：{bad}")
-
-
-def copy_media(res: Path, need: dict[str, Path]) -> None:
-    """固定版本的媒体工具放进包里：本地和云端打包用的是同一份。"""
-    for sub in ("bin", "lib"):
-        shutil.copytree(need["media"] / sub, res / sub, symlinks=True)
 
 
 def check_min_macos(root: Path) -> None:
@@ -281,12 +224,13 @@ while [ -L "$self" ]; do
 done
 R="$(cd "$(dirname "$self")/.." && pwd -P)"
 unset PYTHONHOME PYTHONPATH PYTHONSTARTUP VIRTUAL_ENV
-export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 OTTO_RESOURCES="$R" OTTO_FFMPEG="$R/bin/ffmpeg" OTTO_FFPROBE="$R/bin/ffprobe" OTTO_RUBBERBAND="$R/bin/rubberband"
+export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 OTTO_RESOURCES="$R"
 exec "$R/python/bin/python3" -m ottosmasher.cli "$@"
 """
 
 
 def write_launcher(res: Path) -> None:
+    (res / "bin").mkdir()
     p = res / "bin" / "otto"
     p.write_text(LAUNCHER, encoding="utf-8")
     os.chmod(p, 0o755)
@@ -301,12 +245,49 @@ Original work: OpenVPI. Converted model from ARounder-183/HiFiShifter @6432687.
 License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
 https://creativecommons.org/licenses/by-nc-sa/4.0/
 
-This model is a separate component distributed with OttoSmasher under its own license; it is NOT covered by
-OttoSmasher's GPL-3.0-or-later license. OttoSmasher is distributed free of charge (non-commercial).
-Commercial use or commercial redistribution of this model is not permitted. To redistribute OttoSmasher
-commercially, remove Contents/Resources/models/flatten/ first. Check OpenVPI's terms before using audio
-produced with this model commercially.
+Provided by OpenVPI Community. Credits, downloads and terms: https://openvpi.github.io/vocoders/
+These weights are separate from the MIT program. Include this attribution and the accompanying
+CC-BY-NC-SA-4.0.txt when sharing. Review the upstream terms before bundling or automatically
+downloading the model in commercial products. OpenVPI permits producing commercial works.
 """
+
+
+def copy_notices(d: Path) -> None:
+    tp = ROOT / "third_party"
+    work = tp / "media-build"
+    shutil.copy2(ROOT / "docs/licenses/CC-BY-NC-SA-4.0.txt", d)
+    for name in ("FCPE-LICENSE.txt", "HiFiShifter-LICENSE.txt"):
+        shutil.copy2(tp / "model-notices" / name, d)
+    for name, pattern in {
+        "Signalsmith-Stretch": "signalsmith-stretch-*/LICENSE.txt",
+        "Signalsmith-Linear": "linear-*/LICENSE.txt",
+        "FFmpeg": "ffmpeg-*/COPYING.LGPLv2.1",
+        "FFmpeg-details": "ffmpeg-*/LICENSE.md",
+        "dav1d": "dav1d-*/COPYING",
+        "OpenH264": "openh264-*/LICENSE",
+        "LAME": "lame-*/COPYING",
+        "LAME-details": "lame-*/LICENSE",
+        "PyAV": "av-*/LICENSE.txt",
+        "PyAV-authors": "av-*/AUTHORS.rst",
+    }.items():
+        source, = work.glob(pattern)
+        shutil.copy2(source, d / f"{name}.txt")
+    shutil.copy2(tp / "pydomino/LICENSE", d / "pydomino.txt")
+    shutil.copy2(tp / "libmpv/include/mpv/client.h", d / "mpv-client.h")
+    sources = d / "media-sources"
+    sources.mkdir()
+    for path in sorted((tp / "media-src").glob("*.tar.*")):
+        if path.name.startswith(("ffmpeg-", "lame-")):
+            shutil.copy2(path, sources / path.name)
+    for name in ("third_party.json", "build_media.sh", "build_media.py", "build_domino.py", "fetch_third_party.py"):
+        shutil.copy2(ROOT / "tools" / name, sources / name)
+    lock = json.loads((ROOT / "package-lock.json").read_text())
+    for key, item in lock["packages"].items():
+        if not key or (item.get("dev") and key != "node_modules/node-addon-api"):
+            continue
+        for notice in (ROOT / key).iterdir():
+            if notice.is_file() and notice.name.lower().startswith(("license", "notice", "copyright")):
+                shutil.copy2(notice, d / (key.replace("/", "-") + "-" + notice.name))
 
 
 def copy_licenses(res: Path, need: dict[str, Path]) -> None:
@@ -323,8 +304,7 @@ def copy_licenses(res: Path, need: dict[str, Path]) -> None:
     start = tp.index("### 模型权重")
     (d / "MODELS.md").write_text(tp[start : tp.index("### ", start + 4)], encoding="utf-8")
     (d / "PC-NSF-HiFiGAN-NOTICE.txt").write_text(VOCODER_NOTICE, encoding="utf-8")
-    for lic in (need["media"] / "licenses").iterdir():  # build_media_tools_macos.py 随压缩包带的 ffmpeg、rubberband 许可
-        shutil.copy2(lic, d / lic.name)
+    copy_notices(d)
     for lic in (need["libmpv"] / "licenses").iterdir():  # build_libmpv_macos.sh 随压缩包带的 mpv、FFmpeg、dav1d 许可
         shutil.copy2(lic, d / f"libmpv-{lic.name}")
 
@@ -458,13 +438,13 @@ def main() -> None:
     make_shell(need["electron"], app, version)
     step("应用代码、mpv 渲染桥与 libmpv")
     copy_app_code(res, need, version)
+    step("模型支持文件、pydomino 扩展和原生媒体库")
+    copy_support(res, need)
     step("Python 运行时与 Core（按 uv.lock）")
     copy_python(res, need)
-    step("模型支持文件、pydomino 扩展、模型权重")
-    copy_support(res, need)
+    step("模型权重")
     copy_models(res, need)
-    step("ffmpeg / ffprobe / rubberband 与它们的动态库、otto 启动器")
-    copy_media(res, need)
+    step("otto 启动器")
     write_launcher(res)
     step("许可")
     copy_licenses(res, need)

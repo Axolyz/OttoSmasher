@@ -14,7 +14,6 @@ from ottosmasher.core.errors import CoreError
 from ottosmasher.core.sources import SourceService
 from ottosmasher.core.voicebank_exports import VoicebankExportService
 from ottosmasher.jobs.voicebank_export import JOB_KIND, RATE, export_issues, publish, run_job
-from ottosmasher.media import peaks
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
 
@@ -132,11 +131,10 @@ def test_cancelled_worker_never_publishes_staged_package(params, db, ws):
         harness.cleanup()
 
 
-def test_retry_keeps_frozen_selection_when_project_changes(params, db, ws, monkeypatch):
+def test_retry_keeps_frozen_selection_when_project_changes(params, db, ws):
     from test_scheduler import Harness
 
     source = params["items"][0]["audio"]["ref"]["path"]
-    monkeypatch.setattr(peaks, "_low_priority", lambda: {})
     [added] = SourceService(db, workspace_root=ws.root).add([source])
     source_id = added["sourceId"]
     [asset] = assets.list_for_source(db, source_id)

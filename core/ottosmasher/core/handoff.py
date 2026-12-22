@@ -84,7 +84,7 @@ class HandoffService:
         ref, _window, media = assets_mod.locate(self.conn, self.ws.root, asset, row["start"], row["end"])
         assets_mod.check_media(media)
         identity = ["music", asset["id"], media["snapshot"], ref.ordinal, row["start"], row["end"], source, target,
-                    render_mod.RENDER_VERSION, render_mod.rubberband_version()]
+                    render_mod.RENDER_VERSION]
         key = hashlib.sha256(dumps(identity).encode()).hexdigest()[:40]
         out = self.rhythm.render_dir / f"{key}.wav"
         if not out.is_file():

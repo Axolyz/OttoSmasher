@@ -21,7 +21,7 @@ FIXTURES = os.environ.get("OTTO_FIXTURES")
 MODELS = Path(os.environ.get("OTTO_DEV_MODELS", Path(__file__).resolve().parents[3] / "dev-workspace" / "Models"))
 OUT = Path(__file__).resolve().parents[3] / ".cache" / "compare" / "s3"
 pytestmark = pytest.mark.skipif(
-    not FIXTURES or not (MODELS / "pydomino").exists() or shutil.which("rubberband") is None, reason="needs OTTO_FIXTURES, dev models and rubberband"
+    not FIXTURES or not (MODELS / "pydomino").exists(), reason="needs OTTO_FIXTURES, dev models"
 )
 
 LINES = [

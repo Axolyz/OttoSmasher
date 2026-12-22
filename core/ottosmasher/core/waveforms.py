@@ -163,7 +163,7 @@ class WaveformService:
             p.kill()
 
     def shutdown(self) -> None:
-        """退出时结束正在跑的 ffmpeg，不等它（峰值是缓存，下次再生成）。"""
+        """退出时请求解码任务停止，不等它（峰值是缓存，下次再生成）。"""
         self._closing = True
         self._pool.shutdown(wait=False, cancel_futures=True)
         p = self._proc

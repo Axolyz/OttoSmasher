@@ -8,13 +8,12 @@
 from __future__ import annotations
 
 import hashlib
-import subprocess
 from pathlib import Path
 from typing import Any
 
 from ottosmasher.core.errors import CoreError
 
-from .tools import find
+from .native import av, audio_layout
 
 KEEP_RATES = (32000, 44100, 48000)
 MAX_TAIL = 1152
@@ -30,15 +29,14 @@ def _sha(path: Path) -> str:
 
 def decoded_frames(path: Path, channels: int) -> int:
     """用 ffmpeg 解码 MP3（按 LAME 头去掉编码延迟）数帧。"""
-    proc = subprocess.run(
-        [find("ffmpeg"), "-v", "error", "-nostdin", "-i", str(path), "-map", "0:a:0", "-f", "f32le", "-acodec", "pcm_f32le", "-"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise CoreError("mp3-encode-failed", reason="decode", detail=proc.stderr.decode("utf-8", "replace")[-300:])
-    return len(proc.stdout) // (4 * channels)
+    try:
+        with av.open(str(path), timeout=60) as f:
+            stream = f.streams.audio[0]
+            if stream.codec_context.channels != channels:
+                raise ValueError("channel count changed")
+            return sum(frame.samples for frame in f.decode(stream))
+    except (av.FFmpegError, OSError, ValueError, IndexError) as e:
+        raise CoreError("mp3-encode-failed", reason="decode", detail=str(e)[-300:]) from e
 
 
 def encode_v0(src: Path, dst: Path, *, frames: int, rate: int, channels: int) -> dict[str, Any]:
@@ -47,15 +45,24 @@ def encode_v0(src: Path, dst: Path, *, frames: int, rate: int, channels: int) ->
         raise CoreError("mp3-encode-failed", reason="too-many-channels", channels=channels)
     out_rate = rate if rate in KEEP_RATES else 48000
     expected = frames if out_rate == rate else round(frames * out_rate / rate)
-    args = [find("ffmpeg"), "-v", "error", "-nostdin", "-y", "-i", str(src), "-map", "0:a:0", "-c:a", "libmp3lame", "-q:a", "0"]
-    if out_rate != rate:
-        args += ["-ar", str(out_rate)]
     tmp = dst.with_suffix(".tmp.mp3")
-    proc = subprocess.run([*args, "-write_xing", "1", str(tmp)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
-    if proc.returncode != 0:
+    try:
+        with av.open(str(src), timeout=60) as source, av.open(str(tmp), "w", container_options={"write_xing": "1"}) as target:
+            audio = source.streams.audio[0]
+            stream = target.add_stream("libmp3lame", rate=out_rate)
+            stream.codec_context.layout = audio_layout(audio.codec_context)
+            stream.codec_context.qscale = True
+            stream.codec_context.global_quality = 0
+            for frame in source.decode(audio):
+                target.mux(stream.encode(frame))
+            target.mux(stream.encode(None))
+        got = decoded_frames(tmp, channels)
+    except CoreError:
         tmp.unlink(missing_ok=True)
-        raise CoreError("mp3-encode-failed", reason="encode", detail=proc.stderr.decode("utf-8", "replace")[-300:])
-    got = decoded_frames(tmp, channels)
+        raise
+    except (av.FFmpegError, OSError, ValueError, IndexError) as e:
+        tmp.unlink(missing_ok=True)
+        raise CoreError("mp3-encode-failed", reason="encode", detail=str(e)[-300:]) from e
     tail = got - expected
     if not 0 <= tail <= MAX_TAIL:
         tmp.unlink(missing_ok=True)
@@ -75,17 +82,13 @@ def encode_v0(src: Path, dst: Path, *, frames: int, rate: int, channels: int) ->
 
 
 def wav_info(path: Path) -> tuple[int, int, int]:
-    """(帧数, 采样率, 声道)：ffprobe 读 WAV（含浮点 WAV）。"""
-    proc = subprocess.run(
-        [find("ffprobe"), "-v", "error", "-select_streams", "a:0", "-count_packets", "-show_entries",
-         "stream=sample_rate,channels,duration_ts,nb_frames", "-of", "default=nw=1", str(path)],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
-    )  # fmt: skip
-    if proc.returncode != 0:
-        raise CoreError("decode-failed", path=str(path), detail=proc.stderr.decode("utf-8", "replace")[-300:])
-    info = dict(line.split("=", 1) for line in proc.stdout.decode().splitlines() if "=" in line)
-    rate, ch = int(info["sample_rate"]), int(info["channels"])
-    frames = int(info["duration_ts"]) if info.get("duration_ts", "N/A") not in ("N/A", "") else -1
-    if frames < 0:
-        frames = decoded_frames(path, ch)
-    return frames, rate, ch
+    """(帧数, 采样率, 声道)：libavformat 读 WAV（含浮点 WAV）。"""
+    try:
+        with av.open(str(path), timeout=60) as source:
+            stream = source.streams.audio[0]
+            rate, ch = stream.codec_context.sample_rate, stream.codec_context.channels
+            n = round(stream.duration * stream.time_base * rate) if stream.duration is not None else sum(
+                frame.samples for frame in source.decode(stream))
+            return n, rate, ch
+    except (av.FFmpegError, OSError, ValueError, IndexError) as e:
+        raise CoreError("decode-failed", path=str(path), detail=str(e)[-300:]) from e

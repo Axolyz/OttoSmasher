@@ -152,7 +152,7 @@ class VideoExportService:
         snap = _stat_key(b["path"])
         keys = export_keys([
             "video", asset_id, media["media_file_id"], media["snapshot"], round(start, 6), round(end, 6), *ver_key, b["mode"], b["path"], snap,
-            b["offset"], audio, codec,
+            b["offset"], audio, codec, "pyav-9-openh264-1",
         ], content, suffix=(ext,))
         reuse = self.exports.find_reusable(keys)
         if reuse is not None:

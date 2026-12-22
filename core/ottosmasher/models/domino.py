@@ -9,19 +9,14 @@
 
 from __future__ import annotations
 
-import importlib.machinery
-import importlib.util
-import os
-import platform
-import sys
 from dataclasses import dataclass
-from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import numpy as np
 
 from ..core.errors import CoreError
+from ..native import load
 from .onnx import Session
 
 SAMPLE_RATE = 16000
@@ -32,40 +27,9 @@ REVISION = "4930396642fdd85618884c7a209218a628fd3c34"
 DECODER_VERSION = f"pydomino@{REVISION[:7]}"
 PAUSES = frozenset({"pau", "sil", "sp", "SP"})
 
-_native: ModuleType | None = None
-
-
-def platform_tag() -> str:
-    machine = platform.machine().lower()
-    machine = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64"}.get(machine, machine)
-    return f"{sys.platform}-{machine}"
-
-
-def native_dir() -> Path:
-    env = os.environ.get("OTTO_NATIVE_DIR")
-    if env:
-        return Path(env)
-    from .. import resources
-
-    return resources.root() / "third_party" / "native" / platform_tag()
-
 
 def native() -> ModuleType:
-    """加载本机扩展（tools/build_domino.py 的产物）；没有就明确报错，不改用别的实现。"""
-    global _native
-    if _native is not None:
-        return _native
-    d = native_dir()
-    found = sorted(d.glob("_domino*")) if d.is_dir() else []
-    if not found:
-        raise CoreError("native-missing", name="_domino", path=str(d))
-    loader = importlib.machinery.ExtensionFileLoader("_domino", str(found[0]))
-    spec = importlib.util.spec_from_file_location("_domino", found[0], loader=loader)
-    assert spec is not None
-    mod = importlib.util.module_from_spec(spec)
-    loader.exec_module(mod)
-    _native = mod
-    return mod
+    return load("_domino")
 
 
 def prepare_sequence(sentences: list[list[str]]) -> list[str]:

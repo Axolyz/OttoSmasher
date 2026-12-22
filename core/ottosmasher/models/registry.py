@@ -30,7 +30,7 @@ class ModelSpec:
     id: str
     files: tuple[ModelFile, ...]
     url_hint: str  # 权重的下载直链（固定到规格 14 §14.1 的修订；每个模型只有一个权重文件）
-    license: str = ""  # 权重的上游许可（用户下载前在界面上看到；权重不随应用分发，规格 15 §15.9）
+    license: str = ""  # 权重的上游许可（用户下载前在界面上看到；四个模型按各自许可随包，DECISIONS §14）
 
 
 MODELS: tuple[ModelSpec, ...] = (

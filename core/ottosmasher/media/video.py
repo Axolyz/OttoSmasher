@@ -1,19 +1,16 @@
 """视频片段（规格 12 §12.5、16 R21.9、S7；ARCHITECTURE §10.3）：按“输出帧 → 源时间”的函数逐帧取**最近的源帧**，不插帧、不做光流。
 
-- 源帧：ffmpeg 按区间解码（``-ss`` 精确定位 + ``-copyts``，``showinfo`` 报每帧的真实时间），按时间顺序流式读取；
+- 源帧：libavcodec 按区间解码（原生帧时间戳），按时间顺序流式读取；
   输出帧需要的源时间单调不减时（原声、同映射变速）一边读一边选，内存只放两帧；循环动画先整段读进内存（很短）。
 - 超出视频流范围的输出帧补黑帧（调用方在完成提示里说明，不移动音频）。
-- 编码：默认 H.264（yuv420p，CRF 18）+ AAC 256k，MP4；可选高质量中间编码 ProRes 422 HQ + PCM 24-bit（MOV）。宽高补成偶数。
+- 编码：默认 H.264（yuv420p，OpenH264）+ AAC 256k，MP4；可选高质量中间编码 ProRes 422 HQ + PCM 24-bit（MOV）。宽高补成偶数。
 - 帧数 = ⌈时长 × 帧率⌉，输出按音频时长截断：时长与音频一致（不加 -shortest，避免截掉音频）。帧率写成分数（24000/1001）。
 """
 
 from __future__ import annotations
 
 import math
-import queue
-import re
-import subprocess
-import threading
+from contextlib import ExitStack, closing
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from fractions import Fraction
@@ -24,9 +21,7 @@ import numpy as np
 
 from ottosmasher.core.errors import CoreError
 
-from . import tools
-
-_PTS = re.compile(r"pts_time:\s*(-?[\d.]+)")
+from .native import av, audio_layout, operation
 
 
 @dataclass(frozen=True)
@@ -40,80 +35,32 @@ class VideoInfo:
 
 def info(path: str, ordinal: int = 0) -> VideoInfo:
     """视频流（或图片）的尺寸、帧率、起止。"""
-    cmd = [tools.find("ffprobe"), "-v", "error", "-select_streams", f"v:{ordinal}", "-show_entries",
-           "stream=width,height,avg_frame_rate,r_frame_rate,start_time,duration,nb_frames:format=duration", "-of", "json", path]
     try:
-        out = subprocess.run(cmd, capture_output=True, check=True, timeout=60).stdout
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
-        raise CoreError("video-probe-failed", path=path, detail=str(e)[:300]) from None
-    import json
-
-    d = json.loads(out)
-    streams = d.get("streams") or []
-    if not streams:
-        raise CoreError("video-probe-failed", path=path, detail="no video stream")
-    s = streams[0]
-
-    def rate(v: Any) -> float:
-        try:
-            f = float(Fraction(str(v)))
-            return f if 0 < f < 1000 else 0.0
-        except (ValueError, ZeroDivisionError):
-            return 0.0
-
-    fps = rate(s.get("avg_frame_rate")) or rate(s.get("r_frame_rate")) or 30.0
-    start = float(s.get("start_time") or 0.0)
-    dur = s.get("duration") or (d.get("format") or {}).get("duration")
-    dur_f = float(dur) if dur not in (None, "N/A") else 1.0 / fps
-    return VideoInfo(int(s["width"]), int(s["height"]), fps, start, start + dur_f)
+        with av.open(path, timeout=60) as f:
+            v = f.streams.video[ordinal]
+            fps = next((float(r) for r in (v.average_rate, v.base_rate) if r and 0 < float(r) < 1000), 30.0)
+            start = float((v.start_time or 0) * v.time_base)
+            dur = float(v.duration * v.time_base) if v.duration is not None else (
+                f.duration / av.time_base if f.duration is not None else 1 / fps)
+            return VideoInfo(v.codec_context.width, v.codec_context.height, fps, start, start + dur)
+    except (av.FFmpegError, OSError, IndexError, ValueError) as e:
+        raise CoreError("video-probe-failed", path=path, detail=str(e)[:300]) from e
 
 
-def _reader(path: str, ordinal: int, a: float, b: float, w: int, h: int, on_proc: Callable[[Any], None] | None) -> Iterator[tuple[float, bytes]]:
-    """解码 [a, b]（流时间）里的帧：逐帧给出（时间, rgb24 字节）。"""
-    cmd = [
-        tools.find("ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", "info", "-copyts", "-ss", f"{max(0.0, a):.6f}", "-i", path,
-        # -copyts 下要用 -to（输出时间戳是原片时间；-t 会按绝对时间戳截断，长片子后段一帧都不出）
-        "-map", f"0:v:{ordinal}", "-to", f"{max(0.0, b):.6f}", "-vf", f"showinfo,scale={w}:{h}:flags=bicubic,format=rgb24",
-        "-fps_mode", "passthrough", "-f", "rawvideo", "-",
-    ]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if on_proc:
-        on_proc(proc)
-    times: queue.Queue[float | None] = queue.Queue()
-    tail: list[str] = []
-
-    def errs() -> None:
-        assert proc.stderr is not None
-        for raw in proc.stderr:
-            line = raw.decode("utf-8", "replace")
-            if "Parsed_showinfo" in line:
-                m = _PTS.search(line)
-                if m:
-                    times.put(float(m.group(1)))
-            else:
-                tail.append(line)
-                del tail[:-20]
-        times.put(None)
-
-    th = threading.Thread(target=errs, daemon=True)
-    th.start()
-    size = w * h * 3
-    assert proc.stdout is not None
-    try:
-        while True:
-            buf = proc.stdout.read(size)
-            if len(buf) < size:
+def _reader(path: str, ordinal: int, a: float, b: float, w: int, h: int, task) -> Iterator[tuple[float, np.ndarray]]:
+    with av.open(path, timeout=60) as f:
+        stream = f.streams.video[ordinal]
+        if a > 0:
+            f.seek(int(a / stream.time_base), stream=stream)
+        for frame in f.decode(stream):
+            task.check()
+            if frame.time is None:
+                raise ValueError("missing video timestamp")
+            if frame.time < a:
+                continue
+            if frame.time >= b:
                 break
-            t = times.get(timeout=60)
-            if t is None:
-                break
-            yield t, buf
-    finally:
-        proc.stdout.close()
-        rc = proc.wait()
-        th.join(5)
-        if rc != 0:
-            raise CoreError("video-export-failed", detail="".join(tail)[-500:])
+            yield frame.time, frame.to_ndarray(format="rgb24", width=w, height=h, interpolation="BICUBIC")
 
 
 def rate_text(fps: float) -> str:
@@ -148,70 +95,100 @@ def render(
     ``picture``：{"kind": "video"|"image"|"loop", "path", "ordinal", "start", "end"}；loop 的 times 已经取过模。返回黑帧数。"""
     w, h = size
     w2, h2 = even(w), even(h)
-    blank = bytes(w * h * 3)
-    if codec == "prores":
-        vcodec = ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"]
-        acodec = ["-c:a", "pcm_s24le"]
-    else:
-        vcodec = ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
-        acodec = ["-c:a", "aac", "-b:a", "256k"]
-    cmd = [tools.find("ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
-           "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", rate_text(fps), "-i", "-"]
-    if audio:
-        cmd += ["-i", audio]
-    cmd += ["-map", "0:v"] + (["-map", "1:a"] + acodec if audio else ["-an"])
-    # 时长与音频一致：画面帧数向上取整，再按音频时长截（不加 -shortest，不截掉音频）
-    cut = ["-t", f"{duration:.6f}"] if duration else ["-frames:v", str(frames)]
-    cmd += ["-vf", f"pad={w2}:{h2}"] + vcodec + ["-r", rate_text(fps), *cut, str(out)]
-    enc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-    if on_proc:
-        on_proc(enc)
+    frame_rate = Fraction(rate_text(fps))
+    blank = np.zeros((h, w, 3), np.uint8)
+    prores = codec == "prores"
     black = 0
-    assert enc.stdin is not None
+    if duration is not None and frames != frame_count(duration, fps):
+        raise CoreError("video-export-failed", detail="frame count differs from audio duration")
     try:
-        kind = picture["kind"]
-        if kind in ("image", "loop"):
-            # 图片：重复同一帧；循环动画：整段读进内存，按取过模的时间取最近帧
-            seq = list(_reader(picture["path"], int(picture.get("ordinal", 0)), picture["start"], picture["end"] + 1.0, w, h, on_proc))
-            if not seq:
-                raise CoreError("video-export-failed", detail="no frames in picture")
-            ts = np.array([t for t, _ in seq])
-            for k, t in enumerate(times):
-                if kind == "image" or not math.isfinite(t):
-                    buf = seq[0][1] if kind == "image" else blank
-                    black += 0 if kind == "image" else 1
-                else:
-                    buf = seq[int(np.argmin(np.abs(ts - t)))][1]
-                enc.stdin.write(buf)
-                if progress and k % 10 == 0:
-                    progress(k, frames)
-        else:
-            finite = [t for t in times if math.isfinite(t)]
-            # 每个输出帧取最近的源帧：源时间单调不减时流式读取（原声、同映射变速）
-            if finite and any(b < a - 1e-9 for a, b in zip(finite, finite[1:], strict=False)):
-                raise CoreError("video-export-failed", detail="non-monotonic picture times")
-            src = _reader(picture["path"], int(picture.get("ordinal", 0)), (min(finite) - 1.0) if finite else 0.0,
-                          (max(finite) + 1.0) if finite else 0.0, w, h, on_proc) if finite else iter(())
-            cur: tuple[float, bytes] | None = next(src, None)
-            nxt: tuple[float, bytes] | None = next(src, None)
-            for k, t in enumerate(times):
-                if not math.isfinite(t) or t < picture["start"] - 0.5 / fps or t >= picture["end"] or cur is None:
-                    enc.stdin.write(blank)
-                    black += 1
-                    continue
-                while nxt is not None and abs(nxt[0] - t) <= abs(cur[0] - t):
-                    cur, nxt = nxt, next(src, None)
-                enc.stdin.write(cur[1])
-                if progress and k % 10 == 0:
-                    progress(k, frames)
-            for _ in src:  # 读完，让解码进程正常退出
-                pass
-    except BrokenPipeError:
-        pass
-    finally:
-        enc.stdin.close()
-        rc = enc.wait()
-    if rc != 0:
-        err = (enc.stderr.read() if enc.stderr else b"").decode("utf-8", "replace")
-        raise CoreError("video-export-failed", detail=err[-500:])
+        with ExitStack() as stack:
+            task = stack.enter_context(operation(on_proc))
+            output = stack.enter_context(av.open(str(out), "w", format="mov" if prores else "mp4",
+                                                 container_options={} if prores else {"movflags": "+faststart"}))
+            v = output.add_stream("prores_ks" if prores else "libopenh264", rate=frame_rate,
+                                  options={"profile": "3"} if prores else {"rc_mode": "quality", "allow_skip_frames": "0"})
+            vc = v.codec_context
+            vc.width, vc.height = w2, h2
+            vc.pix_fmt = "yuv422p10le" if prores else "yuv420p"
+            if not prores:
+                vc.bit_rate = max(256000, round(w2 * h2 * fps * 0.20))
+            if audio:
+                af = stack.enter_context(av.open(audio, timeout=60))
+                source = af.streams.audio[0]
+                rate = source.codec_context.sample_rate
+                if not prores:
+                    rate = min(av.Codec("aac", "w").audio_rates, key=lambda hz: abs(hz - source.codec_context.sample_rate))
+                ac = output.add_stream("pcm_s24le" if prores else "aac", rate=rate)
+                ac.codec_context.layout = audio_layout(source.codec_context)
+                if not prores:
+                    ac.codec_context.bit_rate = 256000
+                samples = iter(af.decode(source))
+                count = 0
+            written = 0
+
+            def write(rgb):
+                nonlocal written, count
+                task.check()
+                if w != w2 or h != h2:
+                    rgb = np.pad(rgb, ((0, h2 - h), (0, w2 - w), (0, 0)))
+                frame = av.VideoFrame.from_ndarray(rgb, format="rgb24")
+                frame.pts = written
+                frame.time_base = 1 / frame_rate
+                output.mux(v.encode(frame))
+                written += 1
+                if audio:
+                    while count < written * source.codec_context.sample_rate / fps:
+                        chunk = next(samples, None)
+                        if chunk is None:
+                            break
+                        output.mux(ac.encode(chunk))
+                        count += chunk.samples
+
+            kind = picture["kind"]
+            if kind in ("image", "loop"):
+                # 图片：重复同一帧；循环动画：整段读进内存，按取过模的时间取最近帧
+                seq = list(_reader(picture["path"], int(picture.get("ordinal", 0)), picture["start"], picture["end"] + 1.0, w, h, task))
+                if not seq:
+                    raise CoreError("video-export-failed", detail="no frames in picture")
+                ts = np.array([t for t, _ in seq])
+                for k, t in enumerate(times):
+                    if kind == "image" or not math.isfinite(t):
+                        buf = seq[0][1] if kind == "image" else blank
+                        black += 0 if kind == "image" else 1
+                    else:
+                        buf = seq[int(np.argmin(np.abs(ts - t)))][1]
+                    write(buf)
+                    if progress and k % 10 == 0:
+                        progress(k, frames)
+            else:
+                finite = [t for t in times if math.isfinite(t)]
+                # 每个输出帧取最近的源帧：源时间单调不减时流式读取（原声、同映射变速）
+                if finite and any(b < a - 1e-9 for a, b in zip(finite, finite[1:], strict=False)):
+                    raise CoreError("video-export-failed", detail="non-monotonic picture times")
+                src = _reader(picture["path"], int(picture.get("ordinal", 0)), (min(finite) - 1.0) if finite else 0.0,
+                              (max(finite) + 1.0) if finite else 0.0, w, h, task) if finite else iter(())
+                if finite:
+                    stack.enter_context(closing(src))
+                cur: tuple[float, np.ndarray] | None = next(src, None)
+                nxt: tuple[float, np.ndarray] | None = next(src, None)
+                for k, t in enumerate(times):
+                    if not math.isfinite(t) or t < picture["start"] - 0.5 / fps or t >= picture["end"] or cur is None:
+                        write(blank)
+                        black += 1
+                        continue
+                    while nxt is not None and abs(nxt[0] - t) <= abs(cur[0] - t):
+                        cur, nxt = nxt, next(src, None)
+                    write(cur[1])
+                    if progress and k % 10 == 0:
+                        progress(k, frames)
+            if written != frames:
+                raise ValueError("incomplete video")
+            output.mux(v.encode(None))
+            if audio:
+                for chunk in samples:
+                    output.mux(ac.encode(chunk))
+                output.mux(ac.encode(None))
+    except (av.FFmpegError, ValueError, OSError, IndexError) as e:
+        raise CoreError("video-export-failed", detail=str(e)[-500:]) from e
     return {"black": black}

@@ -9,13 +9,11 @@ import pytest
 from analysis_helpers import add_analysis, add_segment
 from ottosmasher.core.clock import now_iso
 from ottosmasher.core.server import Core
-from ottosmasher.media import peaks, wavfile
+from ottosmasher.media import wavfile
 
 
 @pytest.fixture
 def core(tmp_path, monkeypatch):
-    # Child process priority is unrelated to creating the synthetic test recording.
-    monkeypatch.setattr(peaks, "_low_priority", lambda: {})
     wav = tmp_path / "a.wav"
     t = np.arange(10 * 16000) / 16000
     wavfile.save_wav24(wav, (0.3 * np.sin(2 * np.pi * 220 * t))[:, None].astype(np.float32), 16000)

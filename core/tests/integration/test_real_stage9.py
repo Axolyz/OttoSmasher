@@ -8,7 +8,7 @@
 - S8.3 反例：79.375 秒的番凩回导到 YY1-01 的 1400 秒 → 越界拒绝，不新增采样；
 - S12.1 删除原片：确认框数字、库内生成文件消失、原片文件与已导出的 WAV / 视频仍在；S12.2 删除父采样 → 子采样仍可播放；
 - S12.4 清理可重建缓存后测量、库内音轨、导出都在；有任务时拒绝清理。
-需要 OTTO_FIXTURES（真实素材不进仓库）；卡拍部分另需 dev-workspace/Models 与 rubberband。"""
+需要 OTTO_FIXTURES（真实素材不进仓库）；卡拍部分另需 dev-workspace/Models 与 Signalsmith。"""
 
 from __future__ import annotations
 
@@ -112,8 +112,8 @@ def test_real_stage9(tmp_path):
         assert ok(c.call("samples.list", limit=1))["total"] == n0
         report["S8.3"] = {"duration": pv3["duration"], "error": r3["e"]["code"]}
 
-        # ---- S7.2 卡拍版两种画面（要语音分析：模型 + rubberband）
-        if (MODELS / "pydomino").exists() and shutil.which("rubberband"):
+        # ---- S7.2 卡拍版两种画面（要语音分析：模型 + Signalsmith）
+        if (MODELS / "pydomino").exists():
             assert c.call("segments.add", sourceId=sid, start=1302.264, end=1303.899, text="としのうきょうこ！")["ok"]
             job = ok(c.call("speech.submit", entry="samples", ids=[s1]))
             assert wait(c, job["id"])["status"] == "succeeded"

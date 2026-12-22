@@ -1,4 +1,4 @@
-"""媒体探测（规格 05 §5.1、ARCHITECTURE §4.1）：ffprobe → 流列表 + 文件快照。
+"""媒体探测（规格 05 §5.1、ARCHITECTURE §4.1）：libavformat → 流列表 + 文件快照。
 
 - 音频流按“第几条音频流”编号（``ordinal`` 从 0 起，与 ffmpeg ``-map 0:a:N`` 一致；mpv 的 ``aid`` = ordinal + 1）；
 - 音频文件里的封面图（``disposition.attached_pic``）记为视频流但标 ``is_attached_pic``，不算视频；
@@ -9,10 +9,8 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
-import subprocess
 from dataclasses import asdict, dataclass, replace
 from fractions import Fraction
 from pathlib import Path
@@ -20,7 +18,7 @@ from typing import Any
 
 from ottosmasher.core.errors import CoreError
 
-from . import tools
+from .native import av
 
 PROBE_TIMEOUT = 60.0
 
@@ -127,18 +125,28 @@ def probe(path: str | Path, *, scan_audio_packets: bool = True) -> Probe:
     p = Path(path)
     if not p.is_file():
         raise CoreError("file-missing", path=str(p))
-    cmd = [tools.find("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-i", str(p)]
     try:
-        out = subprocess.run(cmd, capture_output=True, timeout=PROBE_TIMEOUT, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired:
-        raise CoreError("media-probe-failed", path=str(p), detail="timeout") from None
-    if out.returncode != 0:
-        detail = out.stderr.decode("utf-8", "replace").strip().splitlines()
-        raise CoreError("media-probe-failed", path=str(p), detail=detail[-1] if detail else f"exit {out.returncode}")
-    try:
-        pr = parse(json.loads(out.stdout.decode("utf-8", "replace")))
-    except (json.JSONDecodeError, TypeError) as e:
-        raise CoreError("media-probe-failed", path=str(p), detail=str(e)) from None
+        with av.open(str(p), timeout=PROBE_TIMEOUT) as f:
+            # Preserve the six decimal places used in existing ffprobe snapshots.
+            records = []
+            for stream in f.streams:
+                if stream.type not in ("audio", "video"):
+                    continue
+                c = stream.codec_context
+                codec = c.codec.canonical_name if c else None
+                bits = c.bits_per_raw_sample if c else None
+                if not bits and codec and (match := re.match(r"pcm_[suf](\d+)", codec)):
+                    bits = int(match[1])
+                records.append(dict(index=stream.index, codec_type=stream.type, codec_name=codec,
+                                    sample_rate=getattr(c, "sample_rate", None), channels=getattr(c, "channels", None),
+                                    bits_per_raw_sample=bits, tags=stream.metadata,
+                                    start_time=None if stream.start_time is None else round(float(stream.start_time * stream.time_base), 6),
+                                    duration=None if stream.duration is None else round(float(stream.duration * stream.time_base), 6),
+                                    disposition={"attached_pic": bool(stream.disposition & av.stream.Disposition.attached_pic)}))
+            pr = parse({"streams": records, "format": {"format_name": f.format.name,
+                        "duration": None if f.duration is None else f.duration / av.time_base}})
+    except (av.FFmpegError, OSError, ValueError, TypeError) as e:
+        raise CoreError("media-probe-failed", path=str(p), detail=str(e)[-300:]) from e
     streams = tuple(
         replace(s, duration=packet_duration(p, s))
         if s.duration is None and not s.is_attached_pic and (s.kind != "audio" or scan_audio_packets)
@@ -150,28 +158,18 @@ def probe(path: str | Path, *, scan_audio_packets: bool = True) -> Probe:
 
 def packet_duration(path: Path, s: Stream) -> float | None:
     """扫描一条流的包时间戳得到时长（最后一包结束 − 第一包开始）；读不出就是未知。"""
-    sel = f"{'a' if s.kind == 'audio' else 'v'}:{s.ordinal}"
-    cmd = [
-        tools.find("ffprobe"), "-v", "error", "-select_streams", sel,
-        "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", "-i", str(path),
-    ]  # fmt: skip
+    first = end = None
     try:
-        out = subprocess.run(cmd, capture_output=True, timeout=PROBE_TIMEOUT, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired:
+        with av.open(str(path), timeout=PROBE_TIMEOUT) as f:
+            for packet in f.demux(f.streams[s.container_index]):
+                if packet.pts is None:
+                    continue
+                pts = float(packet.pts * packet.time_base)
+                stop = pts + float((packet.duration or 0) * packet.time_base)
+                first = pts if first is None else min(first, pts)
+                end = stop if end is None else max(end, stop)
+    except (av.FFmpegError, OSError, ValueError, IndexError):
         return None
-    if out.returncode != 0:
-        return None
-    first: float | None = None
-    end: float | None = None
-    for line in out.stdout.decode("ascii", "replace").splitlines():
-        parts = line.strip().split(",")
-        pts = _num(parts[0]) if parts else None
-        if pts is None:
-            continue
-        dur = _num(parts[1]) if len(parts) > 1 else None
-        first = pts if first is None else min(first, pts)
-        e = pts + (dur or 0.0)
-        end = e if end is None else max(end, e)
     if first is None or end is None or end <= first:
         return None
     return end - first

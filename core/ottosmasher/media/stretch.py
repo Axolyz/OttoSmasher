@@ -1,57 +1,45 @@
 """卡拍渲染（规格 09 §9.5.3、16 R13.5–R13.7）：按时间映射逐段渲染。
 
-- 核心逐样本复制（斜率 1）；桥（含首尾）用 Rubber Band R3 引擎保音高伸缩到**精确的目标帧数**（CLI ``-3 -D``，实测输出帧数精确）；
-  桥内的语音片与弹性停顿片分别渲染（Rubber Band 的 time map 只是近似，实测偏 20 ms 以上，所以不用它）；源与目标等长的片原样复制。
+- 核心逐样本复制，桥内语音与停顿分别用 Signalsmith Stretch 精确伸缩，等长原样复制。
 - 每个桥的两端与相邻核心做 3 ms 线性交叉淡化：淡入的是桥的渲染，淡出的是核心之后（或之前）继续按斜率 1 的源音频——核心本身不被改动。
 - 停顿里的低电平声音被伸缩但原样保留，不置零。
 - 咔哒声（所有者 2026-10-08）：与每个音块的起音同步（卡拍时在卡拍后的起音处），不是按 BPM 打拍的节拍器。
-外部工具找不到 → ``tool-missing``（不换别的伸缩算法，P6）。
 """
 
 from __future__ import annotations
 
-import subprocess
-import tempfile
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
 
 from ..algo.stretch import Piece, TimeMap
 from ..core.errors import CoreError
-from . import tools, wavfile
+from ..native import load
 
-RENDER_VERSION = "render-1"
+RENDER_VERSION = "signalsmith-88061fd-linear-7bb1c8f-1"
 FADE_SECONDS = 0.003
-MIN_RUBBERBAND_FRAMES = 64  # 太短的片用线性插值（Rubber Band 对几十个样本没有意义）
+MIN_STRETCH_FRAMES = 64  # 太短的片用线性插值（Signalsmith 对几十个样本没有意义）
 CLICK_SECONDS = 0.012
 CLICK_HZ = 2000.0
 CLICK_GAIN = 0.5
 WORKERS = 4
 
 
-def rubberband_version() -> str:
-    exe = tools.find("rubberband")
-    p = subprocess.run([exe, "--version"], capture_output=True, encoding="utf-8", errors="replace", check=False)
-    return (p.stdout or p.stderr).strip().splitlines()[0] if (p.stdout or p.stderr) else "unknown"
-
-
-def _stretch_rb(x: np.ndarray, n: int, sr: int, exe: str, tmp: Path, tag: str) -> np.ndarray:
-    """Rubber Band R3：[帧, 声道] → 恰好 n 帧。"""
-    chans = []
-    groups = [x] if x.shape[1] <= 2 else [x[:, c : c + 1] for c in range(x.shape[1])]
-    for g, part in enumerate(groups):
-        src, dst = tmp / f"{tag}-{g}-in.wav", tmp / f"{tag}-{g}-out.wav"
-        wavfile.save_wav_f32(src, np.ascontiguousarray(part, dtype=np.float32), sr)
-        p = subprocess.run([exe, "-3", "-q", "-D", f"{n / sr:.9f}", str(src), str(dst)], capture_output=True, encoding="utf-8", errors="replace", check=False)
-        if p.returncode != 0 or not dst.is_file():
-            raise CoreError("stretch-render-failed", tool="rubberband", detail=(p.stderr or "")[-300:])
-        y, _ = wavfile.load_wav_f32(dst)
-        if len(y) < n:
-            y = np.vstack([y, np.zeros((n - len(y), y.shape[1]), dtype=np.float32)])
-        chans.append(y[:n])
-    return np.hstack(chans)
+def _stretch(x: np.ndarray, n: int, sr: int) -> np.ndarray:
+    if min(len(x), n) < MIN_STRETCH_FRAMES:
+        return _stretch_linear(x, n)
+    native = load("_stretch")
+    planar = np.ascontiguousarray(x.T, dtype=np.float32)
+    out = np.empty((x.shape[1], n), np.float32)
+    # Stereo stays linked. Keep the existing independent processing for >2 channels.
+    step = 2 if len(planar) == 2 else 1
+    try:
+        for i in range(0, len(planar), step):
+            native.stretch(planar[i:i + step], out[i:i + step], step, sr)
+    except RuntimeError as e:
+        raise CoreError("stretch-render-failed", tool="Signalsmith Stretch", detail=str(e)) from e
+    return np.ascontiguousarray(out.T)
 
 
 def _stretch_linear(x: np.ndarray, n: int) -> np.ndarray:
@@ -67,8 +55,7 @@ def uniform(pcm: np.ndarray, frames: int, sample_rate: int) -> np.ndarray:
     """Stretch the entire window at one ratio, preserving pitch."""
     if frames == len(pcm):
         return pcm
-    with tempfile.TemporaryDirectory(prefix="otto-music-") as directory:
-        return _stretch_rb(pcm, frames, sample_rate, tools.find("rubberband"), Path(directory), "music")
+    return _stretch(pcm, frames, sample_rate)
 
 
 def render(pcm: np.ndarray, m: TimeMap) -> np.ndarray:
@@ -80,18 +67,15 @@ def render(pcm: np.ndarray, m: TimeMap) -> np.ndarray:
     pcm = pcm.astype(np.float32, copy=False)
     out = np.zeros((m.out_frames, pcm.shape[1]), dtype=np.float32)
     jobs: list[tuple[Piece, int]] = []
-    for i, p in enumerate(m.pieces):
+    for p in m.pieces:
         ls, lt = p.sb - p.sa, p.tb - p.ta
         if p.kind == "core" or ls == lt:
             out[p.ta : p.tb] = pcm[p.sa : p.sb]
-        elif ls < MIN_RUBBERBAND_FRAMES or lt < MIN_RUBBERBAND_FRAMES:
-            out[p.ta : p.tb] = _stretch_linear(pcm[p.sa : p.sb], lt)
         else:
-            jobs.append((p, i))
+            jobs.append((p, lt))
     if jobs:
-        exe = tools.find("rubberband")
-        with tempfile.TemporaryDirectory(prefix="otto-stretch-") as d, ThreadPoolExecutor(WORKERS) as pool:
-            futs = [(p, pool.submit(_stretch_rb, pcm[p.sa : p.sb], p.tb - p.ta, m.sr, exe, Path(d), str(i))) for p, i in jobs]
+        with ThreadPoolExecutor(WORKERS) as pool:
+            futs = [(p, pool.submit(_stretch, pcm[p.sa:p.sb], lt, m.sr)) for p, lt in jobs]
             for p, f in futs:
                 out[p.ta : p.tb] = f.result()
     _crossfade(out, pcm, m.pieces, m.sr)

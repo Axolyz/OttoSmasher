@@ -8,9 +8,9 @@
 - ``OttoSmasher.exe`` + Electron 的其余文件；
 - ``resources/app/``：应用代码（``out/`` 的主进程、preload、界面；文案；mpv 渲染桥与旁边的 ``libmpv-2.dll``）
 - ``resources/python/``：python-build-standalone（与开发环境同一个）+ Core 及依赖（按 uv.lock，不含开发依赖）
-- ``resources/third_party/``：模型支持文件、pydomino 扩展
+- ``resources/third_party/``：模型支持文件、pydomino 扩展、原生媒体库
 - ``resources/models/``：随包的模型权重（按 registry 的 SHA-256 核对后复制）
-- ``resources/bin/``：ffmpeg、ffprobe、rubberband（third_party/media-tools）与 ``otto.cmd``
+- ``resources/bin/``：``otto.cmd``
 - ``resources/licenses/``：本项目与第三方的许可
 """
 
@@ -27,7 +27,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from package_mac import VOCODER_NOTICE, copy_models, run, step  # noqa: E402
+from package_mac import VOCODER_NOTICE, check_python, copy_models, copy_notices, copy_support, run, step  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out" / "release"
@@ -47,10 +47,12 @@ def preflight() -> dict[str, Path]:
         "native": TP / "native" / "win32-x64",
         "models": ROOT / "dev-workspace" / "Models",
         "ffmpeg": TP / "media-tools" / "ffmpeg",
-        "rubberband": TP / "media-tools" / "rubberband",
         "rcedit": TP / "tools-win" / "rcedit-x64.exe",
         "uv": Path(shutil.which("uv") or "uv-not-found"),
     }
+    need["pyav"] = need["native"] / "av" / "__init__.py"
+    if not any(need["native"].glob("_stretch.*")):
+        sys.exit("缺少 Signalsmith 扩展，请运行 tools/build_media.py")
     missing = [f"{k}: {v}" for k, v in need.items() if not v.exists()]
     if missing:
         sys.exit("缺少：\n  " + "\n  ".join(missing))
@@ -88,7 +90,7 @@ def make_shell(need: dict[str, Path], folder: Path, version: str) -> Path:
         make_icon(need["ffmpeg"] / "bin" / "ffmpeg.exe", ico)
         run(need["rcedit"], exe, "--set-icon", ico, "--set-file-version", version, "--set-product-version", version,
             "--set-version-string", "ProductName", NAME, "--set-version-string", "FileDescription", NAME,
-            "--set-version-string", "CompanyName", NAME, "--set-version-string", "LegalCopyright", "GPL-3.0-or-later",
+            "--set-version-string", "CompanyName", NAME, "--set-version-string", "LegalCopyright", "MIT",
             "--set-version-string", "OriginalFilename", f"{NAME}.exe", "--set-version-string", "InternalName", NAME)
     return exe
 
@@ -119,15 +121,9 @@ def copy_python(res: Path, need: dict[str, Path]) -> None:
         run(uv, "export", "--frozen", "--no-dev", "--no-hashes", "--no-emit-project", "--format", "requirements-txt", "-o", req, stdout=subprocess.DEVNULL, cwd=ROOT)
         run(uv, "pip", "install", "--python", exe, "-r", req)
     run(uv, "pip", "install", "--python", exe, "--no-deps", "--reinstall-package", "ottosmasher-core", ROOT)
-    run(exe, "-c", "import ottosmasher.core.server, onnxruntime, pyopenjtalk, numpy, scipy, regex, msgspec; print('python ok', onnxruntime.get_available_providers())")
+    check_python(exe, res)
     # 预先编译字节码（个别第三方包里带的旧语法测试文件编译不了，不影响运行，所以不检查返回码）
     subprocess.run([str(exe), "-m", "compileall", "-q", "-j", "0", str(py / "Lib")], check=False, stdout=subprocess.DEVNULL)
-
-
-def copy_support(res: Path, need: dict[str, Path]) -> None:
-    tp = res / "third_party"
-    shutil.copytree(need["support"], tp / "model-support")
-    shutil.copytree(need["native"], tp / "native" / "win32-x64")
 
 
 LAUNCHER = """@echo off
@@ -142,9 +138,6 @@ set PYTHONNOUSERSITE=1
 set PYTHONDONTWRITEBYTECODE=1
 set PYTHONUTF8=1
 set "OTTO_RESOURCES=%R%"
-set "OTTO_FFMPEG=%R%\\bin\\ffmpeg.exe"
-set "OTTO_FFPROBE=%R%\\bin\\ffprobe.exe"
-set "OTTO_RUBBERBAND=%R%\\bin\\rubberband.exe"
 "%R%\\python\\python.exe" -m ottosmasher.cli %*
 """
 
@@ -152,10 +145,6 @@ set "OTTO_RUBBERBAND=%R%\\bin\\rubberband.exe"
 def bundle_tools(res: Path, need: dict[str, Path]) -> None:
     bin_dir = res / "bin"
     bin_dir.mkdir()
-    for t in ("ffmpeg.exe", "ffprobe.exe"):  # ffplay 用不上
-        shutil.copy2(need["ffmpeg"] / "bin" / t, bin_dir / t)
-    for t in ("rubberband.exe", "sndfile.dll"):
-        shutil.copy2(need["rubberband"] / t, bin_dir / t)
     (bin_dir / "otto.cmd").write_text(LAUNCHER.replace("\n", "\r\n"), encoding="ascii", newline="")
 
 
@@ -172,9 +161,9 @@ def copy_licenses(res: Path, folder: Path, need: dict[str, Path]) -> None:
     tp = (ROOT / "docs" / "THIRD_PARTY.md").read_text(encoding="utf-8")
     start = tp.index("### 模型权重")
     (d / "MODELS.md").write_text(tp[start : tp.index("### ", start + 4)], encoding="utf-8")
-    (d / "PC-NSF-HiFiGAN-NOTICE.txt").write_text(VOCODER_NOTICE.replace("Contents/Resources/models/flatten/", "resources/models/flatten/"), encoding="utf-8")
-    shutil.copy2(need["ffmpeg"] / "LICENSE.txt", d / "ffmpeg-LICENSE.txt")
-    shutil.copy2(need["rubberband"] / "COPYING.txt", d / "rubberband-COPYING.txt")
+    (d / "PC-NSF-HiFiGAN-NOTICE.txt").write_text(VOCODER_NOTICE, encoding="utf-8")
+    copy_notices(d)
+    shutil.copytree(TP / "media-build/sdk/runtime-notices", d / "MSYS2")
     for lic in (TP / "libmpv" / "win-x64" / "licenses").iterdir():
         shutil.copy2(lic, d / f"libmpv-{lic.name}")
 
@@ -213,12 +202,13 @@ def main() -> None:
     make_shell(need, folder, version)
     step("应用代码、mpv 渲染桥与 libmpv")
     copy_app_code(res, need, version)
+    step("模型支持文件、pydomino 扩展和原生媒体库")
+    copy_support(res, need)
     step("Python 运行时与 Core（按 uv.lock）")
     copy_python(res, need)
-    step("模型支持文件、pydomino 扩展、模型权重")
-    copy_support(res, need)
+    step("模型权重")
     copy_models(res, need)
-    step("ffmpeg / ffprobe / rubberband、otto 启动器")
+    step("otto 启动器")
     bundle_tools(res, need)
     step("许可")
     copy_licenses(res, folder, need)

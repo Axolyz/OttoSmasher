@@ -19,7 +19,7 @@ __pycache__/
 .coverage
 htmlcov/
 
-# --- 第三方二进制与源码（libmpv、ffmpeg、rubberband、pydomino 源码等，由脚本拉取）---
+# --- 第三方二进制与源码（libmpv、FFmpeg、Signalsmith、pydomino 源码等，由脚本拉取）---
 /third_party/
 
 # --- 构建产物 ---

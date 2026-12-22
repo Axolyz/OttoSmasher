@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from test_rhythm_service import align, core, need_rb, sample  # noqa: F401
+from test_rhythm_service import align, core, sample  # noqa: F401
 from test_search_index import run_index_job
 from test_search_service import _put_f0, inline, run
 
@@ -23,7 +23,6 @@ def speech_hit(c, tmp_path, query, bpm=180.0):
     return s, st["resultId"], page["rows"][0]
 
 
-@need_rb
 def test_hit_render_uses_evidence_scheme_and_cuts_the_hit(core, tmp_path):
     s, rid, row = speech_hit(core, tmp_path, {"blocks": [{"note": [0, 0.5]}, {"note": [1, 1.5]}], "strategy": "rank"})
     h = row["hits"][0]
@@ -92,7 +91,6 @@ def test_slice_knots_strictly_increasing():
         assert all(q[0] > p[0] and q[1] > p[1] for p, q in zip(pts, pts[1:]))
 
 
-@need_rb
 def test_hit_stretched_video_uses_the_hit_scheme(core, tmp_path):
     """命中的卡拍视频（12 §12.5“卡拍版只能导出完整采样或命中”）：同映射变速 = 时长与命中卡拍试听相同、首帧取命中起点、帧时刻单调；
     原速画面 = 命中原长，另存命中卡拍 WAV。"""
@@ -126,12 +124,10 @@ def test_hit_stretched_video_uses_the_hit_scheme(core, tmp_path):
     with pytest.raises(CoreError):
         core.video_export.range(r["assetId"], h["start"], h["end"], "台词", version="stretched")  # 卡拍版要命中方案
 
-def test_hit_cache_preserves_rest_order(monkeypatch):
+def test_hit_cache_preserves_rest_order():
     from types import SimpleNamespace as Obj
     from ottosmasher.core.rhythm import SoundPlan
-    from ottosmasher.media import stretch
 
-    monkeypatch.setattr(stretch, "rubberband_version", lambda: "synthetic")
     def key(rests):
         scheme = Obj(density=2, bpm=120, beats=Obj(rest_cells=rests))
         plan = SoundPlan(Obj(identity="a"), (0, 1), (1, 1, 1), scheme, "near_fast", (0, 500))

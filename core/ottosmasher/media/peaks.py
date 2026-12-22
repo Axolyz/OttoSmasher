@@ -11,10 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
-import subprocess
-import sys
-import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,8 +19,8 @@ import numpy as np
 
 from ottosmasher.core.errors import CoreError
 
-from . import tools
-from .decode import FrameIndex, StreamRef, save_index
+from .native import operation
+from .decode import audio_frames, FrameIndex, StreamRef, save_index
 
 BUCKET = 256
 MAX_POINTS = 32000
@@ -63,7 +59,7 @@ class Peaks:
 def cache_path(cache: Path, ref: StreamRef) -> Path:
     st = os.stat(ref.path)
     key = hashlib.sha256(
-        f"peaks2|{os.path.abspath(ref.path)}|{st.st_size}|{st.st_mtime_ns}|{ref.ordinal}|{BUCKET}".encode()
+        f"peaks3|{os.path.abspath(ref.path)}|{st.st_size}|{st.st_mtime_ns}|{ref.ordinal}|{BUCKET}".encode()
     ).hexdigest()[:24]
     return cache / "Peaks" / f"{key}.npz"
 
@@ -88,79 +84,28 @@ def _dequant(q: np.ndarray) -> np.ndarray:
     return (q.astype(np.float32) / Q) if q.dtype == np.int8 else q.astype(np.float32)
 
 
-def _low_priority() -> dict[str, object]:
-    if sys.platform == "win32":
-        return {"creationflags": subprocess.BELOW_NORMAL_PRIORITY_CLASS}  # type: ignore[attr-defined]
-    return {"preexec_fn": lambda: os.nice(10)}
-
-
-_FRAME = re.compile(r"\] n:\s*\d+\s+pts:\s*\S+\s+pts_time:\s*(\S+).*?nb_samples:\s*(\d+)")
-
-
-def build(ref: StreamRef, cache: Path, *, on_proc: Callable[[subprocess.Popen[bytes]], None] | None = None) -> Peaks:
-    """整条流解码一次生成峰值并原子写入缓存。ffmpeg 以较低优先级运行；``on_proc`` 拿到进程以便退出时结束它。
-
-    需要帧索引的流（MKV 等，见 decode）在同一次解码里用 ashowinfo 顺带记下每帧时间戳与样本数，写入帧索引缓存，
-    之后的区间解码不必再整条解码一遍。
-    """
+def build(ref: StreamRef, cache: Path, *, on_proc: Callable | None = None) -> Peaks:
+    """One streaming pass over native frames for peaks and exact sample offsets."""
     indexed = ref.method == "indexed"
-    cmd = [tools.find("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-loglevel", "info" if indexed else "error"]
-    cmd += ["-i", ref.path, "-map", f"0:a:{ref.ordinal}"]
-    if indexed:
-        cmd += ["-af", "ashowinfo"]
-    cmd += ["-f", "f32le", "-c:a", "pcm_f32le", "-"]
-    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_low_priority())  # type: ignore[call-overload]
-    if on_proc is not None:
-        on_proc(p)
-    assert p.stdout is not None and p.stderr is not None
-    pts: list[float] = []
-    counts: list[int] = []
-    tail: list[str] = []
-
-    def read_err() -> None:
-        for raw_line in p.stderr:  # type: ignore[union-attr]
-            line = raw_line.decode("utf-8", "replace")
-            m = _FRAME.search(line) if indexed else None
-            if m:
-                try:
-                    pts.append(float(m.group(1)))
-                    counts.append(int(m.group(2)))
-                except ValueError:
-                    pts.append(float("nan"))
-                    counts.append(int(m.group(2)))
-            else:
-                tail.append(line)
-                del tail[:-20]
-
-    t = threading.Thread(target=read_err, daemon=True)
-    t.start()
-    frame_bytes = 4 * ref.channels
-    chunk_frames = BUCKET * 4096
+    pts, counts = [], []
     mins: list[np.ndarray] = []
     maxs: list[np.ndarray] = []
     carry = np.zeros((0, ref.channels), dtype=np.float32)
-    rest = b""  # 管道读到半个样本时留到下一次
     frames = 0
-    while True:
-        raw = p.stdout.read(chunk_frames * frame_bytes)
-        if not raw:
-            break
-        raw = rest + raw
-        usable = len(raw) - len(raw) % frame_bytes
-        rest = raw[usable:]
-        x = np.frombuffer(raw[:usable], dtype="<f4").reshape(-1, ref.channels)
-        frames += len(x)
-        x = np.concatenate([carry, x]) if len(carry) else x
-        whole = len(x) - len(x) % BUCKET
-        if whole:
-            blocks = x[:whole].reshape(-1, BUCKET * ref.channels)
-            mins.append(blocks.min(axis=1))
-            maxs.append(blocks.max(axis=1))
-        carry = x[whole:]
-    p.wait()
-    t.join(timeout=10)
-    if p.returncode != 0:
-        raise CoreError("decode-failed", path=ref.path, detail="".join(tail).strip()[-300:])
+    with operation(on_proc) as task:
+        for t, _, x in audio_frames(ref):
+            task.check()
+            if indexed:
+                pts.append(t)
+                counts.append(len(x))
+            frames += len(x)
+            x = np.concatenate([carry, x]) if len(carry) else x
+            whole = len(x) - len(x) % BUCKET
+            if whole:
+                blocks = x[:whole].reshape(-1, BUCKET * ref.channels)
+                mins.append(blocks.min(axis=1))
+                maxs.append(blocks.max(axis=1))
+            carry = x[whole:]
     if indexed and counts and sum(counts) == frames and all(x == x for x in pts):
         c = np.asarray(counts, dtype=np.int64)
         save_index(ref, cache, FrameIndex(np.asarray(pts), np.concatenate([[0], np.cumsum(c)[:-1]]).astype(np.int64), frames))

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
-import shutil
 
 import numpy as np
 import pytest
@@ -17,11 +16,9 @@ from ottosmasher.media import wavfile
 
 from test_rhythm_service import SR, align, core, sample  # noqa: F401 — 同一组合成素材
 
-need_rb = pytest.mark.skipif(shutil.which("rubberband") is None, reason="rubberband not installed")
 WORDS = {"original": "原混音", "vocal": "人声", "stretch": "卡拍"}
 
 
-@need_rb
 def test_music_tempo_uses_source_bpm_independently_of_speech_analysis(core):
     sid = sample(core, start=2.0, end=3.4, nature="music")
     row = core.samples.get(sid)
@@ -95,7 +92,6 @@ def test_batch_lays_items_out_one_bar_apart():
 # ---------------------------------------------------------------- 经 Core
 
 
-@need_rb
 def test_stretched_export_and_manifest(core):  # noqa: F811
     s = sample(core)
     align(core, s)
@@ -124,7 +120,6 @@ def test_stretched_export_and_manifest(core):  # noqa: F811
         core.handoff.export_stretched(p, WORDS)
 
 
-@need_rb
 def test_reaper_handoff_original_file_markers_and_batch(core):  # noqa: F811
     a = sample(core, name="a")
     b = sample(core, name="b")
@@ -169,7 +164,6 @@ def test_reaper_handoff_original_file_markers_and_batch(core):  # noqa: F811
     assert e.value.code == "reaper-file-conflict"
 
 
-@need_rb
 def test_reaper_snap_setting(core):  # noqa: F811
     from test_rhythm_service import set_setting
 
@@ -180,7 +174,6 @@ def test_reaper_snap_setting(core):  # noqa: F811
     assert "SNAPOFFS 0.000000000000" in lines
 
 
-@need_rb
 def test_drag_stretched_uses_the_given_plan(core):  # noqa: F811
     """⌥⇧ 拖出单条用舞台上选的方案（所有者 2026-11-04）：不同方案是不同的文件，和直接导出这个方案的一样。"""
     s = sample(core)
@@ -193,7 +186,6 @@ def test_drag_stretched_uses_the_given_plan(core):  # noqa: F811
     assert fast == core.handoff.export_samples([s], WORDS, {s: "stretched"}, plan="near_fast")
 
 
-@need_rb
 def test_drag_reuses_the_audition_render(core, monkeypatch):  # noqa: F811
     s = sample(core)
     align(core, s)
@@ -216,7 +208,6 @@ def _markers(clip):
     return [(float(x.split()[0]), float(x.split()[1])) for x in sm], length
 
 
-@need_rb
 def test_reaper_two_kinds_share_the_original_audio(core):  # noqa: F811
     """所有者 2026-11-04：original = 未卡拍的原声，音头有 1 倍速标记；fitted = 同一份原声，标记把它卡好；删掉标记就回到前者。"""
     s = sample(core)
@@ -243,7 +234,6 @@ def test_reaper_two_kinds_share_the_original_audio(core):  # noqa: F811
         assert any(abs(src - o) < 1.5 / SR for _t, src in pts)
 
 
-@need_rb
 def test_reaper_default_kind_follows_setting(core):  # noqa: F811
     from test_rhythm_service import set_setting
 
@@ -257,14 +247,12 @@ def test_reaper_default_kind_follows_setting(core):  # noqa: F811
     assert all(t == src for t, src in pts)
 
 
-@need_rb
 def test_reaper_kind_old_stored_values_read_as_fitted(core):  # noqa: F811
     for old in ("baked", "unbaked"):
         core.conn.execute("INSERT OR REPLACE INTO setting(key, value, version, updated_at) VALUES ('export.reaper_kind', ?, 1, '')", (f'"{old}"',))
         assert settings_mod.values(core.conn)["export.reaper_kind"] == "fitted"
 
 
-@need_rb
 def test_stretched_video_synced_and_original_speed(core, tmp_path):  # noqa: F811
     """S7.2：卡拍版两种画面——同映射变速（时长 = 卡拍音频）/ 原速画面（时长 = 原声，另存卡拍 WAV）。"""
     import subprocess

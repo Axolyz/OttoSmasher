@@ -1,8 +1,6 @@
-"""卡拍（规格 09 §9.5、16 R13）：候选密度、原速、映射、渲染。渲染用本机 Rubber Band（找不到就跳过）。"""
+"""卡拍（规格 09 §9.5、16 R13）：候选密度、原速、映射、渲染。渲染用本机 Signalsmith Stretch。"""
 
 from __future__ import annotations
-
-import shutil
 
 import numpy as np
 import pytest
@@ -13,7 +11,6 @@ from ottosmasher.core.errors import CoreError
 from ottosmasher.media import stretch as render
 
 SR = 16000
-need_rb = pytest.mark.skipif(shutil.which("rubberband") is None, reason="rubberband not installed")
 
 
 def plan_of(onsets, ends, window, cells=None, pauses=(), cuts=(), sr=SR) -> st.Plan:
@@ -148,7 +145,6 @@ def voice(total: float, onsets, pause=None, sr=SR) -> np.ndarray:
     return np.stack([x, -x], axis=1).astype(np.float32)
 
 
-@need_rb
 @pytest.mark.parametrize("bpm,density", [(180, 4), (90, 1), (300, 8)])
 def test_render_cores_sample_exact_and_gap_kept(bpm, density):
     p = irregular(1.0)
@@ -188,7 +184,6 @@ def test_edge_onset_keeps_its_inner_core():
     assert first.sa == 0 and first.ta == 0 and first.sb - first.sa == round(st.CORE_MAX * SR)
 
 
-@need_rb
 def test_render_edge_onset_is_sample_exact():
     p = plan_of([0.0, 0.25, 0.5, 0.75], [0.2, 0.45, 0.7, 0.95], (0.0, 1.001), cells=[1, 1, 1, 1])
     pcm = voice(1.001, [b.onset for b in p.blocks])

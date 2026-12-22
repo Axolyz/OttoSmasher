@@ -69,7 +69,7 @@ class SubtitleQuality:
         return row
 
     def _track(self, sid: str, src: sqlite3.Row) -> tuple[str, str, int, Mapping, FileWindow]:
-        # 只读整轨主存储。ffmpeg 直接按流序号解码，无须在 Core 主线程运行 ffprobe。
+        # 只读整轨主存储。后台按流序号解码，无须在 Core 主线程探测文件。
         aid = src["aid"]
         asset = assets.get(self.conn, aid)
         mapping = Mapping.of(asset["mapping"])

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +16,6 @@ from ottosmasher.core.errors import CoreError
 from ottosmasher.core.server import Core
 from ottosmasher.media import wavfile
 
-need_rb = pytest.mark.skipif(shutil.which("rubberband") is None, reason="rubberband not installed")
 SR = 16000
 # 音块：k a（2.1）、k a（2.4）、k a（2.65）、t a（3.0）| 停顿 3.4–4.2 | k a（4.3）、s a（4.6）、k a（5.0）
 ONSETS = [2.1, 2.4, 2.65, 3.0, 4.3, 4.6, 5.0]
@@ -167,7 +165,6 @@ def test_pure_mora_is_temporary_and_can_be_written_into_manual_cells(core):
     assert v["route"] == "raw" and v["routeError"]["code"] == "rhythm-mora-unavailable" and v["routeError"]["args"]["blocks"] == [1, 2]  # 第 1 块的格数要用第 2 块的首 mora
 
 
-@need_rb
 def test_render_cache_and_playback_handle(core):
     s = sample(core)
     align(core, s)

@@ -22,9 +22,8 @@ from analysis_helpers import add_analysis, add_segment
 from ottosmasher.core.clock import now_iso
 from ottosmasher.core.search_index import speech_keys
 from ottosmasher.core.server import Core
-from ottosmasher.media import peaks, wavfile
+from ottosmasher.media import wavfile
 
-peaks._low_priority = lambda: {}
 workspace = Path(sys.argv[1])
 source = workspace.parent / "voice.wav"
 many = "many" in sys.argv

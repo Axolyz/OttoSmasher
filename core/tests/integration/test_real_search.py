@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -22,8 +21,8 @@ from test_real_rhythm import wait
 FIXTURES = os.environ.get("OTTO_FIXTURES")
 MODELS = Path(os.environ.get("OTTO_DEV_MODELS", Path(__file__).resolve().parents[3] / "dev-workspace" / "Models"))
 OUT = Path(__file__).resolve().parents[3] / ".cache" / "compare" / "search"
-pytestmark = pytest.mark.skipif(not FIXTURES or not (MODELS / "pydomino").exists() or shutil.which("rubberband") is None,
-                                reason="needs OTTO_FIXTURES, dev models and rubberband")
+pytestmark = pytest.mark.skipif(not FIXTURES or not (MODELS / "pydomino").exists(),
+                                reason="needs OTTO_FIXTURES, dev models")
 
 LINES = [
     (182.278, 185.114, "予想外ってほどの展開ではないね"),

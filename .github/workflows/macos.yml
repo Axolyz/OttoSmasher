@@ -30,6 +30,10 @@ jobs:
         run: tools/uv sync --locked
       - name: 第三方文件
         run: .venv/bin/python tools/fetch_third_party.py
+      - name: 构建 LGPL FFmpeg 和 OpenH264
+        run: bash tools/build_media.sh
+      - name: 编译 PyAV 和 Signalsmith
+        run: tools/uv run --with setuptools --with 'cython>=3.3,<4' python tools/build_media.py
       - name: pydomino 扩展
         run: tools/uv run --with setuptools python tools/build_domino.py
       - uses: actions/cache@v5
