@@ -4130,7 +4130,7 @@ export interface Commands {
   "flatten.submitBatch": { params: FlattenBatchParams; result: JobSummary; effect: "job" };
   /** Add an sfx hint by hand (protected). */
   "hints.add": { params: HintAddParams; result: SegmentAdded; effect: "write" };
-  /** Export a hit as WAV; wholePlan includes the full sentence or phrase of the stretched scheme. */
+  /** Export a hit as WAV; wholePlan includes the full sentence or phrase for original and stretched speech. */
   "hits.export": { params: HitExportParams; result: ExportedWav; effect: "write" };
   /** Render a hit for audition: stretched with the scheme its evidence chose (whole scope rendered, hit range cut out), or original with clicks. */
   "hits.render": { params: HitRenderParams; result: RhythmRendered; effect: "write" };

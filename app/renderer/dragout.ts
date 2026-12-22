@@ -1,4 +1,4 @@
-// 拖出手势（规格 12 §12.2、16 R21.8）：Option/Alt + 左键拖动把真实文件拖到 Finder / DAW。
+// 拖出手势（DECISIONS §13、规格 12 §12.2、16 R21.8）：把真实文件拖到 Finder / DAW。
 // - 按下时冻结请求（之后选区变化不影响这次拖拽）；移动超过 4 px 才开始生成，只生成一次；
 // - 生成期间提示“正在准备文件，保持按住鼠标 · Esc 取消”；Esc / 松手 / 指针取消 / 窗口失焦 → 放弃，
 //   之后即使生成完成也不再发起系统拖拽（已生成的文件保留）；
@@ -28,9 +28,9 @@ export class DragOut {
   private deps: DragOutDeps | null = null;
   private token = 0;
 
-  /** 按下：显式入口接管左键，其他位置还要按住 ⌥/Alt。返回是否接管（接管时调用方应阻止普通的选区/拖动行为）。 */
+  /** 按下：显式入口按需接管左右键，其他位置还要按住 ⌥/Alt。返回是否接管（接管时调用方应阻止普通的选区/拖动行为）。 */
   press(e: { button: number; altKey: boolean; clientX: number; clientY: number }, deps: DragOutDeps, handle = false): boolean {
-    if (e.button !== 0 || (!e.altKey && !handle)) return false;
+    if (this.active || (handle ? e.button !== 0 && e.button !== 2 : e.button !== 0 || !e.altKey)) return false;
     this.x0 = e.clientX;
     this.y0 = e.clientY;
     this.deps = deps;
@@ -89,11 +89,19 @@ export class DragOut {
 
 const shared = new DragOut();
 
-/** 在 pointerdown 里调用：⌥ + 左键时接管这次拖动，返回 true（调用方随后不要做普通的选区/拖动）。 */
-export function beginDragOut(e: PointerEvent | React.PointerEvent, generate: () => Promise<string[]>, handle = false): boolean {
+/** 在 pointerdown 里调用。返回 true 时不再处理普通选区拖动。 */
+export function beginDragOut(
+  e: PointerEvent | React.PointerEvent,
+  generate: (signal: AbortSignal) => Promise<string[]>,
+  handle = false,
+  onRelease?: (click: boolean) => void,
+): boolean {
+  const controller = new AbortController();
   const { toast, dismiss } = useApp.getState();
   let hint = 0;
-  const cleanup = () => {
+  const cleanup = (click = false) => {
+    controller.abort();
+    onRelease?.(click);
     window.removeEventListener("pointermove", onMove, true);
     window.removeEventListener("pointerup", onUp, true);
     window.removeEventListener("pointercancel", onUp, true);
@@ -102,9 +110,10 @@ export function beginDragOut(e: PointerEvent | React.PointerEvent, generate: () 
     if (hint) dismiss(hint);
   };
   const onMove = (ev: PointerEvent) => shared.move(ev);
-  const onUp = () => {
+  const onUp = (ev: Event) => {
+    const click = ev.type === "pointerup" && shared.phase === "armed";
     shared.cancel();
-    cleanup();
+    cleanup(click);
   };
   const onKey = (ev: KeyboardEvent) => {
     if (ev.key === "Escape" && shared.active) {
@@ -115,8 +124,8 @@ export function beginDragOut(e: PointerEvent | React.PointerEvent, generate: () 
     }
   };
   const took = shared.press(e, {
-    generate,
-    startDrag: (paths) => window.otto.files.startDrag(paths),
+    generate: () => generate(controller.signal),
+    startDrag: (paths) => window.otto.files.startDrag(paths, e.button === 2),
     onPhase: (phase, info) => {
       if (phase === "generating") hint = toast({ text: t("dragout.preparing"), sticky: true });
       else if (phase === "started") cleanup();

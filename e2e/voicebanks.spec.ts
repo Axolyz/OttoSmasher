@@ -1,3 +1,4 @@
+import { captureFileDrags } from "./fileDrag";
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -634,43 +635,15 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
   }
 });
 
-async function captureVoiceDrags(app: Launched["app"], page: Page) {
-  await app.evaluate(({ BrowserWindow, shell }) => {
-    const g = globalThis as unknown as { files: string[][]; revealed: string[] };
-    g.files = [];
-    g.revealed = [];
-    shell.showItemInFolder = (path) => { g.revealed.push(path); };
-    for (const win of BrowserWindow.getAllWindows()) {
-      win.webContents.startDrag = (item) => { g.files.push(item.files ?? [item.file]); };
-    }
-  });
-  const files = () => app.evaluate(() => (globalThis as unknown as { files: string[][] }).files);
-  const revealed = () => app.evaluate(() => (globalThis as unknown as { revealed: string[] }).revealed);
-  const drag = async (target: ReturnType<Page["getByTestId"]>, alt = false) => {
-    await expect(target).toBeEnabled();
-    await target.scrollIntoViewIfNeeded();
-    const count = (await files()).length;
-    const box = (await target.boundingBox())!;
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    if (alt) await page.keyboard.down("Alt");
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 8, y, { steps: 3 });
-    await expect.poll(async () => (await files()).length).toBe(count + 1);
-    await page.mouse.up();
-    if (alt) await page.keyboard.up("Alt");
-    const paths = (await files())[count]!;
-    expect(paths).toHaveLength(1);
-    expect(existsSync(paths[0]!)).toBe(true);
-    return paths[0]!;
-  };
-  return { drag, revealed };
-}
-
 test("活字声库单条拖出锁定切点和矩阵选择，右键导出并定位文件", async () => {
   const { page, app } = await launch({ workspace: reviewWorkspace() });
   try {
-    const { drag, revealed } = await captureVoiceDrags(app, page);
+    const { drag: dragFiles, revealed } = await captureFileDrags(app, page);
+    const drag = async (target: ReturnType<Page["getByTestId"]>, alt = false) => {
+      const paths = await dragFiles(target, "left", alt);
+      expect(paths).toHaveLength(1);
+      return paths[0]!;
+    };
     await page.getByTestId("nav-voices").click();
     await page.getByTestId("voice-library-new").click();
     await page.getByTestId("voice-library-name").fill("Drag");
@@ -706,9 +679,14 @@ test("活字声库单条拖出锁定切点和矩阵选择，右键导出并定�
     const formal = (await revealed())[0]!;
     expect(formal).toContain("Exports");
     expect(formal).not.toBe(cut);
+    const recent = page.getByTestId("dock-reveal");
+    expect(await drag(recent)).toBe(formal);
+    expect(await revealed()).toEqual([formal]);
+    await recent.click();
+    await expect.poll(revealed).toEqual([formal, formal]);
     await titleGrip.click({ button: "right" });
     await page.getByTestId("menu-export-reveal").click();
-    await expect.poll(revealed).toEqual([formal, formal]);
+    await expect.poll(revealed).toEqual([formal, formal, formal]);
     await page.getByTestId("voice-cell-i").click();
     await expect(ka).toHaveAttribute("data-draggable", "false");
     await expect(page.getByTestId("voice-library-current")).toHaveText("i");
@@ -904,7 +882,7 @@ test("活字声库仅归档后可永久删除，取消确认仍可恢复", async
 });
 
 test("采样直接导出四种语料，临时改字不写项目或字幕", async () => {
-  const launched = await launch({ workspace: reviewWorkspace() });
+  const launched = await launch({ workspace: reviewWorkspace(true) });
   const { page, app } = launched;
   try {
     const open = async () => {
@@ -930,11 +908,17 @@ test("采样直接导出四种语料，临时改字不写项目或字幕", async
     await dialog.getByRole("button", { name: "关闭" }).click();
     await open();
     await dialog.getByRole("button", { name: "关闭" }).click();
-    await page.getByTestId("sample-row").first().locator("label").first().click();
+    for (const i of [0, 1]) await page.getByTestId("sample-row").nth(i).locator("label").first().click();
     await page.getByTestId("page-library").getByTestId("batch-actions").click();
     await page.getByTestId("menu-export").click();
     await page.getByTestId("menu-corpus").click();
-    await expect(dialog.getByTestId("voicebank-clip").first()).toBeVisible();
+    await expect(dialog.getByTestId("voicebank-clip")).toHaveCount(2);
+    const { drag } = await captureFileDrags(app, page);
+    await dialog.getByTestId("table-check-all").click();
+    const files = await drag(dialog.getByTestId("batch-actions"));
+    expect(files).toHaveLength(2);
+    expect(files.every((path) => path.includes("DragOut"))).toBe(true);
+    await expect(page.getByTestId("batch-menu")).toHaveCount(0);
     expect(await cli(launched)("voicebanks.list")).toEqual([]);
   } finally {
     await app.close();

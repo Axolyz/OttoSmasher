@@ -573,7 +573,7 @@ class Core:
         r("hits.render", "write", T.HitRenderParams, T.RhythmRendered,
           "Render a hit for audition: stretched with the scheme its evidence chose (whole scope rendered, hit range cut out), or original with clicks.",
           lambda p: self.hits.render(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], p["sound"]))
-        r("hits.export", "write", T.HitExportParams, T.ExportedWav, "Export a hit as WAV; wholePlan includes the full sentence or phrase of the stretched scheme.",
+        r("hits.export", "write", T.HitExportParams, T.ExportedWav, "Export a hit as WAV; wholePlan includes the full sentence or phrase for original and stretched speech.",
           lambda p: (self.drag_hits if p.get("dragOut") else self.hits).export(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], dict(p.get("words", {})), whole_plan=bool(p.get("wholePlan"))))
         r("exports.video", "write", T.VideoExportParams, T.VideoExportStarted,
           "Export a whole sample as a video clip (original, or stretched with synced or original-speed picture); queued as a job, reuses identical exports.",

@@ -225,7 +225,7 @@ export function App() {
               ["?", t("shortcuts.help")],
               ["Esc", t("shortcuts.esc")],
               ["Space / B", t("shortcuts.audition")],
-              ["⌥ / ⌥⇧", t("shortcuts.dragOut")],
+              [t("shortcuts.dragButtons"), t("shortcuts.dragOut")],
               ["⌘C", t("shortcuts.reaper")],
               ["Space · ⇧Space · L", t("shortcuts.wavePlay")],
               ["I / O", t("shortcuts.waveMark")],

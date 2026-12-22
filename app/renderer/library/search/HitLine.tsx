@@ -1,3 +1,4 @@
+import { DragMark, FileDrag } from "../../components/FileDrag";
 import { AudioButton, type AudioFile } from "../../components/AudioButton";
 // 命中的呈现（UI_PLAN §2.4、03 §3.4.4；原型 itemHtml 的 hitline / hchips）：
 // 行下一条命中时间线（绿 = 严格、琥珀 = 近似；悬停看证据；单击 = 定位）；当前行展开命中小卡：▶ 左键原声、右键卡拍（该命中证据所选的方案）+「前后 0.3 s」。
@@ -58,34 +59,36 @@ export function HitLine(props: {
   focusIndex: number | null;
   disabled?: boolean;
   onLocate: (i: number) => void;
-  onMenu: (i: number, e: React.MouseEvent) => void;
+  planFile?: (i: number) => AudioFile;
+  onMenu: (i: number, e: { clientX: number; clientY: number }) => void;
 }) {
   const d = Math.max(1e-6, props.duration);
   return (
     <div className={s.hitline} data-testid="hitline">
       <div className={s.hitbg}>
         {props.hits.map((h, i) => (
-          <button
-            type="button"
-            key={i}
-            className={s.hit}
-            data-approx={(props.kind === "speech" && h.evidence && !h.evidence.strict) || undefined}
-            data-on={props.focusIndex === i || undefined}
-            disabled={props.disabled}
-            style={{ left: `${((h.start - props.start) / d) * 100}%`, width: `${Math.max(0.6, ((h.end - h.start) / d) * 100)}%` }}
-            title={`${t("search.hit.range", { a: (h.start - props.start).toFixed(2), b: (h.end - props.start).toFixed(2) })} · ${evidenceDetail(h, props.kind)}${props.kind === "speech" ? ` · ${hitDragLabel(h, props.start)}` : ""}`}
-            data-hit-drag={props.kind === "speech" ? i : undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              props.onLocate(i);
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              props.onMenu(i, e);
-            }}
-            data-testid="hit"
-          />
+          <FileDrag key={i} file={props.planFile?.(i)} secondary={props.planFile ? (at) => props.onMenu(i, at) : undefined}>
+            <button
+              type="button"
+              className={s.hit}
+              data-approx={(props.kind === "speech" && h.evidence && !h.evidence.strict) || undefined}
+              data-on={props.focusIndex === i || undefined}
+              disabled={props.disabled}
+              style={{ left: `${((h.start - props.start) / d) * 100}%`, width: `${Math.max(0.6, ((h.end - h.start) / d) * 100)}%` }}
+              title={`${t("search.hit.range", { a: (h.start - props.start).toFixed(2), b: (h.end - props.start).toFixed(2) })} · ${evidenceDetail(h, props.kind)}${props.kind === "speech" ? ` · ${hitDragLabel(h, props.start)} · ${t("search.hit.dragBoth")}` : ""}`}
+              data-hit-drag={props.planFile ? i : undefined}
+              onClick={(e) => {
+                e.stopPropagation();
+                props.onLocate(i);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                props.onMenu(i, e);
+              }}
+              data-testid="hit"
+            />
+          </FileDrag>
         ))}
       </div>
       <span className={s.hitcount}>{t("search.hit.count", { n: props.hits.length })}</span>
@@ -104,7 +107,8 @@ export function HitChips(props: {
   file: (i: number) => AudioFile;
   onPlay: (i: number, version: "original" | "stretched") => void;
   onLocate: (i: number) => void;
-  onMenu: (i: number, e: React.MouseEvent) => void;
+  planFile?: (i: number) => AudioFile;
+  onMenu: (i: number, e: { clientX: number; clientY: number }) => void;
 }) {
   // 默认列前 3 个，可展开其余（03 §3.4.4）；当前定位的那处总是列出
   const [all, setAll] = useState(false);
@@ -112,29 +116,22 @@ export function HitChips(props: {
   return (
     <div className={s.chips} data-testid="hit-chips">
       {shown.map(([h, i]) => (
-        <span
-          key={i}
-          className={s.hc}
-          data-on={props.focusIndex === i || undefined}
-          onClick={(e) => {
-            e.stopPropagation();
-            props.onLocate(i);
-          }}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            props.onMenu(i, e);
-          }}
-          data-testid="hit-chip"
-          data-hit-drag={props.kind === "speech" ? i : undefined}
-          title={props.kind === "speech" ? hitDragLabel(h, props.start) : undefined}
-        >
+        <FileDrag key={i} file={props.planFile?.(i)} secondary={props.planFile ? (at) => props.onMenu(i, at) : undefined}>
           <span
+            className={s.hc}
+            data-on={props.focusIndex === i || undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onLocate(i);
+            }}
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              if (props.kind === "speech") props.onPlay(i, "stretched");
+              props.onMenu(i, e);
             }}
+            data-testid="hit-chip"
+            data-hit-drag={props.planFile ? i : undefined}
+            title={props.planFile ? `${hitDragLabel(h, props.start)} · ${t("search.hit.dragBoth")}` : undefined}
           >
             <AudioButton file={props.file(i)} secondary={props.kind === "speech" ? () => props.onPlay(i, "stretched") : undefined}
               size="sm"
@@ -144,12 +141,13 @@ export function HitChips(props: {
               onPress={() => props.onPlay(i, "original")}
               data-testid="hit-play"
             />
+            <span className="num">{t("search.hit.range", { a: (h.start - props.start).toFixed(2), b: (h.end - props.start).toFixed(2) })}</span>
+            <span className={s.ev} data-approx={(props.kind === "speech" && h.evidence && !h.evidence.strict) || undefined} title={evidenceDetail(h, props.kind)}>
+              {evidenceText(h, props.kind)}
+            </span>
+            {props.planFile && <DragMark />}
           </span>
-          <span className="num">{t("search.hit.range", { a: (h.start - props.start).toFixed(2), b: (h.end - props.start).toFixed(2) })}</span>
-          <span className={s.ev} data-approx={(props.kind === "speech" && h.evidence && !h.evidence.strict) || undefined} title={evidenceDetail(h, props.kind)}>
-            {evidenceText(h, props.kind)}
-          </span>
-        </span>
+        </FileDrag>
       ))}
       {props.hits.length > CHIPS ? (
         <Button size="sm" variant="flat" onPress={() => setAll((v) => !v)} data-testid="hit-more">

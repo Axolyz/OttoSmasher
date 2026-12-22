@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { captureFileDrags } from "./fileDrag";
 import { launch } from "./helpers";
 
 // 分离（规格 05 §5.5、14 §14.6、R18）：伪 Studio（core/tests/fake_studio.py）——确认框、任务、结果
@@ -51,6 +52,12 @@ test("分离：确认框选模型、排队、任务结果里的声部", async ()
   await expect(results).toContainText("Instrumental");
   await expect(results).toContainText("人声");
   await page.screenshot({ path: ".cache/playwright-results/separation-results.png" });
+  const { drag } = await captureFileDrags(app, page);
+  const stems = await drag(results.getByTestId("sep-drag-all"));
+  expect(stems).toHaveLength(2);
+  expect(stems[0]).toContain("Vocals");
+  expect(stems[1]).toContain("Instrumental");
+  expect(await drag(results.getByTestId("sep-play").first())).toEqual([stems[0]]);
   const vocals = results.getByTestId("sep-play").first();
   for (let i = 0; i < 2; i++) {
     await vocals.click();

@@ -1,14 +1,14 @@
-import { GripVertical, Play, Square } from "lucide-react";
-import { useRef, type PointerEvent, type ReactNode } from "react";
+import { Play, Square } from "lucide-react";
+import { type ReactNode } from "react";
 import { CoreFailure } from "../api/core";
-import { beginDragOut } from "../dragout";
+import { DragMark, useFileDrag, type AudioFile } from "./FileDrag";
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
 import { Button, type ButtonProps } from "./Button";
 import { useContextMenu } from "./Menu";
 import s from "./Button.module.css";
 
-export type AudioFile = (dragOut: boolean, modifiers?: { altKey: boolean; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => Promise<string[]>;
+export type { AudioFile } from "./FileDrag";
 
 export async function revealAudio(file: AudioFile) {
   try {
@@ -31,25 +31,12 @@ export function AudioButton({ file, freeze, playing, secondary, duration, round,
   duration?: ReactNode;
   round?: boolean;
 }) {
-  const moved = useRef(false);
+  const { bind, moved } = useFileDrag({ file: props.isDisabled ? undefined : file, freeze, secondary });
   const menu = useContextMenu();
-  function arm(e: PointerEvent) {
-    if (props.isDisabled || e.button !== 0) return;
-    moved.current = false;
-    const { altKey, shiftKey, metaKey, ctrlKey } = e;
-    const frozen = freeze?.() ?? file;
-    beginDragOut(e, () => {
-      moved.current = true;
-      return frozen(true, { altKey, shiftKey, metaKey, ctrlKey });
-    }, true);
-  }
   const label = props["aria-label"] ?? (typeof props.children === "string" ? props.children : null) ?? props.title ?? (playing ? t("library.stop") : t("library.audition"));
   const hint = (props.title ?? label) + " · " + t("dragout.hint");
   return <span title={hint} className={s.sound} data-round={round || undefined} data-playing={playing || undefined}
-    data-swap={duration != null || undefined} onPointerDownCapture={arm}
-    onClickCapture={(e) => {
-      if (moved.current && e.detail) { e.stopPropagation(); e.preventDefault(); }
-    }}
+    data-swap={duration != null || undefined} {...bind}
     onContextMenu={(e) => {
       e.stopPropagation();
       e.preventDefault();
@@ -61,7 +48,7 @@ export function AudioButton({ file, freeze, playing, secondary, duration, round,
     <Button data-playing={playing || undefined} size="sm" variant="flat" icon={playing ? <Square /> : <Play />}
       {...props} aria-label={label}
       onPress={(e) => { if (!moved.current || e.pointerType === "keyboard" || e.pointerType === "virtual") onPress?.(e); }}>
-      {props.children}{!props.isDisabled && <GripVertical className={s.grip} aria-hidden />}
+      {props.children}{!props.isDisabled && <DragMark corner />}
     </Button>
     {menu.node}
   </span>;

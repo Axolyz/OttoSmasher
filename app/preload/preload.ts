@@ -62,7 +62,7 @@ const api: OttoApi = {
     pick: (kind) => ipcRenderer.invoke("files:pick", kind),
     reveal: (path) => ipcRenderer.invoke("files:reveal", path),
     pathOf: (file) => webUtils.getPathForFile(file),
-    startDrag: (files) => ipcRenderer.send("files:startDrag", files),
+    startDrag: (files, right) => ipcRenderer.send("files:startDrag", files, right),
   },
   links: {
     open: (id) => ipcRenderer.invoke("links:open", id),

@@ -316,17 +316,17 @@ app.on("will-quit", unregisterInstance);
 
 // 拖出（规格 12 §12.2）：页面生成好文件、鼠标仍按着时请求系统拖拽。只接受已存在的普通文件。
 let dragIcon: Electron.NativeImage | null = null;
-ipcMain.on("files:startDrag", (e, files: unknown) => {
+ipcMain.on("files:startDrag", (e, files: unknown, right: unknown) => {
   if (!Array.isArray(files) || !files.length) return;
   const ok = files.filter((f): f is string => typeof f === "string" && existsSync(f) && statSync(f).isFile());
   if (ok.length !== files.length) return;
-  if (process.platform === "darwin" && ok.some((path) => path.normalize("NFD") !== path)) {
+  if (process.platform === "darwin" && (right === true || ok.some((path) => path.normalize("NFD") !== path))) {
     try {
       const win = BrowserWindow.fromWebContents(e.sender);
       if (!win) return;
       const bridgePath = join(app.getAppPath(), "app", "native", "mpv-bridge", "build", "Release", "mpv_bridge.node");
-      const bridge = require(bridgePath) as { startFileDrag(handle: Buffer, urls: string[]): void };
-      bridge.startFileDrag(win.getNativeWindowHandle(), ok.map((path) => pathToFileURL(path).href));
+      const bridge = require(bridgePath) as { startFileDrag(handle: Buffer, urls: string[], right: boolean): void };
+      bridge.startFileDrag(win.getNativeWindowHandle(), ok.map((path) => pathToFileURL(path).href), right === true);
     } catch (err) {
       logDesktopEvent("file-drag-failed", { error: String(err) });
       dialog.showErrorBox(t("dragout.failedTitle"), t("dragout.failedDetail"));

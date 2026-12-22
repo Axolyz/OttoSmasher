@@ -1,3 +1,4 @@
+import { FileDrag } from "../components/FileDrag";
 import { AudioButton } from "../components/AudioButton";
 import { Beta } from "../components/Beta";
 // 组件样张（ARCHITECTURE §1.3、AGENTS §9）：设计令牌与组件清单一页看全；页面只用这些组件，缺了先补到这里。
@@ -262,6 +263,7 @@ export function Specimen() {
           </div>
         </div>
         <div className={s.row}>
+          <FileDrag inline file={async () => []} title={t("sep.dragAll")}>{t("sep.resultsTitle", { n: 4 })}</FileDrag>
           <Thumb url={null} /><AudioButton round playing={thumbPlaying} onPress={() => setThumbPlaying((x) => !x)} file={() => Promise.reject(new Error(t("dock.idle")))} />
           <Thumb url={null} size="sm" placeholder={<Film />} />
           <Thumb url={null} size="sm" placeholder={<AudioLines />} />
@@ -371,7 +373,7 @@ export function Specimen() {
                     </span>
                   </>
                 )}
-                footer={<BatchBar count={checked.size} total={4} onCheckAll={() => setChecked(new Set(["s1", "s2", "s4", "s5"]))} items={[{ id: "d", label: t("specimen.menu.item3"), danger: true, run: () => {} }]} onClear={() => setChecked(new Set())} />}
+                footer={<BatchBar file={async () => []} beatFit count={checked.size} total={4} onCheckAll={() => setChecked(new Set(["s1", "s2", "s4", "s5"]))} items={[{ id: "d", label: t("specimen.menu.item3"), danger: true, run: () => {} }]} onClear={() => setChecked(new Set())} />}
               />
             }
             right={<EmptyState icon={<Inbox />} title={t("specimen.empty.title")} body={t("specimen.empty.body")} actions={<Button variant="primary">{t("specimen.primary")}</Button>} />}

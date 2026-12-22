@@ -71,3 +71,6 @@
 .pronPhone { background: var(--s2); padding: 4px 6px; border-radius: 5px; font-variant-numeric: tabular-nums; }
 .pronPhone .run { display: block; color: var(--sub); }
 .pronPhone b { color: var(--accent); }
+
+.hit[data-hit-drag], .hc[data-hit-drag] { cursor: grab; }
+.hit[data-hit-drag]:active, .hc[data-hit-drag]:active { cursor: grabbing; }

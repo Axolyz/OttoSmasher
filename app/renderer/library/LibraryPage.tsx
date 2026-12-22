@@ -788,6 +788,15 @@ export function LibraryPage() {
     if (!info.stretch) throw new CoreFailure({ code: "hit-no-stretch", args: {} });
     return call("hits.render", { ...hit, version, sound: "voice" });
   };
+  const planFile = (r: ResultRow, i: number): AudioFile => {
+    const hit = { ...hitRef(r, i), wholePlan: true };
+    const words = trackWords();
+    return async (dragOut, e) => {
+      if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", { ids: [], hits: [hit], words })).path];
+      const version = e?.right || (e?.altKey && e.shiftKey) ? "stretched" : "original";
+      return [(await call("hits.export", { ...hit, version, words, dragOut })).path];
+    };
+  };
   const exportHit = async (r: ResultRow, i: number, version: "original" | "stretched") => {
     try {
       const x = await call("hits.export", { ...hitRef(r, i), version, words: trackWords() });
@@ -937,12 +946,15 @@ export function LibraryPage() {
   const stageOpts = (id: string): AuditionOpts =>
     stageRhythm.sampleId === id ? { plan: stageRhythm.plan, mora: stageRhythm.mora, longVowel: stageRhythm.longVowel } : {};
 
-  const sampleFile = (ids: string[], stage = false): AudioFile => {
-    const opts = stage && ids.length === 1 ? stageOpts(ids[0]!) : {};
-    const params = { ids, words: trackWords(), plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false };
+  const sampleFile = (ids: string[], source: "list" | "stage" | "batch"): AudioFile => {
+    const words = trackWords();
+    const stage = ids.length === 1 ? stageOpts(ids[0]!) : {};
     return async (dragOut, e) => {
+      // Right-drag follows the corresponding audition. Legacy modifier drags keep the stage plan.
+      const opts = source === "batch" || (source === "list" && e?.right) ? {} : stage;
+      const params = { ids, words, plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false };
       if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", params)).path];
-      const version = e?.altKey && e.shiftKey ? "stretched" : "original";
+      const version = e?.right || (e?.altKey && e.shiftKey) ? "stretched" : "original";
       const versions = Object.fromEntries(ids.map((id) => [id, version] as const));
       return call("exports.samples", { ...params, versions, ...tempoParams, dragOut });
     };
@@ -1196,28 +1208,16 @@ export function LibraryPage() {
         fixedRowHeight={fitBrowse ? FIT_ROW_HEIGHT : undefined}
         rowTestId="sample-row"
         // 行里的试听按钮跟着这些状态变（所有者 2026-10-30：播完按钮停在“停止”，因为行被缓存、没重画）
-        renderDeps={[playing, playingVer, hitPlaying, bpm]}
+        renderDeps={[playing, playingVer, hitPlaying, bpm, pad, stageRhythm]}
         rowData={(r): Record<string, string> => (r._res ? { "data-nature": r.nature, "data-top": "" } : { "data-nature": r.nature })}
         onRowPointerDown={(e, r) => {
           if (!e.altKey || e.button !== 0 || r.dead || (r._res && !r._res.sample)) return;
           const target = e.target as Element;
-          const marker = target.closest<HTMLElement>("[data-hit-drag]");
-          const control = target.closest("button, input, label");
-          if (control && control !== marker) return;
+          if (target.closest("button, input, label, [data-file-drag]")) return;
           const ids = checked.has(r.id) && checked.size >= 2 ? [...checked] : [r.id];
-          const reaper = e.metaKey || e.ctrlKey;
-          if (r._res && resPage?.result.kind === "speech" && (e.shiftKey || reaper) && (marker || ids.length === 1)) {
-            const hit = { ...hitRef(r._res, Number(marker?.dataset.hitDrag ?? 0)), wholePlan: true };
-            const words = trackWords();
-            beginDragOut(e, async () => [reaper
-              ? (await call("reaper.template", { ids: [], hits: [hit], words })).path
-              : (await call("hits.export", { ...hit, version: "stretched", words, dragOut: true })).path]);
-            return;
-          }
-          if (!marker) {
-            const file = sampleFile(ids, true);
-            beginDragOut(e, () => file(true, e));
-          }
+          const firstHit = r._res && resPage?.result.kind === "speech" && ids.length === 1 && (e.shiftKey || e.metaKey || e.ctrlKey);
+          const file = firstHit ? planFile(r._res!, 0) : sampleFile(ids, "list");
+          beginDragOut(e, () => file(true, e));
         }}
         empty={
           inResult ? (
@@ -1251,7 +1251,7 @@ export function LibraryPage() {
           ) : (
           <>
             <SampleThumb id={r.id} />
-            <AudioButton round file={sampleFile([r.id], true)} playing={playing === r.id}
+            <AudioButton round file={sampleFile([r.id], "list")} playing={playing === r.id}
               onPress={() => void audition(r)}
               secondary={isSingle(r.nature) ? undefined : () => void audition(r, "stretched")}
               aria-label={playing === r.id ? t("library.stop") : t(r.nature === "music" ? "music.auditionBoth" : isSingle(r.nature) ? "library.audition" : "library.auditionBoth")}
@@ -1308,6 +1308,7 @@ export function LibraryPage() {
                     duration={r.duration}
                     focusIndex={focus === r.id && stageHit ? hitIndex : null}
                     disabled={r._res.state !== "ok"}
+                    planFile={resPage?.result.kind === "speech" && r._res.state === "ok" ? (i) => planFile(r._res!, i) : undefined}
                     onLocate={(i) => locate(r, i)}
                     onMenu={(i, e) => openHitMenu(r, i, e)}
                   />
@@ -1325,7 +1326,8 @@ export function LibraryPage() {
                       playing={hitPlaying?.rank === r._res.rank ? hitPlaying.index : null}
                       pad={pad}
                       onPad={setPad}
-                      file={(i) => audioFile(r.name, prepareHit(hitRef(r._res!, i), "original"))}
+                      planFile={resPage?.result.kind === "speech" ? (i) => planFile(r._res!, i) : undefined}
+                      file={(i) => (dragOut, e) => audioFile(r.name, prepareHit(hitRef(r._res!, i), e?.right ? "stretched" : "original"))(dragOut)}
                       onPlay={(i, v) => void playHit(r, i, v)}
                       onLocate={(i) => locate(r, i)}
                       onMenu={(i, e) => openHitMenu(r, i, e)}
@@ -1341,8 +1343,8 @@ export function LibraryPage() {
         footer={
           <BatchBar
             count={checked.size}
-            drag={<AudioButton file={sampleFile([...checked])} icon={null} aria-label={t("dragout.batch")}
-              data-testid="batch-drag" onPress={() => void exportOriginal([...checked])}>{t("dragout.batch")}</AudioButton>}
+            file={sampleFile([...checked], "batch")}
+            beatFit
             total={total}
             onCheckAll={() => void checkAllMatching()}
             items={groupItems([...checked])}
@@ -1387,8 +1389,9 @@ export function LibraryPage() {
                 </Button>
               }
             />
-            <AudioButton file={sampleFile([focusRow.id], true)} playing={playing === focusRow.id}
-              aria-label={t("handoff.dragSample")} data-testid="stage-drag" onPress={() => void audition(focusRow)} />
+            <AudioButton file={sampleFile([focusRow.id], "stage")} playing={playing === focusRow.id}
+              secondary={isSingle(focusRow.nature) ? undefined : () => void audition(focusRow, "stretched", stageOpts(focusRow.id))}
+              aria-label={t(focusRow.nature === "music" ? "music.auditionBoth" : isSingle(focusRow.nature) ? "handoff.dragSample" : "library.auditionBoth")} data-testid="stage-drag" onPress={() => void audition(focusRow)} />
             <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail")} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} />} />
           </div>
           {focusRow.translations?.length ? (

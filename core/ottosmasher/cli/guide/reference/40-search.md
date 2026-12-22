@@ -50,7 +50,7 @@ Each row has `sampleId` (or `assetId` in source mode), `state` (ok / deleted / c
 A hit can be rendered or exported: `hits.export`, `hits.video`, `hits.render` (with its evidence's stretch scheme), and saved as
 a sample with `samples.create` (`via: "hit"`). Close a result you no longer need: `results.close`.
 
-A speech hit’s stretched handoff can use `wholePlan: true` to include the complete sentence or phrase used by the chosen scheme.
+A speech hit’s original or stretched WAV handoff can use `wholePlan: true` to include the complete sentence or phrase used by the chosen scheme.
 
 ## Pronunciation search
 

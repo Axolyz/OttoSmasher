@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { fileGroup } from "./components/FileDrag";
 import { DragOut } from "./dragout";
 
 function deferred<T>() {
@@ -14,7 +15,27 @@ function deferred<T>() {
 const press = { button: 0, altKey: true, clientX: 100, clientY: 100 };
 
 describe("拖出手势（R21.8）", () => {
-  it("只有左键 + ⌥ 才接管", () => {
+  it("显式入口可以接管右拖，同一手势只有一个响应目标", () => {
+    const d = new DragOut();
+    const deps = { generate: vi.fn(), startDrag: vi.fn() };
+    expect(d.press({ ...press, button: 1 }, deps, true)).toBe(false);
+    expect(d.press({ ...press, button: 2, altKey: false }, deps, true)).toBe(true);
+    expect(d.press(press, deps, true)).toBe(false);
+  });
+
+  it("取消整组拖出后不再准备后续文件", async () => {
+    const controller = new AbortController();
+    const first = deferred<string[]>();
+    const second = vi.fn();
+    const files = fileGroup([() => first.promise, second]);
+    const job = files(true, { altKey: false, shiftKey: false, metaKey: false, ctrlKey: false, signal: controller.signal });
+    controller.abort();
+    first.resolve(["one.wav"]);
+    await expect(job).rejects.toMatchObject({ name: "AbortError" });
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it("普通区域只有左键 + ⌥ 才接管", () => {
     const d = new DragOut();
     const deps = { generate: vi.fn(), startDrag: vi.fn() };
     expect(d.press({ ...press, altKey: false }, deps)).toBe(false);

@@ -33,3 +33,11 @@
 .sound[data-swap]:is(:hover, :focus-within, [data-playing]) > .btn { opacity: 1; }
 :is([role=row], [role=option], [data-audio-row]):is(:hover, :focus-within) .time,
 .sound:is(:hover, :focus-within, [data-playing]) .time { visibility: hidden; }
+
+.mark { pointer-events: none; flex-shrink: 0; opacity: .75; }
+.dragWrap { display: contents; }
+.dragLabel { display: inline-flex; align-items: center; gap: 5px; cursor: grab; user-select: none; }
+.dragLabel:hover { color: var(--text); }
+.dragLabel:active { cursor: grabbing; }
+[data-file-drag] > .btn:not([data-disabled]) { cursor: grab; }
+[data-file-drag] > .btn[data-pressed] { cursor: grabbing; }

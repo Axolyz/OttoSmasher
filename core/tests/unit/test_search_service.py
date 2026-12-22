@@ -70,6 +70,10 @@ def test_hit_drag_exports_the_computed_plan_window(core, tmp_path, scope):
     for i, hit in enumerate(row["hits"][:2]):
         ev = hit["evidence"]
         wanted = [ev["planStart"], ev["planEnd"]] if scope == "segment" else [2.0, 5.6]
+        original = core.drag_hits.export(result["resultId"], row["rank"], i, "original", {}, whole_plan=True)
+        assert original["range"] == wanted
+        fragment = core.drag_hits.export(result["resultId"], row["rank"], i, "original", {})
+        assert fragment["range"] == pytest.approx([hit["start"], hit["end"]], abs=0.00003)
         exported = core.hits.export(result["resultId"], row["rank"], i, "stretched", {}, whole_plan=True)
         assert exported["range"] == wanted
         items, meta = core.hits.reaper_items([{"resultId": result["resultId"], "rank": row["rank"], "index": i, "wholePlan": True}], {}, "fitted")

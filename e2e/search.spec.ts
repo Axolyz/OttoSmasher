@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { captureFileDrags } from "./fileDrag";
 import { launch, refreshLists } from "./helpers";
 
 // 三大搜索（规格 09 §9.6–§9.7、10 §10.2–§10.3、UI_PLAN §2.1、§2.4、§6.3）：检索浮层（覆盖预检 →「准备当前范围索引」）→ 语音检索 → 固定结果标签与状态行 →
@@ -21,7 +22,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   const wav = join(base, "v.wav");
   const gate = ONSETS.map((o) => `between(t\\,${o}\\,${(o + 0.2).toFixed(2)})`).join("+");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `aevalsrc=0.3*sin(2*PI*220*t)*(${gate})+0.002*sin(2*PI*90*t):s=44100:d=4`, wav]);
-  const { page } = await launch({ workspace });
+  const { page, app } = await launch({ workspace });
   await page.setViewportSize({ width: 1536, height: 864 });
   const sid = await page.evaluate(async (p) => {
     const req = window.otto.core.request;
@@ -121,7 +122,21 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   const r2 = page.getByTestId("sample-row").filter({ hasText: "かかかかかか" });
   await r2.click();
   await expect(r2.getByTestId("hit-chip").first()).toContainText(/(严格|近似) · \d\.\d\d× · (近快|近慢)/);
-  await expect(r2.getByTestId("hit-row-drag-plan")).toContainText(/卡拍拖出 · (整条采样|语段 .* 秒) · (近快|近慢)/);
+  await expect(r2.getByTestId("hit-row-drag-plan")).toContainText(/拖出 · (整条采样|语段 .* 秒) · (近快|近慢)/);
+  const { drag } = await captureFileDrags(app, page);
+  const chip = r2.getByTestId("hit-chip").first();
+  const [fragment] = await drag(chip.getByTestId("hit-play"));
+  const [whole] = await drag(chip);
+  const [fit] = await drag(chip, "right");
+  const [fitFragment] = await drag(chip.getByTestId("hit-play"), "right");
+  expect(new Set([fragment, whole, fit, fitFragment]).size).toBe(4);
+  await expect(page.getByTestId("hit-menu")).toHaveCount(0);
+  await expect(page.getByTestId("dock-stop")).toHaveCount(0);
+  const [fittedSample] = await drag(r2.getByTestId("sample-play"), "right");
+  await r2.locator("label").first().click();
+  expect(await drag(page.getByTestId("batch-actions"), "right")).toEqual([fittedSample]);
+  await expect(page.getByTestId("batch-menu")).toHaveCount(0);
+  await page.getByTestId("batch-clear").click();
   // 命中导出视频片段：和采样同一个对话框，语音命中可选卡拍版（L36）；这个采样没有画面 → 就地报错并给「画面绑定…」
   await r2.getByTestId("hit").first().click({ button: "right" });
   await page.getByTestId("menu-video").click();

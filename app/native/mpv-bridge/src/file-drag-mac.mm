@@ -15,7 +15,7 @@
 
 Napi::Value StartFileDrag(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (!NSThread.isMainThread || info.Length() != 2 || !info[0].IsBuffer() || !info[1].IsArray()) {
+  if (!NSThread.isMainThread || (info.Length() != 2 && info.Length() != 3) || !info[0].IsBuffer() || !info[1].IsArray()) {
     throw Napi::TypeError::New(env, "Expected a native view and file URLs on the main thread");
   }
   const auto handle = info[0].As<Napi::Buffer<char>>();
@@ -52,7 +52,8 @@ Napi::Value StartFileDrag(const Napi::CallbackInfo& info) {
     [items addObject:item];
   }
 
-  NSEvent* event = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged
+  const bool right = info.Length() == 3 && info[2].ToBoolean().Value();
+  NSEvent* event = [NSEvent mouseEventWithType:(right ? NSEventTypeRightMouseDragged : NSEventTypeLeftMouseDragged)
                                      location:windowPoint
                                 modifierFlags:0
                                     timestamp:NSApp.currentEvent.timestamp

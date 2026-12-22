@@ -584,10 +584,10 @@ class LanguageProfile:
 
 ### 10.4 拖出与 REAPER
 
-- `AudioButton` 合并试听和拖出手势。播放键、批量栏直接拖出，也保留 Option/Alt 拖动行或选区。按下时冻结请求 → 移动 > 4 px 才请求 Core 生成 → 生成期间提示，Esc/松手/失焦放弃 → 完成且仍按住时由主进程启动系统拖拽。
+- `useFileDrag` 供播放键、批量菜单、命中标记、分离结果标题和最近导出共用。左右键在松手时区分单击与拖动，嵌套控件只响应最内层。保留 Option/Alt 拖动行或选区。按下时冻结请求 → 移动 > 4 px 才请求 Core 生成 → 生成期间提示，Esc/松手/失焦放弃 → 完成且仍按住时由主进程启动系统拖拽。
   进入系统拖拽后 Esc 交给系统。生成失败或无法启动原生拖拽时显示错误。（阶段 2 探针验证了“生成后再发起”的时序。）
 - Core 为拖出使用独立的 ExportService 实例。稳定键加用途前缀，`export_file.kind=drag-wav`，与正式导出互不替换。仅 `storage.cleanDragOut` 按登记清理本工作区 DragOut 中的 WAV，保留未登记或外部改动文件。普通清理和自动清理都不扫描这个目录。
-- macOS 上 Electron 的 `webContents.startDrag` 用 `CFURLCreateWithFileSystemPath` 把路径转为拖拽 URL，会分解 `が.wav` 的浊点。遇到含可分解字符的路径时，主进程用 Node 的 `pathToFileURL` 编码原路径，再由 `app/native/mpv-bridge/src/file-drag-mac.mm` 将 URL 直接交给 AppKit。原生接收窗口实测 `public.file-url` 保留单码位假名。接收端取 `fileSystemRepresentation` 时仍可能分解，具体 DAW 待按 ROADMAP L82 验证。
+- macOS 上 Electron 的 `webContents.startDrag` 用 `CFURLCreateWithFileSystemPath` 把路径转为拖拽 URL，会分解 `が.wav` 的浊点。右键拖动或路径含可分解字符时，主进程用 Node 的 `pathToFileURL` 编码原路径，再由 `app/native/mpv-bridge/src/file-drag-mac.mm` 使用对应的左右键拖动事件将 URL 交给 AppKit。原生接收窗口实测 `public.file-url` 保留单码位假名。接收端取 `fileSystemRepresentation` 时仍可能分解，具体 DAW 待按 ROADMAP L82 验证。
   [Electron 的 macOS 拖拽实现](https://github.com/electron/electron/blob/v44.6.0/shell/browser/ui/drag_util_mac.mm#L51-L55) · [Chromium 的路径转换](https://github.com/chromium/chromium/blob/152.0.7977.130/base/apple/foundation_util.mm#L346-L374)
 - REAPER：Core 生成未烘焙原声 WAV（`Library/REAPER/<日期>/`）与 `<ITEM …>` 文本（规格 12 §12.3，12 位小数、引号选择、单调性校验；`domain/reaper.py`、`core/handoff.py`）；
   主进程（`reaper:copy`）向 Core 要文本，用 Electron 44 的 `clipboard.write([new ClipboardItem({'electron application/osclipboard;format="REAPERMedia"': …})])`

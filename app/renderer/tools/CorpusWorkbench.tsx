@@ -1,3 +1,4 @@
+import { fileGroup } from "../components/FileDrag";
 import { AudioButton } from "../components/AudioButton";
 import { audioFile } from "../state/audition";
 import { useState } from "react";
@@ -39,6 +40,8 @@ export function ClipTable({ project, busy, update, onEditing }: {
     });
   };
   const name = (c: TrainingClip) => c.text || c.speaker || c.id;
+  const file = (c: TrainingClip) => audioFile(name(c), () => ({ assetId: c.assetId, start: c.start, end: c.end }));
+  const selected = project.clips.filter((c) => checked.has(c.id));
   const finish = () => { setDraft(undefined); onEditing?.(false); };
   return <>
     {draft && <section className={s.section}>
@@ -55,7 +58,7 @@ export function ClipTable({ project, busy, update, onEditing }: {
       </div>
       {draft.version !== project.version && <p>{t("voicebank.changed")}</p>}
     </section>}
-    <BatchBar count={checked.size} onClear={() => setChecked(new Set())} items={[
+    <BatchBar file={fileGroup(selected.map(file))} count={selected.length} onClear={() => setChecked(new Set())} items={[
       { id: "exclude", label: t("voicebank.excludeClip"), disabled: busy || !!draft, run: () => change([...checked], true) },
       { id: "restore", label: t("voicebank.restoreClip"), disabled: busy || !!draft, run: () => change([...checked], false) },
     ]} />
@@ -69,7 +72,7 @@ export function ClipTable({ project, busy, update, onEditing }: {
             <span data-user-data className={s.ellipsis}>{c.text || t("voicebank.addTranscript")}</span></Button> },
         { id: "speaker", label: t("voicebank.speaker"), render: (c) => <span data-user-data>{c.speaker || "—"}</span> },
         { id: "audio", label: t("voices.listen"), render: (c) =>
-          <AudioButton file={audioFile(name(c), () => ({ assetId:c.assetId, start:c.start, end:c.end }))}
+          <AudioButton file={file(c)}
             duration={t("voicebank.seconds", { n: Number((c.end-c.start).toFixed(3)) })}
             onPress={() => void startAudition({target:{kind:"voicebank",id:c.id}, name:name(c)},
               () => ({ assetId:c.assetId, start:c.start, end:c.end }))} /> },

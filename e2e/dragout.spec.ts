@@ -1,3 +1,4 @@
+import { captureFileDrags } from "./fileDrag";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,26 +14,7 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   const wav = join(dir, "拖出 ♪.wav");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=4", wav]);
   const { app, page, workspace } = await launch();
-  await app.evaluate(({ app: electronApp, BrowserWindow }) => {
-    const g = globalThis as unknown as { __drags: string[][]; __dragUrls: string[][] };
-    g.__drags = [];
-    g.__dragUrls = [];
-    for (const w of BrowserWindow.getAllWindows())
-      w.webContents.startDrag = (item: { files?: string[]; file: string }) => {
-        g.__drags.push(item.files ?? [item.file]);
-      };
-    if (process.platform === "darwin") {
-      const load = process.getBuiltinModule("node:module")!.createRequire(`${electronApp.getAppPath()}/package.json`);
-      const bridge = load("./app/native/mpv-bridge/build/Release/mpv_bridge.node");
-      const url = process.getBuiltinModule("node:url")!;
-      bridge.startFileDrag = (_handle: Buffer, urls: string[]) => {
-        g.__dragUrls.push(urls);
-        g.__drags.push(urls.map((value) => url.fileURLToPath(value)));
-      };
-    }
-  });
-  const drags = () => app.evaluate(() => (globalThis as unknown as { __drags: string[][] }).__drags);
-
+  const { drags } = await captureFileDrags(app, page);
   await page.keyboard.press("ControlOrMeta+2");
   const sid = await page.evaluate(async (p) => {
     const r = (await window.otto.core.request<Array<{ sourceId: string }>>("sources.add", { paths: [p] })) as { r: Array<{ sourceId: string }> };
@@ -118,7 +100,7 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   await expect.poll(async () => (await drags()).length).toBe(3);
   await page.mouse.up();
   expect((await drags())[2]).toHaveLength(1);
-  for (const [control, count] of [[rows.first().getByTestId("sample-play"), 1], [page.getByTestId("batch-drag"), 2]] as const) {
+  for (const [control, count] of [[rows.first().getByTestId("sample-play"), 1], [page.getByTestId("batch-actions"), 2]] as const) {
     const before = (await drags()).length;
     await control.hover();
     const box = (await control.boundingBox())!;
@@ -132,6 +114,27 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
     await expect(page.getByTestId("dock-stop")).toHaveCount(0);
     await expect(page.getByTestId("library-checked")).toBeVisible();
   }
+  const batch = page.getByTestId("batch-actions");
+  await expect(page.getByTestId("batch-menu")).toHaveCount(0);
+  await expect(page.getByTestId("dock-export")).toHaveCount(0);
+  for (const button of ["left", "right"] as const) {
+    await batch.click({ button });
+    await expect(page.getByTestId("batch-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("batch-menu")).toHaveCount(0);
+  }
+  await page.getByTestId("library-checked").screenshot({ path: ".cache/playwright-results/drag-batch.png" });
+  await batch.hover();
+  await page.mouse.down({ button: "right" });
+  await page.keyboard.press("Escape");
+  await page.mouse.up({ button: "right" });
+  await expect(page.getByTestId("batch-menu")).toHaveCount(0);
+  await expect(page.getByTestId("library-checked")).toBeVisible();
+  await batch.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("batch-menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("dock-export")).toHaveCount(0);
   // The dock keeps the exact last audition and reuses the same single-item WAV.
   await rows.first().getByTestId("sample-play").click();
   const replay = page.getByTestId("dock-replay");

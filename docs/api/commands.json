@@ -568,7 +568,7 @@
    "name": "hits.export",
    "effect": "write",
    "layer": "library",
-   "summary": "Export a hit as WAV; wholePlan includes the full sentence or phrase of the stretched scheme.",
+   "summary": "Export a hit as WAV; wholePlan includes the full sentence or phrase for original and stretched speech.",
    "params": {
     "$ref": "#/$defs/HitExportParams"
    },

@@ -108,7 +108,7 @@ export interface OttoApi {
     /** 拖进窗口的文件的真实路径（只用于“拖文件进原片页”） */
     pathOf(file: File): string;
     /** 拖出：文件已生成且鼠标仍按着时，由主进程启动系统拖拽 */
-    startDrag(files: string[]): void;
+    startDrag(files: string[], right?: boolean): void;
   };
   links: {
     /** 在系统浏览器里打开一个固定的外部网页（只认主进程里列出的 id，例如 "pymss-studio"） */

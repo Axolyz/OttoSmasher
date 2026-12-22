@@ -162,15 +162,16 @@ class HitService:
         r = self.resolve(result_id, rank, index)
         asset = assets_mod.get(self.conn, r["assetId"])
         content = (r["name"] or "") + words.get("fragment", "")
+        if version not in ("original", "stretched"):
+            raise CoreError("rhythm-param-invalid", field="version", min=None, max=None)
+        if whole_plan or version == "stretched":
+            an, plan, s, name = self._scheme(r)
+            if whole_plan:
+                r.update(start=plan.window[0], end=plan.window[1])
+                if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
+                    content = r["name"] or ""
         if version == "original":
             return self.exports.export_wav(r["assetId"], r["start"], r["end"], content=content, track=track_label(asset, words), processing=processing_label(asset, words))
-        if version != "stretched":
-            raise CoreError("rhythm-param-invalid", field="version", min=None, max=None)
-        an, plan, s, name = self._scheme(r)
-        if whole_plan:
-            r.update(start=plan.window[0], end=plan.window[1])
-            if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
-                content = r["name"] or ""
         stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM"
         processing = "_".join(x for x in (processing_label(asset, words), stretch) if x)
         cache: dict[str, Any] = {}

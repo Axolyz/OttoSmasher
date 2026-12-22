@@ -2,6 +2,8 @@ import { FileAudio, Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { RhythmSound } from "../api/types";
 import { AudioButton } from "../components/AudioButton";
+import { Button } from "../components/Button";
+import { DragMark, FileDrag } from "../components/FileDrag";
 import { ProgressBar } from "../components/Controls";
 import { seconds } from "../format";
 import { t } from "../i18n";
@@ -80,22 +82,15 @@ export function Dock() {
       <div className={s.grow} />
       {lastExport ? (
         <div className={s.note} data-testid="dock-export">
-          <span
-            className={s.exportFile}
-            draggable
-            onDragStart={(e) => {
-              // 已经是导出好的真实文件：普通拖动交给系统拖拽（不需要 ⌥，也不重新生成）
-              e.preventDefault();
-              window.otto.files.startDrag(lastExport);
-            }}
-            title={t("dock.exportDrag")}
-          >
-            <FileAudio size={13} />
-            <span data-user-data="">{lastExport.length > 1 ? t("dock.exportedN", { n: lastExport.length }) : (lastExport[0]!.split(/[\\/]/).pop() ?? "")}</span>
-          </span>
-          <button type="button" className={s.noteBtn} onClick={() => void window.otto.files.reveal(lastExport[0]!)} data-testid="dock-reveal">
-            {t("sources.reveal")}
-          </button>
+          <FileDrag file={async () => lastExport} title={t("dock.exportDrag")}>
+            <Button size="sm" variant="flat" icon={<FileAudio />} data-testid="dock-reveal"
+              onPress={() => void window.otto.files.reveal(lastExport[0]!)}>
+              <span className={s.exportFile} data-user-data="">
+                {lastExport.length > 1 ? t("dock.exportedN", { n: lastExport.length }) : (lastExport[0]!.split(/[\\/]/).pop() ?? "")}
+              </span>
+              <DragMark />
+            </Button>
+          </FileDrag>
           <button type="button" className={s.noteX} onClick={() => setLastExport(null)} aria-label={t("common.close")}>
             <X size={12} />
           </button>
