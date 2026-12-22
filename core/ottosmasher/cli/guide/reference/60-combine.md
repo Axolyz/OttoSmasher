@@ -25,8 +25,8 @@ Pass `localTags` (e.g. `["project:dil"]`) to `reimport.commit` to tag the new sa
 ## Getting the raw material
 
 * Text: `textLayer.list {"sourceId"}` (segments, sound hints, OP/ED); the subtitle files themselves.
-* Audio: the source media file (`path` in `sources.list`; read it directly with ffmpeg, **read-only**); or export: `exports.wav`, `exports.range` (WAV; the result carries the file-seconds → source-seconds `mapping`), `exports.samples`.
-* Pictures: `visuals.forSample {"id"}` (which file and range the picture comes from); `exports.video`, `exports.videoRange` (clips).
+* Audio: the source media file (`path` in `sources.list`; read it directly with ffmpeg, **read-only**); or export: `audio.export` (WAV; the result carries the file-seconds → source-seconds `mapping`), `exports.samples`.
+* Pictures: `visuals.forSample {"id"}` (which file and range the picture comes from); `video.export` (clips).
 * Analysis: `speech.sample` (the segments and phonemes a sample reads), `measure.f0` (pitch curve).
 
 ## Listening and optional measurements

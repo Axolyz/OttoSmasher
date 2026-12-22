@@ -254,6 +254,12 @@ export interface AssetsDeleted {
   filesLeft: number;
 }
 
+export interface AudioExportParams {
+  dragOut?: boolean;
+  target: SampleSound | MusicSound | HitWav | RangeWav | NamedWav;
+  words?: Record<string, string>;
+}
+
 /**
  * 一段声音：库里的音轨（``assetId``，时间 = 资产秒）或任意音频 / 视频文件（``path``，时间 = 文件秒；``stream`` = 第几条音频流，缺省 0）。
  *     ``start`` / ``end`` 缺省 = 整条。两者给且只给一个。
@@ -264,6 +270,11 @@ export interface AudioRef {
   path?: string;
   start?: number;
   stream?: number;
+}
+
+export interface AudioRenderParams {
+  sound?: "click" | "voice" | "voice+click";
+  target: SampleSound | MusicSound | HitSound;
 }
 
 export interface BatchEditFields {
@@ -526,16 +537,6 @@ export interface ErrorWire {
   code: string;
 }
 
-/** 时间：资产局部秒。words：导出文件名的固定词（音轨名、flatten、fragment「 · 片段」、local「局部」），随界面语言。 */
-export interface ExportRangeParams {
-  assetId: string;
-  content?: string;
-  dragOut?: boolean;
-  end: number;
-  start: number;
-  words?: Record<string, string>;
-}
-
 export interface ExportSamplesParams {
   dragOut?: boolean;
   ids: string[];
@@ -545,18 +546,6 @@ export interface ExportSamplesParams {
   targetBpm?: number;
   versions?: Record<string, "original" | "stretched"> | null;
   words?: Record<string, string>;
-}
-
-export interface ExportWavParams {
-  assetId: string;
-  content: string;
-  directory?: string | null;
-  dragOut?: boolean;
-  end: number;
-  localPrefix?: string | null;
-  processing?: string;
-  start: number;
-  track: string;
 }
 
 /**
@@ -785,16 +774,6 @@ export interface HintAddParams {
   text: string;
 }
 
-export interface HitExportParams {
-  dragOut?: boolean;
-  index: number;
-  rank: number;
-  resultId: string;
-  version: "original" | "stretched";
-  wholePlan?: boolean;
-  words?: Record<string, string>;
-}
-
 export interface HitHandoffRefParams {
   index: number;
   rank: number;
@@ -823,22 +802,21 @@ export interface HitRefParams {
   resultId: string;
 }
 
-export interface HitRenderParams {
-  index: number;
-  rank: number;
+export interface HitSound {
+  kind: "hit";
   resultId: string;
-  sound: "click" | "voice" | "voice+click";
+  rank: number;
+  index: number;
   version: "original" | "stretched";
 }
 
-export interface HitVideoParams {
-  audio?: boolean;
-  index: number;
-  picture?: "original" | "synced";
-  rank: number;
+export interface HitWav {
+  kind: "hit";
   resultId: string;
-  version?: "original" | "stretched";
-  words?: Record<string, string>;
+  rank: number;
+  index: number;
+  version: "original" | "stretched";
+  scope?: "fragment" | "plan";
 }
 
 export interface IdParams {
@@ -1114,9 +1092,22 @@ export interface ModelsStatus {
   support_dir: string;
 }
 
-export interface MusicRenderParams {
+export interface MusicSound {
+  kind: "music";
   id: string;
-  targetBpm?: number;
+  targetBpm?: number | null;
+}
+
+export interface NamedWav {
+  kind: "named";
+  assetId: string;
+  start: number;
+  end: number;
+  content: string;
+  track: string;
+  localPrefix?: string | null;
+  processing?: string;
+  directory?: string | null;
 }
 
 export interface NoParams {}
@@ -1461,6 +1452,13 @@ export interface QuitParams {
   cancel_jobs?: boolean;
 }
 
+export interface RangeSound {
+  kind: "range";
+  assetId: string;
+  start: number;
+  end: number;
+}
+
 export interface RangeTagRow {
   end: number;
   id: string;
@@ -1471,6 +1469,14 @@ export interface RangeTagRow {
   start: number;
   tags: string[];
   version: number;
+}
+
+export interface RangeWav {
+  kind: "range";
+  assetId: string;
+  start: number;
+  end: number;
+  content?: string | null;
 }
 
 export interface ReaperHandoff {
@@ -1735,15 +1741,6 @@ export interface RhythmPoint {
   kind: "onset" | "segment-tail" | "tail";
   src: number;
   tgt: number;
-}
-
-export interface RhythmRenderParams {
-  id: string;
-  longVowel?: boolean | null;
-  mora?: boolean | null;
-  plan?: "double" | "near_fast" | "near_slow" | null;
-  sound: "click" | "voice" | "voice+click";
-  version: "original" | "stretched";
 }
 
 export interface RhythmRendered {
@@ -2012,6 +2009,15 @@ export interface SampleRow {
   translations?: string[];
   version: number;
   work: string;
+}
+
+export interface SampleSound {
+  kind: "sample";
+  id: string;
+  version: "original" | "stretched";
+  plan?: "double" | "near_fast" | "near_slow";
+  mora?: boolean;
+  longVowel?: boolean;
 }
 
 export interface SampleSuggestion {
@@ -2728,16 +2734,6 @@ export interface StreamAssetCreated {
   skipped: string | null;
 }
 
-/** 卡拍 WAV（只能完整采样，12 §12.1）。mora / longVowel：舞台上的临时纯 mora（不保存）。 */
-export interface StretchedExportParams {
-  id: string;
-  longVowel?: boolean | null;
-  mora?: boolean | null;
-  plan?: "double" | "near_fast" | "near_slow" | null;
-  targetBpm?: number;
-  words?: Record<string, string>;
-}
-
 export interface StudioEnv {
   app: string;
   cli: string;
@@ -3401,12 +3397,8 @@ export interface VideoDone {
 
 export interface VideoExportParams {
   audio?: boolean;
-  id: string;
-  longVowel?: boolean;
-  mora?: boolean;
   picture?: "original" | "synced";
-  plan?: "double" | "near_fast" | "near_slow";
-  version: "original" | "stretched";
+  target: SampleSound | HitSound | RangeSound;
   words?: Record<string, string>;
 }
 
@@ -3416,14 +3408,6 @@ export interface VideoExportStarted {
   path: string | null;
   reused: boolean;
   stretchedWav?: string;
-}
-
-export interface VideoRangeParams {
-  assetId: string;
-  audio?: boolean;
-  end: number;
-  start: number;
-  words?: Record<string, string>;
 }
 
 export interface VisualBindParams {
@@ -4074,6 +4058,10 @@ export interface Commands {
   "assets.tracks": { params: SourceIdParams; result: Tracks; effect: "read" };
   /** Generated tracks with no samples on them that are not default tracks: candidates for cleanup. */
   "assets.unused": { params: NoParams; result: UnusedAsset[]; effect: "read" };
+  /** Publish one WAV with its mapping, selecting the sound by target.kind and destination by dragOut. */
+  "audio.export": { params: AudioExportParams; result: ExportedWav; effect: "write" };
+  /** Render a sample, music tempo or evidence-based hit for audition. */
+  "audio.render": { params: AudioRenderParams; result: RhythmRendered; effect: "write" };
   /** Core version, workspace and schema version. */
   "core.hello": { params: NoParams; result: Hello; effect: "read" };
   /** Dev hook: register an existing stem file as a full-track asset (S1.2). */
@@ -4098,20 +4086,10 @@ export interface Commands {
   "edits.undoOne": { params: EditIdParams; result: EditUndone; effect: "write" };
   /** Undo everything one command-line session changed, newest first; stops at the first edit changed again afterwards and reports it. */
   "edits.undoSession": { params: SessionParams; result: SessionUndone; effect: "write" };
-  /** Export an asset range as WAV named by the naming rule (+ fragment word). */
-  "exports.range": { params: ExportRangeParams; result: ExportedWav; effect: "write" };
   /** Copy an exact rendered audition to a WAV by its render key. */
   "exports.render": { params: RenderExportParams; result: VoiceLibraryWav; effect: "write" };
   /** Export samples as WAV files (original, or stretched per sample); returns file paths. */
   "exports.samples": { params: ExportSamplesParams; result: string[]; effect: "write" };
-  /** Export a whole sample as a stretched WAV at the global BPM (scheme computed on demand; manifest with the composed mapping). */
-  "exports.stretched": { params: StretchedExportParams; result: ExportedWav; effect: "write" };
-  /** Export a whole sample as a video clip (original, or stretched with synced or original-speed picture); queued as a job, reuses identical exports. */
-  "exports.video": { params: VideoExportParams; result: VideoExportStarted; effect: "write" };
-  /** Export an asset range as a video clip (original speed; source picture). */
-  "exports.videoRange": { params: VideoRangeParams; result: VideoExportStarted; effect: "write" };
-  /** Export an asset range as a WAV file (reuses an identical export). */
-  "exports.wav": { params: ExportWavParams; result: ExportedWav; effect: "write" };
   /** FCPE pitch / confidence / energy frames of an asset range or any file, without storing anything. */
   "f0.track": { params: AudioRef; result: JobSummary; effect: "job" };
   /** Frames of an f0.track job. */
@@ -4132,14 +4110,8 @@ export interface Commands {
   "flatten.submitBatch": { params: FlattenBatchParams; result: JobSummary; effect: "job" };
   /** Add an sfx hint by hand (protected). */
   "hints.add": { params: HintAddParams; result: SegmentAdded; effect: "write" };
-  /** Export a hit as WAV; wholePlan includes the full sentence or phrase for original and stretched speech. */
-  "hits.export": { params: HitExportParams; result: ExportedWav; effect: "write" };
-  /** Render a hit for audition: stretched with the scheme its evidence chose (whole scope rendered, hit range cut out), or original with clicks. */
-  "hits.render": { params: HitRenderParams; result: RhythmRendered; effect: "write" };
   /** Check that a hit is still valid and return its range and evidence scheme. */
   "hits.resolve": { params: HitRefParams; result: HitInfo; effect: "read" };
-  /** Export a hit as a video clip: original, or stretched by the scheme the hit's evidence chose (picture synced to the same mapping, or at original speed). */
-  "hits.video": { params: HitVideoParams; result: VideoExportStarted; effect: "write" };
   /** Register the scanned files (optionally with full-length samples). */
   "imports.commit": { params: ImportCommitParams; result: ImportResult; effect: "write" };
   /** Preview of a finished import scan. */
@@ -4178,8 +4150,6 @@ export interface Commands {
   "models.status": { params: NoParams; result: ModelsStatus; effect: "read" };
   /** Submit a job that hashes the model files. */
   "models.verify": { params: NoParams; result: JobSummary; effect: "job" };
-  /** Render a music audition at the target BPM, preserving pitch. */
-  "music.render": { params: MusicRenderParams; result: RhythmRendered; effect: "write" };
   /** Mark or confirm an OP/ED range (undoable). */
   "oped.add": { params: OpedAddParams; result: OpedAdded; effect: "write" };
   /** Delete an OP/ED range (undoable). */
@@ -4218,8 +4188,6 @@ export interface Commands {
   "results.setUi": { params: ResultUiParams; result: null; effect: "ui" };
   /** Global target BPM (null = original-speed stretch). Read only here: the user sets it in the app. */
   "rhythm.bpm": { params: NoParams; result: Bpm; effect: "read" };
-  /** Render an audition (original or stretched; voice, voice+click or click only) into the rebuildable cache. */
-  "rhythm.render": { params: RhythmRenderParams; result: RhythmRendered; effect: "write" };
   /** Set the global target BPM (20-400 or null); a working parameter, not undoable; broadcast as rhythm.bpm. */
   "rhythm.setBpm": { params: BpmParams; result: Bpm; effect: "ui" };
   /** Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, manual cells/cuts/merges); undoable. */
@@ -4440,6 +4408,8 @@ export interface Commands {
   "ui.get": { params: UiGetParams; result: Record<string, unknown>; effect: "ui" };
   /** Save one UI state value (not user data, no undo). */
   "ui.set": { params: UiSetParams; result: null; effect: "ui" };
+  /** Publish a sample, hit or asset range as video with synced or original-speed picture. */
+  "video.export": { params: VideoExportParams; result: VideoExportStarted; effect: "write" };
   /** Bind a picture file (video / animation / image; mode by file kind unless given) to a sample or source, or unbind with null; one undoable edit. */
   "visuals.bind": { params: VisualBindParams; result: EditApplied; effect: "write" };
   /** Effective picture of a sample (sample > source binding > source video stream) with its range and mapping. */

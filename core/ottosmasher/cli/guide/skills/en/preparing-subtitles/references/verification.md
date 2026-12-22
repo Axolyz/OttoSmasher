@@ -10,7 +10,7 @@ Follow `otto guide prepare`. Call `subtitleQuality.scan` per episode and record 
 
 ## Listening and omissions
 
-Take full sentences with neighbours via `exports.wav` and keep mapping. Pool adjacent windows with IDs and both source and listening-file times. Follow `otto guide audio`. Send only non-null tokens of lines actually heard to `subtitleQuality.listened`. If evidence changes, refresh and listen again before marking a new token.
+Take full sentences with neighbours via `audio.export` and keep mapping. Pool adjacent windows with IDs and both source and listening-file times. Follow `otto guide audio`. Send only non-null tokens of lines actually heard to `subtitleQuality.listened`. If evidence changes, refresh and listen again before marking a new token.
 
 Endpoint checks cannot detect every omission. When requested, also check vocal activity in gaps and concurrent voices within existing lines. Hear context to distinguish missed speech from trailing sounds, breaths or background voices. Keep confirmed short exclamations and note time ranges and questions for unclear sounds. Hearing every line does not cover every gap.
 

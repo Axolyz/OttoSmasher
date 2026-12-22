@@ -22,26 +22,24 @@ import numpy as np
 from ..algo import rhythm as rh
 from ..algo import speech_search as ss
 from ..algo import stretch as st
-from ..domain import reaper
 from ..domain.mapping import Mapping
 from ..media import stretch as render_mod
 from ..media import wavfile
 from . import assets as assets_mod
-from . import settings as settings_mod
 from .clock import new_id, now_iso
 from .errors import CoreError
 from .exports import processing_label, track_label
-from .handoff import bpm_text
+from .rhythm import SoundPlan
+from .exports import bpm_text
 
 SOUNDS = ("voice", "voice+click", "click")
 
 
 class HitService:
-    def __init__(self, conn: sqlite3.Connection, search: Any, rhythm: Any, handoff: Any, exports: Any) -> None:
+    def __init__(self, conn: sqlite3.Connection, search: Any, rhythm: Any, exports: Any) -> None:
         self.conn = conn
         self.search = search
         self.rhythm = rhythm
-        self.handoff = handoff
         self.exports = exports
 
     # ------------------------------------------------------------ 指认与核对
@@ -73,7 +71,7 @@ class HitService:
 
     # ------------------------------------------------------------ 方案
 
-    def _scheme(self, r: dict[str, Any]) -> tuple[Any, st.Plan, st.Scheme, str]:
+    def sound_plan(self, r: dict[str, Any], whole: bool = False) -> SoundPlan:
         if not r["stretch"]:
             raise CoreError("hit-no-stretch")
         an = self.rhythm.analysis(r["sampleId"])
@@ -99,7 +97,8 @@ class HitService:
             joints = [j for j in range(first + 1, first + count) if seg_of.get(j) != seg_of.get(j - 1)]
             rests = {j - 1: int(v) for j, v in zip(joints, ev["rests"])}
             cand = st.scheme(plan, cand.density, cand.bpm, rests)
-        return an, plan, cand, name
+        cut = self._slice(an, plan, cand, *plan.window) if whole else self._slice(an, plan, cand, r["start"], r["end"])
+        return SoundPlan(an, plan.window, tuple(plan.cells), cand, name, cut)
 
     def _slice(self, an: Any, plan: st.Plan, s: st.Scheme, start: float, end: float) -> tuple[int, int]:
         m = s.map
@@ -108,13 +107,19 @@ class HitService:
         b = int(round(m.to_target((min(end, plan.window[1]) - w0) * m.sr)))
         return max(0, a), min(m.out_frames, max(a + 1, b))
 
-    def _stretched(self, r: dict[str, Any]) -> tuple[Any, st.Plan, st.Scheme, str, np.ndarray, int, tuple[int, int]]:
-        an, plan, s, name = self._scheme(r)
-        pcm, sr, media = self.rhythm._audio(an.asset_id, *plan.window)
-        out = render_mod.render(pcm, s.map)
+    @staticmethod
+    def _render_key(plan: SoundPlan, sound: str) -> str:
+        return hashlib.sha1(json.dumps([plan.identity(), sound]).encode()).hexdigest()
+
+    def _stretched(self, plan: SoundPlan, *, pure: bool = True) -> tuple[np.ndarray, int]:
+        final = self.rhythm.render_dir / f"{self._render_key(plan, 'voice')}.wav"
+        if pure and final.is_file():
+            return wavfile.load_wav24(final)
+        pcm, sr, media = self.rhythm._audio(plan.analysis.asset_id, *plan.window)
+        out = render_mod.render(pcm, plan.scheme.map)
         assets_mod.check_media(media)
-        a, b = self._slice(an, plan, s, r["start"], r["end"])
-        return an, plan, s, name, out[a:b], sr, (a, b)
+        a, b = plan.cut
+        return out[a:b], sr
 
     # ------------------------------------------------------------ 试听
 
@@ -123,9 +128,8 @@ class HitService:
             raise CoreError("rhythm-param-invalid", field="version" if version not in ("original", "stretched") else "sound", min=None, max=None)
         r = self.resolve(result_id, rank, index)
         if version == "stretched":
-            an, plan, s, name = self._scheme(r)
-            key = hashlib.sha1(json.dumps([an.identity, plan.window, plan.cells, s.density, s.bpm, sorted(s.beats.rest_cells), r["start"], r["end"], sound,
-                                           render_mod.RENDER_VERSION, render_mod.rubberband_version()], default=str).encode()).hexdigest()
+            plan = self.sound_plan(r)
+            key = self._render_key(plan, sound)
         else:
             an = self.rhythm.analysis(r["sampleId"]) if r["sampleId"] and r["stretch"] else None
             key = hashlib.sha1(json.dumps(["hit-original", r["assetId"], r["start"], r["end"], sound, an.identity if an else None]).encode()).hexdigest()
@@ -133,7 +137,8 @@ class HitService:
         sr = None
         if not path.is_file():
             if version == "stretched":
-                an, plan, s, name, out, sr, (a, b) = self._stretched(r)
+                out, sr = self._stretched(plan, pure=sound == "voice")
+                s, (a, b) = plan.scheme, plan.cut
                 onsets = [f - a for c, f in zip(s.map.cps, s.map.onsets) if c.kind == "onset" and a <= f < b]
             else:
                 pcm, sr, _media = self.rhythm._audio(r["assetId"], r["start"], r["end"])
@@ -158,42 +163,38 @@ class HitService:
 
     # ------------------------------------------------------------ 导出
 
-    def export(self, result_id: str, rank: int, index: int, version: str, words: dict[str, str], *, whole_plan: bool = False) -> dict[str, Any]:
+    def export(self, result_id: str, rank: int, index: int, version: str, words: dict[str, str], *, whole_plan: bool = False, exports=None) -> dict[str, Any]:
+        dest = exports or self.exports
         r = self.resolve(result_id, rank, index)
         asset = assets_mod.get(self.conn, r["assetId"])
         content = (r["name"] or "") + words.get("fragment", "")
         if version not in ("original", "stretched"):
             raise CoreError("rhythm-param-invalid", field="version", min=None, max=None)
         if whole_plan or version == "stretched":
-            an, plan, s, name = self._scheme(r)
+            plan = self.sound_plan(r, whole_plan)
+            an, s, name = plan.analysis, plan.scheme, plan.name
             if whole_plan:
                 r.update(start=plan.window[0], end=plan.window[1])
                 if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
                     content = r["name"] or ""
         if version == "original":
-            return self.exports.export_wav(r["assetId"], r["start"], r["end"], content=content, track=track_label(asset, words), processing=processing_label(asset, words))
+            return dest.export_wav(r["assetId"], r["start"], r["end"], content=content, track=track_label(asset, words), processing=processing_label(asset, words))
         stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM"
         processing = "_".join(x for x in (processing_label(asset, words), stretch) if x)
-        cache: dict[str, Any] = {}
 
         def make(ref: Any, a: int, b: int) -> tuple[np.ndarray, int]:
-            _an, _plan, _s, _n, out, sr, rng = self._stretched(r)
-            cache["range"] = rng
-            return out, sr
+            return self._stretched(plan)
 
         def manifest(path: str, key: str) -> dict[str, Any]:
-            a, b = cache["range"]
-            knots = _slice_knots(s.map.knots, a, b)
-            w0 = plan.window[0]
-            inner = Mapping.of([[(t - a) / s.map.sr, w0 + src / s.map.sr] for src, t in knots])
+            inner = plan.inner()
             return {
                 "kind": "stretched-hit-wav", "file": path, "key": key, "sample": r["sampleId"], "asset": r["assetId"], "range": [r["start"], r["end"]],
                 "scheme": {"plan": name, "density": s.density, "bpm": s.bpm, "speed": s.speed, "scope": (r["hit"].get("evidence") or {}).get("scope", -1)},
                 "analysis": {"run": an.run, "identity": an.identity}, "mapping": Mapping.of(asset["mapping"]).compose(inner).to_list(), "createdAt": now_iso(),
             }
 
-        return self.exports.export_generated(
-            r["assetId"], r["start"], r["end"], version=["stretched-hit", an.identity, plan.window, s.density, s.bpm, sorted(s.beats.rest_cells), render_mod.RENDER_VERSION],
+        return dest.export_generated(
+            r["assetId"], r["start"], r["end"], version=["stretched-hit", *plan.identity()],
             make=make, content=content, track=track_label(asset, words), processing=processing, manifest=manifest,
         )
 
@@ -201,67 +202,11 @@ class HitService:
         """命中的卡拍视频要的东西（``VideoExportService.range`` 的 ``stretched``）：与命中卡拍试听 / WAV 同一个方案、同一段渲染结果，
         映射 = 命中段输出秒 → 资产局部秒（与卡拍 WAV 清单里的同一条）。"""
         r = self.resolve(result_id, rank, index)
-        an, plan, s, name, out, sr, (a, b) = self._stretched(r)
-        w0 = plan.window[0]
-        inner = Mapping.of([[(t - a) / s.map.sr, w0 + src / s.map.sr] for src, t in _slice_knots(s.map.knots, a, b)])
+        plan = self.sound_plan(r)
+        out, sr = self._stretched(plan)
         bundle = {
-            "pcm": out, "sr": sr, "bpm": s.bpm, "inner": inner,
-            "key": ["hit", an.identity, plan.window, name, s.density, s.bpm, sorted(s.beats.rest_cells), r["start"], r["end"]],
+            "pcm": out, "sr": sr, "bpm": plan.scheme.bpm, "inner": plan.inner(),
+            "key": ["hit", *plan.identity()],
             "wav": lambda: self.export(result_id, rank, index, "stretched", words)["path"],
         }
         return r, bundle
-
-    # ------------------------------------------------------------ REAPER
-
-    def reaper_items(self, refs: list[dict[str, Any]], words: dict[str, str], kind: str) -> tuple[list[reaper.Item], list[dict[str, Any]]]:
-        snap_mode = settings_mod.values(self.conn)["export.reaper_snap"]
-        items, meta = [], []
-        for ref in refs:
-            r = self.resolve(ref["resultId"], int(ref["rank"]), int(ref["index"]))
-            asset = assets_mod.get(self.conn, r["assetId"])
-            label = "_".join(x for x in (track_label(asset, words), processing_label(asset, words)) if x)
-            row = {"name": (r["name"] or "") + words.get("fragment", "")}
-            an, plan, s, name = self._scheme(r)
-            if ref.get("wholePlan"):
-                r.update(start=plan.window[0], end=plan.window[1])
-                if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
-                    row["name"] = r["name"] or ""
-            pcm, sr, media = self.rhythm._audio(r["assetId"], r["start"], r["end"])
-            path = self.handoff._reaper_file(row, pcm, sr, media, label)
-            a, b = self._slice(an, plan, s, r["start"], r["end"])
-            off = int(round((r["start"] - plan.window[0]) * sr))
-            pairs = [(f - a, int(round((c.src - plan.window[0]) * sr)) - off) for c, f in zip(s.map.cps, s.map.onsets) if c.kind == "onset" and a <= f < b]
-            if kind == "original":
-                onsets = [src for _t, src in pairs]
-                markers = reaper.onset_markers(onsets, len(pcm), sr)
-                length = len(pcm) / sr
-            else:
-                tp = {int(round(t)) - a: int(round(src)) - off for src, t in _slice_knots(s.map.knots, a, b)}
-                tp.update(pairs)
-                markers = [(t / sr, max(0, min(len(pcm), tp[t])) / sr) for t in sorted(tp)]
-                length = (b - a) / sr
-                onsets = [t for t, _src in pairs]
-            first_onset = (min(onsets) / sr) if onsets else 0.0
-            items.append(reaper.Item(0.0, first_onset if snap_mode == "onset" else 0.0, length, 60.0 / s.bpm, row["name"], markers, str(path)))
-            meta.append({"hit": ref, "sample": r["sampleId"], "file": str(path), "kind": kind, "plan": name, "density": s.density, "bpm": s.bpm,
-                         "speed": s.speed, "range": [r["start"], r["end"]], "analysis": an.run, "markers": len(markers)})
-        pos = reaper.lay_out([it.length for it in items], [it.beat for it in items])
-        return [reaper.Item(p, it.snap, it.length, it.beat, it.name, it.markers, it.path) for p, it in zip(pos, items)], meta
-
-
-def _slice_knots(knots: list[tuple[int, int]], a: int, b: int) -> list[tuple[float, float]]:
-    """映射（源帧, 目标帧）在目标 [a, b] 里的部分，两端插值补点；只保留两边都严格递增的点（映射要求单调）。"""
-    def src_at(t: float) -> float:
-        if t <= knots[0][1]:
-            return float(knots[0][0])
-        for (s0, t0), (s1, t1) in zip(knots, knots[1:]):
-            if t <= t1:
-                return s0 + (t - t0) * (s1 - s0) / (t1 - t0)
-        return float(knots[-1][0])
-
-    pts = [(src_at(a), float(a))] + [(float(s_), float(t)) for s_, t in knots if a < t < b] + [(src_at(b), float(b))]
-    out = [pts[0]]
-    for p in pts[1:]:
-        if p[0] > out[-1][0] + 1e-9 and p[1] > out[-1][1] + 1e-9:
-            out.append(p)
-    return out

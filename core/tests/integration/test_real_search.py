@@ -122,12 +122,12 @@ def test_real_three_searches(tmp_path):
         report["s3"] = {"strict": stats["hits"], "rank": stats2["hits"], "rankStrict": sum(e["strict"] for e in evs), "ms": [stats["ms"], stats2["ms"]]}
         # 命中的卡拍试听用证据方案；导出卡拍命中
         r0 = rank_rows[0]
-        ren = c.call("hits.render", resultId=rid, rank=r0["rank"], index=0, version="stretched", sound="voice")["r"]
+        ren = c.call("audio.render", target=dict(kind="hit", resultId=rid, rank=r0["rank"], index=0, version="stretched"), sound="voice")["r"]
         assert ren["plan"] == r0["hits"][0]["evidence"]["plan"] and ren["bpm"] == 180.0 and ren["duration"] > 0
-        ex = c.call("hits.export", resultId=rid, rank=r0["rank"], index=0, version="stretched", words={"stretch": "stretch"})
+        ex = c.call("audio.export", target=dict(kind="hit", resultId=rid, rank=r0["rank"], index=0, version="stretched"), words={"stretch": "stretch"})
         assert ex["ok"], ex
         # 命中的卡拍视频（L36）：画面按同一映射变速 → 视频时长 = 命中卡拍试听的时长
-        hv = c.call("hits.video", resultId=rid, rank=r0["rank"], index=0, version="stretched", picture="synced", words={"stretch": "stretch", "video": "video"})
+        hv = c.call("video.export", target=dict(kind="hit", resultId=rid, rank=r0["rank"], index=0, version="stretched"), picture="synced", words={"stretch": "stretch", "video": "video"})
         assert hv["ok"] and hv["r"]["job"], hv
         ev = c.wait_event(lambda e: e.get("t") == "evt" and e.get("e") == "exports.videoDone", timeout=300)
         probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", ev["d"]["path"]], capture_output=True, check=True).stdout)

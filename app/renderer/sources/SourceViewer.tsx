@@ -1,3 +1,4 @@
+import { exportSound, exportVideoClip } from "../state/sound";
 import { takeSource } from "../state/navigation";
 import { usePageChanges, usePageRead } from "../api/pageRead";
 import { segmentsChanged, timelineChanged } from "../api/changes";
@@ -462,7 +463,7 @@ export function SourceViewer(props: {
     if (!selLocal) return outOfCover();
     setExporting(true);
     try {
-      const r = await call("exports.wav", boundedAudio(sel.a, sel.b));
+      const r = await exportSound({ kind: "named", ...boundedAudio(sel.a, sel.b) });
       useApp.getState().setLastExport([r.path]);
       toast({
         text: t(r.reused ? "sources.exportReused" : "sources.exported", { name: basename(r.path) }),
@@ -480,7 +481,7 @@ export function SourceViewer(props: {
     if (!sel || !asset) return;
     if (!selLocal) return outOfCover();
     try {
-      const r = await call("exports.videoRange", { assetId: asset.id, start: selLocal.a, end: selLocal.b, words: exportWords() });
+      const r = await exportVideoClip({ kind: "range", assetId: asset.id, start: selLocal.a, end: selLocal.b });
       if (r.reused && r.path) {
         useApp.getState().setLastExport([r.path]);
         toast({ text: t("video.reused"), action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(r.path!) } });

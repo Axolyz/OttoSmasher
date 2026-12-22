@@ -1,3 +1,4 @@
+import { exportSound, exportVideoClip, renderSound, rhythmOptions, sampleSound } from "../state/sound";
 import { usePageChanges, usePageRead } from "../api/pageRead";
 import { openSample as showSample, takeSample } from "../state/navigation";
 import { navigate, type Position } from "../state/navigation";
@@ -495,8 +496,8 @@ export function LibraryPage() {
   const prepareSample = (r: SampleRow, version: AuditionVersion, opts: AuditionOpts) => async () => {
     const sound = opts.sound ?? "voice";
     if (version === "original" && sound === "voice") return { assetId: r.asset_id, start: r.start, end: r.end, content: r.name };
-    if (version === "stretched" && r.nature === "music") return call("music.render", { id: r.id, ...tempoParams });
-    const audio = await call("rhythm.render", { id: r.id, version, sound, plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false });
+    if (version === "stretched" && r.nature === "music") return renderSound({ kind: "music", id: r.id, ...tempoParams });
+    const audio = await renderSound(sampleSound(r.id, version, opts), sound);
     return { ...audio, assetStart: version === "original" ? r.start : undefined };
   };
 
@@ -526,7 +527,8 @@ export function LibraryPage() {
     const done: string[] = [];
     for (const id of ids) {
       try {
-        const r = await call("exports.stretched", { id, words: trackWords(), plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false, ...tempoParams });
+        const r = await exportSound(rows.find(r => r.id === id)?.nature === "music" || (focusRow?.id === id && focusRow.nature === "music")
+          ? { kind: "music", id, ...tempoParams } : sampleSound(id, "stretched", opts));
         done.push(r.path);
         if (ids.length === 1) reveal(r.path, r.reused);
       } catch (e) {
@@ -543,7 +545,7 @@ export function LibraryPage() {
     let queued = 0;
     for (const id of ids) {
       try {
-        const r = await call("exports.video", { id, version: "original", words: trackWords() });
+        const r = await exportVideoClip(sampleSound(id, "original"));
         if (r.job) queued++;
       } catch (e) {
         fail(e);
@@ -553,13 +555,13 @@ export function LibraryPage() {
   };
   /** ``kind``：original = 原声 + 音头处的 1 倍速标记；fitted = 原声 + 卡拍拉伸标记（12 §12.3）；不给 = 按设置（⌘C） */
   const copyReaper = async (ids: string[], opts: AuditionOpts = {}, kind?: "original" | "fitted") => {
-    const r = await window.otto.reaper.copy({ ids, words: trackWords(), plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false, kind });
+    const r = await window.otto.reaper.copy({ ids, words: trackWords(), ...rhythmOptions(opts), kind });
     if (!r.ok) return toast({ text: errorText(r.e), tone: "error" });
     toast({ text: t(r.r.count > 1 ? "reaper.copiedN" : "reaper.copied", { n: r.r.count }) });
   };
   const reaperTemplate = async (ids: string[], opts: AuditionOpts = {}) => {
     try {
-      const r = await call("reaper.template", { ids, words: trackWords(), plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false, kind: "fitted" });
+      const r = await call("reaper.template", { ids, words: trackWords(), ...rhythmOptions(opts), kind: "fitted" });
       reveal(r.path);
     } catch (e) {
       fail(e);
@@ -782,7 +784,7 @@ export function LibraryPage() {
       return { assetId: info.assetId, start: Math.max(0, info.start - p), end: Math.min(dur, info.end + p) };
     }
     if (!info.stretch) throw new CoreFailure({ code: "hit-no-stretch", args: {} });
-    return call("hits.render", { ...hit, version, sound: "voice" });
+    return renderSound({ kind: "hit", ...hit, version });
   };
   const planFile = (r: ResultRow, i: number): AudioFile => {
     const hit = { ...hitRef(r, i), wholePlan: true };
@@ -790,12 +792,12 @@ export function LibraryPage() {
     return async (dragOut, e) => {
       if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", { ids: [], hits: [hit], words })).path];
       const version = e?.right || (e?.altKey && e.shiftKey) ? "stretched" : "original";
-      return [(await call("hits.export", { ...hit, version, words, dragOut })).path];
+      return [(await exportSound({ kind: "hit", ...hitRef(r, i), version, scope: "plan" }, dragOut)).path];
     };
   };
   const exportHit = async (r: ResultRow, i: number, version: "original" | "stretched") => {
     try {
-      const x = await call("hits.export", { ...hitRef(r, i), version, words: trackWords() });
+      const x = await exportSound({ kind: "hit", ...hitRef(r, i), version });
       reveal(x.path, x.reused);
     } catch (e) {
       fail(e);
@@ -973,7 +975,7 @@ export function LibraryPage() {
     return async (dragOut, e) => {
       // Right-drag follows the corresponding audition. Legacy modifier drags keep the stage plan.
       const opts = source === "batch" || (source === "list" && e?.right) ? {} : stage;
-      const params = { ids, words, plan: opts.plan ?? "near_fast", mora: opts.mora ?? false, longVowel: opts.longVowel ?? false };
+      const params = { ids, words, ...rhythmOptions(opts) };
       if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", params)).path];
       const version = e?.right || (e?.altKey && e.shiftKey) ? "stretched" : "original";
       const versions = Object.fromEntries(ids.map((id) => [id, version] as const));

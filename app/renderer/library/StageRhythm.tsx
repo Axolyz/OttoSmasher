@@ -4,7 +4,7 @@ import { AudioButton, type AudioFile } from "../components/AudioButton";
 // - 试听（所有者 2026-10-08）：声音 原声 / 原声＋咔哒 / 纯咔哒 ×「▶ 不卡拍」「♩ 卡拍」；咔哒声与音块起音同步；
 // - 临时「按 mora」与「长音补格」（不保存，换采样回到关），「写进人工占格」把这套占格存下来；
 // - 小弹出：人工占格（改即保存，可撤销）、逐音属性；人工项属于旧的分析版本时提示「重新套用 / 清除」。
-// 只给语音与未分类（单音没有卡拍）；业务都在 Core（rhythm.view / rhythm.setParams / rhythm.render）。
+// 只给语音与未分类（单音没有卡拍）；业务都在 Core（rhythm.view / rhythm.setParams / audio.render）。
 import { Music2, Play, Square } from "lucide-react";
 import { useEffect } from "react";
 import { messageOf, showFailure, call } from "../api/core";

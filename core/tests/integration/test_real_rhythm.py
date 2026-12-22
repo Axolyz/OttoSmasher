@@ -77,7 +77,7 @@ def test_s3_stretch_on_real_lines(tmp_path):
             nf, ns = v["schemes"]["near_fast"], v["schemes"]["near_slow"]
             assert nf["speed"] >= 1 - 1e-5 and ns["speed"] < 1
             orig, sr = read(c.call("exports.samples", ids=[i], words=WORDS)["r"][0])
-            ex = c.call("exports.stretched", id=i, words=WORDS)["r"]
+            ex = c.call("audio.export", target=dict(kind="sample", id=i, version="stretched"), words=WORDS)["r"]
             st, sr2 = read(ex["path"])
             assert sr2 == sr and "stretch-180BPM" in Path(ex["path"]).name
             assert abs(len(st) / sr - nf["outSeconds"]) < 1e-3
@@ -95,7 +95,7 @@ def test_s3_stretch_on_real_lines(tmp_path):
                 "markers": len(sm),
             }
             shutil.copy(ex["path"], OUT / f"{name}_180bpm_near_fast.wav")
-            r = c.call("rhythm.render", id=i, version="stretched", sound="voice+click")["r"]
+            r = c.call("audio.render", target=dict(kind="sample", id=i, version="stretched"), sound="voice+click")["r"]
             shutil.copy(root / "Data" / "Cache" / "rhythm" / f"{r['key']}.wav", OUT / f"{name}_180bpm_near_fast_click.wav")
             shutil.copy(c.call("exports.samples", ids=[i], words=WORDS)["r"][0], OUT / f"{name}_original.wav")
         (OUT / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

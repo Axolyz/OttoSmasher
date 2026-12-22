@@ -1469,28 +1469,6 @@ class ExportSamplesParams(TypedDict):
     targetBpm: NotRequired[float]  # music only; frozen at the start of a drag
 
 
-class ExportWavParams(TypedDict):
-    dragOut: NotRequired[bool]
-    assetId: str
-    start: float
-    end: float
-    content: str
-    track: str
-    localPrefix: NotRequired[str | None]
-    processing: NotRequired[str]
-    directory: NotRequired[str | None]
-
-
-class ExportRangeParams(TypedDict):
-    """时间：资产局部秒。words：导出文件名的固定词（音轨名、flatten、fragment「 · 片段」、local「局部」），随界面语言。"""
-    dragOut: NotRequired[bool]
-    content: NotRequired[str]
-    assetId: str
-    start: float
-    end: float
-    words: NotRequired[dict[str, str]]
-
-
 class ExportedWav(TypedDict):
     """交给外部工具的坐标：``range`` = 实际导出的资产区间（资产秒，按源样本取整后）；``mapping`` = 导出文件秒 → 原片秒的折线点
     ``[[文件秒, 原片秒], …]``（原声 = 资产映射截取这段；卡拍 = 清单里的合成映射）；``frames`` / ``sampleRate`` = 文件本身。"""
@@ -2778,15 +2756,6 @@ class RhythmEdited(TypedDict):
     editId: str | None
 
 
-class RhythmRenderParams(TypedDict):
-    id: str
-    version: Literal["original", "stretched"]
-    sound: RhythmSound
-    plan: NotRequired[RhythmPlan | None]
-    mora: NotRequired[bool | None]
-    longVowel: NotRequired[bool | None]
-
-
 class RhythmRendered(TypedDict):
     key: str
     duration: float
@@ -2801,21 +2770,6 @@ class RhythmRendered(TypedDict):
 
 class RenderKeyParams(TypedDict):
     key: str
-
-
-class MusicRenderParams(IdParams):
-    targetBpm: NotRequired[float]
-
-
-class StretchedExportParams(TypedDict):
-    """卡拍 WAV（只能完整采样，12 §12.1）。mora / longVowel：舞台上的临时纯 mora（不保存）。"""
-
-    id: str
-    words: NotRequired[dict[str, str]]
-    plan: NotRequired[RhythmPlan | None]
-    mora: NotRequired[bool | None]
-    longVowel: NotRequired[bool | None]
-    targetBpm: NotRequired[float]
 
 
 class ReaperParams(TypedDict):
@@ -3168,46 +3122,65 @@ class HitInfo(TypedDict):
     sourceEnd: float | None
 
 
-class HitRenderParams(HitRefParams):
-    version: Literal["original", "stretched"]
-    sound: RhythmSound
-
-
 class HitHandoffRefParams(HitRefParams):
     wholePlan: NotRequired[bool]  # include the entire sentence or phrase used to compute this scheme
 
 
-class HitExportParams(HitHandoffRefParams):
-    dragOut: NotRequired[bool]
-    version: Literal["original", "stretched"]
-    words: NotRequired[dict[str, str]]
-
-
-class VideoExportParams(TypedDict):
+class SampleSound(TaggedInput, tag="sample"):
     id: str
     version: Literal["original", "stretched"]
-    # 卡拍版的画面：synced = 同映射变速（音画同步）；original = 原速画面（带原声，另存卡拍 WAV 与映射清单）
-    picture: NotRequired[Literal["synced", "original"]]
-    audio: NotRequired[bool]
-    words: NotRequired[dict[str, str]]
-    plan: NotRequired[RhythmPlan]
-    mora: NotRequired[bool]
-    longVowel: NotRequired[bool]
+    plan: RhythmPlan = "near_fast"
+    mora: bool = False
+    longVowel: bool = False
 
 
-class VideoRangeParams(TypedDict):
-    assetId: str
-    start: float
-    end: float
-    audio: NotRequired[bool]
-    words: NotRequired[dict[str, str]]
+class MusicSound(TaggedInput, tag="music"):
+    id: str
+    targetBpm: float | None = None
 
 
-class HitVideoParams(TypedDict):
+class HitSound(TaggedInput, tag="hit"):
     resultId: str
     rank: int
     index: int
-    version: NotRequired[Literal["original", "stretched"]]
+    version: Literal["original", "stretched"]
+
+
+class HitWav(HitSound, tag="hit"):
+    scope: Literal["fragment", "plan"] = "fragment"
+
+
+class RangeSound(TaggedInput, tag="range"):
+    assetId: str
+    start: float
+    end: float
+
+
+class RangeWav(RangeSound, tag="range"):
+    content: str | None = None
+
+
+class NamedWav(RangeSound, tag="named"):
+    content: str
+    track: str
+    localPrefix: str | None = None
+    processing: str = ""
+    directory: str | None = None
+
+
+class AudioRenderParams(TypedDict):
+    target: SampleSound | MusicSound | HitSound
+    sound: NotRequired[RhythmSound]
+
+
+class AudioExportParams(TypedDict):
+    target: SampleSound | MusicSound | HitWav | RangeWav | NamedWav
+    words: NotRequired[dict[str, str]]
+    dragOut: NotRequired[bool]
+
+
+class VideoExportParams(TypedDict):
+    target: SampleSound | HitSound | RangeSound
     picture: NotRequired[Literal["synced", "original"]]
     audio: NotRequired[bool]
     words: NotRequired[dict[str, str]]
@@ -3421,7 +3394,6 @@ class OriginalAsVocal(TypedDict):
     edit_id: str | None
     applied: int
     skipped: int
-
 
 
 # ---------------------------------------------------------------- 原始能力（layer = primitive，所有者 2026-10-30）

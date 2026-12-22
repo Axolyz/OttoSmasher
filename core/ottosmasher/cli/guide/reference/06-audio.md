@@ -9,7 +9,7 @@ When sound matters, try a short real clip with context. Verify that the host del
 
 ## Prepare and verify clips
 
-Use `exports.range` or `exports.wav` in asset-local seconds. Keep the asset ID, actual bounds and `mapping`. Follow `otto guide export` to convert file times to source seconds. Keep identities and both time ranges when pooling clips. Artificial joins cannot establish speaker transitions.
+Use `audio.export` in asset-local seconds. Keep the asset ID, actual bounds and `mapping`. Follow `otto guide export` to convert file times to source seconds. Keep identities and both time ranges when pooling clips. Artificial joins cannot establish speaker transitions.
 
 - For captions, check the track and coverage in `subtitleQuality.scan` and hear whole lines with neighbours. ASR may miss exclamations and energy may come from background voices. Use `subtitleQuality.listened` only for current evidence actually heard. See `otto guide prepare`.
 - For voice libraries follow `otto guide voicebanks` to resolve the range or render from `voiceLibrary.audition`. Feed the actual sound to the model. Compare the original, cut and target register. Distinguish measured duration and pitch from perceived timbre and seams.

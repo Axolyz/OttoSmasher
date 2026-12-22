@@ -195,6 +195,30 @@
    }
   },
   {
+   "name": "audio.export",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Publish one WAV with its mapping, selecting the sound by target.kind and destination by dragOut.",
+   "params": {
+    "$ref": "#/$defs/AudioExportParams"
+   },
+   "result": {
+    "$ref": "#/$defs/ExportedWav"
+   }
+  },
+  {
+   "name": "audio.render",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Render a sample, music tempo or evidence-based hit for audition.",
+   "params": {
+    "$ref": "#/$defs/AudioRenderParams"
+   },
+   "result": {
+    "$ref": "#/$defs/RhythmRendered"
+   }
+  },
+  {
    "name": "core.hello",
    "effect": "read",
    "layer": "library",
@@ -349,18 +373,6 @@
    }
   },
   {
-   "name": "exports.range",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Export an asset range as WAV named by the naming rule (+ fragment word).",
-   "params": {
-    "$ref": "#/$defs/ExportRangeParams"
-   },
-   "result": {
-    "$ref": "#/$defs/ExportedWav"
-   }
-  },
-  {
    "name": "exports.render",
    "effect": "write",
    "layer": "library",
@@ -385,54 +397,6 @@
     "items": {
      "type": "string"
     }
-   }
-  },
-  {
-   "name": "exports.stretched",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Export a whole sample as a stretched WAV at the global BPM (scheme computed on demand; manifest with the composed mapping).",
-   "params": {
-    "$ref": "#/$defs/StretchedExportParams"
-   },
-   "result": {
-    "$ref": "#/$defs/ExportedWav"
-   }
-  },
-  {
-   "name": "exports.video",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Export a whole sample as a video clip (original, or stretched with synced or original-speed picture); queued as a job, reuses identical exports.",
-   "params": {
-    "$ref": "#/$defs/VideoExportParams"
-   },
-   "result": {
-    "$ref": "#/$defs/VideoExportStarted"
-   }
-  },
-  {
-   "name": "exports.videoRange",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Export an asset range as a video clip (original speed; source picture).",
-   "params": {
-    "$ref": "#/$defs/VideoRangeParams"
-   },
-   "result": {
-    "$ref": "#/$defs/VideoExportStarted"
-   }
-  },
-  {
-   "name": "exports.wav",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Export an asset range as a WAV file (reuses an identical export).",
-   "params": {
-    "$ref": "#/$defs/ExportWavParams"
-   },
-   "result": {
-    "$ref": "#/$defs/ExportedWav"
    }
   },
   {
@@ -565,30 +529,6 @@
    }
   },
   {
-   "name": "hits.export",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Export a hit as WAV; wholePlan includes the full sentence or phrase for original and stretched speech.",
-   "params": {
-    "$ref": "#/$defs/HitExportParams"
-   },
-   "result": {
-    "$ref": "#/$defs/ExportedWav"
-   }
-  },
-  {
-   "name": "hits.render",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Render a hit for audition: stretched with the scheme its evidence chose (whole scope rendered, hit range cut out), or original with clicks.",
-   "params": {
-    "$ref": "#/$defs/HitRenderParams"
-   },
-   "result": {
-    "$ref": "#/$defs/RhythmRendered"
-   }
-  },
-  {
    "name": "hits.resolve",
    "effect": "read",
    "layer": "library",
@@ -598,18 +538,6 @@
    },
    "result": {
     "$ref": "#/$defs/HitInfo"
-   }
-  },
-  {
-   "name": "hits.video",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Export a hit as a video clip: original, or stretched by the scheme the hit's evidence chose (picture synced to the same mapping, or at original speed).",
-   "params": {
-    "$ref": "#/$defs/HitVideoParams"
-   },
-   "result": {
-    "$ref": "#/$defs/VideoExportStarted"
    }
   },
   {
@@ -853,18 +781,6 @@
    }
   },
   {
-   "name": "music.render",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Render a music audition at the target BPM, preserving pitch.",
-   "params": {
-    "$ref": "#/$defs/MusicRenderParams"
-   },
-   "result": {
-    "$ref": "#/$defs/RhythmRendered"
-   }
-  },
-  {
    "name": "oped.add",
    "effect": "write",
    "layer": "library",
@@ -1099,18 +1015,6 @@
    },
    "result": {
     "$ref": "#/$defs/Bpm"
-   }
-  },
-  {
-   "name": "rhythm.render",
-   "effect": "write",
-   "layer": "library",
-   "summary": "Render an audition (original or stretched; voice, voice+click or click only) into the rebuildable cache.",
-   "params": {
-    "$ref": "#/$defs/RhythmRenderParams"
-   },
-   "result": {
-    "$ref": "#/$defs/RhythmRendered"
    }
   },
   {
@@ -2519,6 +2423,18 @@
    },
    "result": {
     "type": "null"
+   }
+  },
+  {
+   "name": "video.export",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Publish a sample, hit or asset range as video with synced or original-speed picture.",
+   "params": {
+    "$ref": "#/$defs/VideoExportParams"
+   },
+   "result": {
+    "$ref": "#/$defs/VideoExportStarted"
    }
   },
   {
@@ -6071,6 +5987,53 @@
     "filesLeft"
    ]
   },
+  "AudioExportParams": {
+   "title": "AudioExportParams",
+   "type": "object",
+   "properties": {
+    "dragOut": {
+     "type": "boolean"
+    },
+    "target": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/SampleSound"
+      },
+      {
+       "$ref": "#/$defs/MusicSound"
+      },
+      {
+       "$ref": "#/$defs/HitWav"
+      },
+      {
+       "$ref": "#/$defs/RangeWav"
+      },
+      {
+       "$ref": "#/$defs/NamedWav"
+      }
+     ],
+     "discriminator": {
+      "propertyName": "kind",
+      "mapping": {
+       "sample": "#/$defs/SampleSound",
+       "music": "#/$defs/MusicSound",
+       "hit": "#/$defs/HitWav",
+       "range": "#/$defs/RangeWav",
+       "named": "#/$defs/NamedWav"
+      }
+     }
+    },
+    "words": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "target"
+   ]
+  },
   "AudioRef": {
    "title": "AudioRef",
    "description": "一段声音：库里的音轨（``assetId``，时间 = 资产秒）或任意音频 / 视频文件（``path``，时间 = 文件秒；``stream`` = 第几条音频流，缺省 0）。\n    ``start`` / ``end`` 缺省 = 整条。两者给且只给一个。",
@@ -6093,6 +6056,43 @@
     }
    },
    "required": []
+  },
+  "AudioRenderParams": {
+   "title": "AudioRenderParams",
+   "type": "object",
+   "properties": {
+    "sound": {
+     "enum": [
+      "click",
+      "voice",
+      "voice+click"
+     ]
+    },
+    "target": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/SampleSound"
+      },
+      {
+       "$ref": "#/$defs/MusicSound"
+      },
+      {
+       "$ref": "#/$defs/HitSound"
+      }
+     ],
+     "discriminator": {
+      "propertyName": "kind",
+      "mapping": {
+       "sample": "#/$defs/SampleSound",
+       "music": "#/$defs/MusicSound",
+       "hit": "#/$defs/HitSound"
+      }
+     }
+    }
+   },
+   "required": [
+    "target"
+   ]
   },
   "BatchEditFields": {
    "title": "BatchEditFields",
@@ -7153,39 +7153,6 @@
     "code"
    ]
   },
-  "ExportRangeParams": {
-   "title": "ExportRangeParams",
-   "description": "时间：资产局部秒。words：导出文件名的固定词（音轨名、flatten、fragment「 · 片段」、local「局部」），随界面语言。",
-   "type": "object",
-   "properties": {
-    "assetId": {
-     "type": "string"
-    },
-    "content": {
-     "type": "string"
-    },
-    "dragOut": {
-     "type": "boolean"
-    },
-    "end": {
-     "type": "number"
-    },
-    "start": {
-     "type": "number"
-    },
-    "words": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
-    }
-   },
-   "required": [
-    "assetId",
-    "end",
-    "start"
-   ]
-  },
   "ExportSamplesParams": {
    "title": "ExportSamplesParams",
    "type": "object",
@@ -7261,60 +7228,6 @@
    },
    "required": [
     "ids"
-   ]
-  },
-  "ExportWavParams": {
-   "title": "ExportWavParams",
-   "type": "object",
-   "properties": {
-    "assetId": {
-     "type": "string"
-    },
-    "content": {
-     "type": "string"
-    },
-    "directory": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "dragOut": {
-     "type": "boolean"
-    },
-    "end": {
-     "type": "number"
-    },
-    "localPrefix": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "processing": {
-     "type": "string"
-    },
-    "start": {
-     "type": "number"
-    },
-    "track": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "assetId",
-    "content",
-    "end",
-    "start",
-    "track"
    ]
   },
   "ExportedWav": {
@@ -8323,45 +8236,6 @@
     "text"
    ]
   },
-  "HitExportParams": {
-   "title": "HitExportParams",
-   "type": "object",
-   "properties": {
-    "dragOut": {
-     "type": "boolean"
-    },
-    "index": {
-     "type": "integer"
-    },
-    "rank": {
-     "type": "integer"
-    },
-    "resultId": {
-     "type": "string"
-    },
-    "version": {
-     "enum": [
-      "original",
-      "stretched"
-     ]
-    },
-    "wholePlan": {
-     "type": "boolean"
-    },
-    "words": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
-    }
-   },
-   "required": [
-    "index",
-    "rank",
-    "resultId",
-    "version"
-   ]
-  },
   "HitHandoffRefParams": {
    "title": "HitHandoffRefParams",
    "type": "object",
@@ -8498,25 +8372,23 @@
     "resultId"
    ]
   },
-  "HitRenderParams": {
-   "title": "HitRenderParams",
+  "HitSound": {
+   "title": "HitSound",
    "type": "object",
    "properties": {
-    "index": {
-     "type": "integer"
-    },
-    "rank": {
-     "type": "integer"
+    "kind": {
+     "enum": [
+      "hit"
+     ]
     },
     "resultId": {
      "type": "string"
     },
-    "sound": {
-     "enum": [
-      "click",
-      "voice",
-      "voice+click"
-     ]
+    "rank": {
+     "type": "integer"
+    },
+    "index": {
+     "type": "integer"
     },
     "version": {
      "enum": [
@@ -8526,34 +8398,31 @@
     }
    },
    "required": [
-    "index",
-    "rank",
+    "kind",
     "resultId",
-    "sound",
+    "rank",
+    "index",
     "version"
-   ]
+   ],
+   "additionalProperties": false
   },
-  "HitVideoParams": {
-   "title": "HitVideoParams",
+  "HitWav": {
+   "title": "HitWav",
    "type": "object",
    "properties": {
-    "audio": {
-     "type": "boolean"
-    },
-    "index": {
-     "type": "integer"
-    },
-    "picture": {
+    "kind": {
      "enum": [
-      "original",
-      "synced"
+      "hit"
      ]
+    },
+    "resultId": {
+     "type": "string"
     },
     "rank": {
      "type": "integer"
     },
-    "resultId": {
-     "type": "string"
+    "index": {
+     "type": "integer"
     },
     "version": {
      "enum": [
@@ -8561,18 +8430,22 @@
       "stretched"
      ]
     },
-    "words": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
+    "scope": {
+     "enum": [
+      "fragment",
+      "plan"
+     ],
+     "default": "fragment"
     }
    },
    "required": [
-    "index",
+    "kind",
+    "resultId",
     "rank",
-    "resultId"
-   ]
+    "index",
+    "version"
+   ],
+   "additionalProperties": false
   },
   "IdParams": {
    "title": "IdParams",
@@ -9858,20 +9731,96 @@
     "support_dir"
    ]
   },
-  "MusicRenderParams": {
-   "title": "MusicRenderParams",
+  "MusicSound": {
+   "title": "MusicSound",
    "type": "object",
    "properties": {
+    "kind": {
+     "enum": [
+      "music"
+     ]
+    },
     "id": {
      "type": "string"
     },
     "targetBpm": {
-     "type": "number"
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     }
    },
    "required": [
+    "kind",
     "id"
-   ]
+   ],
+   "additionalProperties": false
+  },
+  "NamedWav": {
+   "title": "NamedWav",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "named"
+     ]
+    },
+    "assetId": {
+     "type": "string"
+    },
+    "start": {
+     "type": "number"
+    },
+    "end": {
+     "type": "number"
+    },
+    "content": {
+     "type": "string"
+    },
+    "track": {
+     "type": "string"
+    },
+    "localPrefix": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "processing": {
+     "type": "string",
+     "default": ""
+    },
+    "directory": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "kind",
+    "assetId",
+    "start",
+    "end",
+    "content",
+    "track"
+   ],
+   "additionalProperties": false
   },
   "NoParams": {
    "title": "NoParams",
@@ -11448,6 +11397,33 @@
    },
    "required": []
   },
+  "RangeSound": {
+   "title": "RangeSound",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "range"
+     ]
+    },
+    "assetId": {
+     "type": "string"
+    },
+    "start": {
+     "type": "number"
+    },
+    "end": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "kind",
+    "assetId",
+    "start",
+    "end"
+   ],
+   "additionalProperties": false
+  },
   "RangeTagRow": {
    "title": "RangeTagRow",
    "type": "object",
@@ -11515,6 +11491,44 @@
     "tags",
     "version"
    ]
+  },
+  "RangeWav": {
+   "title": "RangeWav",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "range"
+     ]
+    },
+    "assetId": {
+     "type": "string"
+    },
+    "start": {
+     "type": "number"
+    },
+    "end": {
+     "type": "number"
+    },
+    "content": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "kind",
+    "assetId",
+    "start",
+    "end"
+   ],
+   "additionalProperties": false
   },
   "ReaperHandoff": {
    "title": "ReaperHandoff",
@@ -12714,67 +12728,6 @@
     "kind",
     "src",
     "tgt"
-   ]
-  },
-  "RhythmRenderParams": {
-   "title": "RhythmRenderParams",
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "longVowel": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "mora": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "plan": {
-     "anyOf": [
-      {
-       "enum": [
-        "double",
-        "near_fast",
-        "near_slow"
-       ]
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "sound": {
-     "enum": [
-      "click",
-      "voice",
-      "voice+click"
-     ]
-    },
-    "version": {
-     "enum": [
-      "original",
-      "stretched"
-     ]
-    }
-   },
-   "required": [
-    "id",
-    "sound",
-    "version"
    ]
   },
   "RhythmRendered": {
@@ -14250,6 +14203,48 @@
     "version",
     "work"
    ]
+  },
+  "SampleSound": {
+   "title": "SampleSound",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "sample"
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "version": {
+     "enum": [
+      "original",
+      "stretched"
+     ]
+    },
+    "plan": {
+     "enum": [
+      "double",
+      "near_fast",
+      "near_slow"
+     ],
+     "default": "near_fast"
+    },
+    "mora": {
+     "type": "boolean",
+     "default": false
+    },
+    "longVowel": {
+     "type": "boolean",
+     "default": false
+    }
+   },
+   "required": [
+    "kind",
+    "id",
+    "version"
+   ],
+   "additionalProperties": false
   },
   "SampleSuggestion": {
    "title": "SampleSuggestion",
@@ -17908,62 +17903,6 @@
     "skipped"
    ]
   },
-  "StretchedExportParams": {
-   "title": "StretchedExportParams",
-   "description": "卡拍 WAV（只能完整采样，12 §12.1）。mora / longVowel：舞台上的临时纯 mora（不保存）。",
-   "type": "object",
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "longVowel": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "mora": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "plan": {
-     "anyOf": [
-      {
-       "enum": [
-        "double",
-        "near_fast",
-        "near_slow"
-       ]
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "targetBpm": {
-     "type": "number"
-    },
-    "words": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
-    }
-   },
-   "required": [
-    "id"
-   ]
-  },
   "StudioEnv": {
    "title": "StudioEnv",
    "type": "object",
@@ -20816,33 +20755,32 @@
     "audio": {
      "type": "boolean"
     },
-    "id": {
-     "type": "string"
-    },
-    "longVowel": {
-     "type": "boolean"
-    },
-    "mora": {
-     "type": "boolean"
-    },
     "picture": {
      "enum": [
       "original",
       "synced"
      ]
     },
-    "plan": {
-     "enum": [
-      "double",
-      "near_fast",
-      "near_slow"
-     ]
-    },
-    "version": {
-     "enum": [
-      "original",
-      "stretched"
-     ]
+    "target": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/SampleSound"
+      },
+      {
+       "$ref": "#/$defs/HitSound"
+      },
+      {
+       "$ref": "#/$defs/RangeSound"
+      }
+     ],
+     "discriminator": {
+      "propertyName": "kind",
+      "mapping": {
+       "sample": "#/$defs/SampleSound",
+       "hit": "#/$defs/HitSound",
+       "range": "#/$defs/RangeSound"
+      }
+     }
     },
     "words": {
      "type": "object",
@@ -20852,8 +20790,7 @@
     }
    },
    "required": [
-    "id",
-    "version"
+    "target"
    ]
   },
   "VideoExportStarted": {
@@ -20892,35 +20829,6 @@
     "job",
     "path",
     "reused"
-   ]
-  },
-  "VideoRangeParams": {
-   "title": "VideoRangeParams",
-   "type": "object",
-   "properties": {
-    "assetId": {
-     "type": "string"
-    },
-    "audio": {
-     "type": "boolean"
-    },
-    "end": {
-     "type": "number"
-    },
-    "start": {
-     "type": "number"
-    },
-    "words": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
-    }
-   },
-   "required": [
-    "assetId",
-    "end",
-    "start"
    ]
   },
   "VisualBindParams": {

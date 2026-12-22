@@ -47,10 +47,10 @@ coverage (0.8), `ignoreOctave`, `elastic` duration range, and more. Results are 
 otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 ```
 Each row has `sampleId` (or `assetId` in source mode), `state` (ok / deleted / changed / stale) and `hits[]` with ranges.
-A hit can be rendered or exported: `hits.export`, `hits.video`, `hits.render` (with its evidence's stretch scheme), and saved as
+A hit can be rendered or exported: `audio.export`, `video.export`, `audio.render` (with its evidence's stretch scheme), and saved as
 a sample with `samples.create` (`via: "hit"`). Close a result you no longer need: `results.close`.
 
-A speech hit’s original or stretched WAV handoff can use `wholePlan: true` to include the complete sentence or phrase used by the chosen scheme.
+A speech hit’s original or stretched WAV handoff can use `scope: "plan"` to include the complete sentence or phrase used by the chosen scheme.
 
 ## Pronunciation search
 
@@ -64,6 +64,6 @@ Uppercase `V` matches one vowel (`a i u e o`), and `C` matches one consonant. Bo
 
 For a fixed library tab, set `saveResult: true` without `roleId`. Pass the completed job’s `result.resultId` to `results.page`. Each hit includes phones and cuts in `pronunciation`. Use `hits.resolve` to validate the full match. By default no tab is added.
 
-Page `search.pronunciationResults` by `jobId`, zero-based `offset` (default 0) and `limit` (1–100, default 20). `count` counts rows, one per sample ordered by best hit, or one per distinct occurrence with `roleId`. Inspect each row's `hits`, `sounds`, `issues` and `cuts`. Validate a cut with `search.pronunciationClip` using `jobId`, `hitId` and zero-based `cut`. Pass the returned `assetId`, `start` and `end` to `exports.range` in asset-local seconds.
+Page `search.pronunciationResults` by `jobId`, zero-based `offset` (default 0) and `limit` (1–100, default 20). `count` counts rows, one per sample ordered by best hit, or one per distinct occurrence with `roleId`. Inspect each row's `hits`, `sounds`, `issues` and `cuts`. Validate a cut with `search.pronunciationClip` using `jobId`, `hitId` and zero-based `cut`. Pass the returned `assetId`, `start` and `end` to `audio.export` in asset-local seconds.
 
 For a vowel or N in `sounds`, `voicedRun` uses the same asset clock as the phone. Length in ms is `1000 × (voicedRun.end - voicedRun.start)`, onset offset in ms is `1000 × (voicedRun.start - sound.start)`. Null means unmeasured. Consonants omit the field. `effectiveMs` is a separate duration. `midi` is a note number and `spread` is in cents.

@@ -236,7 +236,7 @@ def follow(client, method: str, result: Any, timeout: float | None, pretty: bool
         return result, True
     final = wait_job(client, job, timeout, pretty, progress)
     ok = final["status"] == "succeeded"
-    if ok and method in ("exports.video", "hits.video", "exports.videoRange"):
+    if ok and method == "video.export":
         # 视频片段：成品路径在任务结果里（登记后才写入任务状态）；旧任务没有时再等完成事件，最多 10 秒
         res = final.get("result") or {}
         done = {"jobId": job["id"], **res} if res.get("path") else client.video_done.get(job["id"])

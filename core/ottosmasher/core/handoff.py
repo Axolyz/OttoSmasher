@@ -33,22 +33,16 @@ from . import settings as settings_mod
 from .clock import new_id, now_iso
 from .edits import dumps
 from .errors import CoreError
-from .exports import ExportService, export_samples, processing_label, track_label
-
-
-def bpm_text(bpm: float) -> str:
-    """文件名里的 BPM：整数就写整数，否则最多两位小数（原速卡拍时是求出的 BPM）。"""
-    r = round(bpm, 2)
-    return str(int(r)) if abs(r - round(r)) < 1e-9 else f"{r:.2f}".rstrip("0").rstrip(".")
+from .exports import ExportService, bpm_text, processing_label, track_label
 
 
 class HandoffService:
-    def __init__(self, conn: sqlite3.Connection, ws: Workspace, exports: ExportService, rhythm: Any) -> None:
+    def __init__(self, conn: sqlite3.Connection, ws: Workspace, exports: ExportService, rhythm: Any, hits: Any) -> None:
         self.conn = conn
         self.ws = ws
         self.exports = exports
         self.rhythm = rhythm
-        self.hits: Any = None  # HitService（检索命中的交接，09 §9.7）
+        self.hits = hits  # HitService（检索命中的交接，09 §9.7）
 
     def _sample(self, sample_id: str) -> sqlite3.Row:
         r = self.conn.execute(
@@ -59,13 +53,19 @@ class HandoffService:
             raise CoreError("sample-not-found", id=sample_id)
         return r
 
-    def _scheme(self, sample_id: str, plan: str, mora: bool, long_vowel: bool) -> tuple[Any, Any, list[int]]:
+    def _scheme(self, sample_id: str, plan: str, mora: bool, long_vowel: bool):
         if self._sample(sample_id)["nature"] == "music":
             raise CoreError("music-wav-handoff")
-        an = self.rhythm.analysis(sample_id)
-        self.rhythm._require_speech(an)
-        cells = self.rhythm.cells_for(an, mora, long_vowel)
-        return an, self.rhythm.schemes(an, cells, self.rhythm.bpm())[plan], cells
+        return self.rhythm.sound_plan(sample_id, plan, mora, long_vowel)
+
+    def export_original(self, sample_id, words, exports):
+        row = self._sample(sample_id)
+        asset = assets_mod.get(self.conn, row["asset_id"])
+        return exports.export_wav(row["asset_id"], row["start"], row["end"], content=row["name"],
+                                  track=track_label(asset, words), processing=processing_label(asset, words))
+
+    def export_tempo(self, sample_id, words, bpm, exports):
+        return self._export_music(self._sample(sample_id), words, bpm if bpm is not None else self.rhythm.bpm(), exports)
 
     # ------------------------------------------------------------ 卡拍 WAV
 
@@ -112,7 +112,7 @@ class HandoffService:
         return {"key": key, "duration": frames / sr, "version": "stretched", "sound": "voice", "plan": None,
                 "bpm": target, "density": None, "speed": target / source, "originalSpeed": source == target}
 
-    def _export_music(self, row: sqlite3.Row, words: dict[str, str], target_bpm: float | None) -> dict[str, Any]:
+    def _export_music(self, row: sqlite3.Row, words: dict[str, str], target_bpm: float | None, exports: ExportService) -> dict[str, Any]:
         source, target = self._music_tempos(row, target_bpm)
         asset = assets_mod.get(self.conn, row["asset_id"])
         start, end = row["start"], row["end"]
@@ -124,7 +124,7 @@ class HandoffService:
         # Retain any original asset mapping breakpoints inside the selected window.
         mapping = asset_mapping.compose(inner).to_list()
         processing = f"{words.get('tempo', 'tempo')}-{bpm_text(target)}BPM"
-        return self.exports.export_generated(
+        return (exports or self.exports).export_generated(
             asset["id"], start, end, version=["music", _key], make=lambda _ref, _a, _b: wavfile.load_wav24(rendered),
             content=row["name"], track=track_label(asset, words), processing=processing,
             manifest=lambda path, key: {"kind": "music-tempo-wav", "file": path, "key": key, "sample": row["id"],
@@ -133,11 +133,12 @@ class HandoffService:
         )
 
     def export_stretched(self, sample_id: str, words: dict[str, str], plan: str = "near_fast", mora: bool = False, long_vowel: bool = False,
-                         *, target_bpm: float | None = None) -> dict[str, Any]:
+                         *, target_bpm: float | None = None, exports: ExportService | None = None) -> dict[str, Any]:
         row = self._sample(sample_id)
         if row["nature"] == "music":
-            return self._export_music(row, words, target_bpm if target_bpm is not None else self.rhythm.bpm())
-        an, s, cells = self._scheme(sample_id, plan, mora, long_vowel)
+            return self._export_music(row, words, target_bpm if target_bpm is not None else self.rhythm.bpm(), exports or self.exports)
+        resolved = self._scheme(sample_id, plan, mora, long_vowel)
+        an, s, cells = resolved.analysis, resolved.scheme, list(resolved.cells)
         asset = assets_mod.get(self.conn, row["asset_id"])
         stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM"
         processing = "_".join(x for x in (processing_label(asset, words), stretch) if x)
@@ -145,11 +146,10 @@ class HandoffService:
 
         def make(ref: Any, a: int, b: int) -> tuple[np.ndarray, int]:
             # 刚试听过卡拍就直接用那次渲染（拖出时不用再等）
-            _an, _s, _cells, pcm, sr = self.rhythm.stretched_pcm(sample_id, plan, mora, long_vowel)
-            return pcm, sr
+            return self.rhythm.plan_pcm(resolved)
 
         def manifest(path: str, key: str) -> dict[str, Any]:
-            inner = Mapping.of([[0.0, float(row["start"])]] + [[t / m.sr, float(row["start"]) + src / m.sr] for src, t in m.knots[1:]])
+            inner = resolved.inner()
             composed = Mapping.of(asset["mapping"]).compose(inner)
             return {
                 "kind": "stretched-wav", "file": path, "key": key, "sample": sample_id, "asset": row["asset_id"], "range": [row["start"], row["end"]],
@@ -160,21 +160,21 @@ class HandoffService:
                 "createdAt": now_iso(),
             }
 
-        return self.exports.export_generated(
+        return (exports or self.exports).export_generated(
             row["asset_id"], float(row["start"]), float(row["end"]),
-            version=["stretched", an.identity, plan, s.density, s.bpm, cells, render_mod.RENDER_VERSION],
+            version=["stretched", *resolved.identity()],
             make=make, content=row["name"], track=track_label(asset, words), processing=processing, manifest=manifest,
         )
 
     def export_samples(self, ids: list[str], words: dict[str, str], versions: dict[str, str] | None = None,
-                       plan: str = "near_fast", mora: bool = False, long_vowel: bool = False, *, target_bpm: float | None = None) -> list[str]:
+                       plan: str = "near_fast", mora: bool = False, long_vowel: bool = False, *, target_bpm: float | None = None, exports: ExportService | None = None) -> list[str]:
         """拖出与交接：每个采样按给定版本（原声 / 卡拍），没给 = 原声。卡拍按给定方案。"""
         out = []
         for sid in dict.fromkeys(ids):
             if (versions or {}).get(sid) == "stretched":
-                out.append(self.export_stretched(sid, words, plan, mora, long_vowel, target_bpm=target_bpm)["path"])
+                out.append(self.export_stretched(sid, words, plan, mora, long_vowel, target_bpm=target_bpm, exports=exports)["path"])
                 continue
-            out += export_samples(self.exports, [sid], words)
+            out.append(self.export_original(sid, words, exports or self.exports)["path"])
         return out
 
     # ------------------------------------------------------------ REAPER
@@ -212,7 +212,8 @@ class HandoffService:
             row = self._sample(sid)
             asset = assets_mod.get(self.conn, row["asset_id"])
             label = "_".join(x for x in (track_label(asset, words), processing_label(asset, words)) if x)
-            an, s, cells = self._scheme(sid, plan, mora, long_vowel)
+            resolved = self._scheme(sid, plan, mora, long_vowel)
+            an, s, cells = resolved.analysis, resolved.scheme, list(resolved.cells)
             pcm, sr, media = self.rhythm._audio(row["asset_id"], float(row["start"]), float(row["end"]))
             path = self._reaper_file(row, pcm, sr, media, label)
             m = s.map
@@ -235,6 +236,43 @@ class HandoffService:
         items = [reaper.Item(p, it.snap, it.length, it.beat, it.name, it.markers, it.path) for p, it in zip(pos, items)]
         return items, meta
 
+    def reaper_items(self, refs: list[dict[str, Any]], words: dict[str, str], kind: str) -> tuple[list[reaper.Item], list[dict[str, Any]]]:
+        snap_mode = settings_mod.values(self.conn)["export.reaper_snap"]
+        items, meta = [], []
+        for ref in refs:
+            r = self.hits.resolve(ref["resultId"], int(ref["rank"]), int(ref["index"]))
+            asset = assets_mod.get(self.conn, r["assetId"])
+            label = "_".join(x for x in (track_label(asset, words), processing_label(asset, words)) if x)
+            row = {"name": (r["name"] or "") + words.get("fragment", "")}
+            plan = self.hits.sound_plan(r, bool(ref.get("wholePlan")))
+            an, s, name = plan.analysis, plan.scheme, plan.name
+            if ref.get("wholePlan"):
+                r.update(start=plan.window[0], end=plan.window[1])
+                if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
+                    row["name"] = r["name"] or ""
+            pcm, sr, media = self.rhythm._audio(r["assetId"], r["start"], r["end"])
+            path = self._reaper_file(row, pcm, sr, media, label)
+            a, b = plan.cut
+            off = int(round((r["start"] - plan.window[0]) * sr))
+            pairs = [(f - a, int(round((c.src - plan.window[0]) * sr)) - off) for c, f in zip(s.map.cps, s.map.onsets) if c.kind == "onset" and a <= f < b]
+            if kind == "original":
+                onsets = [src for _t, src in pairs]
+                markers = reaper.onset_markers(onsets, len(pcm), sr)
+                length = len(pcm) / sr
+            else:
+                tp = {int(round(t)) - a: int(round(src)) - off for src, t in plan.knots()}
+                tp.update(pairs)
+                markers = [(t / sr, max(0, min(len(pcm), tp[t])) / sr) for t in sorted(tp)]
+                length = (b - a) / sr
+                onsets = [t for t, _src in pairs]
+            first_onset = (min(onsets) / sr) if onsets else 0.0
+            items.append(reaper.Item(0.0, first_onset if snap_mode == "onset" else 0.0, length, 60.0 / s.bpm, row["name"], markers, str(path)))
+            meta.append({"hit": ref, "sample": r["sampleId"], "file": str(path), "kind": kind, "plan": name, "density": s.density, "bpm": s.bpm,
+                         "speed": s.speed, "range": [r["start"], r["end"]], "analysis": an.run, "markers": len(markers)})
+        pos = reaper.lay_out([it.length for it in items], [it.beat for it in items])
+        return [reaper.Item(p, it.snap, it.length, it.beat, it.name, it.markers, it.path) for p, it in zip(pos, items)], meta
+
+
     def _write_manifest(self, meta: list[dict[str, Any]], kind: str) -> Path:
         d = self._reaper_dir()
         d.mkdir(parents=True, exist_ok=True)
@@ -251,7 +289,7 @@ class HandoffService:
         if not ids and not hits:
             raise CoreError("reaper-empty")
         kind = self._kind(kind)
-        items, meta = self.hits.reaper_items(hits, words, kind) if hits else self._items(ids, words, plan, mora, long_vowel, kind)
+        items, meta = self.reaper_items(hits, words, kind) if hits else self._items(ids, words, plan, mora, long_vowel, kind)
         text = reaper.clipboard(items)
         manifest = self._write_manifest(meta, "clipboard")
         return {"clipboard": text, "files": [m["file"] for m in meta], "manifest": str(manifest), "count": len(items)}
@@ -262,7 +300,7 @@ class HandoffService:
         if not ids and not hits:
             raise CoreError("reaper-empty")
         kind = self._kind(kind)
-        items, meta = self.hits.reaper_items(hits, words, kind) if hits else self._items(ids, words, plan, mora, long_vowel, kind)
+        items, meta = self.reaper_items(hits, words, kind) if hits else self._items(ids, words, plan, mora, long_vowel, kind)
         d = self._reaper_dir()
         base = fname.truncate_utf8(fname.portable(items[0].name), 100).strip(" .") or "item"
         p = d / f"{base}__{new_id()[:8]}.RTrackTemplate"

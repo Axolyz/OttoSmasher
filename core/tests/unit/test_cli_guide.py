@@ -229,7 +229,7 @@ def test_speaker_embed_script(tmp_path):
     spec = importlib.util.spec_from_file_location("speaker_embed", script)
     se = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(se)  # 模型与 torch 只在 main 里导入
-    # exports.wav 的 mapping（文件秒 → 原片秒）反过来用：原片秒 → 文件秒
+    # audio.export 的 mapping（文件秒 → 原片秒）反过来用：原片秒 → 文件秒
     f = se.source_to_file([[0.0, 100.0], [10.0, 110.0], [20.0, 130.0]])
     assert f(105.0) == 5.0 and f(120.0) == 15.0 and f(130.0) == 20.0
     with pytest.raises(SystemExit):

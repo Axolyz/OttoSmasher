@@ -46,7 +46,7 @@ test("真实素材 YY2-07：登记、波形、范围截停、导出", async () =
   const assets = await page.evaluate(async (s) => window.otto.core.request<Array<{ id: string }>>("assets.listForSource", { sourceId: s }), res.sourceId);
   const aid = (assets as { r: Array<{ id: string }> }).r[1]!.id;
   const out = await page.evaluate(
-    async (id) => window.otto.core.request<{ path: string }>("exports.wav", { assetId: id, start: 83.5, end: 84.123, content: "real", track: "原混音" }),
+    async (id) => window.otto.core.request<{ path: string }>("audio.export", { target: { kind: "named", assetId: id, start: 83.5, end: 84.123, content: "real", track: "原混音" } }),
     aid,
   );
   const path = (out as { r: { path: string } }).r.path;

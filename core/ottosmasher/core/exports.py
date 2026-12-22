@@ -259,6 +259,12 @@ class ExportService:
                 tmp.unlink(missing_ok=True)
 
 
+def bpm_text(bpm: float) -> str:
+    """文件名里的 BPM：整数就写整数，否则最多两位小数（原速卡拍时是求出的 BPM）。"""
+    r = round(bpm, 2)
+    return str(int(r)) if abs(r - round(r)) < 1e-9 else f"{r:.2f}".rstrip("0").rstrip(".")
+
+
 def track_label(asset: dict[str, Any], words: dict[str, str]) -> str:
     """导出文件名的“音轨”段（规格 12 §12.1）：按角色写 原混音 / 人声 / 音效，加工成品写 拉平 / 回导，
     其他声部写声部原名（大小写原样）。固定词由调用方按界面语言给出。"""

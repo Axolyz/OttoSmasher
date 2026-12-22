@@ -1,3 +1,4 @@
+import { exportSound } from "../state/sound";
 import { usePageChanges, usePageRead } from "../api/pageRead";
 import { openSample } from "../state/navigation";
 import { segmentsChanged, timelineChanged } from "../api/changes";
@@ -440,7 +441,7 @@ export function StageSpeech(props: {
   const exportRange = async () => {
     setExporting(true);
     try {
-      const r = await call("exports.range", { assetId: smp.asset_id, start: range.a, end: range.b, words: exportWords() });
+      const r = await exportSound({ kind: "range", assetId: smp.asset_id, start: range.a, end: range.b });
       const name = r.path.split(/[\\/]/).pop() ?? r.path;
       useApp.getState().setLastExport([r.path]);
       toast({

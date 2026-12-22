@@ -6,7 +6,7 @@ Give each candidate a stable ID and retain its original cut, eligible parts, sou
 
 Follow existing naming conventions. Otherwise, a library name can retain the original sound and line, such as `aa (original line)`, with role tags linking musical parts; an exported file could be `C01_aa_C5.wav`. A short name that distinguishes the candidate is sufficient. Use `pitched` for tonal single sounds and `unpitched` for non-tonal ones. Record drum roles and sampler mappings separately so a transient is not mistaken for a melodic root.
 
-Keep the mapping returned by `exports.wav` and use the corresponding file's mapping for time conversion. Short context clips help users identify the selected sound. Include the sample ID when one exists, so it can be found in the library.
+Keep the mapping returned by `audio.export` and use the corresponding file's mapping for time conversion. Short context clips help users identify the selected sound. Include the sample ID when one exists, so it can be found in the library.
 
 ## Render matching auditions
 

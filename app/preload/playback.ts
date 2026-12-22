@@ -430,7 +430,7 @@ export class Playback {
     }
   }
 
-  /** 试听渲染结果（卡拍、咔哒声；Core 的 rhythm.render 生成，按键解析，不接受路径）：从头播到尾；时钟报文件秒。 */
+  /** 试听渲染结果（卡拍、咔哒声；Core 的 audio.render 生成，按键解析，不接受路径）：从头播到尾；时钟报文件秒。 */
   async auditionRender(key: string, loop = false, onBegin?: (gen: number) => void): Promise<number> {
     const e = this.auditionEngine();
     const gen = e.begin();

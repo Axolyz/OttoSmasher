@@ -313,11 +313,8 @@ class Core:
           lambda p: self.samples.delete(list(p["ids"])), danger=True)
         r("exports.samples", "write", T.ExportSamplesParams, list[str],
           "Export samples as WAV files (original, or stretched per sample); returns file paths.",
-          lambda p: (self.drag_handoff if p.get("dragOut") else self.handoff).export_samples(list(p["ids"]), dict(p.get("words", {})), dict(p.get("versions") or {}),
-                                                p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")), target_bpm=p.get("targetBpm")))
-        r("exports.stretched", "write", T.StretchedExportParams, T.ExportedWav,
-          "Export a whole sample as a stretched WAV at the global BPM (scheme computed on demand; manifest with the composed mapping).",
-          lambda p: self.handoff.export_stretched(p["id"], dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")), target_bpm=p.get("targetBpm")))
+          lambda p: self.handoff.export_samples(list(p["ids"]), dict(p.get("words", {})), dict(p.get("versions") or {}),
+                                                p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")), target_bpm=p.get("targetBpm"), exports=self._destination(p)))
         r("reaper.handoff", "write", T.ReaperParams, T.ReaperHandoff,
           "Copy the original WAVs to the REAPER folder and build the REAPERMedia clipboard text: kind=original puts 1x stretch markers on the onsets, kind=fitted beat-fits with stretch markers.",
           lambda p: self.handoff.reaper_handoff(list(p["ids"]), dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")),
@@ -325,13 +322,8 @@ class Core:
         r("reaper.template", "write", T.ReaperParams, T.ReaperTemplate, "Write the same items as an .RTrackTemplate file; dropping it into REAPER gives items with stretch markers.",
           lambda p: self.handoff.reaper_template(list(p["ids"]), dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")),
                                                  p.get("kind"), hits=p.get("hits")))
-        r("exports.wav", "write", T.ExportWavParams, T.ExportedWav, "Export an asset range as a WAV file (reuses an identical export).",
-          lambda p: (self.drag_exports if p.get("dragOut") else self.exports).export_wav(
-              p["assetId"], float(p["start"]), float(p["end"]), content=p["content"], track=p["track"],
-              local_prefix=p.get("localPrefix"), processing=p.get("processing", ""), directory=p.get("directory"),
-          ))
-        r("exports.range", "write", T.ExportRangeParams, T.ExportedWav, "Export an asset range as WAV named by the naming rule (+ fragment word).",
-          lambda p: export_range(self.drag_exports if p.get("dragOut") else self.exports, self.samples.suggest, p["assetId"], float(p["start"]), float(p["end"]), dict(p.get("words", {})), p.get("content")))
+        r("audio.export", "write", T.AudioExportParams, T.ExportedWav,
+          "Publish one WAV with its mapping, selecting the sound by target.kind and destination by dragOut.", self._export_audio)
         r("tags.promoteBatch", "read", T.PromoteParams, T.PromoteInfo, "Edit batch that promotes local tags to a segment tag (apply with edits.apply).",
           lambda p: text_layer_mod.promote_batch(self.conn, p["sampleId"], list(p["tags"]), role=p.get("role"), start=p.get("start"), end=p.get("end")))
         # ---- 字幕导入、文本层、音效提示、区段标签、OP/ED（所有者 2026-10-09）
@@ -570,19 +562,8 @@ class Core:
           lambda p: self.search.status(p["searchId"]))
         r("hits.resolve", "read", T.HitRefParams, T.HitInfo, "Check that a hit is still valid and return its range and evidence scheme.",
           lambda p: self.hits.wire(p["resultId"], int(p["rank"]), int(p["index"])))
-        r("hits.render", "write", T.HitRenderParams, T.RhythmRendered,
-          "Render a hit for audition: stretched with the scheme its evidence chose (whole scope rendered, hit range cut out), or original with clicks.",
-          lambda p: self.hits.render(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], p["sound"]))
-        r("hits.export", "write", T.HitExportParams, T.ExportedWav, "Export a hit as WAV; wholePlan includes the full sentence or phrase for original and stretched speech.",
-          lambda p: (self.drag_hits if p.get("dragOut") else self.hits).export(p["resultId"], int(p["rank"]), int(p["index"]), p["version"], dict(p.get("words", {})), whole_plan=bool(p.get("wholePlan"))))
-        r("exports.video", "write", T.VideoExportParams, T.VideoExportStarted,
-          "Export a whole sample as a video clip (original, or stretched with synced or original-speed picture); queued as a job, reuses identical exports.",
-          lambda p: self.video_export.sample(p["id"], version=p["version"], picture=p.get("picture") or "synced", audio=p.get("audio", True),
-                                             words=dict(p.get("words", {})), plan=p.get("plan") or "near_fast", mora=bool(p.get("mora")), long_vowel=bool(p.get("longVowel"))))
-        r("exports.videoRange", "write", T.VideoRangeParams, T.VideoExportStarted, "Export an asset range as a video clip (original speed; source picture).",
-          self._video_range)
-        r("hits.video", "write", T.HitVideoParams, T.VideoExportStarted, "Export a hit as a video clip: original, or stretched by the scheme the hit's evidence chose (picture synced to the same mapping, or at original speed).",
-          self._hit_video)
+        r("video.export", "write", T.VideoExportParams, T.VideoExportStarted,
+          "Publish a sample, hit or asset range as video with synced or original-speed picture.", self._export_video)
         r("reimport.preview", "read", T.ReimportParams, T.ReimportPreview, "Reimport preview: file duration and the end it would land on (start fixed, end by file length).",
           lambda p: self.reimport.preview(p["assetId"], float(p["start"]), p["path"]))
         r("reimport.commit", "write", T.ReimportCommitParams, T.SampleRow,
@@ -621,11 +602,8 @@ class Core:
         r("rhythm.setParams", "write", T.RhythmSetParams, T.RhythmEdited,
           "Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, manual cells/cuts/merges); undoable.",
           lambda p: self.rhythm.set_params(p["id"], int(p["version"]), {k: v for k, v in p.items() if k not in ("id", "version")}))
-        r("rhythm.render", "write", T.RhythmRenderParams, T.RhythmRendered,
-          "Render an audition (original or stretched; voice, voice+click or click only) into the rebuildable cache.",
-          lambda p: self.rhythm.render(p["id"], p["version"], p["sound"], p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel"))))
-        r("music.render", "write", T.MusicRenderParams, T.RhythmRendered, "Render a music audition at the target BPM, preserving pitch.",
-          lambda p: self.handoff.render_music(p["id"], p.get("targetBpm", self.rhythm.bpm())))
+        r("audio.render", "write", T.AudioRenderParams, T.RhythmRendered,
+          "Render a sample, music tempo or evidence-based hit for audition.", self._render_audio)
         r("exports.render", "write", T.RenderExportParams, T.VoiceLibraryWav,
           "Copy an exact rendered audition to a WAV by its render key.",
           lambda p: (self.drag_exports if p.get("dragOut") else self.exports).export_render(
@@ -686,7 +664,6 @@ class Core:
         self.primitives = PrimitiveService(self.conn, self.ws, self.jobs, self.support_dir, self.speech._versions)
         self.flatten = FlattenService(self.conn, self.ws, self.jobs, self.support_dir, self.speech, self.samples, on_change=self._on_change)
         self.rhythm = RhythmService(self.conn, self.ws, self.speech, self.edits, emit=self.emit)
-        self.handoff = HandoffService(self.conn, self.ws, self.exports, self.rhythm)
         from .acoustic import AcousticService
 
         self.search = SearchService(self.conn, self.ws, self.jobs, self.samples, self.speech, self.support_dir, emit=self.emit, rhythm=self.rhythm, post=self.post)
@@ -700,10 +677,8 @@ class Core:
         self.voicebank_exports = VoicebankExportService(self.conn, self.ws, self.jobs, self.voicebanks)
         from .hits import HitService
 
-        self.hits = HitService(self.conn, self.search, self.rhythm, self.handoff, self.exports)
-        self.handoff.hits = self.hits
-        self.drag_handoff = HandoffService(self.conn, self.ws, self.drag_exports, self.rhythm)
-        self.drag_hits = HitService(self.conn, self.search, self.rhythm, self.drag_handoff, self.drag_exports)
+        self.hits = HitService(self.conn, self.search, self.rhythm, self.exports)
+        self.handoff = HandoffService(self.conn, self.ws, self.exports, self.rhythm, self.hits)
         from .video_export import VideoExportService
         from .independence import IndependenceService
 
@@ -1060,21 +1035,52 @@ class Core:
 
     # ---------- 用户辞典（08 §8.2.4）
 
-    def _video_range(self, p: dict[str, Any]) -> dict[str, Any]:
-        words = dict(p.get("words", {}))
-        name = self.samples.suggest(p["assetId"], float(p["start"]), float(p["end"]), local_marker=words.get("local", ""))["name"]
-        return self.video_export.range(p["assetId"], float(p["start"]), float(p["end"]), name + words.get("fragment", ""), audio=p.get("audio", True), words=words)
+    def _destination(self, p):
+        return self.drag_exports if p.get("dragOut") else self.exports
 
-    def _hit_video(self, p: dict[str, Any]) -> dict[str, Any]:
-        words = dict(p.get("words", {}))
-        version, picture = p.get("version", "original"), p.get("picture", "synced")
-        if version == "stretched":
-            h, stretched = self.hits.stretched_video(p["resultId"], int(p["rank"]), int(p["index"]), words)
+    def _render_audio(self, p: T.AudioRenderParams):
+        target, sound = p["target"], p.get("sound", "voice")
+        if isinstance(target, T.MusicSound):
+            if sound != "voice":
+                raise CoreError("bad-request", method="audio.render", reason="music requires voice")
+            return self.handoff.render_music(target.id, target.targetBpm if target.targetBpm is not None else self.rhythm.bpm())
+        if isinstance(target, T.HitSound):
+            return self.hits.render(target.resultId, target.rank, target.index, target.version, sound)
+        return self.rhythm.render(target.id, target.version, sound, target.plan, target.mora, target.longVowel)
+
+    def _export_audio(self, p: T.AudioExportParams):
+        target, words, dest = p["target"], p.get("words", {}), self._destination(p)
+        if isinstance(target, T.NamedWav):
+            return dest.export_wav(target.assetId, target.start, target.end, content=target.content, track=target.track,
+                                   local_prefix=target.localPrefix, processing=target.processing, directory=target.directory)
+        if isinstance(target, T.RangeWav):
+            return export_range(dest, self.samples.suggest, target.assetId, target.start, target.end, words, target.content)
+        if isinstance(target, T.HitWav):
+            return self.hits.export(target.resultId, target.rank, target.index, target.version, words,
+                                    whole_plan=target.scope == "plan", exports=dest)
+        if isinstance(target, T.MusicSound):
+            return self.handoff.export_tempo(target.id, words, target.targetBpm, dest)
+        if target.version == "original":
+            return self.handoff.export_original(target.id, words, dest)
+        return self.handoff.export_stretched(target.id, words, target.plan, target.mora, target.longVowel, exports=dest)
+
+    def _export_video(self, p: T.VideoExportParams):
+        target, words = p["target"], p.get("words", {})
+        picture, audio = p.get("picture", "synced"), p.get("audio", True)
+        if isinstance(target, T.SampleSound):
+            return self.video_export.sample(target.id, version=target.version, picture=picture, audio=audio, words=words,
+                                            plan=target.plan, mora=target.mora, long_vowel=target.longVowel)
+        if isinstance(target, T.RangeSound):
+            name = self.samples.suggest(target.assetId, target.start, target.end, local_marker=words.get("local", ""))["name"]
+            return self.video_export.range(target.assetId, target.start, target.end, name + words.get("fragment", ""), audio=audio, words=words)
+        ref = target.resultId, target.rank, target.index
+        if target.version == "stretched":
+            h, stretched = self.hits.stretched_video(*ref, words)
         else:
-            h, stretched = self.hits.resolve(p["resultId"], int(p["rank"]), int(p["index"])), None
+            h, stretched = self.hits.resolve(*ref), None
         name = (h["name"] or self.samples.suggest(h["assetId"], h["start"], h["end"])["name"]) + words.get("fragment", "")
-        return self.video_export.range(h["assetId"], float(h["start"]), float(h["end"]), name, audio=p.get("audio", True), words=words, sample_id=h["sampleId"],
-                                       version=version, picture=picture, stretched=stretched)
+        return self.video_export.range(h["assetId"], h["start"], h["end"], name, audio=audio, words=words, sample_id=h["sampleId"],
+                                       version=target.version, picture=picture, stretched=stretched)
 
     def _delete_voice_role(self, p):
         self.voice_library.delete_role(p)

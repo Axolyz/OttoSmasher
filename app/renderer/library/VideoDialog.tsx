@@ -8,7 +8,7 @@ import type { RhythmPlan, SampleRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, Segmented } from "../components/Controls";
 import { DialogBox } from "../components/Overlay";
-import { exportWords } from "../exportWords";
+import { exportVideoClip, sampleSound } from "../state/sound";
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
 import s from "./Library.module.css";
@@ -56,18 +56,9 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
     if (!r) return;
     setBusy(true);
     try {
-      const res = hit
-        ? await call("hits.video", { resultId: hit.resultId, rank: hit.rank, index: hit.index, version, picture, audio, words: exportWords() })
-        : await call("exports.video", {
-            id: r.id,
-            version,
-            picture,
-            audio,
-            words: exportWords(),
-            plan: props.req?.plan,
-            mora: props.req?.mora,
-            longVowel: props.req?.longVowel,
-          });
+      const res = await exportVideoClip(hit
+        ? { kind: "hit", resultId: hit.resultId, rank: hit.rank, index: hit.index, version }
+        : sampleSound(r.id, version, props.req ?? {}), { picture, audio });
       if (res.reused && res.path) {
         useApp.getState().setLastExport([res.path]);
         toast({ text: t("video.reused"), action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(res.path!) } });

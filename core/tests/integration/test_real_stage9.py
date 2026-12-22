@@ -64,7 +64,7 @@ def test_real_stage9(tmp_path):
         # ---- S7.1 原声视频片段
         s1 = ok(c.call("samples.create", assetId=mix, start=1302.264, end=1303.899, name="としのうきょうこ！", nature="speech"))["id"]
         t0 = time.monotonic()
-        st = ok(c.call("exports.video", id=s1, version="original", words=WORDS))
+        st = ok(c.call("video.export", target=dict(kind="sample", id=s1, version="original"), words=WORDS))
         assert st["job"] is not None
         d = video_done(c)
         info = ffprobe(d["path"])
@@ -74,12 +74,12 @@ def test_real_stage9(tmp_path):
                           "audio": kinds["audio"]["codec_name"], "black": d["black"]}
         assert abs(float(info["format"]["duration"]) - 1.635) < 0.03 and kinds["video"]["codec_name"] == "h264" and kinds["audio"]["codec_name"] == "aac"
         assert d["black"] == 0
-        assert ok(c.call("exports.video", id=s1, version="original", words=WORDS))["reused"]  # 同样的请求复用
+        assert ok(c.call("video.export", target=dict(kind="sample", id=s1, version="original"), words=WORDS))["reused"]  # 同样的请求复用
 
         # ---- S7.4 外部 MP4：视频从 0.125 秒开始 → 开头补黑帧
         m = ok(c.call("sources.add", paths=[str(mp4)]))[0]
         sm = ok(c.call("samples.create", assetId=m["assets"][0]["assetId"], start=0.0, end=1.0, name="千鹤", nature="unclassified"))["id"]
-        ok(c.call("exports.video", id=sm, version="original", words=WORDS))
+        ok(c.call("video.export", target=dict(kind="sample", id=sm, version="original"), words=WORDS))
         d4 = video_done(c)
         report["S7.4"] = {"black": d4["black"], "fps": d4["fps"], "duration": float(ffprobe(d4["path"])["format"]["duration"])}
         assert d4["black"] >= 1 and abs(report["S7.4"]["duration"] - 1.0) < 0.06
@@ -118,11 +118,11 @@ def test_real_stage9(tmp_path):
             job = ok(c.call("speech.submit", entry="samples", ids=[s1]))
             assert wait(c, job["id"])["status"] == "succeeded"
             ok(c.call("rhythm.setBpm", bpm=180))
-            ok(c.call("exports.video", id=s1, version="stretched", picture="synced", words=WORDS))
+            ok(c.call("video.export", target=dict(kind="sample", id=s1, version="stretched"), picture="synced", words=WORDS))
             ds = video_done(c)
             view = ok(c.call("rhythm.view", id=s1))
             out_s = view["schemes"]["near_fast"]["outSeconds"]
-            so = ok(c.call("exports.video", id=s1, version="stretched", picture="original", words=WORDS))
+            so = ok(c.call("video.export", target=dict(kind="sample", id=s1, version="stretched"), picture="original", words=WORDS))
             do = video_done(c)
             report["S7.2"] = {"stretchedSeconds": out_s, "synced": float(ffprobe(ds["path"])["format"]["duration"]),
                               "originalSpeed": float(ffprobe(do["path"])["format"]["duration"]), "stretchedWav": Path(so["stretchedWav"]).name}

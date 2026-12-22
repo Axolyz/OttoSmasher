@@ -14,10 +14,10 @@ Use separated vocals, not the original mix.
 Usage:
   uv run speaker_embed.py AUDIO RANGES.json OUT [--mapping EXPORT.json] [--device cpu]
 
-  AUDIO        any file ffmpeg can read (WAV from exports.wav, the separated vocals, a video's audio stream 0)
+  AUDIO        any file ffmpeg can read (WAV from audio.export, the separated vocals, a video's audio stream 0)
   RANGES.json  [{"id": ..., "start": seconds, "end": seconds}, ...]
                seconds are AUDIO file seconds; with --mapping they are source seconds instead
-  --mapping    the exports.wav result (or just its "mapping" list): file seconds -> source seconds; ranges are converted back
+  --mapping    the audio.export result (or just its "mapping" list): file seconds -> source seconds; ranges are converted back
   OUT          writes OUT.npy (N x 192 float32, L2-normalized, row order = RANGES.json) and OUT.json
                ([{"id", "start", "end", "seconds", "short"}], file seconds; short = under 0.5 s, unreliable)
 
@@ -53,7 +53,7 @@ def decode(path: str, ffmpeg: str) -> np.ndarray:
 
 
 def source_to_file(mapping: list[list[float]]):
-    """Inverse of an exports.wav mapping ([[file s, source s], ...], both strictly increasing): source seconds -> file seconds."""
+    """Inverse of an audio.export mapping ([[file s, source s], ...], both strictly increasing): source seconds -> file seconds."""
     src = [float(p[1]) for p in mapping]
     fil = [float(p[0]) for p in mapping]
 

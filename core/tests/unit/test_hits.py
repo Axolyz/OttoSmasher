@@ -45,6 +45,9 @@ def test_hit_render_uses_evidence_scheme_and_cuts_the_hit(core, tmp_path):
     # 导出：原声与卡拍；REAPER 两种
     p0 = core.hits.export(rid, row["rank"], 0, "original", WORDS)["path"]
     p1 = core.hits.export(rid, row["rank"], 0, "stretched", WORDS)["path"]
+    from pathlib import Path
+    import numpy as np
+    assert np.array_equal(wavfile.load_wav24(Path(path))[0], wavfile.load_wav24(Path(p1))[0])
     assert " · frag" in p0 and "stretch-180BPM" in p1
     for kind in ("original", "fitted"):
         out = core.handoff.reaper_handoff([], WORDS, kind=kind, hits=[{"resultId": rid, "rank": row["rank"], "index": 0}])
@@ -74,11 +77,14 @@ def test_hit_validity_and_pitch_has_no_stretch(core, tmp_path):
 
 
 def test_slice_knots_strictly_increasing():
-    from ottosmasher.core.hits import _slice_knots
+    from types import SimpleNamespace
+    from ottosmasher.algo.stretch import TimeMap
+    from ottosmasher.core.rhythm import SoundPlan
 
     knots = [(0, 0), (100, 150), (101, 300), (400, 500)]
     for a, b in [(150, 300), (149, 301), (0, 500), (151, 299), (10, 20)]:
-        pts = _slice_knots(knots, a, b)
+        mapping = TimeMap(48000, 0, 400, 500, [], [], [], 1, 1, knots)
+        pts = SoundPlan(None, (0., 1.), (), SimpleNamespace(map=mapping), "near_fast", (a, b)).knots()
         assert pts[0][1] == a and pts[-1][1] == b or len(pts) >= 2
         assert all(q[0] > p[0] and q[1] > p[1] for p, q in zip(pts, pts[1:]))
 
@@ -116,3 +122,16 @@ def test_hit_stretched_video_uses_the_hit_scheme(core, tmp_path):
     assert p2["duration"] == pytest.approx(h["end"] - h["start"]) and orig["stretchedWav"].endswith(".wav") and "stretch-180BPM" in orig["stretchedWav"]
     with pytest.raises(CoreError):
         core.video_export.range(r["assetId"], h["start"], h["end"], "台词", version="stretched")  # 卡拍版要命中方案
+
+def test_hit_cache_preserves_rest_order(monkeypatch):
+    from types import SimpleNamespace as Obj
+    from ottosmasher.core.rhythm import SoundPlan
+    from ottosmasher.core.hits import HitService
+    from ottosmasher.media import stretch
+
+    monkeypatch.setattr(stretch, "rubberband_version", lambda: "synthetic")
+    def key(rests):
+        scheme = Obj(density=2, bpm=120, beats=Obj(rest_cells=rests))
+        plan = SoundPlan(Obj(identity="a"), (0, 1), (1, 1, 1), scheme, "near_fast", (0, 500))
+        return HitService._render_key(plan, "voice")
+    assert key([1, 2, 0]) != key([2, 1, 0])

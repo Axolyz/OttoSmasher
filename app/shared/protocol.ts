@@ -56,7 +56,7 @@ export interface PlayerApi {
   showPicture(sampleId: string | null): Promise<void>;
   /** 舞台画面停在资产局部秒 local 那一帧（没在跟着试听时；详情区单击放光标，所有者 2026-10-12） */
   pictureAt(sampleId: string, local: number): void;
-  /** 试听渲染结果（Core rhythm.render 的键）：卡拍、咔哒声；``onBegin`` 同 audition。 */
+  /** 试听渲染结果（Core audio.render 的键）：卡拍、咔哒声；``onBegin`` 同 audition。 */
   auditionRender(key: string, loop?: boolean, onBegin?: (gen: number) => void): Promise<number>;
   stopAudition(): void;
   /** 每帧读引擎当前位置（原片秒 / 试听为区间本地秒）；没有加载时为 null */

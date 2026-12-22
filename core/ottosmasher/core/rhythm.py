@@ -26,6 +26,7 @@ import numpy as np
 
 from ..algo import rhythm as rh
 from ..algo import stretch as st
+from ..domain.mapping import Mapping
 from ..media import decode as dec
 from ..media import stretch as render_mod
 from ..media import wavfile
@@ -82,6 +83,38 @@ class Analysis:
     manual_cells: dict[int, int]
     attrs: list[dict[str, Any]]
     penalty: float
+
+
+@dataclass(frozen=True)
+class SoundPlan:
+    """Resolved rhythm, before output. Window uses asset seconds, cut uses output frames."""
+    analysis: Analysis
+    window: tuple[float, float]
+    cells: tuple[int, ...]
+    scheme: st.Scheme
+    name: str
+    cut: tuple[int, int]
+
+    def identity(self) -> list[Any]:
+        s = self.scheme
+        # Positions matter: moving a pause changes the next onset even for the same total.
+        return ["plan-2", self.analysis.identity, self.window, self.cells, self.name, s.density, s.bpm,
+                tuple(s.beats.rest_cells), self.cut, render_mod.RENDER_VERSION, render_mod.rubberband_version()]
+
+    def knots(self) -> list[tuple[float, int]]:
+        m = self.scheme.map
+        a, b = self.cut
+        out = [(m.to_source(a), a)]
+        for src, t in [*((src, t) for src, t in m.knots if a < t < b), (m.to_source(b), b)]:
+            if src > out[-1][0] + 1e-9 and t > out[-1][1]:
+                out.append((src, t))
+        return out
+
+    def inner(self) -> Mapping:
+        m = self.scheme.map
+        a, _ = self.cut
+        knots = self.knots()
+        return Mapping.of([[(t - a) / m.sr, self.window[0] + src / m.sr] for src, t in knots])
 
 
 class RhythmService:
@@ -393,6 +426,13 @@ class RhythmService:
 
     # ------------------------------------------------------------ 试听渲染
 
+    def sound_plan(self, sample_id: str, plan: str, mora: bool, long_vowel: bool) -> SoundPlan:
+        an = self.analysis(sample_id)
+        self._require_speech(an)
+        cells = self.cells_for(an, mora, long_vowel)
+        scheme = self.schemes(an, cells, self.bpm())[plan]
+        return SoundPlan(an, an.window, tuple(cells), scheme, plan, (0, scheme.map.out_frames))
+
     def render(self, sample_id: str, version: str, sound: str, plan: str = "near_fast", mora: bool = False, long_vowel: bool = False) -> dict[str, Any]:
         if version not in VERSIONS:
             raise CoreError("rhythm-param-invalid", field="version", min=None, max=None)
@@ -400,11 +440,14 @@ class RhythmService:
             raise CoreError("rhythm-param-invalid", field="sound", min=None, max=None)
         if plan not in PLANS:
             raise CoreError("rhythm-param-invalid", field="plan", min=None, max=None)
-        an = self.analysis(sample_id)
-        self._require_speech(an)
         bpm = self.bpm()
-        cells = self.cells_for(an, mora, long_vowel)
-        s = self.schemes(an, cells, bpm)[plan] if version == "stretched" else None
+        if version == "stretched":
+            resolved = self.sound_plan(sample_id, plan, mora, long_vowel)
+            an, s, cells = resolved.analysis, resolved.scheme, list(resolved.cells)
+        else:
+            an = self.analysis(sample_id)
+            self._require_speech(an)
+            s, cells = None, self.cells_for(an, mora, long_vowel)
         key, path = self._ensure_render(an, version, sound, cells, s)
         frames = wavfile.info(path)[3]
         return {
@@ -440,13 +483,13 @@ class RhythmService:
 
     def stretched_pcm(self, sample_id: str, plan: str = "near_fast", mora: bool = False, long_vowel: bool = False) -> tuple[Analysis, st.Scheme, list[int], np.ndarray, int]:
         """卡拍后的声音（导出、拖出、REAPER 卡好拍版共用）：刚试听过就直接用试听渲染的结果，不再渲染一次；逐样本与渲染一致。"""
-        an = self.analysis(sample_id)
-        self._require_speech(an)
-        cells = self.cells_for(an, mora, long_vowel)
-        s = self.schemes(an, cells, self.bpm())[plan]
-        _key, path = self._ensure_render(an, "stretched", "voice", cells, s)
-        pcm, sr = wavfile.load_wav24(path)
-        return an, s, cells, pcm, sr
+        resolved = self.sound_plan(sample_id, plan, mora, long_vowel)
+        pcm, sr = self.plan_pcm(resolved)
+        return resolved.analysis, resolved.scheme, list(resolved.cells), pcm, sr
+
+    def plan_pcm(self, plan: SoundPlan) -> tuple[np.ndarray, int]:
+        _, path = self._ensure_render(plan.analysis, "stretched", "voice", list(plan.cells), plan.scheme)
+        return wavfile.load_wav24(path)
 
     def resolve_render(self, key: str) -> dict[str, Any]:
         """试听播放器：渲染结果的位置（只接受本服务生成的键，不接受路径）。"""

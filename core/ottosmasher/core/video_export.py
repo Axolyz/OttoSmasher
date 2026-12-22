@@ -80,11 +80,11 @@ class VideoExportService:
         stretched = None
         if version == "stretched":
             start = float(row["start"])
-            an, s, cells, pcm, sr = self.handoff.rhythm.stretched_pcm(sample_id, plan, mora, long_vowel)
-            m = s.map
+            resolved = self.handoff.rhythm.sound_plan(sample_id, plan, mora, long_vowel)
+            pcm, sr = self.handoff.rhythm.plan_pcm(resolved)
             stretched = {
-                "pcm": pcm, "sr": sr, "bpm": s.bpm, "key": [an.identity, plan, s.density, s.bpm, cells],
-                "inner": Mapping.of([[0.0, start]] + [[t / m.sr, start + src / m.sr] for src, t in m.knots[1:]]),
+                "pcm": pcm, "sr": sr, "bpm": resolved.scheme.bpm, "key": resolved.identity(),
+                "inner": resolved.inner(),
                 "wav": lambda: self.handoff.export_stretched(sample_id, words, plan, mora, long_vowel)["path"],
             }
         return self._plan(row["asset_id"], float(row["start"]), float(row["end"]), b, content=row["name"], version=version, picture=picture,
@@ -219,7 +219,7 @@ class VideoExportService:
 
 
 def _bpm(v: float) -> str:
-    from .handoff import bpm_text
+    from .exports import bpm_text
 
     return bpm_text(v)
 

@@ -4,7 +4,7 @@ import type { PlayerState } from "../../shared/protocol";
 import { call, CoreFailure } from "../api/core";
 import type { HitRefParams, RhythmRendered, RhythmSound } from "../api/types";
 import type { AudioFile } from "../components/AudioButton";
-import { exportWords } from "../exportWords";
+import { exportSound } from "./sound";
 import { errorText } from "../i18n";
 import type { Position } from "./navigation";
 import { useApp } from "./store";
@@ -67,8 +67,8 @@ export function audioFile(name: string, prepare: () => AuditionAudio | Promise<A
     const audio = await prepare();
     if ("key" in audio) return [(await call("exports.render", { key: audio.key, content: name, dragOut })).path];
     const { assetId, start, end, track, content } = audio;
-    if (track != null) return [(await call("exports.wav", { assetId, start, end, content: content ?? name, track, dragOut })).path];
-    return [(await call("exports.range", { assetId, start, end, ...(content == null ? {} : { content }), words: exportWords(), dragOut })).path];
+    if (track != null) return [(await exportSound({ kind: "named", assetId, start, end, content: content ?? name, track }, dragOut)).path];
+    return [(await exportSound({ kind: "range", assetId, start, end, content: content ?? null }, dragOut)).path];
   };
 }
 

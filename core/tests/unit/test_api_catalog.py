@@ -186,3 +186,16 @@ def test_oped_confirmation_has_explicit_fields():
     for bad in [{"index": 0}, {"index": 0, "kind": "music"}, {"index": "first", "kind": "OP"}]:
         with pytest.raises(CoreError):
             cmd.parse({"sourceId": "source", "options": {"opedConfirm": [bad]}})
+
+
+def test_tagged_audio_targets():
+    import pytest
+    from ottosmasher.core.errors import CoreError
+
+    api = catalog.default_commands()
+    cmd = api.get("audio.render")
+    assert cmd.parse({"target": {"kind": "sample", "id": "a", "version": "original"}})["target"].id == "a"
+    for target in ({"kind": "hit"}, {"kind": "music", "id": "a", "plan": "double"}, {"kind": "other"}):
+        with pytest.raises(CoreError, match="bad-request"):
+            cmd.parse({"target": target})
+    assert "hits.render" not in api
