@@ -380,19 +380,22 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def bump_version(*, bump_minor: bool = False) -> str:
+def bump_version(*, bump_minor: bool = False, target: str | None = None) -> str:
     """升版并写进全部版本位置，提交“版本 x.y.z”并打本地标签 vx.y.z。要求工作区干净：构建出来的包对应一个提交。"""
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit("有未提交的修改：先提交（构建要对应一个提交），或用 --no-bump 按当前版本重新构建")
     old = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     major, minor, patch = (int(x) for x in old.split("."))
-    new = f"{major}.{minor + 1}.0" if bump_minor else f"{major}.{minor}.{patch + 1}"
+    new = target or (f"{major}.{minor + 1}.0" if bump_minor else f"{major}.{minor}.{patch + 1}")
+    updates = {}
     for rel, pat in VERSION_FILES.items():
         f = ROOT / rel
         text = f.read_text(encoding="utf-8")
         out, n = re.subn(pat, lambda m: f"{m.group(1)}{new}{m.group(3)}", text, flags=re.M)
         if n < 1:
             sys.exit(f"{rel} 里找不到版本号 {old}")
+        updates[f] = out
+    for f, out in updates.items():
         f.write_text(out, encoding="utf-8")
     git("add", *VERSION_FILES)
     git("commit", "-q", "-m", f"版本 {new}（构建）")

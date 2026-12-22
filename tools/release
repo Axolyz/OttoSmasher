@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+exec tools/uv run --no-sync python -u tools/release.py "$@"

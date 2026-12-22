@@ -100,7 +100,14 @@ GitHub 已于 2026-11-02 停用 macOS 14 runner，现用 macOS 15。打包仍检
 提交“版本 x.y.z（构建）”并打**本地**标签 `vx.y.z`；要求没有未提交的修改（包对应一个提交）。`--no-bump` 按当前版本重新构建。
 `RELEASE_NOTES.md` 由 `tools/release_notes.md` 模板生成，“这一版的改动”列出相对上一个版本的提交（上一个标签；没有标签时找上一个“版本 …”提交），发布前可以手改。
 
-**发到 GitHub**（所有者 2026-10-31：只在所有者明确说要发布时才做）：
+**发布助手**（macOS 开发机，需已登录 gh）。运行 `tools/release -i`。Lazygit 可用 `cp -n tools/lazygit.yml "$(git rev-parse --git-path lazygit.yml)"` 配置 F8，已有仓库配置时手动合并 customCommands。按 p 仅预览默认修订版，s 查询，r 继续推送或等待。其他选择显示目标版本并在执行前确认。命令行直接执行，无二次确认。
+
+- `tools/release minor --dry-run` 预览。支持 major/1、minor/2、patch/3（默认）或 `--version 0.5.2`。可用 `--commit "说明"` 在测试前提交全部未忽略改动，测试失败会保留该提交。
+- `tools/release 3 --local-retries 2 --cloud-retries 3 --open` 先构建前端并跑全量 Playwright，再升版，一次原子推送 main 和本版标签。按标签和提交跟踪双平台工作流，检查草稿包含两份非空 ZIP、对应校验文件及非占位说明。文件内容和发布文案仍需按下方第 3 步审核。
+- 默认本地每个失败用例、云端每个平台各额外重试两次。可用 `--retries N`、`--no-retry` 或 `--retry-until-pass`（本地失败重跑全套，云端重跑失败任务，可能持续消耗 CI 额度）。云端默认等待 180 分钟，`--timeout 0` 不限时。取消的任务需人工处理。
+- `--no-wait` 推送即退出，退出后没有自动重试。用 `tools/release --status` 只读查看，或在升版提交上用 `tools/release --resume` 继续，重试预算重新计算。升版前失败重新运行原命令，已提交的不要再加 `--commit`。助手不会正式发布。测试助手用 `tools/uv run --no-sync python -m pytest tools/test_release.py`。
+
+**手动发到 GitHub**（所有者 2026-10-31：只在所有者明确说要发布时才做）：
 1. 获得发布授权且全量 e2e 通过后，0.2.2 → 0.3.0 用 `tools/uv run python tools/package_mac.py --bump-only --bump-minor` 升版本、提交并打本地标签。常规修订去掉 `--bump-minor`。
 2. 推 `main`，再**只推这一版的标签**：`git push origin vx.y.z`（不用 `--tags`）。标签会触发 `macos.yml` 和 `windows.yml`，打包和发布包冒烟都通过后，ZIP、`.sha256` 和自动生成的发布说明会进这个标签的 Release 草稿。已经发布的 Release 不会被覆盖。
 3. 发布说明里“这一版的改动”是按提交说明自动列的，改成用户看得懂的几条，填上 Windows 的 SHA-256，**发之前给所有者过目**。模板过时就改 `tools/release_notes.md`。

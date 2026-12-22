@@ -1,0 +1,6 @@
+customCommands:
+  - key: '<f8>'
+    context: global
+    description: OttoSmasher 发布助手
+    command: tools/release -i
+    output: terminal
