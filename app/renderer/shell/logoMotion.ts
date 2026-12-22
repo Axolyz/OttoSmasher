@@ -7,9 +7,13 @@ const sustain = 2000;
 const hitWindow = 1000;
 const hitsNeeded = 7;
 const flight = 700;
-const brake = 0.12; // symmetric ramps for a single click
+const brake = 0.12; // easing distance in turns
 
-export type LogoFrame = { phase: number; jump: number; direction: 1 | -1 };
+// Both phases run from 0 to 1. The wheel can coast through multiple turns,
+// while the arrow stops at its first resting pose after a tap.
+type Pose = { phase: number; arrowPhase: number; lean: number };
+const rest: Pose = { phase: 0, arrowPhase: 0, lean: 0 };
+export type LogoFrame = Pose & { jump: number; direction: 1 | -1 };
 
 export function smooth(x: number) {
   const u = Math.max(0, Math.min(1, x));
@@ -24,13 +28,13 @@ function landingDistance(u: number) {
 
 export class LogoMotion {
   private start = -Infinity;
-  private from = 0;
+  private from = rest;
   private direction: 1 | -1 = 1;
   private speed = 1;
   private slowdownMs = 0;
   private hits: number[] = [];
   private fullSpeedSince: number | null = null;
-  private jump: { start: number; from: number; direction: 1 | -1 } | null = null;
+  private jump: { start: number; from: Pose; direction: 1 | -1 } | null = null;
 
   press(now: number, direction: 1 | -1, allowJump: boolean) {
     if (this.jump && now < this.jump.start + flight) {
@@ -39,7 +43,7 @@ export class LogoMotion {
       const landing = this.jump.start + flight;
       if (landing - now <= hold) {
         this.fullSpeedSince = landing;
-        this.roll(landing, 0, direction, maxSpeed);
+        this.roll(landing, rest, direction, maxSpeed);
       }
       return;
     }
@@ -54,7 +58,7 @@ export class LogoMotion {
 
     this.hits.push(now);
     if (this.hits.length > hitsNeeded) this.hits.shift();
-    const from = current?.phase ?? 0;
+    const from = current ?? rest;
     if (allowJump && this.fullSpeedSince !== null && now - this.fullSpeedSince >= sustain &&
         this.hits.length === hitsNeeded && now - this.hits[0]! < hitWindow) {
       this.jump = { start: now, from, direction };
@@ -66,7 +70,7 @@ export class LogoMotion {
     this.roll(now, from, direction, speed);
   }
 
-  private roll(start: number, from: number, direction: 1 | -1, speed: number) {
+  private roll(start: number, from: Pose, direction: 1 | -1, speed: number) {
     this.start = start;
     this.from = from;
     this.speed = speed;
@@ -77,7 +81,7 @@ export class LogoMotion {
     // In the direction of travel, choose the first whole turn that leaves
     // at least minLanding milliseconds to slow down after the last tap.
     const rate = speed / period;
-    const afterHold = from * direction + hold * rate;
+    const afterHold = from.phase * direction + hold * rate;
     const end = Math.ceil(afterHold + minLanding * rate / 2);
     this.slowdownMs = 2 * (end - afterHold) / rate;
   }
@@ -87,7 +91,13 @@ export class LogoMotion {
       const { start, from, direction } = this.jump;
       const jump = (now - start) / flight;
       const end = direction > 0 ? 1 : 0;
-      return { phase: from + (end - from) * smooth(jump / 0.68), jump, direction };
+      const progress = smooth(jump / 0.68);
+      return {
+        phase: from.phase + (end - from.phase) * progress,
+        arrowPhase: from.arrowPhase === 0 ? 0 : from.arrowPhase + (end - from.arrowPhase) * progress,
+        lean: from.lean * (1 - progress),
+        jump, direction,
+      };
     }
     const ms = Math.max(0, now - this.start);
     const direction = this.direction;
@@ -102,8 +112,25 @@ export class LogoMotion {
       if (travel < brake) travel = (travel + brake) ** 2 / (4 * brake);
       if (1 - travel < brake) travel = 1 - (1 - travel + brake) ** 2 / (4 * brake);
     }
-    const phase = this.from + direction * travel;
-    return { phase: phase - Math.floor(phase), jump: 0, direction };
+    const wheel = this.from.phase + direction * travel;
+    const phase = wheel - Math.floor(wheel);
+    if (!this.slowdownMs) return { phase, arrowPhase: phase, lean: 0, jump: 0, direction };
+
+    // A tap only powers the current arrow pass. Don't wait for the wheel's
+    // 200 ms grace period: at 6x that's almost another full turn.
+    const left = (direction > 0 ? 1 - this.from.arrowPhase : this.from.arrowPhase) || 1;
+    const ramp = Math.min(brake, left);
+    const rate = this.speed / period;
+    const remaining = left - ms * rate;
+    const eased = remaining >= ramp ? remaining : Math.max(0, remaining + ramp) ** 2 / (4 * ramp);
+    const arrowPhase = (direction > 0 ? 1 - eased : eased) % 1;
+
+    // Once the arrow seats, lean back once and settle as the wheel slows.
+    // A new tap picks up this pose and blends out the residual lean.
+    const seated = Math.max(hold, (left + ramp) / rate);
+    const settle = smooth((ms - seated) / (hold + this.slowdownMs - seated));
+    const lean = this.from.lean * (1 - smooth(ms / 160)) + 5 * Math.sin(Math.PI * settle);
+    return { phase, arrowPhase, lean, jump: 0, direction };
   }
 }
 

@@ -66,7 +66,16 @@ test("标志可中途反转，持续满速连点可重复扑屏，停手回正",
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (let i = 0; i < 29; i++) await hit("left", 100);
   await expect(logo.locator("svg")).toHaveCount(1);
-  await page.clock.runFor(800);
+  // 停手后箭头先归位，轮子继续转，到静止前箭头不能再次穿入。
+  const wheel = svg.locator('g[transform^="rotate("]').first();
+  await page.clock.runFor(220);
+  const spin = await wheel.getAttribute("transform");
+  expect(await offset()).toBe(0);
+  await page.clock.runFor(100);
+  expect(await wheel.getAttribute("transform")).not.toBe(spin);
+  expect(await offset()).toBe(0);
+  await page.clock.runFor(480);
+  expect(await offset()).toBe(0);
   await expect(svg).toBeVisible();
   await page.clock.runFor(600);
   await expect(icon).toBeVisible();

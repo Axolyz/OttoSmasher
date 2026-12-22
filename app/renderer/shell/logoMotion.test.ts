@@ -19,7 +19,7 @@ describe("rail logo", () => {
     expect(arrowOffset(0.501)).toBeLessThan(-930);
     for (let t = 10; t < 660; t += 10) {
       expect(reverse.frame(t)!.phase).toBeCloseTo(forward.frame(1320 - t)!.phase);
-      expect(arrowOffset(forward.frame(t)!.phase)).toBeCloseTo(-arrowOffset(reverse.frame(t)!.phase));
+      expect(arrowOffset(forward.frame(t)!.arrowPhase)).toBeCloseTo(-arrowOffset(reverse.frame(t)!.arrowPhase));
     }
   });
 
@@ -45,17 +45,42 @@ describe("rail logo", () => {
       expect(elapsed).toBeGreaterThanOrEqual(1000);
       expect(elapsed).toBeLessThanOrEqual(1440);
       expect(speed).toBeLessThan(0.01);
-      expect(arrowOffset(phase)).toBeCloseTo(0, 2);
+      expect(motion.frame(last + elapsed - 10)!.lean).toBeLessThan(0.01); // degrees
     }
   });
 
-  it("can reverse mid-landing without resetting the pose", () => {
+  it.each([1, -1] as const)("seats the arrow once while the wheel coasts in direction %i", (dir) => {
+    for (let taps = 8; taps <= 12; taps++) {
+      const motion = new LogoMotion();
+      const last = (taps - 1) * 143;
+      for (let t = 0; t <= last; t += 143) motion.press(t, dir, true);
+      let wraps = 0;
+      let previous = arrowOffset(motion.frame(last)!.arrowPhase);
+      let seated = false;
+      for (let ms = 5; ms <= 1450; ms += 5) {
+        const frame = motion.frame(last + ms);
+        if (!frame) break;
+        const offset = arrowOffset(frame.arrowPhase);
+        if (seated || ms >= 250) expect(offset).toBe(0);
+        if (offset === 0) seated = true;
+        if ((previous - offset) * dir > 1000) wraps++;
+        previous = offset;
+      }
+      expect(wraps).toBeLessThanOrEqual(1);
+      expect(motion.frame(last + 400)!.phase).not.toBeCloseTo(motion.frame(last + 500)!.phase);
+      expect(motion.frame(last + 600)!.lean).toBeGreaterThan(2);
+    }
+  });
+
+  it.each([1, -1] as const)("resumes mid-landing without resetting the pose in direction %i", (dir) => {
     const motion = new LogoMotion();
     for (let t = 0; t <= 1000; t += 100) motion.press(t, 1, true);
-    const before = motion.frame(1700)!.phase;
-    motion.press(1700, -1, true);
-    expect(motion.frame(1700)?.phase).toBeCloseTo(before);
-    expect(motion.frame(1710)?.phase).toBeLessThan(before);
+    const before = motion.frame(1700)!;
+    expect(before.arrowPhase).toBe(0);
+    expect(before.lean).toBeGreaterThan(0);
+    motion.press(1700, dir, true);
+    expect(motion.frame(1700)).toEqual({ ...before, direction: dir });
+    expect(arrowOffset(motion.frame(1710)!.arrowPhase) * dir).toBeGreaterThan(0);
   });
 
   it("keeps the pose on reversal, shares acceleration and caps it at 6x", () => {
@@ -100,7 +125,7 @@ describe("rail logo", () => {
     for (let t = 0; t <= 2700; t += 100) motion.press(t, 1, true);
     expect(motion.frame(3050)?.jump).toBeCloseTo(0.5);
     for (let t = 3100; t < 3400; t += 100) motion.press(t, -1, true);
-    expect(motion.frame(3400)).toEqual({ phase: 0, jump: 0, direction: -1 });
+    expect(motion.frame(3400)).toEqual({ phase: 0, arrowPhase: 0, lean: 0, jump: 0, direction: -1 });
     expect(motion.frame(3455)?.phase).toBeCloseTo(0.75);
     for (let t = 3500; t < 5400; t += 100) {
       motion.press(t, -1, true);
