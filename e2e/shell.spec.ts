@@ -36,8 +36,8 @@ test("标志可中途反转，持续满速连点可重复扑屏，停手回正",
   await expect(mask).toHaveAttribute("id", firstId!);
   await hit("right", 80);
   await hit("left", 80);
-  // 第 8 下达到 6 倍速，连续维持 2 秒。
-  for (let i = 0; i < 20; i++) await hit(i % 2 ? "left" : "right", 100);
+  // 第 8 下达到 6 倍速，之后每秒约 7 下，连续维持 2 秒。
+  for (let i = 0; i < 14; i++) await hit(i % 2 ? "left" : "right", 143);
   await expect(logo.locator("svg")).toHaveCount(1);
   await hit("right", 112);
   await hit("right", 112);
@@ -66,7 +66,9 @@ test("标志可中途反转，持续满速连点可重复扑屏，停手回正",
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (let i = 0; i < 29; i++) await hit("left", 100);
   await expect(logo.locator("svg")).toHaveCount(1);
-  await page.clock.runFor(1800);
+  await page.clock.runFor(800);
+  await expect(svg).toBeVisible();
+  await page.clock.runFor(600);
   await expect(icon).toBeVisible();
   await app.close();
 });

@@ -23,24 +23,39 @@ describe("rail logo", () => {
     }
   });
 
-  it("coasts to the resting pose without skipping turns or queuing the burst", () => {
-    const motion = new LogoMotion();
-    for (let t = 0; t <= 800; t += 80) motion.press(t, 1, false);
-    let phase = motion.frame(800)!.phase;
-    let speed = 6;
-    for (let t = 801; t <= 2600; t++) {
-      const frame = motion.frame(t);
-      if (!frame) {
-        expect(phase).toBeGreaterThan(0.999);
-        expect(speed).toBeLessThan(0.05);
-        return;
+  it.each([1, -1] as const)("slows continuously to rest in direction %i", (dir) => {
+    // Release at different points in the turn, including just before the seam.
+    for (const interval of [80, 110, 137, 165, 190]) {
+      const motion = new LogoMotion();
+      const last = interval * 10;
+      for (let t = 0; t <= last; t += interval) motion.press(t, dir, false);
+      let phase = motion.frame(last)!.phase;
+      let speed = 6;
+      let elapsed = 0;
+      for (elapsed = 10; elapsed <= 1450; elapsed += 10) {
+        const frame = motion.frame(last + elapsed);
+        if (!frame) break;
+        const nextSpeed = (((frame.phase - phase) * dir + 1) % 1) * 132;
+        expect(nextSpeed).toBeLessThanOrEqual(speed + 1e-8);
+        // No sudden braking, even when the next resting pose is very close.
+        expect(speed - nextSpeed).toBeLessThan(0.12);
+        speed = nextSpeed;
+        phase = frame.phase;
       }
-      const nextSpeed = ((frame.phase - phase + 1) % 1) * 1320;
-      expect(nextSpeed).toBeLessThanOrEqual(speed + 1e-8);
-      speed = nextSpeed;
-      phase = frame.phase;
+      expect(elapsed).toBeGreaterThanOrEqual(1000);
+      expect(elapsed).toBeLessThanOrEqual(1440);
+      expect(speed).toBeLessThan(0.01);
+      expect(arrowOffset(phase)).toBeCloseTo(0, 2);
     }
-    throw new Error("Logo did not settle");
+  });
+
+  it("can reverse mid-landing without resetting the pose", () => {
+    const motion = new LogoMotion();
+    for (let t = 0; t <= 1000; t += 100) motion.press(t, 1, true);
+    const before = motion.frame(1700)!.phase;
+    motion.press(1700, -1, true);
+    expect(motion.frame(1700)?.phase).toBeCloseTo(before);
+    expect(motion.frame(1710)?.phase).toBeLessThan(before);
   });
 
   it("keeps the pose on reversal, shares acceleration and caps it at 6x", () => {
@@ -55,7 +70,7 @@ describe("rail logo", () => {
       const change = motion.frame(t + 1)!.phase - before;
       expect(((change * dir + 1) % 1) * 1320).toBeCloseTo(Math.min(6, 1 + 0.75 * n));
     }
-    expect(motion.frame(2000)).toBeNull();
+    expect(motion.frame(2440)).toBeNull();
   });
 
   it("does not stop at the seam when tapped just before completion", () => {
@@ -96,9 +111,9 @@ describe("rail logo", () => {
     expect(motion.frame(6100)).toBeNull();
   });
 
-  it("requires eight taps in the last second even after reaching 6x", () => {
+  it("requires seven taps in the last second even after reaching 6x", () => {
     const motion = new LogoMotion();
-    for (let t = 0; t <= 4000; t += 160) {
+    for (let t = 0; t <= 3960; t += 180) {
       motion.press(t, 1, true);
       expect(motion.frame(t + 40)?.jump).toBe(0);
     }
