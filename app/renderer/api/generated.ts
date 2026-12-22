@@ -248,6 +248,17 @@ export interface AssetRecord {
   version: number;
 }
 
+export interface AssetResult {
+  kind: "asset";
+  rank: number;
+  sampleId: string | null;
+  assetId: string | null;
+  state: "changed" | "deleted" | "ok" | "stale";
+  hits: ResultHit[];
+  sample: null;
+  asset: ResultAsset;
+}
+
 export interface AssetsDeleted {
   bytes: number;
   deleted: number;
@@ -1034,6 +1045,17 @@ export interface MetricsStatusParams {
   scope?: SampleFilter | null;
 }
 
+export interface MissingResult {
+  kind: "unavailable";
+  rank: number;
+  sampleId: string | null;
+  assetId: string | null;
+  state: "changed" | "deleted" | "ok" | "stale";
+  hits: ResultHit[];
+  sample: null;
+  asset: null;
+}
+
 export interface ModelDownloadItem {
   license: string;
   model: string;
@@ -1638,7 +1660,7 @@ export interface ResultHit {
 export interface ResultPage {
   offset: number;
   result: ResultHeader;
-  rows: ResultRow[];
+  rows: (SampleResult | AssetResult | MissingResult)[];
   total: number;
 }
 
@@ -1646,17 +1668,6 @@ export interface ResultPageParams {
   id: string;
   limit?: number;
   offset?: number;
-}
-
-/** 固定结果的一行。state：ok / deleted（采样已删除）/ changed（音源已变化）/ stale（分析或测量变了：命中已失效，请重新查询）。 */
-export interface ResultRow {
-  asset: ResultAsset | null;
-  assetId: string | null;
-  hits: ResultHit[];
-  rank: number;
-  sample: SampleRow | null;
-  sampleId: string | null;
-  state: "changed" | "deleted" | "ok" | "stale";
 }
 
 export interface ResultUiParams {
@@ -1974,6 +1985,17 @@ export interface SamplePlanSource {
 export interface SamplePlanTrack {
   assetId: string;
   roles: ("sfx" | "vocal")[];
+}
+
+export interface SampleResult {
+  kind: "sample";
+  rank: number;
+  sampleId: string | null;
+  assetId: string | null;
+  state: "changed" | "deleted" | "ok" | "stale";
+  hits: ResultHit[];
+  sample: SampleRow;
+  asset: null;
 }
 
 export interface SampleRow {

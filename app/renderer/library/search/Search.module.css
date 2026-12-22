@@ -74,3 +74,5 @@
 
 .hit[data-hit-drag], .hc[data-hit-drag] { cursor: grab; }
 .hit[data-hit-drag]:active, .hc[data-hit-drag]:active { cursor: grabbing; }
+
+.scope { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--sub); font-size: var(--fs-sm); }

@@ -63,6 +63,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await page.getByTestId("hunt-open").click();
   const composer = page.getByTestId("composer");
   await expect(composer).toBeVisible();
+  await expect(composer.getByTestId("search-scope")).toContainText("检索范围");
   await page.screenshot({ path: `${SHOTS}/01-speech-composer.png` });
   const prep = composer.getByTestId("search-prepare");
   if (await prep.isVisible()) await prep.click().catch(() => {});

@@ -5967,6 +5967,71 @@
     "version"
    ]
   },
+  "AssetResult": {
+   "title": "AssetResult",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "asset"
+     ]
+    },
+    "rank": {
+     "type": "integer"
+    },
+    "sampleId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "assetId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "enum": [
+      "changed",
+      "deleted",
+      "ok",
+      "stale"
+     ]
+    },
+    "hits": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/ResultHit"
+     }
+    },
+    "sample": {
+     "type": "null"
+    },
+    "asset": {
+     "$ref": "#/$defs/ResultAsset"
+    }
+   },
+   "required": [
+    "kind",
+    "rank",
+    "sampleId",
+    "assetId",
+    "state",
+    "hits",
+    "sample",
+    "asset"
+   ],
+   "additionalProperties": false
+  },
   "AssetsDeleted": {
    "title": "AssetsDeleted",
    "type": "object",
@@ -9477,6 +9542,71 @@
    },
    "required": []
   },
+  "MissingResult": {
+   "title": "MissingResult",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "unavailable"
+     ]
+    },
+    "rank": {
+     "type": "integer"
+    },
+    "sampleId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "assetId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "enum": [
+      "changed",
+      "deleted",
+      "ok",
+      "stale"
+     ]
+    },
+    "hits": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/ResultHit"
+     }
+    },
+    "sample": {
+     "type": "null"
+    },
+    "asset": {
+     "type": "null"
+    }
+   },
+   "required": [
+    "kind",
+    "rank",
+    "sampleId",
+    "assetId",
+    "state",
+    "hits",
+    "sample",
+    "asset"
+   ],
+   "additionalProperties": false
+  },
   "ModelDownloadItem": {
    "title": "ModelDownloadItem",
    "type": "object",
@@ -12215,7 +12345,25 @@
     "rows": {
      "type": "array",
      "items": {
-      "$ref": "#/$defs/ResultRow"
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SampleResult"
+       },
+       {
+        "$ref": "#/$defs/AssetResult"
+       },
+       {
+        "$ref": "#/$defs/MissingResult"
+       }
+      ],
+      "discriminator": {
+       "propertyName": "kind",
+       "mapping": {
+        "sample": "#/$defs/SampleResult",
+        "asset": "#/$defs/AssetResult",
+        "unavailable": "#/$defs/MissingResult"
+       }
+      }
      }
     },
     "total": {
@@ -12245,79 +12393,6 @@
    },
    "required": [
     "id"
-   ]
-  },
-  "ResultRow": {
-   "title": "ResultRow",
-   "description": "固定结果的一行。state：ok / deleted（采样已删除）/ changed（音源已变化）/ stale（分析或测量变了：命中已失效，请重新查询）。",
-   "type": "object",
-   "properties": {
-    "asset": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/ResultAsset"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "assetId": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "hits": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/ResultHit"
-     }
-    },
-    "rank": {
-     "type": "integer"
-    },
-    "sample": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/SampleRow"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "sampleId": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "state": {
-     "enum": [
-      "changed",
-      "deleted",
-      "ok",
-      "stale"
-     ]
-    }
-   },
-   "required": [
-    "asset",
-    "assetId",
-    "hits",
-    "rank",
-    "sample",
-    "sampleId",
-    "state"
    ]
   },
   "ResultUiParams": {
@@ -13997,6 +14072,71 @@
     "assetId",
     "roles"
    ]
+  },
+  "SampleResult": {
+   "title": "SampleResult",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "sample"
+     ]
+    },
+    "rank": {
+     "type": "integer"
+    },
+    "sampleId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "assetId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "enum": [
+      "changed",
+      "deleted",
+      "ok",
+      "stale"
+     ]
+    },
+    "hits": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/ResultHit"
+     }
+    },
+    "sample": {
+     "$ref": "#/$defs/SampleRow"
+    },
+    "asset": {
+     "type": "null"
+    }
+   },
+   "required": [
+    "kind",
+    "rank",
+    "sampleId",
+    "assetId",
+    "state",
+    "hits",
+    "sample",
+    "asset"
+   ],
+   "additionalProperties": false
   },
   "SampleRow": {
    "title": "SampleRow",

@@ -3035,16 +3035,32 @@ class ResultAsset(TypedDict):
     path: str
 
 
-class ResultRow(TypedDict):
+class ResultMember(Struct, tag_field="kind", forbid_unknown_fields=True, frozen=True):
     """固定结果的一行。state：ok / deleted（采样已删除）/ changed（音源已变化）/ stale（分析或测量变了：命中已失效，请重新查询）。"""
 
     rank: int
     sampleId: str | None
     assetId: str | None
-    sample: SampleRow | None
-    asset: ResultAsset | None
     state: Literal["ok", "deleted", "changed", "stale"]
     hits: list[ResultHit]
+
+
+class SampleResult(ResultMember, tag="sample"):
+    sample: SampleRow
+    asset: None
+
+
+class AssetResult(ResultMember, tag="asset"):
+    sample: None
+    asset: ResultAsset
+
+
+class MissingResult(ResultMember, tag="unavailable"):
+    sample: None
+    asset: None
+
+
+ResultRow = SampleResult | AssetResult | MissingResult
 
 
 class ResultPageParams(TypedDict):

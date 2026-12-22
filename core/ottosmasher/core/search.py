@@ -577,7 +577,8 @@ class SearchService:
                 else:
                     asset = {"id": a["id"], "sourceId": a["source_id"], "stemName": a["stem_name"], "origin": a["origin"], "work": a["work"],
                              "episode": a["episode"], "path": a["path"]}
-            out.append({"rank": m["rank"], "sampleId": m["sample_id"], "assetId": m["asset_id"], "sample": sample, "asset": asset, "state": state,
+            out.append({"kind": "sample" if sample else "asset" if asset else "unavailable",
+                        "rank": m["rank"], "sampleId": m["sample_id"], "assetId": m["asset_id"], "sample": sample, "asset": asset, "state": state,
                         "hits": loads(m["hits"])})
         return {"result": self._header(r), "total": total, "offset": offset, "rows": out}
 
