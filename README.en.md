@@ -126,9 +126,9 @@ The CLI gives agents access to almost everything you can do in the app, plus sta
 
 Ask Codex or Claude Code to find lines, run analysis or pick samples. The results appear in the app so you can listen and take over. You can undo supported edits individually or by session. By default, irreversible operations such as deleting sources need your approval.
 
-The first time you open Settings → Command line and agents or run `otto status`, OttoSmasher installs the built-in skills in your workspace under `Agent/skills/`. Updates preserve [your edits](docs/user/agents.md#修改-skill-和约定).
+Opening Settings → Command line and agents or running `otto status` or `otto guide skills` syncs the built-in skills in the current workspace under `Agent/skills/`. Updates preserve [your edits](docs/user/agents.md#修改-skill-和约定).
 
-These skills cover focused tasks such as cleaning and retiming subtitles, labeling speakers and finding opening and ending sequences. With the right tools, 6.3a can already make a YTPMV on its own. I don't plan to ship a “generate a YTPMV” skill because it would make my taste and workflow everyone’s default.
+The two built-in skills prepare subtitles (including timing and speaker labels) and find opening and ending sequences. You can ask your agent directly to audition samples or select lines. With the right tools, 6.3a can already make a YTPMV on its own. I don't plan to ship a “generate a YTPMV” skill because it would make my taste and workflow everyone’s default.
 
 ## Using LLM agents with the OttoSmasher harness
 
