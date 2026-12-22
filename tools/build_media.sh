@@ -48,13 +48,27 @@ if [[ $(uname) != Darwin ]]; then
     cp "$prefix"/bin/*.lib "$prefix/lib/"
     mkdir -p "$prefix/runtime-notices"
     : > "$prefix/runtime-notices/packages.txt"
-    for dll in zlib1 libstdc++-6 libwinpthread-1 libgcc_s_seh-1; do
-        cp "$MINGW_PREFIX/bin/$dll.dll" "$prefix/bin/"
-        pacman -Qo "$MINGW_PREFIX/bin/$dll.dll" >> "$prefix/runtime-notices/packages.txt"
-    done
-    for dir in "$MINGW_PREFIX"/share/licenses/{gcc*,*winpthread*,zlib*}; do
-        if [[ -d "$dir" ]]; then
-            cp -R "$dir" "$prefix/runtime-notices/"
-        fi
+    # Follow transitive imports, including dependencies added by the UCRT64 toolchain.
+    queue=("$prefix"/bin/{av,sw}*.dll)
+    for ((i=0; i<${#queue[@]}; i++)); do
+        file=${queue[i]}
+        imports=$(objdump -p "$file" | awk '/DLL Name:/ {print $3}' | tr -d '\r')
+        echo "${file##*/} imports: $imports"
+        for dll in $imports; do
+            src_dll="$MINGW_PREFIX/bin/$dll"
+            [[ -f "$src_dll" ]] || continue
+            dest="$prefix/bin/$dll"
+            [[ " ${queue[*]} " != *" $dest "* ]] || continue
+            cp "$src_dll" "$dest"
+            queue+=("$dest")
+            package=$(pacman -Qoq "$src_dll")
+            pacman -Q "$package" >> "$prefix/runtime-notices/packages.txt"
+            pacman -Qql "$package" | while IFS= read -r notice; do
+                if [[ "$notice" == */share/licenses/* && -f "$notice" ]]; then
+                    mkdir -p "$prefix/runtime-notices/$package"
+                    cp "$notice" "$prefix/runtime-notices/$package/"
+                fi
+            done
+        done
     done
 fi
