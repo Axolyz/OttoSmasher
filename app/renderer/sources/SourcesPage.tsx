@@ -130,18 +130,25 @@ export function SourcesPage() {
     const row = rows.find((r) => r.id === jump.sourceId);
     if (!row) return;
     setCurrent(row.id);
+    if (row.media_state === "released") setSourceJump(null);
     setExpanded((e) => (e.includes(row.work) ? e : [...e, row.work]));
-  }, [jump, rows]);
+  }, [jump, rows, setSourceJump]);
 
   const refreshTick = useApp((st) => st.refreshTick);
   useEffect(() => {
     if (refreshTick && ready) void reload();
   }, [refreshTick, ready, reload]);
 
-  // 离开原片页清空勾选（UI_PLAN §4）
+  // 跨页定位保留勾选，只剔除已从资料库删除的项目。
   useEffect(() => {
-    if (page !== "sources") setChecked(new Set());
-  }, [page]);
+    if (!rows) return;
+    setChecked((prev) => {
+      if (!prev.size) return prev;
+      const ids = new Set(rows.map((r) => r.id));
+      const next = new Set([...prev].filter((id) => ids.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [rows]);
 
   // 原片列表是本页的资料：别处改了（撤销、编辑）就刷新这一页
   useCoreEvent("data.changed", (d) => {

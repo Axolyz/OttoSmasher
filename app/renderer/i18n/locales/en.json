@@ -1,4 +1,8 @@
 {
+  "nav.unavailable": "This location is no longer available",
+  "nav.back": "Back",
+  "nav.forward": "Forward",
+  "nav.locate": "Go to “{name}”",
   "wave.cursor": "From cursor",
   "wave.whole": "Beat-fit all",
   "project.remove": "Remove from current project",

@@ -1,5 +1,6 @@
 import { Beta } from "../components/Beta";
-import { Command, Ellipsis, Folder, Tag, Undo2 } from "lucide-react";
+import { navigate, useNavigation } from "../state/navigation";
+import { ArrowLeft, ArrowRight, Command, Ellipsis, Folder, Tag, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
 import type { EditLabel } from "../api/types";
@@ -57,6 +58,7 @@ export function TopBar() {
       setBpmDraft(bpm == null ? "" : String(bpm));
     }
   };
+  const history = useNavigation();
   const [peek, setPeek] = useState<{ label: EditLabel } | null>(null);
   const refreshPeek = () => {
     if (ready) void call("edits.peekUndo").then(setPeek, () => setPeek(null));
@@ -65,6 +67,14 @@ export function TopBar() {
   useCoreEvent("data.changed", refreshPeek);
   return (
     <header className={s.top}>
+      {(page === "library" || page === "sources") && (
+        <div className={s.navigation}>
+          <Button size="sm" variant="flat" icon={<ArrowLeft />} aria-label={t("nav.back")} title={t("nav.back") + " · " + keys("⌘[")}
+            isDisabled={history.busy || !history.back.length} data-testid="nav-back" onPress={() => void navigate("back")} />
+          <Button size="sm" variant="flat" icon={<ArrowRight />} aria-label={t("nav.forward")} title={t("nav.forward") + " · " + keys("⌘]")}
+            isDisabled={history.busy || !history.forward.length} data-testid="nav-forward" onPress={() => void navigate("forward")} />
+        </div>
+      )}
       <div className={s.ptitle}>{t(page === "tools" && !dev ? "nav.legacy" : `nav.${page}`)}<Beta feature={page} /></div>
       <WorkspaceTag />
       {(["library", "sources", "tools", "voices"] as const).map((p) => (

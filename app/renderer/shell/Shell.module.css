@@ -34,6 +34,11 @@
 .hidden { display: none; }
 .dock { border-top: 1px solid var(--line2); display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--rail); }
 .np { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; max-width: 720px; }
+.npLink { min-width: 0; }
+.npLink button { max-width: 100%; padding-inline: 3px; color: var(--text); }
+.npLink button:hover { color: var(--accent); text-decoration: underline; }
+.navigation { display: flex; }
+.navigation button { padding-inline: 5px; }
 .npName { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 260px; }
 .npVer { font-size: var(--fs-xs); color: var(--sub); background: var(--s3); border-radius: 6px; padding: 1px 8px; white-space: nowrap; }
 .npVer[data-ver="stretched"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -57,10 +62,11 @@
 .empty h3 { color: var(--sub); font-size: var(--fs-lg); margin: 0; font-weight: 600; }
 .keys { margin: 16px 20px; border-collapse: collapse; }
 .keys td { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line2); }
-.slot { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
+.slot { container: topSlot / inline-size; flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
 .slot[hidden] { display: none; }
 /* 窄窗口（规格 15 §15.7：850×600 可用）：顶栏的命令按钮只留图标、BPM 去掉单位 */
 @media (max-width: 1180px) {
+  .top { padding-inline: 8px; gap: 6px; }
   .cmdLabel, .top .kbd, .tempoUnit { display: none; }
   .tempo input { width: 40px; }
 }

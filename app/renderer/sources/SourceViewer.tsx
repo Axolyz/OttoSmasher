@@ -1,3 +1,4 @@
+import { usePosition, navigate } from "../state/navigation";
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { audioFile, sourceAudition } from "../state/audition";
 // 原片查看器（UI_PLAN §4）：画面（原生播放画到画布，底部控制条）、台本（阶段 3）、时间线卡片（音源、适合/放大选区、波形、动作条）。
@@ -108,6 +109,8 @@ export function SourceViewer(props: {
   useEffect(() => {
     setSel(null);
     setAssetSel(null);
+    pendingZoom.current = null;
+    setHighlight(null);
     setDetail(null);
     setAssets([]);
     stamp.current = { time: null, at: 0, playing: false, gen: -1 };
@@ -119,17 +122,17 @@ export function SourceViewer(props: {
   const jump = useApp((st) => st.sourceJump);
   const voiceSourcePage = useApp((st) => st.voiceSourcePage);
   const setJump = useApp((st) => st.setSourceJump);
-  const pendingZoom = useRef<(Sel & { zoom: boolean; track?: string | null; play?: boolean }) | null>(null);
+  const pendingZoom = useRef<(Sel & { cursor?: number; zoom: boolean; track?: string | null; play?: boolean }) | null>(null);
   const [zoomNonce, setZoomNonce] = useState(0);
   const [highlight, setHighlight] = useState<string | null>(null);
   useEffect(() => {
     if (!jump || jump.sourceId !== row.id) return;
-    if (!(jump.b > jump.a)) return setJump(null); // 只打开原片（例如“去来源”到原片属性），不设选区
-    setSel({ a: jump.a, b: jump.b });
+    if (!(jump.b > jump.a) && jump.cursor == null) return setJump(null);
+    setSel(jump.b > jump.a ? { a: jump.a, b: jump.b } : null);
     if (jump.assetId) setAssetSel(jump.assetId);
     setHighlight(jump.highlight ?? null);
     if (jump.highlight) setLaneIds((ids) => new Set([...ids, "derived"]));
-    pendingZoom.current = { a: jump.a, b: jump.b, zoom: jump.zoom !== false };
+    pendingZoom.current = { a: jump.a, b: jump.b, zoom: jump.b > jump.a && jump.zoom !== false, cursor: jump.cursor, track: jump.assetId };
     setZoomNonce((n) => n + 1); // 音轨已经加载时也要放大（资产没变，下面的效果不会因资产重跑）
     setJump(null);
   }, [jump, row.id, setJump]);
@@ -178,7 +181,9 @@ export function SourceViewer(props: {
     () => assets.find((a) => a.origin === "stream" && a.stream_ordinal === row.default_audio_stream) ?? assets.find((a) => a.origin === "stream") ?? null,
     [assets, row.default_audio_stream],
   );
-  const asset = useMemo(() => assets.find((a) => a.id === assetSel) ?? mainAsset, [assets, assetSel, mainAsset]);
+  // On a cross-source jump, the previous source's assets survive until effects run.
+  const selectedAsset = assets.find((a) => a.id === assetSel) ?? mainAsset;
+  const asset = selectedAsset?.source_id === row.id ? selectedAsset : null;
   // 原片秒 = 局部秒 + offset（只列未变速的资产）
   const offset = asset ? (hangOffset(asset.mapping) ?? 0) : 0;
   phOffset.current = offset;
@@ -350,11 +355,7 @@ export function SourceViewer(props: {
   const undo = useUndo();
 
   const setPage = useApp((st) => st.setPage);
-  const setOpenSample = useApp((st) => st.setOpenSample);
-  const openSample = (id: string) => {
-    setOpenSample(id);
-    setPage("library");
-  };
+  const openSample = (id: string) => void navigate({ page: "library", id });
   const pick = useContextMenu("derived-pick");
   const setLibraryScope = useApp((st) => st.setLibraryScope);
   const derivedItems = (list: Derived[]): MenuItems => [
@@ -409,13 +410,18 @@ export function SourceViewer(props: {
   const partial = cov[0] > 1e-3 || cov[1] < duration - 1e-3;
   const covers = (a: number, b: number) => a >= cov[0] - 1e-6 && b <= cov[1] + 1e-6;
   const local = (r: Sel): Sel => ({ a: r.a - offset, b: r.b - offset });
+  usePosition({ page: "sources", sourceId: row.id, assetId: asset?.id, a: sel?.a ?? 0, b: sel?.b ?? 0,
+    cursor: state?.time ?? sel?.a ?? 0, highlight: highlight ?? undefined });
   const trackReady = !!asset && loaded === asset.id;
   const selLocal = trackReady && sel && covers(sel.a, sel.b) ? local(sel) : null;
   const outOfCover = () => toast({ text: t("sources.outOfCoverage", { a: clock(cov[0]), b: clock(cov[1]) }), tone: "error" });
   useEffect(() => {
     const z = pendingZoom.current;
     if (!z || !asset) return;
-    if (z.track && z.track !== asset.id) { pendingZoom.current = null; return; }
+    if (z.track && z.track !== asset.id) {
+      if (assetSel !== z.track) pendingZoom.current = null;
+      return;
+    }
     if (z.track && loaded !== z.track) return;
     pendingZoom.current = null;
     // 定位和整句播放互斥。只有时间线缩放要等下一轮，延迟 seek 会清除随后设置的句末截停。
@@ -424,10 +430,10 @@ export function SourceViewer(props: {
       if (from >= to) return void outOfCover();
       playBounded(from, to);
     } else {
-      window.otto.player.seek(z.a);
+      window.otto.player.seek(z.cursor ?? z.a);
     }
     if (z.zoom) setTimeout(() => tl.current?.zoomTo(z.a, z.b), 0);
-  }, [asset, zoomNonce, loaded]);
+  }, [asset, assetSel, zoomNonce, loaded]);
   const audioStreams = (detail?.streams ?? []).filter((x) => x.kind === "audio");
   const playing = state?.playing ?? false;
 
@@ -459,7 +465,7 @@ export function SourceViewer(props: {
   function playBounded(a: number, b: number, loop = false) {
     if (!trackReady || !asset || !covers(a, b) || b <= a) return outOfCover();
     const audio = boundedAudio(a, b);
-    sourceAudition(a, b, { ...audio, loop }, audio.content);
+    sourceAudition(row.id, a, b, { ...audio, loop }, audio.content);
   }
   const selectionFile = useCallback((a: number, b: number): AudioFile =>
     audioFile("", () => boundedAudio(a, b)), [boundedAudio]);

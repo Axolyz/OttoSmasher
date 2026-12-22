@@ -14,7 +14,7 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   const wav = join(dir, "拖出 ♪.wav");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=4", wav]);
   const { app, page, workspace } = await launch();
-  const { drags } = await captureFileDrags(app, page);
+  const { drags, drag } = await captureFileDrags(app, page);
   await page.keyboard.press("ControlOrMeta+2");
   const sid = await page.evaluate(async (p) => {
     const r = (await window.otto.core.request<Array<{ sourceId: string }>>("sources.add", { paths: [p] })) as { r: Array<{ sourceId: string }> };
@@ -60,7 +60,7 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   await expect(page.getByTestId("dock-stop")).toBeVisible();
   await page.getByTestId("dock-stop").click();
 
-  // 采样库：两个采样都勾选，在其中一行上 ⌥ 拖 → 整个勾选集
+  // 采样库：两个采样都勾选，拖批量栏取勾选集，行上 ⌥ 拖仍只取本行
   await page.evaluate(async (s) => {
     const a = (await window.otto.core.request<Array<{ id: string }>>("assets.listForSource", { sourceId: s })) as { r: Array<{ id: string }> };
     await window.otto.core.request("samples.create", { assetId: a.r[0]!.id, start: 0.5, end: 1.0, name: "か\u3099 #一" });
@@ -145,6 +145,9 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   await page.mouse.up();
   expect((await drags())[5]).toEqual((await drags())[3]);
   await expect(page.getByTestId("dock-stop")).toHaveCount(0);
+  const single = await drag(rows.filter({ hasText: "#一" }).getByText(/#一/).last(), "left", true);
+  expect(single).toHaveLength(1);
+  expect(basename(single[0]!)).toContain("が #一");
   const formal = await page.evaluate(async (id) => {
     const x = await window.otto.core.request<string[]>("exports.samples", { ids: [id] });
     return x.ok ? x.r[0] : "";

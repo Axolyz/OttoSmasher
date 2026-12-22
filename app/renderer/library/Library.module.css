@@ -169,3 +169,10 @@
 .pitchNote, .pitchCents { font-family: var(--font-mono); }
 .pitchCents { text-align: right; }
 .pitchTarget { grid-column: 1 / -1; color: #d4d8df; font-size: var(--fs-xs); }
+
+/* Reserve the two navigation buttons without clipping the rightmost purposes. */
+.purposeNarrow { display: none; }
+@container topSlot (width < 470px) {
+  .purposeWide { display: none; }
+  .purposeNarrow { display: flex; }
+}

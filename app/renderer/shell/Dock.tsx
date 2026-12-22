@@ -8,6 +8,7 @@ import { ProgressBar } from "../components/Controls";
 import { seconds } from "../format";
 import { t } from "../i18n";
 import { type AuditionDetails, type AuditionVersion, audioFile, startAudition, auditionPosition, stopAudition, stopSourceRange, useAudition } from "../state/audition";
+import { navigate, type Position } from "../state/navigation";
 import { useApp } from "../state/store";
 import s from "./Shell.module.css";
 
@@ -32,6 +33,8 @@ export function Dock() {
   const playing = !!active || sourceStart != null;
   const preview = useAudition((st) => st.last);
   const details = preview?.details;
+  const target = preview?.request.target;
+  const location: Position | undefined = target?.location ?? (target?.kind === "sample" ? { page: "library", id: target.sampleId } : undefined);
   const lastExport = useApp((st) => st.lastExport);
   const setLastExport = useApp((st) => st.setLastExport);
   const [pos, setPos] = useState(0);
@@ -57,9 +60,14 @@ export function Dock() {
               }}
               aria-label={t(playing ? "library.stop" : "player.play")}
               data-testid={playing ? "dock-stop" : "dock-replay"} />
-            <span className={s.npName} lang="ja" data-user-data="">
-              {preview.request.name}
-            </span>
+            {location ? (
+              <div className={s.npLink}>
+                <Button size="sm" variant="flat" title={t("nav.locate", { name: preview.request.name })} data-testid="dock-locate"
+                  onPress={() => void navigate(location)}>
+                  <span className={s.npName} lang="ja" data-user-data="">{preview.request.name}</span>
+                </Button>
+              </div>
+            ) : <span className={s.npName} lang="ja" data-user-data="">{preview.request.name}</span>}
             <span className={s.npVer} data-ver={preview.request.version} data-testid="dock-version">
               {versionLabel(preview.request.version, preview.request.sound, details)}
             </span>

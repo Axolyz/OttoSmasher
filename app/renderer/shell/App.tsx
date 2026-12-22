@@ -26,6 +26,7 @@ import { Palette } from "./Palette";
 import { Rail } from "./Rail";
 import s from "./Shell.module.css";
 import { TaskDrawer, useJobs } from "./TaskDrawer";
+import { navigate } from "../state/navigation";
 import { TopBar } from "./TopBar";
 import { useUndo } from "./useUndo";
 
@@ -149,8 +150,21 @@ export function App() {
 
   // 全局快捷键（UI_PLAN §7）
   useEffect(() => {
+    const move = (e: Event, direction: "back" | "forward") => {
+      const { page } = useApp.getState();
+      if (e.defaultPrevented || (page !== "library" && page !== "sources") ||
+          document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return;
+      e.preventDefault();
+      void navigate(direction);
+    };
+    const onMouse = (e: MouseEvent) => {
+      if (e.button === 3 || e.button === 4) move(e, e.button === 3 ? "back" : "forward");
+    };
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.shiftKey && !e.altKey && (e.key === "[" || e.key === "]") && !isTyping(document.activeElement)) {
+        return move(e, e.key === "[" ? "back" : "forward");
+      }
       // ⌘K 命令面板：输入框里也生效（03 §3 快捷键表）
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -176,7 +190,11 @@ export function App() {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("mouseup", onMouse);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mouseup", onMouse);
+    };
   }, [st, undo]);
 
   return (
@@ -218,6 +236,7 @@ export function App() {
             {[
               ["⌘K", t("top.command")],
               ["⌘1 / ⌘2 / ⌘3 / ⌘4", t("shortcuts.pages")],
+              ["⌘[ / ⌘]", t("nav.back") + " / " + t("nav.forward")],
               ["⌘,", t("shortcuts.settings")],
               ["⌘J", t("shortcuts.tasks")],
               ["⌘Z", t("shortcuts.undo")],

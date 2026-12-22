@@ -29,6 +29,8 @@ export interface SourceJump {
   highlight?: string;
   /** false = 不放大时间线，只设选区、跳到开头（台词搜索的命中，同台本单击） */
   zoom?: boolean;
+  /** 恢复浏览位置时的原素材秒，可与选区起点不同。 */
+  cursor?: number;
 }
 
 /** 语音分析确认框的请求（规格 08 §8.4：不同入口只是默认范围不同） */

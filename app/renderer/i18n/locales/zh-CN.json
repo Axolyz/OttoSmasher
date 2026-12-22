@@ -1,4 +1,8 @@
 {
+  "nav.unavailable": "这处位置已不可用",
+  "nav.back": "后退",
+  "nav.forward": "前进",
+  "nav.locate": "定位到「{name}」",
   "wave.cursor": "从光标",
   "wave.whole": "整条卡拍",
   "project.remove": "移出当前项目",

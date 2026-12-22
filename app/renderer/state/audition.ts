@@ -6,16 +6,18 @@ import type { HitRefParams, RhythmRendered, RhythmSound } from "../api/types";
 import type { AudioFile } from "../components/AudioButton";
 import { exportWords } from "../exportWords";
 import { errorText } from "../i18n";
+import type { Position } from "./navigation";
 import { useApp } from "./store";
 
 export type AuditionVersion = "original" | "stretched";
 
-type AuditionTarget =
+type AuditionTarget = (
   | { kind: "sample"; sampleId: string }
   | { kind: "hit"; ref: HitRefParams }
   | { kind: "stem"; assetId: string }
   | { kind: "voicebank" | "voiceLibrary"; id: string }
-  | { kind: "flatten" | "source" };
+  | { kind: "flatten" | "source" }
+) & { location?: Position };
 
 interface AuditionRequest {
   target: AuditionTarget;
@@ -79,11 +81,11 @@ function remember(snapshot: Snapshot) {
 }
 
 // The source player uses source seconds. Only the asset-local snapshot is replayed/exported.
-export function sourceAudition(a: number, b: number, audio: Extract<AuditionAudio, { assetId: string }>, name: string) {
+export function sourceAudition(sourceId: string, a: number, b: number, audio: Extract<AuditionAudio, { assetId: string }>, name: string) {
   if (useAudition.getState().current) stopAudition();
   releaseSource();
   source = { gen: window.otto.player.playRange(a, b, audio.loop), start: a, snapshot: {
-    request: { target: { kind: "source" }, name, version: "original", sound: "voice" }, audio,
+    request: { target: { kind: "source", location: { page: "sources", sourceId, assetId: audio.assetId, a, b } }, name, version: "original", sound: "voice" }, audio,
     details: { duration: audio.end - audio.start, assetStart: audio.start, originalSpeed: false, bpm: null, plan: null },
   } };
 }

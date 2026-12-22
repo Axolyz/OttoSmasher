@@ -8,13 +8,12 @@ import { Button } from "../components/Button";
 import { EmptyState } from "../components/Controls";
 import { clock } from "../format";
 import { t } from "../i18n";
-import { useApp } from "../state/store";
+import { usePosition, navigate } from "../state/navigation";
 import s from "./Sources.module.css";
 
 export function ReleasedViewer(props: { row: SourceRow }) {
   const [tl, setTl] = useState<TextLayerList | null>(null);
-  const setOpenSample = useApp((st) => st.setOpenSample);
-  const setPage = useApp((st) => st.setPage);
+  usePosition({ page: "sources", sourceId: props.row.id, a: 0, b: 0 });
   const [revision, setRevision] = useState(0);
   useCoreEvent("data.changed", (d) => {
     const c = d as Record<string, string[]>;
@@ -32,10 +31,7 @@ export function ReleasedViewer(props: { row: SourceRow }) {
             key={d.id}
             size="sm"
             variant="flat"
-            onPress={() => {
-              setOpenSample(d.id);
-              setPage("library");
-            }}
+            onPress={() => void navigate({ page: "library", id: d.id })}
           >
             <span lang="ja" data-user-data="">
               {d.name}

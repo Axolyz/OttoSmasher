@@ -1,3 +1,4 @@
+import { navigate, type Position } from "../state/navigation";
 import { audioFile } from "../state/audition";
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { Beta } from "../components/Beta";
@@ -17,7 +18,7 @@ import { CollectionList } from "../components/CollectionList";
 import { type ChipItem, Chips, ClosableTabs, EmptyState, Segmented } from "../components/Controls";
 import { TextField } from "../components/Fields";
 import { Menu, type MenuItems, type MenuSpec, useContextMenu } from "../components/Menu";
-import { NATURES, NATURE_KEYS, NatureDot, NaturePicker } from "../components/NaturePicker";
+import { NATURES, NATURE_KEYS, NatureDot } from "../components/NaturePicker";
 import { AnchoredPanel } from "../components/Panel";
 import { ConfirmDialog } from "../components/Overlay";
 import { SplitPane } from "../components/SplitPane";
@@ -133,8 +134,6 @@ export function LibraryPage() {
   const requestSeparation = useApp((st) => st.requestSeparation);
   const openSample = useApp((st) => st.openSample);
   const setOpenSample = useApp((st) => st.setOpenSample);
-  const setPage = useApp((st) => st.setPage);
-  const setSourceJump = useApp((st) => st.setSourceJump);
   const undo = useUndo();
   const [purpose, setPurpose] = useState<Purpose>("all");
   // 检索浮层与固定结果（UI_PLAN §2.1、§2.4）
@@ -379,7 +378,7 @@ export function LibraryPage() {
 
   /** 在舞台波形上播放资产的一段（光标处、选区、循环） */
   const playRange = (r: SampleRow, a: number, b: number, loop = false) =>
-    startAudition({ target: { kind: "sample", sampleId: r.id }, name: r.name }, () => ({ assetId: r.asset_id, start: a, end: b, loop, content: a === r.start && b === r.end ? r.name : undefined }));
+    startAudition({ target: { kind: "sample", sampleId: r.id, location: { page: "library", id: r.id, range: { a, b } } }, name: r.name }, () => ({ assetId: r.asset_id, start: a, end: b, loop, content: a === r.start && b === r.end ? r.name : undefined }));
 
   // 固定结果（04 §4.2.10）：恢复不重搜；翻页只读；检索完成 → 新标签并激活、收起浮层
   const [resultPositions, setResultPositions] = useState<Record<string, number>>({});
@@ -647,8 +646,7 @@ export function LibraryPage() {
   const tagAt = useRef<{ clientX: number; clientY: number } | null>(null);
   const goSource = (ref: { sourceId: string | null; start?: number; end?: number }) => {
     if (!ref.sourceId) return;
-    setSourceJump({ sourceId: ref.sourceId, a: ref.start ?? 0, b: ref.end ?? 0 });
-    setPage("sources");
+    void navigate({ page: "sources", sourceId: ref.sourceId, a: ref.start ?? 0, b: ref.end ?? 0 });
   };
   const openTagMenu = (r: SampleRow, tg: EffectiveTag) => {
     const at = tagAt.current ?? (() => {
@@ -760,8 +758,7 @@ export function LibraryPage() {
     if (!r.sample) {
       const h = r.hits[i]!;
       if (r.asset && h.sourceStart != null && h.sourceEnd != null) {
-        setSourceJump({ sourceId: r.asset.sourceId, assetId: r.asset.id, a: h.sourceStart, b: h.sourceEnd });
-        setPage("sources");
+        void navigate({ page: "sources", sourceId: r.asset.sourceId, assetId: r.asset.id, a: h.sourceStart, b: h.sourceEnd });
       }
       return;
     }
@@ -776,7 +773,14 @@ export function LibraryPage() {
     if (hitPlaying?.rank === hit.rank && hitPlaying.index === hit.index && auditionRequest?.version === version) {
       return stopAudition();
     }
-    return startAudition({ target: { kind: "hit", ref: hit }, name: it.name, version }, prepareHit(hit, version));
+    // Freeze the actual hit before padding/rendering. It remains locatable after the result tab closes.
+    const h = r.hits[i]!;
+    const location: Position | undefined = r.sample
+      ? { page: "library", id: r.sample.id, range: { a: h.start, b: h.end } }
+      : r.asset && h.sourceStart != null && h.sourceEnd != null
+        ? { page: "sources", sourceId: r.asset.sourceId, assetId: r.asset.id, a: h.sourceStart, b: h.sourceEnd }
+        : undefined;
+    return startAudition({ target: { kind: "hit", ref: hit, location }, name: it.name, version }, prepareHit(hit, version));
   };
   const prepareHit = (hit: ReturnType<typeof hitRef>, version: AuditionVersion) => async () => {
     const info = await call("hits.resolve", hit);
@@ -876,8 +880,7 @@ export function LibraryPage() {
   // 「返回原素材」（所有者 2026-10-12）：每次都换到采样来自的整轨（沿加工链往上第一条整轨），跳到它的原素材起止，在“采样”车道上突出它
   const backToSource = (r: SampleRow) => {
     if (r.media_state === "released" || r.source_start == null || r.source_end == null) return;
-    setSourceJump({ sourceId: r.source_id, assetId: r.back_asset_id ?? undefined, a: r.source_start, b: r.source_end, highlight: r.id });
-    setPage("sources");
+    void navigate({ page: "sources", sourceId: r.source_id, assetId: r.back_asset_id ?? undefined, a: r.source_start, b: r.source_end, highlight: r.id });
   };
 
   // 菜单（UI_PLAN §6.1、§8）：右键、舞台 ⋯、批量操作 ▾ 共用同一组动作
@@ -986,13 +989,13 @@ export function LibraryPage() {
     };
   };
   /** ``entry``：舞台的 ⋯ 是“采样详情”入口（拉平默认首元音起 + 交界左），列表右键是其他单个入口（11 §11.2） */
-  const sampleMenu = (r: SampleRow, ids: string[], multi: boolean, entry: "detail" | "single" = "single"): MenuSpec =>
+  const sampleMenu = (r: SampleRow, ids: string[], multi: boolean, entry: "detail" | "single" = "single", compact = false): MenuSpec =>
     multi
       ? { head: t("menu.checkedN", { n: ids.length }), items: groupItems(ids) }
       : {
           head: t("menu.on", { name: r.name }),
           items: [
-            ...(entry === "detail" ? [] : [
+            ...(compact ? [] : [
             { id: "audition", label: t("library.auditionOriginal"), shortcut: "Space", run: () => void audition(r) },
             ...(isSingle(r.nature) ? [] : [{ id: "auditionStretched", label: t(r.nature === "music" ? "music.audition" : "library.auditionStretched"), shortcut: "B", run: () => void audition(r, "stretched") }]),
             "-" as const,
@@ -1000,17 +1003,17 @@ export function LibraryPage() {
             ]),
             { id: "tags-add", label: t("library.addTags"), run: () => setBatch({ kind: "tags-add", ids: [r.id] }) },
             { id: "tags-remove", label: t("library.removeTags"), run: () => setBatch({ kind: "tags-remove", ids: [r.id] }) },
-            ...(entry === "detail" ? [] : [{ id: "nature", label: t("library.setNature"), items: natureItems([r.id]) }]),
-            ...(entry === "detail" ? [] : [{ id: "star", label: r.starred ? t("library.starOff") : t("library.starOn"), shortcut: "S", run: () => void edit([r.id], { starred: !r.starred }, "sample-star") }]),
+            ...(compact ? [] : [{ id: "nature", label: t("library.setNature"), items: natureItems([r.id]) }]),
+            ...(compact ? [] : [{ id: "star", label: r.starred ? t("library.starOff") : t("library.starOn"), shortcut: "S", run: () => void edit([r.id], { starred: !r.starred }, "sample-star") }]),
             { id: "edit", label: t("library.editInfo"), run: () => setBatch({ kind: "edit", ids: [r.id] }) },
             { id: "visual", label: t("visual.menu"), run: () => setVisualFor({ ownerType: "sample", id: r.id, name: r.name }) },
             { id: "independ", label: t("indep.menu"), disabled: r.independent, run: () => setIndependFor([r.id]) },
             "-",
-            ...(entry === "detail" ? [] : [{ id: "back", label: t("library.backToSource"), disabled: r.source_start == null || r.media_state === "released", run: () => backToSource(r) }]),
+            ...(compact ? [] : [{ id: "back", label: t("library.backToSource"), disabled: r.source_start == null || r.media_state === "released", run: () => backToSource(r) }]),
             { id: "speech", label: t("speech.menu"), run: () => requestSpeech({ entry: "samples", ids: [r.id] }) },
             { id: "flatten", label: t("flatten.menu"), run: () => requestFlatten({ kind: "single", assetId: r.asset_id, start: r.start, end: r.end, entry, sampleId: r.id }) },
             "-",
-            ...(entry === "detail" ? [] : handoffItems(r)),
+            ...(compact ? [] : handoffItems(r)),
             ...(entry === "detail" && r.media_state === "available" && r.source_id ? [
               { id: "replace-media", label: t("sources.replaceMedia"), run: () => void pickReplacement(r.source_id, setReplaceFor) },
             ] : []),
@@ -1420,7 +1423,7 @@ export function LibraryPage() {
                 </Button>
               }
             />
-            <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail")} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} />} />
+            <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail", true)} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} />} />
           </div>
           {focusRow.translations?.length ? (
             <div className={s.stageTranslation} data-testid="stage-translation">
@@ -1439,7 +1442,7 @@ export function LibraryPage() {
           <div className={s.stageTopInfo}>
           <div className={s.stageMeta}>
             <Menu head={t("library.setNature")} items={natureItems([focusRow.id])} trigger={
-              <Button variant="flat" size="sm" data-testid="stage-nature" icon={<NatureDot nature={focusRow.nature} />}>
+              <Button variant="flat" size="sm" data-testid="stage-change-nature" icon={<NatureDot nature={focusRow.nature} />}>
                 {t(`nature.${focusRow.nature}`)} <ChevronDown size={12} />
               </Button>
             } />
@@ -1551,10 +1554,9 @@ export function LibraryPage() {
           <StageInfo
             sample={focusRow}
             onEdit={(fields, label) => void edit([focusRow.id], fields, label)}
-            onOpen={(id) => setOpenSample(id)}
+            onOpen={(id) => void navigate({ page: "library", id })}
             onOpenStep={(st, assetId) => {
-              setSourceJump({ sourceId: focusRow.source_id, assetId: assetId ?? undefined, a: st.sourceStart, b: st.sourceEnd, highlight: focusRow.id });
-              setPage("sources");
+              void navigate({ page: "sources", sourceId: focusRow.source_id, assetId: assetId ?? undefined, a: st.sourceStart, b: st.sourceEnd, highlight: focusRow.id });
             }}
             extra={
               <div className={s.field}>
@@ -1596,18 +1598,30 @@ export function LibraryPage() {
       }}
     >
       <TopSlot page="library">
-        <Segmented<Purpose>
-          variant="lens"
-          value={purpose}
-          onChange={setPurpose}
-          label={t("library.purpose")}
-          options={PURPOSES.map((p) => ({
-            id: p,
-            label: p === "all" ? t("library.all") : t(`nature.${p}`),
-            mark: p !== "all" ? <NatureDot nature={p} /> : undefined,
-            data: { "data-testid": `purpose-${p}` },
-          }))}
-        />
+        <div className={s.purposeWide}>
+          <Segmented<Purpose>
+            variant="lens"
+            value={purpose}
+            onChange={setPurpose}
+            label={t("library.purpose")}
+            options={PURPOSES.map((p) => ({
+              id: p,
+              label: p === "all" ? t("library.all") : t(`nature.${p}`),
+              mark: p !== "all" ? <NatureDot nature={p} /> : undefined,
+              data: { "data-testid": `purpose-${p}` },
+            }))}
+          />
+        </div>
+        <div className={s.purposeNarrow}>
+          <Menu head={t("library.purpose")} items={PURPOSES.map((id) => ({
+            id: "purpose-" + id, label: id === "all" ? t("library.all") : t(`nature.${id}`),
+            mark: id === "all" ? undefined : <NatureDot nature={id} />, run: () => setPurpose(id),
+          }))} trigger={
+            <Button size="sm" data-testid="purpose-menu" title={t("library.purpose")}>
+              {purpose === "all" ? t("library.all") : t(`nature.${purpose}`)} <ChevronDown size={12} />
+            </Button>
+          } />
+        </div>
       </TopSlot>
       <VisualDialog target={visualFor} onClose={() => setVisualFor(null)} />
       <InputSettingsDialog sourceId={sourceSettings} onClose={() => setSourceSettings(null)} onSaved={reloadFocus} />
@@ -1629,11 +1643,9 @@ export function LibraryPage() {
         onGoSource={(ref) => {
           setBatch(null);
           if (ref.sourceId && ref.start != null && ref.end != null) {
-            setSourceJump({ sourceId: ref.sourceId, a: ref.start, b: ref.end });
-            setPage("sources");
+            void navigate({ page: "sources", sourceId: ref.sourceId, a: ref.start, b: ref.end });
           } else if (ref.sourceId) {
-            setSourceJump({ sourceId: ref.sourceId, a: 0, b: 0 });
-            setPage("sources");
+            void navigate({ page: "sources", sourceId: ref.sourceId, a: 0, b: 0 });
           }
         }}
       />

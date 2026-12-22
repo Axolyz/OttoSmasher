@@ -82,6 +82,10 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(row.getByTestId("hit")).toHaveCount(4);
   await row.click();
   await expect(row.getByTestId("hit-chips")).toBeVisible();
+  const readout = page.getByTestId("stage-readout");
+  await row.getByTestId("hit-chip").first().click();
+  await expect(page.getByTestId("hit-nav")).toContainText("命中 1/4");
+  const firstRange = await readout.evaluate((node) => [node.dataset.a, node.dataset.b]);
   await row.getByTestId("hit-chip").nth(1).click();
   await expect(page.getByTestId("hit-nav")).toContainText("命中 2/4");
   await page.screenshot({ path: `${SHOTS}/02-results-hit.png` });
@@ -104,6 +108,12 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect.poll(() => page.evaluate(() => (window as unknown as { __dockSeen: string[] }).__dockSeen.join("|"))).toContain("卡拍");
   await expect(page.getByTestId("dock-replay")).toBeVisible();
   await expect(hitPlay.locator("svg.lucide-play")).toBeVisible();
+  await page.getByTestId("tab-browse").click();
+  await page.getByTestId("dock-locate").click();
+  await expect.poll(() => readout.evaluate((node) => [node.dataset.a, node.dataset.b])).toEqual(firstRange);
+  await expect(page.getByTestId("result-tab")).toHaveCount(1);
+  await expect(page.getByTestId("result-status")).toBeHidden();
+  await page.getByTestId("result-tab").first().click();
   await row.getByTestId("hit").first().click({ button: "right" });
   await expect(page.getByTestId("hit-menu")).toContainText("导出卡拍 WAV");
   await page.keyboard.press("Escape");

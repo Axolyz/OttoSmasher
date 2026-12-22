@@ -1,3 +1,4 @@
+import { usePosition, useNavigation } from "../state/navigation";
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { audioFile } from "../state/audition";
 // 舞台的“声音与语音”（UI_PLAN §3、§3.1；原型 renderStage 的波形卡与 speechPanel）：
@@ -152,12 +153,19 @@ export function StageSpeech(props: {
     setSel(null);
     setCursor(smp.start);
     loadSpeech();
-    void call("assets.get", { id: smp.asset_id }).then(setAsset, () => setAsset(null));
+    let live = true;
+    void call("assets.get", { id: smp.asset_id }).then(
+      (next) => { if (live) setAsset(next); },
+      () => { if (live) setAsset(null); },
+    );
+    return () => { live = false; };
   }, [smp.id, smp.asset_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  usePosition({ page: "library", id: smp.id, range: sel ?? undefined, cursor });
+  const jump = useNavigation((state) => state.sample);
   const hitKey = props.hit?.key ?? null;
   useEffect(() => {
     const h = props.hit;
-    if (!h) return;
+    if (!h || useNavigation.getState().sample?.id === smp.id) return;
     setSel({ a: h.a, b: h.b });
     const id = setTimeout(() => tl.current?.zoomTo(Math.max(smp.start, h.a - 0.3), Math.min(smp.end, Math.max(h.b + 0.3, h.a - 0.3 + (smp.end - smp.start) / 3))), 60);
     return () => clearTimeout(id);
@@ -198,8 +206,22 @@ export function StageSpeech(props: {
   });
 
   useEffect(() => {
-    if (asset) requestAnimationFrame(() => tl.current?.zoomTo(smp.start, smp.end));
-  }, [asset, smp.start, smp.end]);
+    if (!asset || asset.id !== smp.asset_id) return;
+    const frame = requestAnimationFrame(() => tl.current?.zoomTo(smp.start, smp.end));
+    return () => cancelAnimationFrame(frame);
+  }, [asset, smp.asset_id, smp.start, smp.end]);
+
+  useEffect(() => {
+    if (!jump || jump.id !== smp.id || asset?.id !== smp.asset_id) return;
+    setSel(jump.range ?? null);
+    setCursor(jump.cursor ?? jump.range?.a ?? smp.start);
+    const { a, b } = jump.range ?? { a: smp.start, b: smp.end };
+    const frame = requestAnimationFrame(() => {
+      tl.current?.zoomTo(a, b);
+      if (useNavigation.getState().sample === jump) useNavigation.setState({ sample: null });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump, asset, smp.id, smp.asset_id, smp.start, smp.end]);
 
   // 所选的那一段（编辑、版本、精确时间都作用于它）：默认第一段有可用分析的
   const unitList = view?.units ?? [];
