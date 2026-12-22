@@ -406,12 +406,12 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ## 6. 用户可见存储布局（目录名一律英文）
 
-桌面端先看显式 `OTTO_WORKSPACE`，其次是该版本 Electron `userData/workspaces.json` 中上次成功启动的目录，首次启动使用下表默认值。主进程负责系统选目录、任务确认、关闭旧 Core、启动目标 Core、清空旧页面和重新登记实例。目标启动失败时尝试重新打开原工作区。恢复时找不到库会让用户选择，不自动重建缺失的库。
+桌面端先看显式 `OTTO_WORKSPACE`，其次是该版本 Electron `userData/workspaces.json` 中上次成功启动的目录，无历史且未指定路径时，发布版在启动 Core 前用系统对话框确认下表默认位置、另选空目录或打开已有库。退出不创建工作区。主进程负责系统选目录、任务确认、关闭旧 Core、启动目标 Core、清空旧页面和重新登记实例。目标启动失败时尝试重新打开原工作区。恢复时找不到库会让用户选择，不自动重建缺失的库。
 
 `store/workspace_ops.py` 是主进程调用的离线文件操作。应用内复制在旧 Core 退出后持工作区锁，用 SQLite 在线备份和空目录暂存，最后发布 Data。库内媒体绝对路径随副本调整，外部素材保留原引用。不会复制缓存、暂存区、运行锁或 Agent 端点。开发诊断工具 `tools/clone-workspace` 仍按原路径引用原素材。
 
 ```
-<Workspace>/                         初次默认目录：源码运行用仓库内 dev-workspace/，发布版用 ~/Documents/OttoSmasher Workspace/
+<Workspace>/                         初次默认目录：源码运行用仓库内 dev-workspace/，发布版用 系统文档目录下的 OttoSmasher Workspace/
 ├── Library/                         素材库：用户可见，不自动清理
 │   ├── Tracks/
 │   │   └── <作品 集数> [<id8>]/      每个原片一个目录，名字可读（建立时按作品与集数取名，之后不随改名移动）
@@ -671,7 +671,7 @@ Windows：`tools/package_win.py` 由云端构建，免安装文件夹 + ZIP，�
   `third_party/`（模型支持文件、pydomino 扩展）、`models/`（四个模型权重；工作区 `Models/` 里有同名文件时优先用工作区的）、
   `bin/` + `lib/`（ffmpeg、ffprobe、rubberband 来自固定版本的压缩包（`tools/build_media_tools_macos.py` 在 macOS 14 上生成），依赖的动态库一起复制、改成 `@loader_path`；`otto` 启动器）、`licenses/`。
 - 发布版运行时：主进程设 `OTTO_RESOURCES`、`OTTO_FFMPEG` / `OTTO_FFPROBE` / `OTTO_RUBBERBAND`，清掉 `PYTHONHOME` / `PYTHONPATH` / Conda 等变量；
-  默认工作区 `~/Documents/OttoSmasher Workspace`（L3，`OTTO_WORKSPACE` 可改）；随包的模型文件直接算已核对（构建时按 SHA-256 核对、.app 有签名）。
+  默认工作区 `系统文档目录下的 OttoSmasher Workspace`（L3，`OTTO_WORKSPACE` 可改）；随包的模型文件直接算已核对（构建时按 SHA-256 核对、.app 有签名）。
 - 程序目录只读；工作区与程序分离；不需要首次启动“释放运行库”。冒烟检查：`e2e/packaged.spec.ts`（清空环境变量、中文与空格路径、空工作区、随包模型就绪、登记、试听截停、otto 路径）。
 - 许可：GPL-3.0-or-later（Rubber Band、带 libx264 的 ffmpeg 为 GPL）；模型各按自己的许可作为单独组件随包，PC-NSF-HiFiGAN 是 CC BY-NC-SA 4.0（非商业），
   见 [THIRD_PARTY.md](THIRD_PARTY.md) 与包内 `licenses/`。

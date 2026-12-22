@@ -412,7 +412,7 @@ function connectCore(client: CoreClient) {
   client.on("unexpected-exit", (code) => logDesktopEvent("core-exited", { code }));
 }
 
-async function checkFolder(action: "empty" | "open" | "new" | "copy", target: string) {
+async function checkFolder(action: "first" | "empty" | "open" | "new" | "copy", target: string) {
   const result = await workspaceOperation(paths, action, target);
   if (result.error) {
     const message = result.error === "workspace-locked" ? t("error.workspace-locked", { path: target }) : t(`workspace.${result.error}`);
@@ -541,6 +541,35 @@ app.on("before-quit", (e) => {
   })();
 });
 
+async function firstWorkspace(): Promise<string | null> {
+  let target = defaultWorkspace;
+  for (;;) {
+    const { response } = await dialog.showMessageBox({
+      message: t("workspace.welcome"),
+      detail: t("workspace.intro") + "\n\n" + target,
+      buttons: [t("workspace.start"), t("workspace.chooseFolder"), t("workspace.open"), t("workspace.quit")],
+      defaultId: 0, cancelId: 3,
+    });
+    if (response === 3) return null;
+    try {
+      if (response === 0) {
+        await checkFolder("first", target);
+        return target;
+      }
+      const picked = await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"] });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) continue;
+      if (response === 2) {
+        await checkFolder("open", folder);
+        return folder;
+      }
+      target = folder;
+    } catch (error) {
+      dialog.showErrorBox(t("workspace.failed"), error instanceof Error ? error.message : String(error));
+    }
+  }
+}
+
 app.whenReady().then(async () => {
   // Windows 上 Electron 默认在窗口顶部放一条 File / Edit / View 菜单；应用的操作都在界面里，不要它（macOS 的菜单在系统栏，保留）
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
@@ -575,6 +604,10 @@ app.whenReady().then(async () => {
         }
       }
     }
+  } else if (!paths.repo && !process.env.OTTO_WORKSPACE) {
+    const selected = await firstWorkspace();
+    if (!selected) return app.quit();
+    paths.workspace = selected;
   }
   paths.workspace = resolve(paths.workspace);
   autoInstallOtto();

@@ -11,7 +11,7 @@ from ottosmasher.core.errors import CoreError
 from ottosmasher.core.sources import path_key
 from ottosmasher.store import db
 from ottosmasher.store.workspace import Workspace, WorkspaceLock
-from ottosmasher.store.workspace_ops import InvalidWorkspace, check_existing, create
+from ottosmasher.store.workspace_ops import InvalidWorkspace, check_existing, create, main
 
 
 @pytest.fixture
@@ -112,3 +112,21 @@ def test_copied_endpoint_is_not_a_connection_to_the_parent(original, tmp_path):
     path = original.data / "agent-endpoint.json"
     path.write_text(json.dumps({"pid": os.getpid(), "workspace": str(tmp_path / "unrelated")}))
     assert agent_link.read_endpoint(original.data) is None
+
+
+def test_first_workspace(tmp_path, original):
+    default = tmp_path / "Documents" / "OttoSmasher Workspace"
+    main("first", str(default), str(default))
+    assert list(default.iterdir()) == []
+    custom = tmp_path / "custom"
+    custom.mkdir()
+    main("first", str(default), str(custom))
+    (custom / "keep").write_text("original")
+    with pytest.raises(InvalidWorkspace, match="occupied"):
+        main("first", str(default), str(custom))
+    assert (custom / "keep").read_text() == "original"
+    nested = original.root / "nested"
+    with pytest.raises(InvalidWorkspace, match="nested"):
+        main("first", str(default), str(nested))
+    assert not nested.exists()
+    main("open", str(default), str(original.root))

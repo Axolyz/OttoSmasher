@@ -38,9 +38,13 @@ def check_existing(root: Path) -> None:
     lock.release()
 
 
-def check_empty(src: Path, dest: Path) -> None:
-    if dest == src or src in dest.parents or dest in src.parents or any(Workspace(p).db_path.is_file() for p in dest.parents):
+def check_empty(src: Path | None, dest: Path) -> None:
+    if src is not None and (dest == src or src in dest.parents or dest in src.parents):
         raise InvalidWorkspace("nested")
+    if any(Workspace(p).db_path.is_file() for p in dest.parents):
+        raise InvalidWorkspace("nested")
+    if src is None:
+        dest.mkdir(parents=True, exist_ok=True)
     if not dest.is_dir() or any(p.name not in {".DS_Store", "desktop.ini"} or not p.is_file() for p in dest.iterdir()):
         raise InvalidWorkspace("occupied")
 
@@ -146,6 +150,10 @@ def create(src: Path, dest: Path, *, copy: bool) -> None:
 
 
 def main(action: str, current: str, selected: str) -> None:
+    if action == "first":
+        # No active workspace yet. Core initializes the empty folder on startup.
+        check_empty(None, Path(selected).resolve())
+        return
     src, dest = Path(current).resolve(), Path(selected).resolve(strict=True)
     if action == "open":
         check_existing(dest)

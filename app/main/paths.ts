@@ -1,7 +1,6 @@
 // 程序、工作区、运行库的位置（规格 13 §13.3.1、16 R23.1：三者分离，支持中文和空格路径）。
 // 源码运行：仓库；发布版（阶段 10，2026-10-30 只做 macOS）：.app 的 Contents/Resources，布局见 tools/package_mac.py。
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { app } from "electron";
 
@@ -28,7 +27,7 @@ export function resolvePaths(): Paths {
     return {
       repo: null,
       resources: res,
-      workspace: process.env.OTTO_WORKSPACE ?? join(homedir(), "Documents", "OttoSmasher Workspace"),
+      workspace: process.env.OTTO_WORKSPACE ?? join(app.getPath("documents"), "OttoSmasher Workspace"),
       python: process.platform === "win32" ? join(res, "python", "python.exe") : join(res, "python", "bin", "python3"),
       supportDir: join(res, "third_party", "model-support"),
       rendererIndex: join(code, "out", "renderer", "index.html"),
