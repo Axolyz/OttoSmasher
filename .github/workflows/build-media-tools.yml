@@ -4,11 +4,6 @@ name: 生成媒体工具（macOS）
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - tools/build_media_tools_macos.py
-      - tools/package_mac.py
-      - .github/workflows/build-media-tools.yml
 
 permissions:
   contents: read
