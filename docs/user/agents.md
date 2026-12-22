@@ -84,7 +84,9 @@ Agent 可以从 `otto status` 的 `context` 读到顶栏的当前项目、完整
 
 从 0.3.0 起，应用不再读取或生成 `Agent/playbook.md`。旧文件会留在原处。以前装过入口 skill 的项目请更新这份副本，旧脚本请移除 `otto guide playbook` 和 `otto setup playbook` 调用，以及对 `otto status` 的 environment.playbook 和 `agent.skills` 的 playbook 字段的依赖。
 
-打开文件夹：设置 → 命令行与 agent →「打开文件夹」。第一次打开这个设置页，或者第一次有 agent 开工时，内置的 skill 会放进这个文件夹。
+打开「设置 → 命令行与 agent」或运行 `otto status`、`otto guide skills` 时，应用会同步当前工作区的内置 skill。在这个设置页点「打开文件夹」可以查看文件。
+
+0.4.1 起不再预载乐器选音（`picking-instruments`）和语义选台词（`picking-lines`）。无需手动删除。想继续使用旧版时，请在首次同步前把对应的整个文件夹复制到工作区外，避免只留下改过的文件而缺少脚本或参考资料。
 
 内置 skill 记录了作者试过的一些做法。你可以改、删，也可以直接告诉 agent 这次按你的办法来。
 
@@ -102,6 +104,7 @@ Agent 可以从 `otto status` 的 `context` 读到顶栏的当前项目、完整
 | 你没改过这个文件 | 自动换成新版本 |
 | 你改过，内置版本也出了新版本 | 你的文件不动，新版本放在旁边的 `.new` 文件里，可以让 agent 帮你合并，处理完删掉 `.new` |
 | 你删掉了这个文件 | 不会补回来 |
+| 新版不再提供这个文件 | 未改过的自动移除，改过的保留并停止跟踪。自己添加的文件不受影响 |
 
 请把自己的改动保存在原文件里。`.new` 只供对照，下次内置版本更新时可能被替换。运行 `otto setup skills` 可查待合并文件，以及说明中提到的部分失效应用命令。复制到其他项目的入口和个人脚本要单独检查。
 
