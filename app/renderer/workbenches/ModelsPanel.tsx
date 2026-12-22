@@ -7,7 +7,7 @@ import type { JobSummary, ModelDownloadItem, ModelProbe, ModelsStatus } from "..
 import { Button } from "../components/Button";
 import { fileSize } from "../format";
 import { errorText, t } from "../i18n";
-import { useJobs } from "../shell/TaskDrawer";
+import { useJobs } from "../state/jobs";
 import { useApp } from "../state/store";
 import s from "./Settings.module.css";
 
@@ -42,7 +42,7 @@ export function ModelsPanel() {
   useEffect(reload, [reload]);
   useCoreEvent("models.changed", reload);
   useCoreEvent("job.updated", (d) => {
-    const j = d as JobSummary;
+    const j = d;
     if (j.id === busy && done(j)) {
       setBusy(null);
       if (j.error) toast({ text: errorText(j.error), tone: "error" });

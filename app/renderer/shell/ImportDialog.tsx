@@ -3,7 +3,7 @@
 // → 作品（统一设为 / 按文件名推断，预览给出分组；所有者 2026-10-07：文件夹导入的本意是把一批归到一个作品）、类型、同名画面绑定；「直接建立全长采样」勾上才选性质（不靠文件名或音高推断）→「导入 N 个」。
 // 所有者 2026-10-07：原片只有一种，两个入口唯一的区别是这个勾选的默认值（采样库勾、原片页不勾）；已登记过的文件不重复登记，勾了就再建一个全长采样。
 import { useEffect, useRef, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { messageOf, showFailure, call, useCoreEvent } from "../api/core";
 import type { ImportPreview, ImportResult, JobSummary, Nature } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, ProgressBar, Segmented } from "../components/Controls";
@@ -59,7 +59,7 @@ export function ImportDialog(props: {
         jobId.current = j.id;
         onJob(seen.current.get(j.id) ?? j);
       })
-      .catch((e) => setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)));
+      .catch((e) => setError(messageOf(e)));
   }, [props.paths]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 任务事件可能比 imports.scan 的返回先到：先记下来，拿到任务 ID 后补处理
@@ -73,7 +73,7 @@ export function ImportDialog(props: {
           setPv(p);
           if (!workTouched.current) setWork(p.suggestedWork);
         })
-        .catch((e) => setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)));
+        .catch((e) => setError(messageOf(e)));
     } else if (j.status === "failed" && j.error) setError(errorText(j.error));
     else if (j.status === "cancelled") setError(t("import.cancelled"));
   };
@@ -96,7 +96,7 @@ export function ImportDialog(props: {
       props.onImported(r);
       props.onClose();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
     }

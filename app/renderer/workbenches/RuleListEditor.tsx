@@ -2,10 +2,10 @@
 // 草稿在本地编辑，「保存」才走编辑通道（可撤销）；试算框用草稿规则实时试算，命中的那一条高亮。
 import { ArrowDown, ArrowUp, Plus, RotateCcw, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { CoreFailure } from "../api/core";
+import { messageOf } from "../api/core";
 import { Button } from "../components/Button";
 import { TextField } from "../components/Fields";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import s from "./RuleListEditor.module.css";
 
 export interface TrialResult {
@@ -50,7 +50,7 @@ export function RuleListEditor(props: {
         .catch((e) => {
           if (!live) return;
           setResult(null);
-          setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+          setError(messageOf(e));
         });
     }, 200);
     return () => {

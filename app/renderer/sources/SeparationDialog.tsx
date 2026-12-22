@@ -2,7 +2,7 @@
 // 范围（整片连续音轨 / 当前选区）→ 已下载的可用模型 → 保留声部（空 = 全部）→「排队分离」。
 // 输入与设备在提交时冻结；结果是新的声音资产，不自动保存为采样、不自动设为默认轨；点一次跑一次，不复用已有结果（DECISIONS §9）。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, showFailure, call } from "../api/core";
 import type { SettingEntry, StudioModel } from "../api/types";
 import { useStudioStatus } from "../api/useStudioStatus";
 import { Button } from "../components/Button";
@@ -57,7 +57,7 @@ export function SeparationDialog() {
         await call("separation.submit", { ...job, ...(job.ranges ? { localTags } : {}), model: m.name, stems: stems.size ? m.stems.filter((x) => stems.has(x)) : null });
         queued += 1;
       } catch (e) {
-        failed.push(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+        failed.push(messageOf(e));
       }
     }
     toast({
@@ -88,7 +88,7 @@ export function SeparationDialog() {
       toast({ text: t("sep.queued", { model: chosen.name }), action: { label: t("sep.openTasks"), run: () => setTasksOpen(true) } });
       props.onClose();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
     }

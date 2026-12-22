@@ -3,7 +3,7 @@
 // - 移除标签：只列有本地数量的标签（“本地 n / 继承 m”，按采样计）；继承的给「去来源」。
 // - 编辑资料：名称、性质、星标、评分、本地标签 + / −；留空 = 保持不变；预览是逐字段前后对比。
 import { useEffect, useMemo, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, call } from "../api/core";
 import type { BatchEditFields, BatchEditPlan, Nature, SampleTagCount } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Controls";
@@ -11,7 +11,7 @@ import { Select, TextField } from "../components/Fields";
 import { NATURES } from "../components/NaturePicker";
 import { DialogBox } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import s from "./Library.module.css";
@@ -103,7 +103,7 @@ export function BatchDialog(props: { kind: BatchKind | null; ids: string[]; onCl
       setPlan(await call("samples.batchEdit", { ids: props.ids, fields }));
       setError(null);
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     } finally {
       setBusy(false);
     }
@@ -121,7 +121,7 @@ export function BatchDialog(props: { kind: BatchKind | null; ids: string[]; onCl
     } catch (e) {
       // 期间别处改过（版本不符）→ 整批拒绝，重新预览（R9.1）
       setPlan(null);
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     } finally {
       setBusy(false);
     }

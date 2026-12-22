@@ -2,14 +2,14 @@ import { Beta } from "../components/Beta";
 import { navigate, useNavigation } from "../state/navigation";
 import { ArrowLeft, ArrowRight, Command, Ellipsis, Folder, Tag, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { messageOf, showFailure, call, useCoreEvent } from "../api/core";
 import type { EditLabel } from "../api/types";
 import { Button } from "../components/Button";
 import { TextField } from "../components/Fields";
 import { AnchoredPanel } from "../components/Panel";
 import { Menu } from "../components/Menu";
 import { Tip } from "../components/Overlay";
-import { errorText, keys, t } from "../i18n";
+import { keys, t } from "../i18n";
 import { stopAudition } from "../state/audition";
 import { PROJECT_NAME_LIMIT, projectTag } from "../state/project";
 import { useApp } from "../state/store";
@@ -54,7 +54,7 @@ export function TopBar() {
       stopAudition();
       toast({ text: r.bpm == null ? t("top.bpm.original") : t("top.bpm.changed", { bpm: r.bpm }) });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
       setBpmDraft(bpm == null ? "" : String(bpm));
     }
   };
@@ -137,7 +137,7 @@ function ProjectControl({ ready }: { ready: boolean }) {
       await call("ui.set", { page: "shell", key: "projectAutoJoin", value: next });
       useApp.getState().setProjectAutoJoin(next);
     } catch (e) {
-      useApp.getState().toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setSavingAutoJoin(false);
     }
@@ -157,7 +157,7 @@ function ProjectControl({ ready }: { ready: boolean }) {
       useApp.getState().setCurrentProject(value || null);
       setOpen(false);
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     } finally {
       setSaving(false);
     }

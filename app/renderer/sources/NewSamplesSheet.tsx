@@ -3,7 +3,7 @@
 // 缺默认轨时就地指定（同一个工作台里，不开第二层、不回退混音；选没有该角色的整轨 = 同时赋予角色并设为默认，一次可撤销）
 // → 大数字（待创建 / OP/ED 排除 / 其他）→ 起止秒 +「预览范围」→ 表格（段与提示默认一项都不勾，整段默认全勾；表头跨页全选）→「创建 N 项」。
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, showFailure, CoreFailure, call } from "../api/core";
 import type { Nature, SamplePlan, SamplePlanItem, SamplePlanSource, SourceDetail } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, EmptyState, Segmented, Stats } from "../components/Controls";
@@ -11,7 +11,7 @@ import { Select, TimeField } from "../components/Fields";
 import { Sheet } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
 import { clock, seconds } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { type NewSamplesRequest, useApp } from "../state/store";
 import s from "./Sources.module.css";
 import { type Tracks, trackName } from "./TracksDialog";
@@ -75,7 +75,7 @@ export function NewSamplesSheet() {
         }
       } catch (e) {
         setPv(null);
-        setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+        setError(messageOf(e));
       }
     },
     [req, range, track, source],
@@ -112,7 +112,7 @@ export function NewSamplesSheet() {
       toast({ text: t("tracks.defaultSet", { role: t(`role.${role}`), track: trackName(tr, detail) }) });
       await load();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
 
@@ -133,7 +133,7 @@ export function NewSamplesSheet() {
       if (e instanceof CoreFailure && e.wire.code === "sample-plan-stale") {
         toast({ text: t("newsamples.stale"), tone: "error" });
         await load();
-      } else toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      } else showFailure(e);
     } finally {
       setBusy(false);
     }

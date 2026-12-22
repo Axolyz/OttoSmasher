@@ -1,7 +1,8 @@
+import { useJobFinished } from "../../state/jobs";
 // 固定结果的标签（规格 04 §4.2.10、03 §3.4.4、UI_PLAN §2.1）：「浏览」+ 每次检索一个，可关闭、重启恢复（不重新检索）；
 // 检索完成后加新标签；等待期间用户已继续浏览时，留在当前位置。
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../../api/core";
+import { showFailure, CoreFailure, call, useCoreEvent } from "../../api/core";
 import type { ErrorWire, JobSummary, PronunciationParams, ResultHeader, SearchFinished } from "../../api/types";
 import { errorText, t } from "../../i18n";
 import { useApp } from "../../state/store";
@@ -58,7 +59,7 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
         const activate = current.position === currentPosition.current;
         if (activate) setActive(resultId);
         finishedRef.current(result, activate);
-      }, (e) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" }));
+      }, (e) => showFailure(e));
     } else if (error) {
       toast({ text: errorText(error), tone: "error" });
     } else {
@@ -77,15 +78,10 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     const result = job.result as { resultId?: string } | null;
     finish(job.id, result?.resultId, job.error);
   };
-  useCoreEvent("job.updated", (d) => onJob(d as JobSummary));
+  useJobFinished(running?.kind === "pronunciation" ? running.searchId : null, onJob);
   useEffect(() => {
-    if (!running) return;
-    // A fast search can finish before React records its ID. Check once after
-    // registration. finish() ignores duplicates and replies for other searches.
-    const check = running.kind === "pronunciation"
-      ? call("jobs.get", { id: running.searchId }).then(onJob)
-      : call("search.status", { searchId: running.searchId }).then(onSearch);
-    void check.catch((e) => {
+    if (!running || running.kind === "pronunciation") return;
+    void call("search.status", { searchId: running.searchId }).then(onSearch).catch((e) => {
       if (e instanceof CoreFailure) finish(running.searchId, undefined, e.wire);
     });
   }, [running]);
@@ -98,7 +94,7 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
         setRunning({ searchId: r.searchId, kind, position });
         return true;
       } catch (e) {
-        toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+        showFailure(e);
         return false;
       }
     },

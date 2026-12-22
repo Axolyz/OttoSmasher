@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { call, CoreFailure } from "../api/core";
+import { showFailure, call } from "../api/core";
 import type { PronunciationParams, VoiceLibraryMarks, VoiceLibraryRaw } from "../api/types";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useApp } from "../state/store";
 
 export function report(error: unknown) {
-  useApp.getState().toast({ text: error instanceof CoreFailure ? errorText(error.wire) : String(error), tone: "error" });
+  showFailure(error);
 }
 
 export type SearchRank = Exclude<NonNullable<PronunciationParams["rank"]>, "pitch">;

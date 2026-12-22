@@ -1,6 +1,6 @@
 // 任务抽屉（UI_PLAN §1）：进度、取消、提到最前、重试、错误与日志位置。
 import { useEffect, useState } from "react";
-import { CoreFailure, call, type Result, useCoreEvent } from "../api/core";
+import { messageOf, CoreFailure, call, type Result, useCoreEvent } from "../api/core";
 import type { JobSummary } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, ProgressBar } from "../components/Controls";
@@ -12,28 +12,6 @@ import { Drawer } from "../components/Overlay";
 import { errorText, hasKey, t } from "../i18n";
 import { useApp } from "../state/store";
 import s from "./TaskDrawer.module.css";
-
-export function useJobs(): JobSummary[] {
-  const ready = useApp((st) => st.core.state === "ready");
-  const [jobs, setJobs] = useState<JobSummary[]>([]);
-  useEffect(() => {
-    if (ready) void call("jobs.list").then(setJobs, () => setJobs([]));
-  }, [ready]);
-  useCoreEvent("jobs.pruned", () => {
-    void call("jobs.list").then(setJobs, () => setJobs([]));
-  });
-  useCoreEvent("job.updated", (d) => {
-    const j = d as JobSummary;
-    setJobs((prev) => {
-      const i = prev.findIndex((x) => x.id === j.id);
-      if (i < 0) return [j, ...prev];
-      const next = prev.slice();
-      next[i] = j;
-      return next;
-    });
-  });
-  return jobs;
-}
 
 /** 任务成功了但有一部分没做成（P6：不静默降级），例如语音分析里音高没测成。码登记在 Core 的错误码表；``cause`` 是原因（错误码 + 参数） */
 interface JobWarning {
@@ -181,7 +159,7 @@ function VoicebankExportResults({ jobId }: { jobId: string }) {
     void call("voicebanks.exportResults", { jobId }).then((result) => {
       if (active) setRows(result);
     }, (failure) => {
-      if (active) setError(failure instanceof CoreFailure ? errorText(failure.wire) : String(failure));
+      if (active) setError(messageOf(failure));
     });
     return () => { active = false; };
   }, [jobId]);

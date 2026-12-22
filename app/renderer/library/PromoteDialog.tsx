@@ -2,14 +2,14 @@
 // 作用域默认取资产的角色（两个角色时让用户选；没有角色 → 只作用于这个资产，时间用资产局部秒）；时间默认 = 采样选区换算到对应坐标，可改。
 // 应用后：本地标签消失，有效标签仍在（改为来自区段）。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, showFailure, CoreFailure, call } from "../api/core";
 import type { PromoteInfo, SampleRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, Segmented } from "../components/Controls";
 import { TimeField } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
 import { clock } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import s from "./Library.module.css";
@@ -60,7 +60,7 @@ export function PromoteDialog(props: { sample: SampleRow | null; onClose: () => 
           setNeedRole(roles);
           setRole(roles[0]!);
         }
-        else setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+        else setError(messageOf(e));
       }
     })();
     return () => {
@@ -77,7 +77,7 @@ export function PromoteDialog(props: { sample: SampleRow | null; onClose: () => 
       props.onDone();
       props.onClose();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
     }

@@ -3,12 +3,12 @@
 // 「不再作为原片文件夹」：原片照旧（作品名保留，之后可在应用里改），只去掉文件夹关系。
 import { FolderPlus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, call, useCoreEvent } from "../api/core";
 import type { SourceRoot } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, EmptyState } from "../components/Controls";
 import { ConfirmDialog } from "../components/Overlay";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useApp } from "../state/store";
 import s from "./Settings.module.css";
 
@@ -28,7 +28,7 @@ export function RootsPanel() {
       await fn();
       if (done) toast({ text: done });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
     reload();
   };

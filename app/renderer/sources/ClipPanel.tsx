@@ -4,7 +4,7 @@
 // 显式保存一律新建（R7.1）；保存后跳到采样库打开新采样（命中保存不跳，afterSave 决定）。Enter 保存，Esc 关闭。
 import { Scissors } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, CoreFailure, call } from "../api/core";
 import type { Nature, SamplePlan, SamplePlanSource } from "../api/types";
 import { Button } from "../components/Button";
 import { Segmented } from "../components/Controls";
@@ -12,7 +12,7 @@ import { TextArea, TextField } from "../components/Fields";
 import { NaturePicker } from "../components/NaturePicker";
 import { AnchoredPanel } from "../components/Panel";
 import { clock } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { autoProjectTag, autoProjectTags } from "../state/project";
 import { useApp } from "../state/store";
 import s from "./Sources.module.css";
@@ -74,7 +74,7 @@ export function ClipPanel(props: {
         if (p.missingDefault) setError(t(`subsample.missing.${p.missingDefault}`));
         else if (it && it.status !== "pending") setError(t(`subsample.status.${it.status}`));
       })
-      .catch((e) => setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)));
+      .catch((e) => setError(messageOf(e)));
   };
   useEffect(() => {
     // 打开时取一次默认值，面板内修改选区或重取计划时保留用户输入。
@@ -108,7 +108,7 @@ export function ClipPanel(props: {
         setPage("library");
       }
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
       if (e instanceof CoreFailure && e.wire.code === "sample-plan-stale") load();
     } finally {
       setBusy(false);

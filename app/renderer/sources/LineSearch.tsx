@@ -28,7 +28,7 @@ export function LineSearch(props: {
   const seq = useRef(0);
   const [revision, setRevision] = useState(0);
   useCoreEvent("data.changed", (d) => {
-    const c = d as Record<string, string[]>;
+    const c = d;
     if (c.translation || c.segment || c.setting?.some((k) => k.startsWith("subtitle.translation_"))) setRevision((v) => v + 1);
   });
   useEffect(() => {

@@ -213,7 +213,7 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
   }, [restore, rolePage, filters]);
   useCoreEvent("voiceLibrary.changed", (value) => { if ((value as { id: string }).id === id) refresh(); });
   useCoreEvent("job.updated", (value) => {
-    const update = value as JobSummary;
+    const update = value;
     if (update.kind !== "voiceLibrary.search" || !update.affects.voiceLibrary?.includes(id)) return;
     if (job?.id === update.id) setJob(update);
     if (update.finished_at || update.status === "queued") refresh();

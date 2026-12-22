@@ -3,13 +3,13 @@
 // 范围行的高级表达式在应用前由 Core 校验。
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, showFailure, call } from "../api/core";
 import type { SavedFilter } from "../api/types";
 import { Button } from "../components/Button";
 import { TextField } from "../components/Fields";
 import { ConfirmDialog, DialogBox } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { type Scope, normScope, scopeSize, scopeSummary } from "./FindBar";
 import s from "./Library.module.css";
@@ -37,7 +37,7 @@ export function SaveFilterDialog(props: { isOpen: boolean; scope: Scope; filters
       toast({ text: t("scope.saved", { name: v }) });
       props.onClose();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   return (
@@ -68,7 +68,7 @@ export function ManageFiltersDialog(props: { isOpen: boolean; filters: SavedFilt
     try {
       await fn();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       props.onChanged();
     }
@@ -165,7 +165,7 @@ export function ScopeExprDialog(props: { isOpen: boolean; value: string; onClose
           setChecked({ value: v, error });
         },
         (e: unknown) => {
-          if (active) setChecked({ value: v, error: e instanceof CoreFailure ? errorText(e.wire) : String(e) });
+          if (active) setChecked({ value: v, error: messageOf(e) });
         },
       );
     }, 200);

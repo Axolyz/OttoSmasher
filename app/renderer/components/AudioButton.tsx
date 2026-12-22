@@ -1,8 +1,8 @@
 import { Play, Square } from "lucide-react";
 import { type ReactNode } from "react";
-import { CoreFailure } from "../api/core";
+import { showFailure } from "../api/core";
 import { DragMark, useFileDrag, type AudioFile } from "./FileDrag";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { Button, type ButtonProps } from "./Button";
 import { useContextMenu } from "./Menu";
@@ -17,7 +17,7 @@ export async function revealAudio(file: AudioFile) {
     useApp.getState().setLastExport(paths);
     await window.otto.files.reveal(paths[0]!);
   } catch (e) {
-    useApp.getState().toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+    showFailure(e);
   }
 }
 

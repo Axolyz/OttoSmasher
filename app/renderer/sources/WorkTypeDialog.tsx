@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, call } from "../api/core";
 import type { SourceRow, SourceStream } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox } from "../components/Controls";
 import { Select, TextField } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import { analysisStreamOption, analysisStreams, parseOriginalBpm } from "./inputSettings";
@@ -52,7 +52,7 @@ export function WorkTypeDialog(props: { rows: SourceRow[]; onClose: () => void; 
     };
     void Promise.all(rows.map(load)).then(
       (all) => { if (live) setStreams(sharedStreams(all)); },
-      (e: unknown) => { if (live) setAudioError(e instanceof CoreFailure ? errorText(e.wire) : String(e)); },
+      (e: unknown) => { if (live) setAudioError(messageOf(e)); },
     );
     return () => { live = false; };
   }, [rows, setAudioOn, streams, audioError]);
@@ -86,7 +86,7 @@ export function WorkTypeDialog(props: { rows: SourceRow[]; onClose: () => void; 
       }
       props.onClose();
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     } finally {
       setBusy(false);
     }

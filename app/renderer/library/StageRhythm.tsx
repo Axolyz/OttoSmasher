@@ -7,7 +7,7 @@ import { AudioButton, type AudioFile } from "../components/AudioButton";
 // 只给语音与未分类（单音没有卡拍）；业务都在 Core（rhythm.view / rhythm.setParams / rhythm.render）。
 import { Music2, Play, Square } from "lucide-react";
 import { useEffect } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, showFailure, call } from "../api/core";
 import type { RhythmPlan, RhythmScheme, RhythmSound, RhythmView, SampleRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, Segmented, Token } from "../components/Controls";
@@ -61,7 +61,7 @@ function RhythmMap(props: { scheme: RhythmScheme; window: number[] }) {
 }
 
 function fail(toast: ReturnType<typeof useApp.getState>["toast"], e: unknown) {
-  toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+  showFailure(e);
 }
 
 /** 改逐采样的节奏参数（经编辑通道，可撤销） */
@@ -120,7 +120,7 @@ export function StageRhythm(props: { sample: SampleRow; playingKey: string | nul
       </div>
       {error && !view ? (
         <Callout tone="bad" testId="rhythm-error">
-          {error instanceof CoreFailure ? errorText(error.wire) : String(error)}
+          {messageOf(error)}
         </Callout>
       ) : null}
       {!view ? null : !ok ? (

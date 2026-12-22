@@ -4,7 +4,7 @@
 //   滚轮以指针为中心缩放，Shift+滚轮平移；总览条点击/拖动跳到该处。
 // - 两层画布：波形与刻度（视口或峰值变化时重画）、选区与播放头（每帧）。
 import { type ReactNode, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { messageOf, call, useCoreEvent } from "../api/core";
 import { beginDragOut } from "../dragout";
 import { clock } from "../format";
 import { errorText, t } from "../i18n";
@@ -314,7 +314,7 @@ export const Timeline = forwardRef<
           setStatus("ok");
         }
       })
-      .catch((e) => live && setStatus(e instanceof CoreFailure ? errorText(e.wire) : String(e)));
+      .catch((e) => live && setStatus(messageOf(e)));
     return () => {
       live = false;
     };
@@ -409,7 +409,7 @@ export const Timeline = forwardRef<
           setSpec({ a, b, img: c });
           setSpecMsg(null);
         })
-        .catch((e) => live && (setSpec(null), setSpecMsg(e instanceof CoreFailure ? errorText(e.wire) : String(e))));
+        .catch((e) => live && (setSpec(null), setSpecMsg(messageOf(e))));
     }, 120);
     return () => {
       live = false;

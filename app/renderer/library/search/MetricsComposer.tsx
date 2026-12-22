@@ -2,13 +2,13 @@
 // 勾选指标填最小/最大；缺少所选指标的采样不命中，按指标单独计数；「后台准备当前范围指标」。每个指标悬停显示定义与单位。
 import { Info } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../../api/core";
+import { showFailure, call, useCoreEvent } from "../../api/core";
 import type { MetricFilter, MetricsStatus, SampleFilter } from "../../api/types";
 import { Button } from "../../components/Button";
 import { OptionalNumber } from "../../components/Fields";
 import { Tip } from "../../components/Overlay";
 import { PagedTable } from "../../components/PagedTable";
-import { errorText, t } from "../../i18n";
+import { t } from "../../i18n";
 import { useApp } from "../../state/store";
 import s from "./Search.module.css";
 
@@ -68,7 +68,7 @@ export function MetricsBody(props: { d: MetricsDraft; set: (d: MetricsDraft) => 
       await call("metrics.prepare", { scope: props.scope });
       toast({ text: t("search.metrics.queued") });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   const setRange = (m: string, i: 0 | 1, v: number | null) => {

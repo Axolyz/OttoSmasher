@@ -3,7 +3,7 @@
 // 音素属于原素材时间线（所有者 2026-10-12）：一句一份、所有音轨共用，回导成品另有一份；原素材入口与段右键可选「默认人声轨（没有就是原混音）」
 // 或「当前查看的轨」（它不含人声或盖不住整句 → 写原因，不偷偷换轨）。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, showFailure, call } from "../api/core";
 import type { ModelsStatus, SpeechPreview } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, Segmented, Stats } from "../components/Controls";
@@ -49,7 +49,7 @@ export function SpeechDialog() {
     let live = true;
     void call("speech.preview", { entry: req.entry, ids: req.ids, rerunFresh: rerun, assetId: assetId(), ...(req.readerAssetId ? { readerAssetId: req.readerAssetId } : {}) }).then(
       (r) => live && (setPv(r), setError(null)),
-      (e) => live && setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)),
+      (e) => live && setError(messageOf(e)),
     );
     return () => {
       live = false;
@@ -68,7 +68,7 @@ export function SpeechDialog() {
       toast({ text: t("speech.queued", { n: pv.run }), action: { label: t("speech.openTasks"), run: () => setTasksOpen(true) } });
       close(null);
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
     }

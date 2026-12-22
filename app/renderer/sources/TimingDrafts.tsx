@@ -1,12 +1,12 @@
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { useEffect, useState } from "react";
-import { call, CoreFailure } from "../api/core";
+import { messageOf, call } from "../api/core";
 import type { SubtitleDraft, SubtitleQualityRow, SubtitleTimingPreview } from "../api/types";
 import { Button } from "../components/Button";
 import { TimeField } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
 import { clock } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { evidence } from "./timingEvidence";
 import s from "./Sources.module.css";
@@ -24,7 +24,7 @@ function suggestion(r: Row): SubtitleDraft | undefined {
 function stale(d: SubtitleDraft, r?: Row) {
   return !r || d.version !== r.version || d.token !== r.token;
 }
-const message = (e: unknown) => e instanceof CoreFailure ? errorText(e.wire) : String(e);
+const message = (e: unknown) => messageOf(e);
 const interval = (r: { start: number; end: number }) => clock(r.start) + " – " + clock(r.end);
 
 export function useTimingDrafts(sourceId: string, row: Row | undefined, rows: Row[], duration: number) {

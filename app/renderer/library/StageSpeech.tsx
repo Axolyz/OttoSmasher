@@ -11,7 +11,7 @@ import { audioFile } from "../state/audition";
 // 时间：这里的时间轴是采样绑定资产的局部秒（测量里的音素时间也是资产局部秒）。
 import { Music2, Play, Repeat, Square, SquarePlay } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, CoreFailure, call, useCoreEvent } from "../api/core";
 import type { AssetRecord, SampleRow, SpeechPhone, SpeechSampleView, SpeechUnit } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Token } from "../components/Controls";
@@ -201,7 +201,7 @@ export function StageSpeech(props: {
 
   // 读到的段、它们的分析、判定区间变了都要重读（段在别处改了也会影响这里）
   useCoreEvent("data.changed", (d) => {
-    const c = d as Record<string, string[]>;
+    const c = d;
     if (c.asset || c.segment || (c.measure ?? []).includes(smp.id) || (c.sample ?? []).includes(smp.id)) loadSpeech();
   });
 
@@ -241,7 +241,7 @@ export function StageSpeech(props: {
   const judgeLane: Layer | null = judge ? { id: "judge", label: t("judge.lane"), bands: [{ a: judge.a, b: judge.b, label: "", tone: "seg" }] } : null;
   const lanes = [...(["ph", "mora"] as const).filter((k) => k !== (editing ? "ph" : layer) && laneOn[k] && layers[k]).map((k) => layers[k]!), ...(judgeLane && judgeOn ? [judgeLane] : [])];
 
-  const fail = (e: unknown) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+  const fail = (e: unknown) => showFailure(e);
   const editableRuns = unit?.runs.filter((r) => r.status === "ok") ?? [];
   const saveManual = async (args: { phones?: Array<{ label: string; start: number; end: number }>; text?: string }) => {
     const base = draftBase.current;

@@ -3,14 +3,14 @@
 // 没有采样在用的音轨与成品（所有者 2026-11-03）：重复分离、删掉采样后留下的成品，勾选后删除；旧的数据库备份；打开导出 / REAPER 文件夹。
 // “空闲时整理可重建缓存”的开关在下面的设置项里。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { showFailure, call } from "../api/core";
 import type { StorageReport, UnusedAsset } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox } from "../components/Controls";
 import { ConfirmDialog } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
 import { fileSize } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { shortTime } from "../sources/TracksDialog";
 import { useApp } from "../state/store";
 import s from "./Settings.module.css";
@@ -31,7 +31,7 @@ export function StoragePanel() {
       toast({ text: t("storage.dragCleaned", { n: result.files, size: fileSize(result.bytes), skipped: result.skipped }),
         tone: result.skipped ? "error" : undefined });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
       setConfirmingDrag(false);
@@ -50,7 +50,7 @@ export function StoragePanel() {
       const r = await call("storage.clean", { derived });
       toast({ text: t("storage.cleaned", { n: r.files, size: fileSize(r.bytes), rows: r.rows }) });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
       load();
@@ -63,7 +63,7 @@ export function StoragePanel() {
       toast({ text: t("storage.unusedDeleted", { n: r.deleted, size: fileSize(r.bytes) }) + (r.filesLeft ? ` ${t("storage.unusedLeft", { n: r.filesLeft })}` : "") });
       setChecked(new Set());
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
       setConfirming(false);
@@ -76,7 +76,7 @@ export function StoragePanel() {
       const r = await call("storage.cleanBackups", {});
       toast({ text: t("storage.backupsCleaned", { n: r.files, size: fileSize(r.bytes) }) });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
       load();
@@ -88,7 +88,7 @@ export function StoragePanel() {
       const r = await call("storage.cleanJobHistory", {});
       toast({ text: t("storage.jobHistoryCleaned", { count: r.rows, size: fileSize(r.bytes) }) });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
       setConfirmingHistory(false);

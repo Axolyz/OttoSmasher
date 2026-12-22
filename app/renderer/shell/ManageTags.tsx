@@ -3,7 +3,7 @@
 // 每个标签可以「全局改名…」「全局移除…」：作用于带该本地标签的采样、带该标签的区段标签、作品 / 类型匹配的原片、人物对应的段的说话人；
 // 预览影响数量（不写库）→ 原子应用 → 可撤销。不允许全局添加。
 import { useEffect, useMemo, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, call } from "../api/core";
 import type { GlobalTagPlan, TagUsage } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Controls";
@@ -11,7 +11,7 @@ import { TextField } from "../components/Fields";
 import { useContextMenu } from "../components/Menu";
 import { ConfirmDialog, DialogBox } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { useUndo } from "./useUndo";
 import s from "./Shell.module.css";
@@ -46,7 +46,7 @@ export function ManageTags() {
     const id = setTimeout(() => {
       void call("tags.globalPlan", { op: act.op, tag: act.tag, to: act.op === "rename" ? to.trim() : null }).then(
         (p) => setPlan(p),
-        (e) => setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)),
+        (e) => setError(messageOf(e)),
       );
     }, 200);
     return () => clearTimeout(id);
@@ -64,7 +64,7 @@ export function ManageTags() {
       setAct(null);
       load();
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
       setPlan(null);
     }
   };

@@ -2,11 +2,11 @@ import { featureLabel, Beta } from "../../components/Beta";
 // 检索浮层（UI_PLAN §2.1：横跨采样库、从顶部展开，查找后自动收起变成结果标签；Esc 收起）。
 // 覆盖预检：语音“n/m 已就绪”、音高“已索引 a/b”；为 0 时禁用查找并给「准备当前范围索引」；准备完成只刷新覆盖数，不重新搜索（10 §10.2.5）。
 import { useEffect, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../../api/core";
+import { showFailure, call, useCoreEvent } from "../../api/core";
 import type { SampleFilter, SearchCoverage } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Segmented } from "../../components/Controls";
-import { errorText, t } from "../../i18n";
+import { t } from "../../i18n";
 import { useApp } from "../../state/store";
 import { PronunciationFields, type PronunciationDraft } from "./Pronunciation";
 import { MetricsBody, type MetricsDraft } from "./MetricsComposer";
@@ -63,7 +63,7 @@ export function Composer(props: {
       await call("search.prepare", { mode: covMode, scope: props.scope });
       toast({ text: t("search.prepareQueued") });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   const problem = incompatibleProject ? t("project.pitchTracks") : mode === "speech" ? speechProblem(props.speech) : mode === "pitch" ? (check && !check.ok ? t("search.pitch.fix") : null) : null;

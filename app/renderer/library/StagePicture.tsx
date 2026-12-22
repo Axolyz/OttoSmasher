@@ -25,7 +25,7 @@ export function StagePicture(props: { sampleId: string; wide: boolean; onWide: (
     };
   }, [props.sampleId, tick]);
   useCoreEvent("data.changed", (d) => {
-    const c = d as Record<string, string[]>;
+    const c = d;
     if (c.sample?.includes(props.sampleId) || c.source) setTick((x) => x + 1);
   });
   const b = pic?.binding ?? null;

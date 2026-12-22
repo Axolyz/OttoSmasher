@@ -2,7 +2,7 @@
 // 超出资产边界不保存；文件复制进素材库、保持原格式；不补静音、不裁切、不变速；新采样性质默认未分类，名称预填它落到的那段的建议名（可改）。
 // 采样之间没有父子关系（所有者 2026-10-12）：回导成品与原选区上的采样互为相关采样（原素材时间交叠）。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, call } from "../api/core";
 import type { Nature, ReimportPreview } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Controls";
@@ -10,7 +10,7 @@ import { TextField } from "../components/Fields";
 import { NaturePicker } from "../components/NaturePicker";
 import { DialogBox } from "../components/Overlay";
 import { clock, seconds } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { autoProjectTags } from "../state/project";
 import { useApp } from "../state/store";
 import s from "./Sources.module.css";
@@ -49,7 +49,7 @@ export function ReimportDialog(props: { req: ReimportRequest | null; onClose: ()
         setError(null);
         if (p.suggestedName) setName((n) => n || p.suggestedName!);
       },
-      (e) => setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)),
+      (e) => setError(messageOf(e)),
     );
   }, [req, path]);
   const save = async () => {
@@ -65,7 +65,7 @@ export function ReimportDialog(props: { req: ReimportRequest | null; onClose: ()
         setPage("library");
       }
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     } finally {
       setBusy(false);
     }

@@ -25,7 +25,8 @@ import { ManageTags } from "./ManageTags";
 import { Palette } from "./Palette";
 import { Rail } from "./Rail";
 import s from "./Shell.module.css";
-import { TaskDrawer, useJobs } from "./TaskDrawer";
+import { useJobs, useJobFeed, activeCount } from "../state/jobs";
+import { TaskDrawer } from "./TaskDrawer";
 import { navigate } from "../state/navigation";
 import { TopBar } from "./TopBar";
 import { useUndo } from "./useUndo";
@@ -43,13 +44,24 @@ async function applyLanguage(): Promise<void> {
   await window.otto.app.setLanguage(String(list["general.ui_language"]?.value ?? "auto"));
 }
 
+function NavigationRail() {
+  return <Rail activeJobs={useJobs(activeCount)} />;
+}
+
+function Tasks() {
+  return <TaskDrawer jobs={useJobs()} />;
+}
+
 export function App() {
-  const st = useApp();
-  const jobs = useJobs();
+  useJobFeed();
+  const st = useApp.getState();
+  const coreState = useApp(s => s.core.state);
+  const theme = useApp(s => s.theme);
+  const page = useApp(s => s.page);
+  const shortcutsOpen = useApp(s => s.shortcutsOpen);
   const undo = useUndo();
   useFlattenDoneToast();
   const restored = useRef(false);
-  const active = jobs.filter((j) => j.status === "queued" || j.status === "running").length;
 
   useEffect(() => window.otto.player.onState(onAuditionState), []);
 
@@ -61,7 +73,7 @@ export function App() {
 
   // Core 就绪：握手、恢复界面状态（规格 03 §3.1：重启恢复各页条件与当前对象）
   useEffect(() => {
-    if (st.core.state !== "ready") return;
+    if (coreState !== "ready") return;
     void applyLanguage();
     const hello = call("core.hello").then((h) => {
       st.setHello(h);
@@ -86,22 +98,22 @@ export function App() {
       }
     }, () => st.setCurrentProject(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st.core.state]);
+  }, [coreState]);
 
   useEffect(() => {
-    if (restored.current) void call("ui.set", { page: "shell", key: "page", value: st.page });
-  }, [st.page]);
+    if (restored.current) void call("ui.set", { page: "shell", key: "page", value: page });
+  }, [page]);
   useEffect(() => {
-    document.documentElement.dataset.theme = st.theme;
-    if (restored.current) void call("ui.set", { page: "shell", key: "theme", value: st.theme });
-  }, [st.theme]);
+    document.documentElement.dataset.theme = theme;
+    if (restored.current) void call("ui.set", { page: "shell", key: "theme", value: theme });
+  }, [theme]);
 
   // 「刷新浏览列表」的程序入口（自动化测试用：自己窗口的请求引起的变化不提示“资料已更新”）
   useEffect(() => {
     const on = () => st.refreshLists();
     window.addEventListener("otto:refresh-lists", on);
     return () => window.removeEventListener("otto:refresh-lists", on);
-  }, [st]);
+  }, []);
 
   // 真实用户输入（键盘、指针、滚轮）报给 Core，作空闲自动整理的计时（13 §13.3.3：界面轮询不算）；最多 15 秒一次
   useEffect(() => {
@@ -131,7 +143,7 @@ export function App() {
           action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(d.path) },
         });
       }),
-    [st],
+    [],
   );
 
   // 资料变化只提示，不自动刷新（P8）
@@ -195,33 +207,33 @@ export function App() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mouseup", onMouse);
     };
-  }, [st, undo]);
+  }, [undo]);
 
   return (
     <div className={s.app}>
-      <Rail activeJobs={active} />
+      <NavigationRail />
       <div className={s.main}>
         <div>
           <CoreBanner />
         </div>
         <TopBar />
         <div className={s.pages}>
-          <div className={`${s.page} ${st.page === "library" ? "" : s.hidden}`}>
+          <div className={`${s.page} ${page === "library" ? "" : s.hidden}`}>
             <LibraryPage />
           </div>
-          <div className={`${s.page} ${st.page === "sources" ? "" : s.hidden}`}>
+          <div className={`${s.page} ${page === "sources" ? "" : s.hidden}`}>
             <SourcesPage />
           </div>
-          <div className={`${s.page} ${st.page === "tools" ? "" : s.hidden}`}>
-            <ToolsPage active={st.page === "tools"} />
+          <div className={`${s.page} ${page === "tools" ? "" : s.hidden}`}>
+            <ToolsPage active={page === "tools"} />
           </div>
-          <div className={`${s.page} ${st.page === "voices" ? "" : s.hidden}`}>
-            <VoiceLibraryPage active={st.page === "voices"} />
+          <div className={`${s.page} ${page === "voices" ? "" : s.hidden}`}>
+            <VoiceLibraryPage active={page === "voices"} />
           </div>
         </div>
         <Dock />
       </div>
-      <TaskDrawer jobs={jobs} />
+      <Tasks />
       <SettingsSheet />
       <SpeechDialog />
       <SeparationDialog />
@@ -230,7 +242,7 @@ export function App() {
       <ManageTags />
       <AgentConfirmHost />
       <Palette />
-      <Sheet isOpen={st.shortcutsOpen} onClose={() => st.setShortcutsOpen(false)} title={t("shortcuts.title")}>
+      <Sheet isOpen={shortcutsOpen} onClose={() => st.setShortcutsOpen(false)} title={t("shortcuts.title")}>
         <table className={s.keys}>
           <tbody>
             {[

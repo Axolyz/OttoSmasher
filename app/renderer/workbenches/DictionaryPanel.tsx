@@ -2,7 +2,7 @@
 // 边输入边逐行校验（报行号）；「保存并启用」= 后台编译 + 原子启用（失败时当前辞典不变；期间被别处改过就拒绝）；可撤销。
 // 预览：用编辑框里的草稿辞典给一句话出音素与读音。改辞典不自动重跑已有分析。
 import { useEffect, useRef, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { messageOf, call, useCoreEvent } from "../api/core";
 import type { DictionaryCheck, JobSummary, SettingEntry } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Controls";
@@ -55,7 +55,7 @@ export function DictionaryPanel(props: { entry: SettingEntry | undefined; onRelo
   }, [draft]);
 
   useCoreEvent("job.updated", (d) => {
-    const j = d as JobSummary;
+    const j = d;
     if (j.status === "queued" || j.status === "running") return;
     if (j.id === saving) {
       setSaving(null);
@@ -78,7 +78,7 @@ export function DictionaryPanel(props: { entry: SettingEntry | undefined; onRelo
     try {
       onJob((await fn()).id);
     } catch (e) {
-      onError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      onError(messageOf(e));
     }
   };
   const save = () =>

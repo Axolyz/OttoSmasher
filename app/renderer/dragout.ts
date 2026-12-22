@@ -6,8 +6,8 @@
 // - 生成失败要提示，不吞掉。
 // 播放键、批量栏等显式入口直接拖动；行与时间线保持 ⌥/Alt 修饰键规则。
 import type React from "react";
-import { CoreFailure } from "./api/core";
-import { errorText, t } from "./i18n";
+import { showFailure } from "./api/core";
+import { t } from "./i18n";
 import { useApp } from "./state/store";
 
 export const DRAG_THRESHOLD_PX = 4;
@@ -132,7 +132,7 @@ export function beginDragOut(
       else if (phase === "failed") {
         cleanup();
         const err = info?.error;
-        toast({ text: err instanceof CoreFailure ? errorText(err.wire) : String(err), tone: "error" });
+        showFailure(err);
       } else if (phase === "cancelled") toast({ text: t("dragout.cancelled") });
     },
   }, handle);

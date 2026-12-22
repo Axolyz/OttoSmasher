@@ -8,7 +8,7 @@ import { audioFile, sourceAudition } from "../state/audition";
 import { AudioLines, Pencil, Plus, TriangleAlert, Info, Pause, Play, Repeat, SquarePlay, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerState } from "../../shared/protocol";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, CoreFailure, call, useCoreEvent } from "../api/core";
 import { useThumb } from "../api/thumbs";
 import type { AssetAlignment, AssetInfo, DerivedSample, EditOp, RangeTagRow, SamplePlanSource, SfxHint, SourceDetail, SourceRow, TextSegment } from "../api/types";
 import { Button } from "../components/Button";
@@ -85,7 +85,7 @@ export function SourceViewer(props: {
       setAssetSel(result.assetId);
       toast({ text: t(result.existing ? "sources.trackAlreadyAdded" : "sources.trackAdded", { name: basename(path) }) });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setAddingTrack(false);
     }
@@ -146,7 +146,7 @@ export function SourceViewer(props: {
   const [annNonce, setAnnNonce] = useState(0);
   const [phNonce, setPhNonce] = useState(0);
   useCoreEvent("data.changed", (d) => {
-    const c = d as Record<string, string[]>;
+    const c = d;
     if (c.translation?.includes(row.id) || c.setting?.some((k) => k.startsWith("subtitle.translation_")) || c.segment || c.sfx_hint || c.range_tag || c.oped || c.source || c.sample) setAnnNonce((n) => n + 1);
     if (c.measure) setPhNonce((n) => n + 1); // 语音分析结果、人工修正（属于原素材时间线，不一定有采样）
   });
@@ -328,7 +328,7 @@ export function SourceViewer(props: {
       stopEdit();
       toast({ text: t("edit.boundsSaved", { n: ops.length }), action: { label: t("edit.boundsUndo"), run: () => void undo() } });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   const focusBand = editing ? (editBands.find((b) => b.id === editFocus) ?? null) : null;
@@ -490,7 +490,7 @@ export function SourceViewer(props: {
         action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(r.path) },
       });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setExporting(false);
     }
@@ -507,7 +507,7 @@ export function SourceViewer(props: {
         toast({ text: t("video.reused"), action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(r.path!) } });
       } else toast({ text: t("video.queuedN", { n: 1 }) });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
 
@@ -576,7 +576,7 @@ export function SourceViewer(props: {
     const v = x.replace(/\n/g, " ");
     return v.length > 18 ? `${v.slice(0, 18)}…` : v;
   };
-  const fail = (e: unknown) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+  const fail = (e: unknown) => showFailure(e);
   const undoable = (text: string) => toast({ text, action: { label: t("common.undo"), run: () => void undo() } });
   const removeSeg = (g: TextSegment) =>
     call("edits.apply", { batch: { label: { code: "segment-delete", args: {} }, ops: [{ entity: "segment", id: g.id, version: g.version, fields: { deleted: true } }] } }).then(

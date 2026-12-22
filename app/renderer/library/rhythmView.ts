@@ -45,7 +45,7 @@ export function useRhythmView(sampleId: string, sampleVersion: number): { view: 
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setView(null), [sampleId]);
   useCoreEvent("data.changed", (d) => {
-    const c = d as Record<string, string[]>;
+    const c = d;
     if (c.sample?.includes(sampleId) || c.measure?.includes(sampleId) || c.setting) setTick((x) => x + 1);
   });
   return { view: view && view.sampleId === sampleId ? view : null, error, reload: () => setTick((x) => x + 1) };

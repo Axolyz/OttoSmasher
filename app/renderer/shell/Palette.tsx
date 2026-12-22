@@ -5,10 +5,10 @@ import { featureLabel } from "../components/Beta";
 // - 然后是当前页的常用动作（检索、用途视图、筛选器、导入、添加原片…），最后是全局（切页、撤销、任务、设置各组、管理标签、BPM、主题）；
 // - 输入数字（20–400）直接给“BPM 设为 N”；最近用过的 5 条在空输入时排最上面（重启恢复）。
 import { useEffect, useMemo, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { showFailure, call } from "../api/core";
 import type { EditLabel } from "../api/types";
 import { CommandPalette, type PaletteCommand, type PaletteSection } from "../components/CommandPalette";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { stopAudition } from "../state/audition";
 import { collectCommands, useCommands } from "../state/commands";
 import { type Page, useApp, visiblePages } from "../state/store";
@@ -26,7 +26,7 @@ async function setBpm(value: number | null): Promise<void> {
     stopAudition();
     st.toast({ text: r.bpm == null ? t("top.bpm.original") : t("top.bpm.changed", { bpm: r.bpm }) });
   } catch (e) {
-    st.toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+    showFailure(e);
   }
 }
 

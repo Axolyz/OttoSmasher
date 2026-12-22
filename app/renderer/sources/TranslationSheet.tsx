@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { call, CoreFailure } from "../api/core";
+import { showFailure, call } from "../api/core";
 import type { SourceRow, TranslationPreviewRow } from "../api/types";
 import { Button } from "../components/Button";
 import { ConfirmDialog, Sheet } from "../components/Overlay";
@@ -18,7 +18,7 @@ export function TranslationSheet({ sources, onClose }: { sources: SourceRow[]; o
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<"replace" | "remove" | null>(null);
-  const fail = (e: unknown) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+  const fail = (e: unknown) => showFailure(e);
 
   useEffect(() => {
     let live = true;

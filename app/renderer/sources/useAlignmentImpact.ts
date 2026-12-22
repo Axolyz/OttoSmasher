@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { call, CoreFailure } from "../api/core";
+import { messageOf, call } from "../api/core";
 import type { EditChange, EditOp } from "../api/types";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 
 // 拖动边界时只预览停下来的那次。版本来自预览，提交时由 Core 在写事务里核对。
 export function useAlignmentImpact(ops: EditOp[]) {
@@ -16,7 +16,7 @@ export function useAlignmentImpact(ops: EditOp[]) {
     const timer = setTimeout(() => {
       void call("edits.preview", { batch: { ops: JSON.parse(key) } }).then(
         ({ changes }) => live && setPreview({ key, changes }),
-        (e) => live && setPreview({ key, changes: [], error: e instanceof CoreFailure ? errorText(e.wire) : String(e) }),
+        (e) => live && setPreview({ key, changes: [], error: messageOf(e) }),
       );
     }, 150);
     return () => {

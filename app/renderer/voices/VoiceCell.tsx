@@ -66,7 +66,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, retired, refr
     if (e.id === role.id && (!e.key || e.key === cell)) reload();
   });
   useCoreEvent("job.updated", (data) => {
-    const job = data as JobSummary;
+    const job = data;
     if (job.finished_at && job.id === rescanJob) setRescanJob(null);
     if (job.kind === "voiceLibrary.search" && job.affects.voiceLibrary?.includes(role.id) && (job.finished_at || job.status === "queued")) reload();
   });

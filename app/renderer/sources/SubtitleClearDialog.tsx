@@ -1,11 +1,11 @@
 // 删除导入的字幕标记（所有者 2026-10-31）：原素材上从字幕来的段、音效提示、字幕规则标的 OP/ED 一次删掉（一个编辑批次，能撤销），
 // 之后可以从头重新导入。手输的段不删；改过的 / 有人工音素的默认留下（勾选才删）。采样不删，只是不再读到这些段。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { showFailure, call } from "../api/core";
 import type { SubtitleClearPlan } from "../api/types";
 import { Checkbox } from "../components/Controls";
 import { ConfirmDialog } from "../components/Overlay";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useApp } from "../state/store";
 import s from "./Sources.module.css";
 
@@ -17,7 +17,7 @@ export function SubtitleClearDialog(props: { sourceIds: string[] | null; onClose
   useEffect(() => {
     setPlan(null);
     setWithProtected(false);
-    if (props.sourceIds?.length) void call("subtitles.clearPlan", { sourceIds: props.sourceIds }).then(setPlan, (e) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" }));
+    if (props.sourceIds?.length) void call("subtitles.clearPlan", { sourceIds: props.sourceIds }).then(setPlan, (e) => showFailure(e));
   }, [props.sourceIds, toast]);
   const protectedN = plan ? plan.segmentsProtected + plan.hintsProtected + plan.opedProtected : 0;
   const total = plan ? plan.segments + plan.hints + plan.oped - (withProtected ? 0 : protectedN) : 0;
@@ -29,7 +29,7 @@ export function SubtitleClearDialog(props: { sourceIds: string[] | null; onClose
       toast({ text: t("subclear.done", { segments: r.segments, hints: r.hints, oped: r.oped }) });
       props.onClose();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
     }

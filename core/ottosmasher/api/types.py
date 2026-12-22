@@ -9,7 +9,11 @@
 
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from msgspec import Meta
+from msgspec import Meta, Struct
+
+class TaggedInput(Struct, tag_field="kind", forbid_unknown_fields=True, frozen=True):
+    """命令的嵌套联合参数。子类声明稳定的 tag，顶层仍用 TypedDict。"""
+
 
 Nature = Literal["speech", "pitched", "unpitched", "unclassified", "music"]
 Role = Literal["vocal", "sfx"]

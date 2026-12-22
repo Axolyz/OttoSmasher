@@ -7,7 +7,7 @@ import { audioFile } from "../state/audition";
 // - 批量：同一套选项，但只有自动定音、没有内部拉平（Q10）；每项按自己的范围与边界独立定音；没有对齐的项单独失败。
 // 时间：波形与内区用输入局部秒（外选区起点 = 0）；标题里的外选区是资产局部秒。
 import { useEffect, useMemo, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, call } from "../api/core";
 import type { AssetRecord, FlattenEstimate, FlattenOpened, FlattenOptions, ModelsStatus } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, RadioList, Segmented } from "../components/Controls";
@@ -136,7 +136,7 @@ function SingleFlatten({ req, onClose }: { req: Extract<FlattenRequest, { kind: 
         setName(r.name);
         setManual("");
       },
-      (e) => live && setOpenError(e instanceof CoreFailure ? errorText(e.wire) : String(e)),
+      (e) => live && setOpenError(messageOf(e)),
     );
     void call("assets.get", { id: req.assetId }).then((a) => live && setAsset(a), () => live && setAsset(null));
     // 金色 F0 线：输入资产已缓存的测量（只画可靠帧），平移到输入局部秒；没测过就不画
@@ -176,7 +176,7 @@ function SingleFlatten({ req, onClose }: { req: Extract<FlattenRequest, { kind: 
     const h = setTimeout(() => {
       void call("flatten.estimate", { token: op.token, options, sampleId: req?.sampleId ?? null }).then(
         (r) => live && (setEst(r), setEstError(null)),
-        (e) => live && (setEst(null), setEstError(e instanceof CoreFailure ? errorText(e.wire) : String(e))),
+        (e) => live && (setEst(null), setEstError(messageOf(e))),
       );
     }, 120);
     return () => {
@@ -205,7 +205,7 @@ function SingleFlatten({ req, onClose }: { req: Extract<FlattenRequest, { kind: 
       toast({ text: t("flatten.queued"), action: { label: t("speech.openTasks"), run: () => setTasksOpen(true) } });
       onClose();
     } catch (e) {
-      setSubmitError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setSubmitError(messageOf(e));
     } finally {
       setBusy(false);
     }
@@ -381,7 +381,7 @@ function BatchFlatten({ ids, onClose }: { ids: string[]; onClose: () => void }) 
       toast({ text: t("flatten.batchQueued", { n: ids.length }), action: { label: t("speech.openTasks"), run: () => setTasksOpen(true) } });
       onClose();
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     } finally {
       setBusy(false);
     }

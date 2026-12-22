@@ -1,9 +1,9 @@
 // 命令行 / agent（阶段 A，UI_PLAN §11）：撤销不了的命令的确认框。会话与修改记录在操作历史里（History.tsx）。
 import { useEffect, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, call, useCoreEvent } from "../api/core";
 import type { AgentConfirm, DeletePreview, IndependItem } from "../api/types";
 import { ConfirmDialog } from "../components/Overlay";
-import { errorText, hasKey, t } from "../i18n";
+import { hasKey, t } from "../i18n";
 import { useApp } from "../state/store";
 import s from "./AgentLink.module.css";
 
@@ -55,7 +55,7 @@ export function AgentConfirmHost() {
       if (r.reasked) toast({ text: t("agent.reasked") });
     } catch (e) {
       // 已经超时或连接断了：只提示，不重试
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   if (!cur) return null;

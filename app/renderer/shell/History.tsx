@@ -3,13 +3,13 @@
 // 上面列出错过的确认请求（agent 要做撤销不了的操作时没人及时回答）。新建的采样、音轨、导出不在修改记录里。
 import { History as HistoryIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, call, useCoreEvent } from "../api/core";
 import type { AgentMissed, AgentSession, EditHistoryItem, EditLabel } from "../api/types";
 import { Button } from "../components/Button";
 import { Select } from "../components/Fields";
 import { ConfirmDialog } from "../components/Overlay";
 import { AnchoredPanel } from "../components/Panel";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useApp } from "../state/store";
 import { methodName, previewText } from "./AgentLink";
 import s from "./History.module.css";
@@ -81,7 +81,7 @@ export function HistoryButton() {
       toast({ text: await f() });
       load();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   const undoOne = (h: EditHistoryItem) => void run(async () => (await call("edits.undoOne", { editId: h.edit_id }), t("history.undone", { label: labelOf(h) })));

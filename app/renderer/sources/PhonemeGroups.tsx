@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { call, CoreFailure, useCoreEvent } from "../api/core";
+import { messageOf, call, CoreFailure, useCoreEvent } from "../api/core";
 import type { PhonemeVersion, SpeechSwitchParams } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Disclosure } from "../components/Controls";
@@ -60,10 +60,10 @@ function Versions({ target, close }: { target: Range; close: () => void }) {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const refresh = () => setRevision((v) => v + 1);
-  const fail = (e: unknown) => setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+  const fail = (e: unknown) => setError(messageOf(e));
   const { activate, switching, dialog } = usePhonemeSwitch(refresh, fail);
   useCoreEvent("data.changed", (d) => {
-    const changes = d as Record<string, string[]>;
+    const changes = d;
     if (changes.asset || changes.measure || changes.segment) refresh();
   });
   useEffect(() => {

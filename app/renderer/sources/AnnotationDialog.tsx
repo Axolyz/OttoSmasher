@@ -5,14 +5,14 @@
 // - 区段标签（时间上的属性，用户显式画的）：标签、说明、作用域（原片 / 人声 / 音效）、开始/结束；删除。
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { showFailure, call } from "../api/core";
 import type { EditBatch, RangeTagRow, SegmentAddCheck, SegmentAddParams, SfxHint, TextSegment } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Chips, Segmented } from "../components/Controls";
 import { TextArea, TextField, TimeField } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
 import { clock } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useAlignmentImpact } from "./useAlignmentImpact";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
@@ -97,7 +97,7 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
     setDraft("");
   };
 
-  const fail = (e: unknown) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+  const fail = (e: unknown) => showFailure(e);
   const run = async (batch: EditBatch, done: string) => {
     setBusy(true);
     try {

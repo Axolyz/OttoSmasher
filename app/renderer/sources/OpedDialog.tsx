@@ -2,14 +2,14 @@
 // 规则说明 → 「从字幕识别」→ 出错时的错误与待确认配对（逐对改用途并「确认此区间」）→ 已登记区间（来源、删除）→ 手动标记（开始、用途、长度、预览、标记）。
 // 所有新建、删除都走统一编辑通道，可撤销；删除 / 撤销不删已有采样。
 import { useCallback, useEffect, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, call, useCoreEvent } from "../api/core";
 import type { IdentifyResult, Oped, OpedPair, SettingEntry, SourceRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Segmented } from "../components/Controls";
 import { NumberField, TimeField } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
 import { clock, seconds } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import { displayTitle } from "./SourceList";
@@ -54,7 +54,7 @@ export function OpedDialog(props: { source: SourceRow | null; initial?: Identify
     if ((d as Record<string, string[]>).oped) void reload();
   });
 
-  const fail = (e: unknown) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+  const fail = (e: unknown) => showFailure(e);
   const done = (text: string) => toast({ text, action: { label: t("common.undo"), run: () => void undo() } });
 
   const identify = async () => {

@@ -1,3 +1,4 @@
+import { useJobFinished } from "../state/jobs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call, useCoreEvent } from "./core";
 import type { JobSummary, StudioStatus } from "./types";
@@ -23,13 +24,7 @@ export function useStudioStatus(active: boolean) {
     if (job.status === "succeeded") void load();
     else setStatus({ ok: false, error: job.error ?? { code: "job-interrupted", args: {} } });
   }, [active, listing, load]);
-  useCoreEvent("job.updated", (data) => finish(data as JobSummary));
-  useEffect(() => {
-    // 小任务可能在订阅前已经结束。
-    let current = true;
-    if (listing) void call("jobs.get", { id: listing }).then(job => { if (current) finish(job); });
-    return () => { current = false; };
-  }, [listing, finish]);
+  useJobFinished(active ? listing : null, finish);
   useCoreEvent("data.changed", (data) => {
     if (active && (data as Record<string, string[]>).setting) void load();
   });

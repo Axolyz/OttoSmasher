@@ -1,7 +1,7 @@
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { ChevronDown, ChevronUp, Info, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { call, CoreFailure, useCoreEvent } from "../api/core";
+import { messageOf, showFailure, call, useCoreEvent } from "../api/core";
 import type { SubtitleEndpoint, SubtitleQualityParams, SubtitleQualityResult, SubtitleQualityRow } from "../api/types";
 import { ActionList } from "../components/ActionList";
 import { Button } from "../components/Button";
@@ -52,7 +52,7 @@ export function SubtitleQuality(props: {
     if ((data as { sourceId: string }).sourceId === sourceId) reload();
   });
   useCoreEvent("data.changed", (data) => {
-    const ch = data as Record<string, string[]>;
+    const ch = data;
     if (ch.segment || ch.oped || ch.asset || ch.source?.includes(sourceId)) reload();
   });
   useEffect(() => {
@@ -66,13 +66,13 @@ export function SubtitleQuality(props: {
       (e) => {
         if (!live) return;
         setResult(undefined);
-        setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+        setError(messageOf(e));
       },
     );
     return () => { live = false; };
   }, [sourceId, revision, level, includeOped]);
   const fail = (e: unknown) => {
-    toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+    showFailure(e);
     reload();
   };
   const configure = (mixId: string | null) => {

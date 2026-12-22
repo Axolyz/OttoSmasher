@@ -3,7 +3,7 @@
 // 动图 = 循环，图片 = 静态），或去掉（回到下一级）。改动走统一编辑通道、可撤销；绑定文件记下大小和修改时间，之后变了会报错。
 // 另有原片批量「匹配同名画面」：同一文件夹里与原片同名的视频 / 动图 / 图片，预览后一次挂上。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, call } from "../api/core";
 import { useThumb } from "../api/thumbs";
 import type { MatchItem, VisualBinding } from "../api/types";
 import { Button } from "../components/Button";
@@ -12,7 +12,7 @@ import { NumberField } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
 import { Thumb } from "../components/Thumb";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import s from "./Sources.module.css";
@@ -43,7 +43,7 @@ export function VisualDialog(props: { target: VisualTarget | null; onClose: () =
       const b = tg.ownerType === "sample" ? (await call("visuals.forSample", { id: tg.id })).binding : await call("visuals.forSource", { sourceId: tg.id });
       setCur(b);
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     }
   };
   useEffect(() => {
@@ -67,7 +67,7 @@ export function VisualDialog(props: { target: VisualTarget | null; onClose: () =
       props.onDone?.();
       props.onClose();
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     } finally {
       setBusy(false);
     }
@@ -169,7 +169,7 @@ export function MatchPicturesDialog(props: { ids: string[] | null; onClose: () =
   useEffect(() => {
     setPlan(null);
     setError(null);
-    if (props.ids?.length) void call("visuals.matchPlan", { ids: props.ids }).then(setPlan, (e) => setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)));
+    if (props.ids?.length) void call("visuals.matchPlan", { ids: props.ids }).then(setPlan, (e) => setError(messageOf(e)));
   }, [props.ids]);
   const found = (plan ?? []).filter((x) => x.picture);
   const apply = async () => {
@@ -179,7 +179,7 @@ export function MatchPicturesDialog(props: { ids: string[] | null; onClose: () =
       props.onDone();
       props.onClose();
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     }
   };
   return (

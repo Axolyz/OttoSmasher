@@ -2,14 +2,14 @@
 // 界面状态（当前原片、展开的作品组、列表是否收起）记在 ui_state 里，重启恢复（规格 03 §3.1）。
 import { Clapperboard, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, call, useCoreEvent } from "../api/core";
 import type { SourceRoot, SourceRow, WorkFolder } from "../api/types";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/Controls";
 import { Menu, type MenuSpec } from "../components/Menu";
 import { TopSlot } from "../shell/TopSlot";
 import { SplitPane } from "../components/SplitPane";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useCommands } from "../state/commands";
 import { useApp } from "../state/store";
 import { type PaletteSection, fromMenu } from "../components/CommandPalette";
@@ -152,7 +152,7 @@ export function SourcesPage() {
 
   // 原片列表是本页的资料：别处改了（撤销、编辑）就刷新这一页
   useCoreEvent("data.changed", (d) => {
-    const c = d as Record<string, string[]>;
+    const c = d;
     if (c.source || c.work_folder) void reload();
   });
   // 扫描原片文件夹完成（启动时 /「重新扫描」）：提示结果；有新原片时可以一键为它们建立全长采样
@@ -179,7 +179,7 @@ export function SourcesPage() {
       await call("sources.rescan");
       toast({ text: t("roots.scanning") });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   /** 批量「原混音设为人声与默认人声轨」：已有默认人声轨的不动；整批一次修改、可撤销 */
@@ -192,7 +192,7 @@ export function SourcesPage() {
       });
       await reload();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   // 组头（作品）菜单：所有组都可以批量改输入设置；文件夹管理的作品还可单独改文件夹设置。
@@ -273,7 +273,7 @@ export function SourcesPage() {
       toast({ text: t("seg.regeneratedMany", { n: res.changed, m: ids.length }), action: res.changed ? { label: t("common.undo"), run: () => void undo() } : undefined });
       await reload();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   // 从字幕识别 OP/ED（规格 05 §5.6.1）：没有错误直接登记；有错误就打开 OP/ED 弹窗逐对确认
@@ -283,7 +283,7 @@ export function SourcesPage() {
       if (res.errors.length) setOpedFor({ row: r, initial: res });
       toast({ text: identifyText(res), tone: res.errors.length ? "error" : "info", action: res.applied ? { label: t("common.undo"), run: () => void undo() } : undefined });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   // 按当前规则重新生成说话人（所有者 2026-10-09 保留的事后重做入口）：只动字幕来源、未受保护、说话人没被手改过的段
@@ -292,7 +292,7 @@ export function SourcesPage() {
       const res = await call("segments.regenerateSpeakers", { sourceId: r.id });
       toast({ text: t("seg.regenerated", { n: res.changed }), action: res.changed ? { label: t("common.undo"), run: () => void undo() } : undefined });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   const identifyMany = async (ids: string[]) => {
@@ -320,7 +320,7 @@ export function SourcesPage() {
       await reload();
       toast({ text: r.streamsChanged ? t("sources.relocatedChanged") : t("sources.relocated"), tone: r.streamsChanged ? "error" : "info" });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
 

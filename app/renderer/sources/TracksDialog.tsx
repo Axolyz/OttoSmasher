@@ -2,14 +2,14 @@
 // 只列容器音频流 + 完整覆盖原片且未变速的资产（同内容只显示一行）；角色可多选；每个角色一个默认轨；改动立即保存、可撤销。
 // 与原型的差异：原型把默认轨画成表里的两列单选；这里是表上方两个下拉（跨表格行的单选列做不成一个无障碍的单选组），功能相同。
 import { useCallback, useEffect, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, call, useCoreEvent } from "../api/core";
 import type { AssetDeletePreview, SourceDetail, SourceRow, TrackRow, Tracks } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox } from "../components/Controls";
 import { Select } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
 import { fileSize } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import { displayTitle } from "./SourceList";
@@ -60,7 +60,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
     else setData(null);
   }, [src?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useCoreEvent("data.changed", (d) => {
-    const c = d as Record<string, string[]>;
+    const c = d;
     if (c.asset || c.source) void reload();
   });
 
@@ -70,7 +70,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
       await run();
       toast({ text, action: { label: t("common.undo"), run: () => void undo() } });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
     await reload();
   };
@@ -99,7 +99,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
     try {
       setDel({ tr, pv: await call("assets.deletePreview", { id: tr.id }) });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   const confirmDelete = async () => {
@@ -108,7 +108,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
       const r = await call("assets.delete", { ids: [del.tr.id] });
       toast({ text: t("tracks.deleted", { size: fileSize(r.bytes) }) });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
     setDel(null);
     await reload();

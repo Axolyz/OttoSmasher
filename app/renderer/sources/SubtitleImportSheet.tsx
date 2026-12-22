@@ -6,7 +6,7 @@
 // 多个原片：每个原片一行摘要，按默认选项各自导入，一个失败不影响其他。
 import { FileText } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, showFailure, CoreFailure, call } from "../api/core";
 import type { SourceRow, SubtitleBatchRow, SubtitleConflict, SubtitleImportOptions, SubtitlePairRow, SubtitlePreview, SubtitleRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, EmptyState, Segmented, Stats } from "../components/Controls";
@@ -115,7 +115,7 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
       } catch (e) {
         if (my !== seq.current) return null;
         setPv(null);
-        setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+        setError(messageOf(e));
         return null;
       } finally {
         if (my === seq.current) setLoadingPreview(false);
@@ -201,7 +201,7 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
       if (e instanceof CoreFailure && e.wire.code === "subtitle-preview-stale") {
         toast({ text: t("subimport.stale"), tone: "error" });
         await load(path, opts);
-      } else toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      } else showFailure(e);
     } finally {
       setBusy(false);
     }

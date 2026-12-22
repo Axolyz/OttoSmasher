@@ -1,12 +1,12 @@
 // 批量把分离出的人声设为默认人声轨（所有者 2026-11-03）：分离不自动设默认轨（DECISIONS §9），这里是用户明确点的那一步。
 // 列出所选原素材里已有的“模型 · 人声声部”，选一个 → 有它的原素材都改用它，一次可撤销；没有它的不动。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { showFailure, call } from "../api/core";
 import type { SeparatedVocalOption } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, RadioList } from "../components/Controls";
 import { DialogBox } from "../components/Overlay";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 
@@ -43,7 +43,7 @@ export function SeparatedVocalDialog(props: { sourceIds: string[] | null; onClos
       props.onDone();
       props.onClose();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
     }

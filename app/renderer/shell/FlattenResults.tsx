@@ -1,6 +1,6 @@
 // 拉平结果（规格 11 §11.4、§11.6、03 §3.1.3）：批量的逐条结果表（成品 / 失败原因）与「只重跑失败项」；单个的「打开结果」直接跳到成品采样。
 import { useEffect, useRef, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, call, useCoreEvent } from "../api/core";
 import type { FlattenResultRow, JobSummary } from "../api/types";
 import { Button } from "../components/Button";
 import { PagedTable } from "../components/PagedTable";
@@ -29,7 +29,7 @@ export function useFlattenDoneToast(): void {
   const open = useOpenProduct();
   const seen = useRef(new Set<string>());
   useCoreEvent("job.updated", (d) => {
-    const j = d as JobSummary;
+    const j = d;
     if (j.kind !== "flatten" || j.status !== "succeeded" || seen.current.has(j.id)) return;
     seen.current.add(j.id);
     const batch = !!(j.result as { batch?: boolean } | null)?.batch || (j.items?.total ?? 1) > 1;
@@ -66,7 +66,7 @@ export function FlattenResults({ jobId }: { jobId: string }) {
       await call("flatten.rerunFailed", { jobId });
       toast({ text: t("flatten.rerunQueued", { n: failed }) });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   return (

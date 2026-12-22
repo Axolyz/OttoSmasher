@@ -2,13 +2,13 @@
 // - 作品名：改名 = 改磁盘上的文件夹名（同时改这些原片的路径与作品名）；改名不进撤销记录，改回去再改一次即可；已有同名作品 → 拒绝。
 // - 来源类型：整组一起设（新放进来的文件沿用）；同名画面自动绑定：新文件用。这两项走编辑通道，可撤销。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { showFailure, call } from "../api/core";
 import type { WorkFolder } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox } from "../components/Controls";
 import { TextField } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import s from "./Sources.module.css";
@@ -51,7 +51,7 @@ export function WorkSettingsDialog(props: { folder: WorkFolder | null; onClose: 
       props.onDone();
       props.onClose();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
       props.onDone();
     } finally {
       setBusy(false);

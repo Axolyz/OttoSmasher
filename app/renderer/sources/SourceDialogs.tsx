@@ -1,13 +1,13 @@
 // 原片的两个确认框（UI_PLAN §5）：「作品与输入设置」（规格 05 §5.2，走可撤销编辑通道）与删除原片（写清删什么、不删什么）。
 import { useEffect, useState } from "react";
-import { CoreFailure, call } from "../api/core";
+import { messageOf, showFailure, call } from "../api/core";
 import type { DeletePreview, IndependItem, RelocateItem, SampleRow, SourceDetail, SourceMediaPlan, SourceRow, SourceStream } from "../api/types";
 import { Button } from "../components/Button";
 import { Select, TextField, Switch } from "../components/Fields";
 import { ConfirmDialog } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
 import { basename, seconds } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
 import { displayName } from "./SourceList";
@@ -54,7 +54,7 @@ export function InputSettingsDialog(props: {
       setAudio(x.default_audio_stream);
       setBpm(x.original_bpm == null ? "" : String(x.original_bpm));
       setAudioStreams(analysisStreams(x, assets));
-    }, (e) => live && setError(e instanceof CoreFailure ? errorText(e.wire) : String(e)));
+    }, (e) => live && setError(messageOf(e)));
     return () => { live = false; };
   }, [props.sourceId]);
 
@@ -82,7 +82,7 @@ export function InputSettingsDialog(props: {
       props.onSaved();
       props.onClose();
     } catch (e) {
-      setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+      setError(messageOf(e));
     }
   };
 
@@ -172,7 +172,7 @@ export function ReplaceMediaDialog({ request, onClose }: { request: ReplacementR
   const [plan, setPlan] = useState<SourceMediaPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const fail = (e: unknown) => setError(e instanceof CoreFailure ? errorText(e.wire) : String(e));
+  const fail = (e: unknown) => setError(messageOf(e));
   useEffect(() => {
     setPlan(null);
     setError(null);
@@ -233,7 +233,7 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
     if (!props.ids?.length) return;
     void Promise.all(props.ids.map((id) => call("sources.deletePreview", { id })))
       .then(setPreviews)
-      .catch((e) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" }));
+      .catch((e) => showFailure(e));
     if (props.ids.length === 1) void call("samples.list", { sourceId: props.ids[0], limit: 500, sort: "created" }).then((r) => setSamples(r.rows), () => {});
   }, [props.ids, toast]);
   // 勾选的采样：切片大小与要不要生成画面片段
@@ -268,7 +268,7 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
         toast({ text: t("sources.deleted", { n: done.length }) });
       }
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
       props.onDeleted(done);
@@ -341,7 +341,7 @@ export function RelocateDialog(props: { req: { ids: string[]; folder: string } |
     setPlan(null);
     if (props.req)
       void call("sources.relocatePlan", { ids: props.req.ids, folder: props.req.folder }).then(setPlan, (e) =>
-        toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" }),
+        showFailure(e),
       );
   }, [props.req, toast]);
   const found = (plan ?? []).filter((x) => x.path);
@@ -354,7 +354,7 @@ export function RelocateDialog(props: { req: { ids: string[]; folder: string } |
       props.onDone();
       props.onClose();
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setBusy(false);
     }

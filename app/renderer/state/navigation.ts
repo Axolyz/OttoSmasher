@@ -2,8 +2,8 @@
 // position, so scrolling, selecting, editing and listening never grow the stacks.
 import { useLayoutEffect } from "react";
 import { create } from "zustand";
-import { call, CoreFailure } from "../api/core";
-import { errorText, t } from "../i18n";
+import { showFailure, call, CoreFailure } from "../api/core";
+import { t } from "../i18n";
 import { useApp, type SourceJump } from "./store";
 
 type Range = { a: number; b: number };
@@ -86,7 +86,7 @@ export async function navigate(request: Position | Direction) {
     if (direction) useNavigation.setState({ [direction]: [] });
     app.toast({ text: t("nav.unavailable"), tone: "error" });
   } catch (e) {
-    app.toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+    showFailure(e);
   } finally {
     useNavigation.setState({ busy: false });
   }

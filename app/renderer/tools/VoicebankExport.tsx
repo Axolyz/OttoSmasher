@@ -34,7 +34,7 @@ export function VoicebankExport({ project, target, onTarget, disabled, selection
   const path = job?.status === "succeeded" ? (job.result as { path?: unknown } | null)?.path : null;
 
   useCoreEvent("job.updated", (data) => {
-    const changed = data as JobSummary;
+    const changed = data;
     setJobs((previous) => {
       const owner = TARGETS.find((key) => previous[key]?.job.id === changed.id);
       const saved = owner && previous[owner];

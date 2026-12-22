@@ -8,7 +8,7 @@ import { Beta } from "../components/Beta";
 // S 星标 · ⌘F 聚焦查找栏的文字。条件变化清空勾选并提示；翻页保留勾选。
 import { ArrowUpRight, Folder, FolderCheck, ChevronDown, ChevronLeft, ChevronRight, Crosshair, MoreHorizontal, Plus, SquareStack, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, CoreFailure, call, useCoreEvent } from "../api/core";
 import { useThumb } from "../api/thumbs";
 import { RhythmGlyph, Sparkline } from "../components/Glyphs";
 import type { EffectiveTag, FacetCondition, FacetValues, SampleGlyph, Nature, ResultPage, ResultRow, RhythmPlan, RhythmSound, SampleFilter, SamplePage, SampleRow, SavedFilter, PronunciationParams, ResultHeader } from "../api/types";
@@ -232,7 +232,7 @@ export function LibraryPage() {
         }
         setData(r);
       } catch (e) {
-        if (request === browseRequest.current) toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+        if (request === browseRequest.current) showFailure(e);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -452,7 +452,7 @@ export function LibraryPage() {
     if (inResult) void loadResult(results.active, resOffset);
   }, [inResult, loadResult, results.active, resOffset]);
   useCoreEvent("data.changed", (event) => {
-    const changes = event as Record<string, string[]>;
+    const changes = event;
     if (changes.translation || changes.setting?.some((key) => key.startsWith("subtitle.translation_"))) {
       reloadBrowse();
       reloadActiveResult();
@@ -516,7 +516,7 @@ export function LibraryPage() {
       action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(path) },
     });
   };
-  const fail = (e: unknown) => toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+  const fail = (e: unknown) => showFailure(e);
   const exportOriginal = async (ids: string[]) => {
     try {
       const paths = await call("exports.samples", { ids, words: trackWords() });
@@ -620,14 +620,14 @@ export function LibraryPage() {
       reloadFocus();
       toast({ text: t("library.edited", { n: all.length }), action: { label: t("common.undo"), run: () => void undo() } });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
       reloadFocus();
     }
   };
 
   // 舞台跟着资料变化（撤销、提升、原片属性、文本层的段与区段标签、读到的分析）重读焦点采样；列表不自动重排（P8：底部提示“刷新浏览列表”）
   useCoreEvent("data.changed", (d) => {
-    const c = d as Record<string, string[]>;
+    const c = d;
     if (focus && (c.sample?.includes(focus) || c.measure?.includes(focus) || c.segment || c.range_tag || c.source || c.asset)) {
       reloadFocus();
     }
@@ -869,7 +869,7 @@ export function LibraryPage() {
       setChecked((c) => new Set([...c].filter((id) => !deleteIds.includes(id))));
       if (focus && deleteIds.includes(focus)) setFocus(null);
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     } finally {
       setDeleteIds(null);
       reloadBrowse();
@@ -904,7 +904,7 @@ export function LibraryPage() {
     let live = true;
     void call("samples.ids", { projectTag: currentTag }).then(
       (ids) => { if (live) setMembers({ tag: currentTag, ids: new Set(ids) }); },
-      (e) => { if (live) { setMembers(undefined); toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" }); } },
+      (e) => { if (live) { setMembers(undefined); showFailure(e); } },
     );
     return () => { live = false; };
   }, [ready, currentTag, projectRevision, refreshTick, toast]);
@@ -919,7 +919,7 @@ export function LibraryPage() {
       await call("edits.apply", { batch: { ...batch, label: { code, args: { n, tag: currentTag } } } });
       toast({ text: t("batch.done", { n }), action: { label: t("common.undo"), run: () => void undo() } });
     } catch (e) {
-      toast({ text: e instanceof CoreFailure ? errorText(e.wire) : String(e), tone: "error" });
+      showFailure(e);
     }
   };
   const projectItems = (ids: string[]): MenuItems => currentTag ? [{
