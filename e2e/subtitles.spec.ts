@@ -245,14 +245,14 @@ test("字幕候选随替换更新，标签让选中片段留在库里", async ()
     await settings.getByTestId("confirm-ok").click();
     await page.keyboard.press("ControlOrMeta+1");
     const clip = page.getByTestId("sample-row").filter({ hasText: "こんにちは" });
-    await expect(clip).toContainText("字幕候选");
+    await expect(clip).toContainText("字幕");
     await clip.click();
     await page.getByTestId("add-tag").click();
     const input = page.getByTestId("add-tag-input");
     await input.fill("keep-me");
     await input.press("Enter");
     await expect(page.getByTestId("stage-tags")).toContainText("keep-me");
-    await expect(clip).not.toContainText("字幕候选");
+    await expect(clip).not.toContainText("字幕");
 
     writeFileSync(srt, "1\n00:00:AB,000 --> 00:00:02,000\n壊れた台詞\n");
     await page.keyboard.press("ControlOrMeta+2");
@@ -278,7 +278,7 @@ test("字幕候选随替换更新，标签让选中片段留在库里", async ()
     await expect(page.getByText("已替换字幕。新增 1 条，更新 1 条，移除 1 条。")).toBeVisible();
     await expect(sheet).toBeHidden();
     await page.keyboard.press("ControlOrMeta+1");
-    await expect(page.getByTestId("sample-row").filter({ hasText: "新しい台詞" })).toContainText("字幕候选");
+    await expect(page.getByTestId("sample-row").filter({ hasText: "新しい台詞" })).toContainText("字幕");
     await expect(page.getByTestId("sample-row").filter({ hasText: "さようなら" })).toHaveCount(0);
     await expect(clip).toHaveCount(1);
     const list = await page.evaluate((sourceId) => window.otto.core.request("samples.list", { sourceId }), sid);
