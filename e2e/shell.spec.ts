@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { launch } from "./helpers";
 
-test("标志可中途反转，左右连点只弹出一次并回正", async () => {
+test("标志可中途反转，持续满速连点可重复扑屏，停手回正", async () => {
   const { app, page } = await launch();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const start = new Date("2026-01-01T00:00:00Z");
@@ -34,8 +34,13 @@ test("标志可中途反转，左右连点只弹出一次并回正", async () =>
   await hit("right", 80);
   await hit("left", 80);
   await expect(mask).toHaveAttribute("id", firstId!);
+  await hit("right", 80);
+  await hit("left", 80);
+  // 第 8 下达到 6 倍速，连续维持 2 秒。
+  for (let i = 0; i < 20; i++) await hit(i % 2 ? "left" : "right", 100);
   await expect(logo.locator("svg")).toHaveCount(1);
-  await hit("right", 224);
+  await hit("right", 112);
+  await hit("right", 112);
   const flight = logo.locator("svg").nth(1);
   await expect(flight).toBeVisible();
   expect(await flight.evaluate((el) => {
@@ -45,7 +50,13 @@ test("标志可中途反转，左右连点只弹出一次并回正", async () =>
       !el.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2));
   })).toBe(true);
   await page.screenshot({ path: ".cache/playwright-results/logo-motion.png", scale: "css" });
-  await hit("right", 520);
+  for (let i = 0; i < 4; i++) await hit("left", 119);
+  // 落地后继续点，重新计满 2 秒才会再次扑屏。
+  for (let i = 0; i < 20; i++) await hit("left", 100);
+  await expect(logo.locator("svg")).toHaveCount(1);
+  await hit("left", 224);
+  await expect(flight).toBeVisible();
+  await page.clock.runFor(520);
   await expect(icon).toBeVisible();
   expect(await logo.boundingBox()).toEqual(box);
   await hit("right", 160);
@@ -53,8 +64,7 @@ test("标志可中途反转，左右连点只弹出一次并回正", async () =>
   await page.clock.runFor(1320);
   await expect(icon).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (let i = 0; i < 6; i++) await hit("left", 96);
-  await page.clock.runFor(128);
+  for (let i = 0; i < 29; i++) await hit("left", 100);
   await expect(logo.locator("svg")).toHaveCount(1);
   await page.clock.runFor(1800);
   await expect(icon).toBeVisible();

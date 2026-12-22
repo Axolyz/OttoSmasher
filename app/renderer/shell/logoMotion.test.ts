@@ -27,7 +27,7 @@ describe("rail logo", () => {
     const motion = new LogoMotion();
     for (let t = 0; t <= 800; t += 80) motion.press(t, 1, false);
     let phase = motion.frame(800)!.phase;
-    let speed = 4;
+    let speed = 6;
     for (let t = 801; t <= 2600; t++) {
       const frame = motion.frame(t);
       if (!frame) {
@@ -43,17 +43,17 @@ describe("rail logo", () => {
     throw new Error("Logo did not settle");
   });
 
-  it("keeps the pose on reversal, shares acceleration and caps it at 4x", () => {
+  it("keeps the pose on reversal, shares acceleration and caps it at 6x", () => {
     const motion = new LogoMotion();
     motion.press(0, 1, true);
-    for (let n = 1; n <= 5; n++) {
+    for (let n = 1; n <= 10; n++) {
       const t = 100 * n;
       const before = motion.frame(t)!.phase;
       const dir = n % 2 ? -1 : 1;
       motion.press(t, dir, false);
       expect(motion.frame(t)?.phase).toBeCloseTo(before);
       const change = motion.frame(t + 1)!.phase - before;
-      expect(((change * dir + 1) % 1) * 1320).toBeCloseTo(Math.min(4, 1 + 0.75 * n));
+      expect(((change * dir + 1) % 1) * 1320).toBeCloseTo(Math.min(6, 1 + 0.75 * n));
     }
     expect(motion.frame(2000)).toBeNull();
   });
@@ -66,29 +66,62 @@ describe("rail logo", () => {
     expect(motion.frame(2700)).toBeNull();
   });
 
-  it("triggers once per burst, returns in 700 ms and rearms after an idle second", () => {
+  it("waits two full seconds at 6x, counting both directions", () => {
     const motion = new LogoMotion();
-    const hit = (t: number) => motion.press(t, 1, true);
-    for (let t = 0; t <= 500; t += 100) hit(t);
-    expect(motion.frame(850)?.jump).toBeCloseTo(0.5);
-    hit(900);
-    expect(motion.frame(1200)).toBeNull();
-    for (let t = 1300; t <= 2600; t += 100) {
-      hit(t);
-      expect(motion.frame(t + 50)?.jump).toBe(0);
+    // At 8 taps/s the eighth tap reaches 6x at 875 ms.
+    for (let i = 0; i < 23; i++) {
+      motion.press(i * 125, i % 2 ? -1 : 1, true);
+      expect(motion.frame(i * 125 + 100)?.jump).toBe(0);
     }
-    for (let t = 3600; t <= 4100; t += 100) hit(t);
-    expect(motion.frame(4450)?.jump).toBeCloseTo(0.5);
+    motion.press(2874, -1, true);
+    expect(motion.frame(2875)?.jump).toBe(0);
+    motion.press(2875, 1, true);
+    expect(motion.frame(3225)?.jump).toBeCloseTo(0.5);
+    expect(motion.frame(3575)).toBeNull();
   });
 
-  it("skips the jump for spaced taps or reduced motion", () => {
-    for (const reduced of [true, false]) {
-      const motion = new LogoMotion();
-      for (let i = 0; i < 10; i++) {
-        const now = i * (reduced ? 80 : 220);
-        motion.press(now, -1, !reduced);
-        expect(motion.frame(now + 50)?.jump).toBe(0);
-      }
+  it("resumes at 6x after landing and charges another two seconds on continued taps", () => {
+    const motion = new LogoMotion();
+    for (let t = 0; t <= 2700; t += 100) motion.press(t, 1, true);
+    expect(motion.frame(3050)?.jump).toBeCloseTo(0.5);
+    for (let t = 3100; t < 3400; t += 100) motion.press(t, -1, true);
+    expect(motion.frame(3400)).toEqual({ phase: 0, jump: 0, direction: -1 });
+    expect(motion.frame(3455)?.phase).toBeCloseTo(0.75);
+    for (let t = 3500; t < 5400; t += 100) {
+      motion.press(t, -1, true);
+      expect(motion.frame(t + 50)?.jump).toBe(0);
+    }
+    motion.press(5400, -1, true);
+    expect(motion.frame(5750)?.jump).toBeCloseTo(0.5);
+    expect(motion.frame(6100)).toBeNull();
+  });
+
+  it("requires eight taps in the last second even after reaching 6x", () => {
+    const motion = new LogoMotion();
+    for (let t = 0; t <= 4000; t += 160) {
+      motion.press(t, 1, true);
+      expect(motion.frame(t + 40)?.jump).toBe(0);
+    }
+    motion.press(4030, 1, true);
+    expect(motion.frame(4380)?.jump).toBeCloseTo(0.5);
+  });
+
+  it("restarts the two seconds after coasting even when the next tap restores 6x", () => {
+    const motion = new LogoMotion();
+    for (let t = 0; t <= 2500; t += 100) motion.press(t, 1, true);
+    for (let t = 2701; t < 4701; t += 100) {
+      motion.press(t, 1, true);
+      expect(motion.frame(t + 40)?.jump).toBe(0);
+    }
+    motion.press(4701, 1, true);
+    expect(motion.frame(5051)?.jump).toBeCloseTo(0.5);
+  });
+
+  it("skips the jump for reduced motion even with sustained rapid taps", () => {
+    const motion = new LogoMotion();
+    for (let t = 0; t < 5000; t += 80) {
+      motion.press(t, -1, false);
+      expect(motion.frame(t + 50)?.jump).toBe(0);
     }
   });
 });
