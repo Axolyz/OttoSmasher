@@ -23,6 +23,8 @@ export interface CollectionRow {
   kind?: "item" | "group";
   /** 失效项（已删除 / 音源已变化）：保留位置、不可勾选、↑↓ 跳过 */
   dead?: boolean;
+  /** 可定位的只读行（例如原片整轨命中）没有采样级批量操作。 */
+  checkable?: boolean;
 }
 
 export interface RowState {
@@ -92,7 +94,7 @@ export function CollectionList<T extends CollectionRow>(props: {
   const order = useMemo(() => props.items.filter((i) => i.kind !== "group").map((i) => i.id), [props.items]);
   const selectable = (id: string) => {
     const it = byId.get(id);
-    return !!it && it.kind !== "group" && !it.dead;
+    return !!it && it.kind !== "group" && !it.dead && it.checkable !== false;
   };
   const deadKeys = useMemo(() => props.items.filter((i) => i.dead).map((i) => i.id), [props.items]);
   const focusItem = props.focus ? (byId.get(props.focus) ?? null) : null;
@@ -305,7 +307,7 @@ export function CollectionList<T extends CollectionRow>(props: {
                 {...(props.rowData?.(item) ?? {})}
               >
                 <span className={props.overlayCheck ? s.overlayCheck : undefined}>
-                  <Checkbox isSelected={st.checked} isDisabled={item.dead} onChange={() => toggle(item.id)} label={props.checkLabel(item)} />
+                  <Checkbox isSelected={st.checked} isDisabled={item.dead || item.checkable === false} onChange={() => toggle(item.id)} label={props.checkLabel(item)} />
                 </span>
                 {props.renderItem(item, st)}
               </GridListItem>

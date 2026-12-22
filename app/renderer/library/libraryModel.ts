@@ -23,15 +23,15 @@ export const KEY_OF: Record<Nature, string> = { speech: "1", pitched: "2", unpit
 export const isSingle = (n: Nature) => n === "pitched" || n === "unpitched";
 
 export type SampleItem = SampleRow & { other?: false; _res?: Extract<ResultRow, { kind: "sample" }>; dead?: boolean };
-export type Item = SampleItem | { other: true; id: string; name: string; _res: Exclude<ResultRow, { kind: "sample" }>; dead?: boolean };
+export type Item = SampleItem | { other: true; checkable: false; id: string; name: string; _res: Exclude<ResultRow, { kind: "sample" }>; dead?: boolean };
 
 export function toItem(r: ResultRow): Item {
   if (r.kind === "sample") return { ...r.sample, _res: r, dead: r.state === "deleted" || r.state === "changed" };
   if (r.kind === "asset") {
     const label = [r.asset.work, r.asset.episode].filter(Boolean).join(" ") || (r.asset.path.split(/[\\/]/).pop() ?? "");
-    return { other: true, id: `asset:${r.asset.id}`, name: label, _res: r };
+    return { other: true, checkable: false, id: `asset:${r.asset.id}`, name: label, _res: r };
   }
-  return { other: true, id: r.sampleId ?? `gone:${r.rank}`, name: t(r.state === "stale" ? "search.row.stale" : "search.row.deleted"), _res: r, dead: true };
+  return { other: true, checkable: false, id: r.sampleId ?? `gone:${r.rank}`, name: t(r.state === "stale" ? "search.row.stale" : "search.row.deleted"), _res: r, dead: true };
 }
 
 /** 检索按钮的默认方式随用途（UI_PLAN §2.1）：语音/未分类 → 节奏检索；调谐 → 音高检索；非调谐 → 瞬态筛选 */

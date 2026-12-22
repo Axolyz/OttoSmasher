@@ -13,7 +13,7 @@ import { EmptyState } from "../components/Controls";
 import { TextField } from "../components/Fields";
 import { Menu, type MenuSpec } from "../components/Menu";
 import { Thumb } from "../components/Thumb";
-import { basename, clock, stem } from "../format";
+import { basename, stem } from "../format";
 import { t } from "../i18n";
 import { LineSearch } from "./LineSearch";
 import { durationText, relDir } from "./rowInfo";

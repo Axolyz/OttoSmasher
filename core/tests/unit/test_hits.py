@@ -44,7 +44,10 @@ def test_hit_render_uses_evidence_scheme_and_cuts_the_hit(core, tmp_path):
     assert o["duration"] == pytest.approx(h["end"] - h["start"], abs=1e-3)
     # 导出：原声与卡拍；REAPER 两种
     p0 = core.hits.export(rid, row["rank"], 0, "original", WORDS)["path"]
-    p1 = core.hits.export(rid, row["rank"], 0, "stretched", WORDS)["path"]
+    target = {"kind": "hit", "resultId": rid, "rank": row["rank"], "index": 0, "version": "stretched"}
+    response = core.dispatch({"id": 1, "m": "audio.export", "p": {"target": target, "words": WORDS}})
+    assert response["ok"], response
+    p1 = response["r"]["path"]
     from pathlib import Path
     import numpy as np
     assert np.array_equal(wavfile.load_wav24(Path(path))[0], wavfile.load_wav24(Path(p1))[0])
@@ -126,12 +129,11 @@ def test_hit_stretched_video_uses_the_hit_scheme(core, tmp_path):
 def test_hit_cache_preserves_rest_order(monkeypatch):
     from types import SimpleNamespace as Obj
     from ottosmasher.core.rhythm import SoundPlan
-    from ottosmasher.core.hits import HitService
     from ottosmasher.media import stretch
 
     monkeypatch.setattr(stretch, "rubberband_version", lambda: "synthetic")
     def key(rests):
         scheme = Obj(density=2, bpm=120, beats=Obj(rest_cells=rests))
         plan = SoundPlan(Obj(identity="a"), (0, 1), (1, 1, 1), scheme, "near_fast", (0, 500))
-        return HitService._render_key(plan, "voice")
+        return plan.render_key("voice")
     assert key([1, 2, 0]) != key([2, 1, 0])

@@ -13,7 +13,8 @@ import pytest
 from ottosmasher.core import assets as assets_mod
 from ottosmasher.core.edits import EditService
 from ottosmasher.core.errors import CoreError
-from ottosmasher.core.exports import ExportService, export_samples
+from ottosmasher.core.exports import ExportService
+from ottosmasher.core.handoff import HandoffService
 from ottosmasher.core.reimport import ReimportService
 from ottosmasher.core.samples import SampleService
 from ottosmasher.core.sources import SourceService
@@ -70,10 +71,10 @@ def test_export_full_reimport_with_rounded_duration(env, db, ws, tmp_path) -> No
     sample = svc.commit(aid, 4.0, str(path), name="one beat")
     assert sample["duration"] == 0.333333
 
-    exports = ExportService(db, ws)
-    [exported] = export_samples(exports, [sample["id"]], {})
+    handoff = HandoffService(db, ws, ExportService(db, ws), None, None)
+    [exported] = handoff.export_samples([sample["id"]], {})
     assert wavfile.info(Path(exported)) == (rate, 1, 24, frames)
-    assert export_samples(exports, [sample["id"]], {}) == [exported]
+    assert handoff.export_samples([sample["id"]], {}) == [exported]
 
 
 def test_reimport_out_of_bounds_rejected(env, db, tmp_path) -> None:

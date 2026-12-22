@@ -18,3 +18,5 @@
 `audio.export`、`exports.samples`、`voiceLibrary.exportWav` 和 `exports.render` 仅拖出时传 dragOut 为 true，省略 directory，写入 Library/DragOut。`exports.render` 用 key 与 content 复制试听文件，`playback.retainRender` 保护最近的渲染，传 null 解除。
 
 `storage.cleanDragOut` 单独删除已登记的拖出 WAV。先在各 DAW 工程收集媒体并保存工程，再查看 `storage.report` 中的数量和占用。应用无法检查外部工程引用。
+
+使用 `storage.outputFolder {"area":"exports"}` 或 area 为 reaper 可按需创建并返回目录。遇到同名文件时请先检查，应用不会删除它。

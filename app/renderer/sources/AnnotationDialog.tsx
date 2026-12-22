@@ -54,7 +54,7 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
   const mode = tg?.mode ?? null;
   const isTag = mode === "edit-tag" || mode === "create-tag";
   const isSeg = mode === "edit-segment" || mode === "create-segment";
-  const isHint = mode === "edit-hint" || mode === "create-hint";
+
 
   useEffect(() => {
     if (!tg) return;

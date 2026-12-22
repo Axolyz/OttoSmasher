@@ -3,7 +3,7 @@
 // 所有新建、删除都走统一编辑通道，可撤销；删除 / 撤销不删已有采样。
 import { useCallback, useEffect, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../api/core";
-import type { IdentifyResult, Oped, OpedPair, SettingEntry, SourceRow } from "../api/types";
+import type { IdentifyResult, Oped, SourceRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Segmented } from "../components/Controls";
 import { NumberField, TimeField } from "../components/Fields";
@@ -16,7 +16,7 @@ import { displayTitle } from "./SourceList";
 import s from "./Sources.module.css";
 
 type Kind = Oped["kind"];
-type Pair = OpedPair;
+
 export type { IdentifyResult };
 
 export function identifyText(r: IdentifyResult): string {

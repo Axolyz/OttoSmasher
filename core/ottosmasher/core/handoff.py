@@ -21,13 +21,13 @@ from typing import Any
 
 import numpy as np
 
+from ..store.workspace import Workspace, ensure_output, output_failure
 from ..algo.stretch import MAX_OUTPUT_SECONDS, check_bpm
 from ..domain import filename as fname
 from ..domain import reaper
 from ..domain.mapping import Mapping
 from ..media import stretch as render_mod
 from ..media import wavfile
-from ..store.workspace import Workspace
 from . import assets as assets_mod
 from . import settings as settings_mod
 from .clock import new_id, now_iso
@@ -180,7 +180,7 @@ class HandoffService:
     # ------------------------------------------------------------ REAPER
 
     def _reaper_dir(self) -> Path:
-        return self.ws.library / "REAPER" / datetime.now().strftime("%Y-%m-%d")
+        return ensure_output(self.ws.library / "REAPER" / datetime.now().strftime("%Y-%m-%d"))
 
     def _reaper_file(self, row: sqlite3.Row, pcm: np.ndarray, sr: int, media: dict[str, Any] | None, version: str) -> Path:
         """交接用的 WAV（PCM 24-bit）→ REAPER 目录 ``<名称>__<版本>__<内容哈希>.wav``；同名同内容复用，同名不同内容报错。"""
@@ -193,7 +193,6 @@ class HandoffService:
             h = hashlib.sha256(staged.read_bytes()).hexdigest()
             name = f"{fname.truncate_utf8(fname.portable(row['name']), 120).strip(' .')}__{fname.portable(version)}__{h[:12]}.wav"
             d = self._reaper_dir()
-            d.mkdir(parents=True, exist_ok=True)
             target = d / name
             if target.exists():
                 if hashlib.sha256(target.read_bytes()).hexdigest() != h:
@@ -275,9 +274,11 @@ class HandoffService:
 
     def _write_manifest(self, meta: list[dict[str, Any]], kind: str) -> Path:
         d = self._reaper_dir()
-        d.mkdir(parents=True, exist_ok=True)
         p = d / f"handoff-{datetime.now().strftime('%H%M%S')}-{new_id()[:6]}.json"
-        p.write_text(dumps({"kind": kind, "snap": settings_mod.values(self.conn)["export.reaper_snap"], "items": meta, "createdAt": now_iso()}), encoding="utf-8")
+        try:
+            p.write_text(dumps({"kind": kind, "snap": settings_mod.values(self.conn)["export.reaper_snap"], "items": meta, "createdAt": now_iso()}), encoding="utf-8")
+        except OSError as exc:
+            raise output_failure(d) from exc
         return p
 
     def _kind(self, kind: str | None) -> str:
@@ -304,6 +305,9 @@ class HandoffService:
         d = self._reaper_dir()
         base = fname.truncate_utf8(fname.portable(items[0].name), 100).strip(" .") or "item"
         p = d / f"{base}__{new_id()[:8]}.RTrackTemplate"
-        p.write_text(reaper.template(items), encoding="utf-8")
+        try:
+            p.write_text(reaper.template(items), encoding="utf-8")
+        except OSError as exc:
+            raise output_failure(d) from exc
         manifest = self._write_manifest(meta, "rtracktemplate")
         return {"path": str(p), "files": [m["file"] for m in meta], "manifest": str(manifest), "count": len(items)}

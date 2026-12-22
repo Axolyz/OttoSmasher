@@ -87,3 +87,42 @@ def test_pronunciation_migration_resets_only_search_tabs(ws: Workspace):
     assert [r[0] for r in conn.execute("SELECT key FROM ui_state")] == ["other"]
     assert not conn.execute("PRAGMA foreign_key_check").fetchall()
     conn.close()
+
+
+def test_active_sample_migration_keeps_data_and_row_order(ws):
+    from conftest import make_asset, make_sample, make_source
+
+    db = connect(ws.db_path)
+    migrate(db, ws.backups, bundled_migrations()[:28])
+    asset = make_asset(db, make_source(db))
+    ids = [make_sample(db, asset, name) for name in ("first", "retired", "last")]
+    db.execute("UPDATE sample SET candidate_state=2 WHERE id=?", (ids[1],))
+    before = db.execute("SELECT rowid,* FROM sample ORDER BY rowid").fetchall()
+    report = migrate(db, ws.backups)
+    assert report.backup and report.backup.exists()
+    assert before == db.execute("SELECT rowid,* FROM sample ORDER BY rowid").fetchall()
+    assert [row[0] for row in db.execute("SELECT id FROM active_sample ORDER BY rowid")] == ids[::2]
+    assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert not db.execute("PRAGMA foreign_key_check").fetchall()
+    db.close()
+
+
+def test_core_starts_with_blocked_exports_and_can_retry_in_place(tmp_path):
+    from ottosmasher.core.server import Core
+
+    blocked = tmp_path / "Library" / "Exports"
+    blocked.parent.mkdir()
+    blocked.write_bytes(b"existing")
+    core = Core(tmp_path, agent_link=False)
+    core.open()
+    try:
+        request = {"id": 1, "m": "storage.outputFolder", "p": {"area": "exports"}}
+        failure = core.dispatch(request)
+        assert failure["e"]["code"] == "output-directory"
+        assert failure["e"]["args"]["reveal"] == str(blocked)
+        assert blocked.read_bytes() == b"existing"
+        blocked.rename(blocked.with_suffix(".saved"))
+        assert core.dispatch({**request, "id": 2})["r"] == str(blocked)
+        assert blocked.is_dir()
+    finally:
+        core.close()

@@ -16,6 +16,7 @@ import { useApp } from "../state/store";
 import s from "./Settings.module.css";
 
 export function StoragePanel() {
+  const revealOutput = (area: "exports" | "reaper") => call("storage.outputFolder", { area }).then(path => window.otto.files.reveal(path)).catch(showFailure);
   const toast = useApp((st) => st.toast);
   const [rep, setRep] = useState<StorageReport | null>(null);
   const [derived, setDerived] = useState(false);
@@ -129,10 +130,10 @@ export function StoragePanel() {
         <Button variant="secondary" onPress={() => void cleanBackups()} isDisabled={busy || (backups?.files ?? 0) < 2} data-testid="storage-clean-backups">
           {t("storage.cleanBackups")}
         </Button>
-        <Button variant="flat" onPress={() => void window.otto.files.reveal(rep.folders.exports!)} data-testid="storage-open-exports">
+        <Button variant="flat" onPress={() => void revealOutput("exports")} data-testid="storage-open-exports">
           {t("storage.openExports")}
         </Button>
-        <Button variant="flat" onPress={() => void window.otto.files.reveal(rep.folders.reaper!)} data-testid="storage-open-reaper">
+        <Button variant="flat" onPress={() => void revealOutput("reaper")} data-testid="storage-open-reaper">
           {t("storage.openReaper")}
         </Button>
       </div>

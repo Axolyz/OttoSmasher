@@ -6,6 +6,7 @@ import sys
 
 import numpy as np
 
+from ..store.workspace import ensure_output
 from ..domain import reaper
 from ..media import wavfile
 from . import assets
@@ -54,7 +55,8 @@ def export(library, role, key, chosen):
     lead = max(s[4] for s in sounds)
     tail = max(len(s[1]) / s[2] - s[4] for s in sounds)
     path = library.ws.library / "Exports" / "HiFiShifter" / new_id()
-    path.mkdir(parents=True)
+    ensure_output(path.parent)
+    path.mkdir()
     clips, items = [], []
     try:
         for i, (take, pcm, rate, saved, beat, fixed, phones) in enumerate(sounds, 1):

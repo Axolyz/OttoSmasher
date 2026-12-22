@@ -505,6 +505,7 @@
   "error.decode-misaligned": "Decode position doesn't line up (first frame at {pts} s). Stopped with no output",
   "error.asset-file-missing": "Bound track is missing. Relocate it; it can't be replaced with the original mix",
   "error.export-modified": "An existing exported file was modified and can't be overwritten: {path}",
+  "error.output-directory": "Cannot write to {path}. Check for a conflicting file, write access and free space, then retry.",
   "error.export-exists": "A file with the same name already exists at the target and won't be overwritten: {path}",
   "error.stream-not-found": "This source has no track {ordinal}",
   "error.playback-failed": "The player can't open this file ({detail})",

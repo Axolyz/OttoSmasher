@@ -1,9 +1,9 @@
-import { usePageChanges, usePageRead } from "../api/pageRead";
+import { usePageChanges } from "../api/pageRead";
 // 详情区「资料与来源」（UI_PLAN §3；规格 07 §7.8、03 §3.3）：性质、评分、备注（失焦保存）；建立方式；加工链（声音怎么一步步做出来的，
 // 每步可点：在原素材页打开那条整轨并跳到那段）；相关采样（同一原素材上原素材时间交叠的采样，跨所有音轨；单击打开）；
 // 技术详情（绑定的声音、资产局部秒、判定区间、ID、时间）。采样之间没有父子关系（所有者 2026-10-12）。改动都走统一编辑通道（快捷编辑，可撤销）。
 import { useEffect, useState } from "react";
-import { call, useCoreEvent } from "../api/core";
+import { call } from "../api/core";
 import type { ChainStep, Nature, RelatedSamples, SampleRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Disclosure } from "../components/Controls";

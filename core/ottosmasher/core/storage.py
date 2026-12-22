@@ -21,9 +21,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from ..store.workspace import Workspace, ensure_output, output_failure
 from ..jobs.artifacts import INTERMEDIATE_JOBS, archive_alignment, intermediate_files, job_directory, regular_files, remove_intermediate
 from ..store.db import transaction
-from ..store.workspace import Workspace
 from . import settings as settings_mod
 from .edits import loads
 from .errors import CoreError
@@ -65,6 +65,10 @@ class StorageService:
         self.last_auto = 0.0
         self.retained_render: Path | None = None
 
+    def output_folder(self, area: str) -> str:
+        name = {"exports": "Exports", "reaper": "REAPER"}[area]
+        return str(ensure_output(self.ws.library / name))
+
     def retain_render(self, path: Path | None) -> bool:
         self.retained_render = path
         return True
@@ -85,6 +89,8 @@ class StorageService:
             except FileNotFoundError:
                 yield key, path, 0, True
                 continue
+            except OSError as exc:
+                raise output_failure(root) from exc
             unchanged = (stat.st_size, stat.st_mtime_ns) == (size, modified)
             if verify and unchanged:
                 try:

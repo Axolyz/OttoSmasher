@@ -193,10 +193,15 @@ export function useLibraryBrowse() {
   const dataRef = useRef(data);
   dataRef.current = data;
   const patchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  usePageChanges("library", (d) => {
-    if (!Object.keys(d as Record<string, string[]>).some((k) => k !== "setting" && k !== "saved_filter")) return;
+  usePageChanges("library", (d, resumed) => {
+    if (!Object.keys(d).some(k => k !== "setting" && k !== "saved_filter")) return;
     if (patchTimer.current) clearTimeout(patchTimer.current);
+    patchTimer.current = null;
+    // Translation and candidate updates already reload both browse and fixed results below.
+    if (d.translation || d.subtitle_candidates || d.setting?.some(k => k.startsWith("subtitle.translation_"))) return;
+    if (resumed) return reloadBrowse();
     patchTimer.current = setTimeout(() => {
+      if (useApp.getState().page !== "library") return;
       patchTimer.current = null;
       const page0 = dataRef.current;
       if (!page0?.rows.length) return;
@@ -207,6 +212,13 @@ export function useLibraryBrowse() {
       }, () => {});
     }, 400);
   });
+  useEffect(() => {
+    if (libraryVisible && patchTimer.current) {
+      clearTimeout(patchTimer.current);
+      patchTimer.current = null;
+      reloadBrowse();
+    }
+  }, [libraryVisible, reloadBrowse]);
   useEffect(() => () => void (patchTimer.current && clearTimeout(patchTimer.current)), []);
 
   // ⌘F：聚焦查找栏的文字（UI_PLAN §7）

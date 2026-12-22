@@ -60,14 +60,14 @@ export function SourceViewer(props: {
   const {
     toast, requestSpeech, assets, setAssetSel, addingTrack, addTrack, hasVideo, sel, setSel, tl, undo,
     voiceSourcePage, pendingZoom, setZoomNonce, highlight, segs, hints, rtags, opeds, derived, compact,
-    overlayId, setOverlayId, laneIds, setLaneIds, asset, offset, layer, duration, setEditBands, editFocus,
-    setEditFocus, editing, baseOverlay, overlay, lanes, startEdit, stopEdit, ops, impact, saveEdit, focusBand,
+    overlayId, setOverlayId, laneIds, setLaneIds, asset, offset, duration, setEditBands, editFocus,
+    setEditFocus, editing, baseOverlay, overlay, lanes, startEdit, stopEdit, impact, saveEdit, focusBand,
     commitEdge,
   } = timeline;
   const {
     loaded, openError, exporting, playhead, cov, covers, trackReady, selLocal, outOfCover, playing, playPause,
     playSel, playBounded, selectionFile, exportSelection, flattenSel, exportWav, exportVideo, onKey,
-    trackLabel, assetLabel, sourceOptions, trackName, ph, subtitleNow, commitSel,
+    assetLabel, sourceOptions, trackName, subtitleNow, commitSel,
   } = playback;
   const [quality, setQuality] = useState(false);
   const [clipOpen, setClipOpen] = useState(false);

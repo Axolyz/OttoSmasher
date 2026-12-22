@@ -1201,6 +1201,10 @@ export interface OriginalAsVocal {
   skipped: number;
 }
 
+export interface OutputFolderParams {
+  area: "exports" | "reaper";
+}
+
 export interface PathError {
   error: ErrorWire;
   path: string;
@@ -4354,6 +4358,8 @@ export interface Commands {
   "storage.cleanDragOut": { params: NoParams; result: DragOutCleaned; effect: "write" };
   /** Delete terminal jobs and their private files older than the jobHistory cutoff in storage.report. */
   "storage.cleanJobHistory": { params: NoParams; result: StorageCleaned; effect: "write" };
+  /** Ensure the requested library output folder exists and return its path. */
+  "storage.outputFolder": { params: OutputFolderParams; result: string; effect: "write" };
   /** Disk usage by category (cleanable vs. never cleaned) and persistent tracks per source. */
   "storage.report": { params: NoParams; result: StorageReport; effect: "read" };
   /** PyMSS Studio installation and model list (submits a listing job when unknown). */
@@ -4657,6 +4663,7 @@ export type ErrorCode =
   | "oped-invalid"
   | "oped-not-found"
   | "oped-overlap"
+  | "output-directory"
   | "pitch-param-invalid"
   | "pitch-param-unknown"
   | "pitch-query-invalid"

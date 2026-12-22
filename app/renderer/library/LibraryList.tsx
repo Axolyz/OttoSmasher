@@ -31,10 +31,10 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
     toast, purpose, bpm, composer, setComposer, metricsDraft, setMetricsDraft, pad, setPad, find, setFind,
     currentTag, projectOnly, setProjectOnly, sort, setSort, pageSize, setPageSize, filters, facets, plusRef,
     sampleGrid, data, glyphs, focus, setFocus, checked, setChecked, playing, playingVer, stageRhythm, metrics,
-    browse, loadFacets, results, setResultTab, hitPlaying, inResult, resPage, fitBrowse, items,
+    loadFacets, results, setResultTab, hitPlaying, inResult, resPage, fitBrowse, items,
   } = collection;
   const {
-    pickImport, setFilterDialog, batch, setDeleteIds, audition, edit, checkAllMatching, total, filtered,
+    pickImport, setFilterDialog, setDeleteIds, audition, edit, checkAllMatching, total, filtered,
     updatePreset, pages, pageNo, goto, again, resultTitle, members, projectButton, groupItems, sampleFile,
     sampleMenu, onKey,
   } = actions;
@@ -176,7 +176,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
         renderDeps={[playing, playingVer, hitPlaying, bpm, pad, stageRhythm, currentTag, members]}
         rowData={(r): Record<string, string> => (r.other ? { "data-top": "" } : r._res ? { "data-nature": r.nature, "data-top": "" } : { "data-nature": r.nature })}
         onRowPointerDown={(e, r) => {
-          if (!e.altKey || e.button !== 0 || r.dead || (r.other)) return;
+          if (!e.altKey || e.button !== 0 || r.dead || r.other) return;
           const target = e.target as Element;
           if (target.closest("button, input, label, [data-file-drag]")) return;
           const ids = [r.id];

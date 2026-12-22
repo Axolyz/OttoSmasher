@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { showFailure, call } from "../api/core";
 import type { PronunciationParams, VoiceLibraryMarks, VoiceLibraryRaw } from "../api/types";
 import { t } from "../i18n";
-import { useApp } from "../state/store";
+
 
 export function report(error: unknown) {
   showFailure(error);

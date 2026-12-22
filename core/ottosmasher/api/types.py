@@ -1,15 +1,16 @@
-"""命令的参数与返回类型（TypedDict）。生成前端类型与命令目录的唯一来源（见 ``api/__init__.py``）。
+"""命令的参数与返回类型（TypedDict 与带标记的 Struct）。生成前端类型与命令目录的唯一来源（见 ``api/__init__.py``）。
 
 约定：
 - 类名就是前端的类型名（全局唯一）；参数类型以 ``Params`` 结尾。
 - 可选参数写成 ``NotRequired[X | None]``：界面发 ``undefined`` 时 msgpack 编成 nil。
 - 时间值注明时钟：原片秒 / 资产局部秒 / 文件秒（AGENTS §9）。
-- msgspec 不支持“多个字典类型的联合”，按情况返回不同形状的结果写成一个类型、可能缺的键用 ``NotRequired``。
+- 多种互斥的嵌套对象用带 kind 的 Struct 联合。同一形状中可选的字典键用 ``NotRequired``。
 """
 
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from msgspec import Meta, Struct
+
 
 class TaggedInput(Struct, tag_field="kind", forbid_unknown_fields=True, frozen=True):
     """命令的嵌套联合参数。子类声明稳定的 tag，顶层仍用 TypedDict。"""
@@ -3291,6 +3292,10 @@ class StorageSource(TypedDict):
 class StorageJobHistory(TypedDict):
     days: int
     count: int
+
+
+class OutputFolderParams(TypedDict):
+    area: Literal["exports", "reaper"]
 
 
 class StorageReport(TypedDict):

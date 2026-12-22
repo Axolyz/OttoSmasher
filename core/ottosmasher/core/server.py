@@ -569,6 +569,8 @@ class Core:
         r("reimport.commit", "write", T.ReimportCommitParams, T.SampleRow,
           "Reimport a processed file at the selection start: copy it into the library (lossless), new asset inheriting roles, new whole sample with optional local tags.",
           lambda p: self.reimport.commit(p["assetId"], float(p["start"]), p["path"], name=p.get("name"), nature=p.get("nature") or "unclassified", local_tags=self._sample_creation_tags(p)))
+        r("storage.outputFolder", "write", T.OutputFolderParams, str, "Ensure the requested library output folder exists and return its path.",
+          lambda p: self.storage.output_folder(p["area"]), layer="library")
         r("storage.report", "read", T.NoParams, T.StorageReport, "Disk usage by category (cleanable vs. never cleaned) and persistent tracks per source.",
           lambda p: self.storage.report())
         r("storage.clean", "write", T.StorageCleanParams, T.StorageCleaned,

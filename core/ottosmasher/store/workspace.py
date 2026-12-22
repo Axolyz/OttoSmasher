@@ -17,8 +17,6 @@ FIXED_DIRS: tuple[str, ...] = (
     "Library",
     "Library/Tracks",
     "Library/Independent",
-    "Library/Exports",
-    "Library/REAPER",
     "Models",
     "Data",
     "Data/Measurements",
@@ -30,6 +28,25 @@ FIXED_DIRS: tuple[str, ...] = (
     "Data/Backups",
     "Data/Staging",
 )
+
+
+def output_failure(directory: Path) -> CoreError:
+    """Locate the blocking file or closest accessible parent without touching its contents."""
+    for path in (directory, *directory.parents):
+        try:
+            if path.exists():
+                return CoreError("output-directory", path=str(directory), reveal=str(path))
+        except OSError:
+            continue
+    return CoreError("output-directory", path=str(directory), reveal="")
+
+
+def ensure_output(directory: Path) -> Path:
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise output_failure(directory) from exc
+    return directory
 
 
 @dataclass(frozen=True)

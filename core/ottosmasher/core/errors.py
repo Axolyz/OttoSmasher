@@ -109,6 +109,7 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "decode-misaligned": (("pts",), "Decoded audio does not start where expected."),
     "mp3-encode-failed": (("channels", "detail", "expected", "got", "reason"), "MP3 encoding or its gapless check failed."),
     "filename-too-long": (("name",), "Export file name is too long even after shortening."),
+    "output-directory": (("path", "reveal"), "The output directory cannot be created or written. Check for conflicting files and write access."),
     "export-exists": (("path",), "Export target already exists."),
     "export-modified": (("path",), "A previously exported file was modified."),
     "export-key-invalid": (("key",), "Export key is invalid."),

@@ -14,7 +14,7 @@ import { WaveCard, WaveTitle } from "../components/WaveCard";
 import { t } from "../i18n";
 import { Timeline, type Curve, type Layer, type TimelineHandle } from "../sources/Timeline";
 import { auditionPosition, startAudition, stopAudition, useAudition } from "../state/audition";
-import { useApp } from "../state/store";
+
 import { MARK_NAMES, MARK_STEP, marks, report, runDetails, useDraft } from "./voiceLibrary";
 import s from "./VoiceLibrary.module.css";
 
@@ -134,7 +134,7 @@ export function RecordingWave({ details, secondary, controls, preview, raw, requ
       {details}
       {run !== undefined && <small data-testid="voice-run-details">{runDetails(run, onset)}</small>}
       <Button variant="flat" size="sm" onPress={() => {
-        const app = useApp.getState();
+
         void openSource({ sourceId: raw.sourceId, assetId: raw.assetId, a: raw.sourceStart, b: raw.sourceEnd });
       }}>{t("voices.openSource")}</Button>
     </AnchoredPanel>}

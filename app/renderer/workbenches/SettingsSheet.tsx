@@ -1,7 +1,7 @@
 // 设置工作台（UI_PLAN §1、规格 13 §13.2）：每项写明默认值怎样生效；修改走可撤销编辑通道，只作用于之后的操作。
 import { useCallback, useEffect, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
-import type { InferTest, SettingEntry } from "../api/types";
+import type { SettingEntry } from "../api/types";
 import { Button } from "../components/Button";
 import { NumberField, Select, Switch, TextArea, TextField } from "../components/Fields";
 import { Sheet } from "../components/Overlay";

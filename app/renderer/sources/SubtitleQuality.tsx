@@ -9,7 +9,7 @@ import { Select } from "../components/Fields";
 import { Tip } from "../components/Overlay";
 import { clock } from "../format";
 import { errorText, t } from "../i18n";
-import { useApp } from "../state/store";
+
 import { isTyping } from "./waveKeys";
 import { TimingEditor, TimingReview, useTimingDrafts } from "./TimingDrafts";
 import s from "./Sources.module.css";
@@ -46,7 +46,7 @@ export function SubtitleQuality(props: {
   const [result, setResult] = useState<SubtitleQualityResult>();
   const [revision, refresh] = useState(0);
   const [error, setError] = useState("");
-  const toast = useApp((st) => st.toast);
+
   const reload = () => refresh((n) => n + 1);
   useCoreEvent("subtitleQuality.changed", (data) => {
     if ((data as { sourceId: string }).sourceId === sourceId) reload();

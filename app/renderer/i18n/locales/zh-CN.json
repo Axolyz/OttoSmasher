@@ -505,6 +505,7 @@
   "error.decode-misaligned": "解码位置对不上（第一帧时间 {pts} 秒），已停止，没有输出",
   "error.asset-file-missing": "绑定音轨缺失，请重新定位；不能替换为原混音",
   "error.export-modified": "已有导出文件被修改，不能覆盖：{path}",
+  "error.output-directory": "无法写入 {path}。请检查同名文件、目录写入权限和磁盘空间，处理后重试。",
   "error.export-exists": "目标位置已有同名文件，不会覆盖：{path}",
   "error.stream-not-found": "这个原素材没有第 {ordinal} 条音轨",
   "error.playback-failed": "播放器打不开这个文件（{detail}）",

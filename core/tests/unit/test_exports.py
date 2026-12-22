@@ -189,16 +189,17 @@ def test_processing_label():
 
 
 def test_export_samples_reuses(env, db):
-    from ottosmasher.core.exports import export_samples
+    from ottosmasher.core.handoff import HandoffService
+    handoff = HandoffService(db, env["svc"].ws, env["svc"], None, None)
     from ottosmasher.core.samples import SampleService
 
     smp = SampleService(db)
     a = smp.create(env["asset"], 0.5, 1.0, name="やったー")
     b = smp.create(env["asset"], 1.0, 1.25, name="えっ")
     w = {"original": "原混音"}
-    paths = export_samples(env["svc"], [a["id"], b["id"], a["id"]], w)
+    paths = handoff.export_samples([a["id"], b["id"], a["id"]], w)
     assert len(paths) == 2 and Path(paths[0]).name.startswith("やったー__原混音__")
-    assert export_samples(env["svc"], [a["id"]], w) == paths[:1]  # 同请求复用
+    assert handoff.export_samples([a["id"]], w) == paths[:1]  # 同请求复用
 
 
 def test_drag_cache_is_explicit_and_separate(env, db, ws):
@@ -249,3 +250,37 @@ def test_drag_render_exact_copy_and_retention(env, ws, db):
     cache.clean()
     assert not source.exists()
     assert Path(result["path"]).read_bytes() == original.read_bytes()
+
+
+@pytest.mark.parametrize("area,name", [("exports", "Exports"), ("reaper", "REAPER")])
+def test_output_folder_only_checked_on_use(env, ws, db, area, name):
+    from ottosmasher.core.storage import StorageService
+
+    root = ws.library / name
+    assert not root.exists()
+    root.write_bytes(b"keep")
+    ws.ensure()
+    storage = StorageService(db, ws, None)
+    with pytest.raises(CoreError) as exc:
+        storage.output_folder(area)
+    assert exc.value.code == "output-directory"
+    assert exc.value.args_["reveal"] == str(root)
+    if area == "exports":
+        with pytest.raises(CoreError, match="output-directory"):
+            export(env)
+    assert root.read_bytes() == b"keep"
+    root.rename(root.with_suffix(".saved"))
+    assert Path(storage.output_folder(area)).is_dir()
+    assert Path(export(env)["path"]).is_file()
+
+
+def test_unwritable_output_reports_directory(env, ws, db, monkeypatch):
+    def deny(*args):
+        raise PermissionError()
+
+    monkeypatch.setattr(env["svc"], "_publish_file", deny)
+    with pytest.raises(CoreError, match="output-directory") as exc:
+        export(env)
+    assert Path(exc.value.args_["reveal"]).parent == ws.library / "Exports"
+    assert not db.execute("SELECT 1 FROM export_file").fetchall()
+    assert not list(ws.staging.glob("*.wav"))

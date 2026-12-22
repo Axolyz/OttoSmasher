@@ -2,7 +2,7 @@ import { forgetDestination } from "../state/navigation";
 // 全局外壳（UI_PLAN §1）：三页常驻（切页只隐藏不卸载）、左侧导航、顶栏、全局播放条、任务抽屉、设置工作台。
 import { useEffect, useRef } from "react";
 import { call } from "../api/core";
-import type { Hello } from "../api/types";
+
 import { Sheet } from "../components/Overlay";
 import { Toasts } from "../components/Toasts";
 import { LibraryPage } from "../library/LibraryPage";

@@ -1,6 +1,6 @@
 // 把 otto 装成命令（所有者 2026-11-04：发布版启动时自动做）。不碰别的程序：不是我们放的同名文件一律不动。
 // macOS：~/.local/bin/otto 是指向启动器的链接。Windows：普通用户不能建符号链接，写一个转发脚本。
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readlinkSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readlinkSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export const OTTO_SHIM_MARK = "@rem OttoSmasher";

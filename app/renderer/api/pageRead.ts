@@ -33,11 +33,11 @@ export function usePageRead<T>(page: Page, key: string | null, read: () => Promi
 }
 
 type Changes = Events["data.changed"];
-export function usePageChanges(page: Page, apply: (changes: Changes) => void) {
+export function usePageChanges(page: Page, apply: (changes: Changes, resumed: boolean) => void) {
   const visible = useApp(st => st.page === page);
   const pending = useRef(new Map<string, Set<string>>());
   useCoreEvent("data.changed", changes => {
-    if (useApp.getState().page === page) return apply(changes);
+    if (useApp.getState().page === page) return apply(changes, false);
     for (const [entity, ids] of Object.entries(changes)) {
       const set = pending.current.get(entity) ?? new Set<string>();
       for (const id of ids) set.add(id);
@@ -49,6 +49,6 @@ export function usePageChanges(page: Page, apply: (changes: Changes) => void) {
     const changes: Changes = {};
     for (const [entity, ids] of pending.current) changes[entity] = [...ids];
     pending.current.clear();
-    apply(changes);
+    apply(changes, true);
   }, [visible]);
 }

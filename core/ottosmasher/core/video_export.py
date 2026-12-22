@@ -19,12 +19,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ..store.workspace import Workspace, ensure_output
 from ..domain import filename as fname
 from ..domain.mapping import Mapping
 from ..media import decode as dec
 from ..media import video as video_mod
 from ..media import wavfile
-from ..store.workspace import Workspace
 from . import assets as assets_mod
 from . import settings as settings_mod
 from . import visuals
@@ -165,7 +165,7 @@ class VideoExportService:
             processing="_".join(x for x in (processing, words.get("video", "video")) if x), ext=ext,
         ))
         target_dir = self.ws.library / "Exports" / datetime.now().strftime("%Y-%m-%d")
-        target = target_dir / name
+        target = ensure_output(target_dir) / name
         if target.exists():
             raise CoreError("export-exists", path=str(target))
         # 声音：同 WAV 导出的内容（原声 = 资产区间的真实样本；卡拍 = 渲染结果），写进暂存目录交给任务
@@ -196,7 +196,7 @@ class VideoExportService:
         staged = Path(params["out"])
         target = Path(params["target"])
         try:
-            target.parent.mkdir(parents=True, exist_ok=True)
+            ensure_output(target.parent)
             self.exports._publish(staged, target)
         finally:
             staged.unlink(missing_ok=True)

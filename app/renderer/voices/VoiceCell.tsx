@@ -3,7 +3,7 @@ import { ArrowLeft, Layers2, Plus, Search, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { call, useCoreEvent, useGeneration } from "../api/core";
 import type {
-  JobSummary, VoiceLibraryEdit, VoiceLibraryEntry, VoiceLibraryRaw,
+  VoiceLibraryEdit, VoiceLibraryEntry, VoiceLibraryRaw,
   VoiceLibraryRole, VoiceLibraryTake,
 } from "../api/types";
 import { Button } from "../components/Button";

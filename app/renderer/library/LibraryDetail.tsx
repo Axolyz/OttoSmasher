@@ -23,7 +23,7 @@ import type { LibraryView } from "./LibraryPage";
 
 export function LibraryDetail({ collection, actions, hits }: LibraryView) {
   const {
-    page, setFocusHit, data, playing, playingVer, focusRow, playRange, results, items,
+    setFocusHit, playing, playingVer, focusRow, playRange, results,
   } = collection;
   const {
     setPromoteFor, tagOpen, setTagOpen, tagDraft, setTagDraft, setVisualFor, setSourceSettings, picWide,

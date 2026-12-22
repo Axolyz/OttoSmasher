@@ -16,7 +16,7 @@ import { audioFile } from "../state/audition";
 // 时间：这里的时间轴是采样绑定资产的局部秒（测量里的音素时间也是资产局部秒）。
 import { Music2, Play, Repeat, Square, SquarePlay } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { showFailure, CoreFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, CoreFailure, call } from "../api/core";
 import type { AssetRecord, SampleRow, SpeechPhone, SpeechSampleView, SpeechUnit } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Token } from "../components/Controls";
@@ -24,7 +24,7 @@ import { Select, TextArea, TextField, TimeField } from "../components/Fields";
 import { assetLabel } from "../sources/assetLabel";
 import { PhonemeGroups, usePhonemeSwitch } from "../sources/PhonemeGroups";
 import { AnnotationDialog, type AnnTarget } from "../sources/AnnotationDialog";
-import { exportWords } from "../exportWords";
+
 import { ClipPanel } from "../sources/ClipPanel";
 import { AnchoredPanel } from "../components/Panel";
 import { clock, seconds } from "../format";

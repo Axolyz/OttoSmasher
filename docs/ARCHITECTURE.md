@@ -142,6 +142,8 @@
 
 ## 3. 代码结构
 
+2026-12-22。采样库由 LibraryPage 组合列表和详情，useLibraryBrowse 管分页与固定结果，useLibraryActions 管采样操作，useLibraryHits 管命中。原素材页由 SourceViewer 组合 useSourceTimeline 和 useSourcePlayback。两页通过 state/navigation 验证并交接定位数据，只有显式跳转记入历史。api/pageRead 合并隐藏页变更并丢弃过期读取。state/jobs 独立合并任务快照和在途进度。输入法处理在 components/composition，两处波形编辑共用 state/waveEdit。
+
 ```
 app/                     Electron + 前端（TypeScript）
   main/                  主进程：窗口、Core 进程管理（core-client.ts）、IPC 转发、拖出、剪贴板（REAPERMedia）、退出流程；paths.ts = 源码运行 / 发布版的位置
@@ -410,6 +412,8 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ## 6. 用户可见存储布局（目录名一律英文）
 
+2026-12-22。Exports、REAPER 和 DragOut 按需建立。设置页通过 `storage.outputFolder` 请求导出或 REAPER 目录。输出失败以 `output-directory` 返回目标和能定位到的冲突项或父目录。普通清理不删除这些目录或其中的文件。
+
 桌面端先看显式 `OTTO_WORKSPACE`，其次是该版本 Electron `userData/workspaces.json` 中上次成功启动的目录，无历史且未指定路径时，发布版在启动 Core 前用系统对话框确认下表默认位置、另选空目录或打开已有库。退出不创建工作区。主进程负责系统选目录、任务确认、关闭旧 Core、启动目标 Core、清空旧页面和重新登记实例。目标启动失败时尝试重新打开原工作区。恢复时找不到库会让用户选择，不自动重建缺失的库。
 
 `store/workspace_ops.py` 是主进程调用的离线文件操作。应用内复制在旧 Core 退出后持工作区锁，用 SQLite 在线备份和空目录暂存，最后发布 Data。库内媒体绝对路径随副本调整，外部素材保留原引用。不会复制缓存、暂存区、运行锁或 Agent 端点。开发诊断工具 `tools/clone-workspace` 仍按原路径引用原素材。
@@ -600,6 +604,8 @@ class LanguageProfile:
 
 ### 10.5 节奏与卡拍（阶段 6）
 
+2026-12-22。Core 用 `SoundPlan` 固定分析身份、资产局部秒窗口、有序占格、方案与输出帧裁切。检索命中从原查询证据重建方案。整条采样和命中都在 RhythmService 生成最终 WAV，缓存键包含有序休止、裁切和渲染版本，纯人声与含节拍的版本分开。视频映射和 REAPER 标记取同一组时间结点。音乐按原曲与目标 BPM 匀速变换，独立于语音卡拍。
+
 - 算法：`algo/rhythm.py`（音块、停顿、语段、时值、原节奏束搜索、纯 mora、目标拍、逐音属性）、`algo/stretch.py`（控制点、帧域时间映射、语音速度、候选密度、原速二分）；纯函数。
 - 渲染：`media/stretch.py`，桥与弹性停顿片分别用 Rubber Band CLI `-3 -D <秒>` 伸缩到精确帧数（实测精确；time map 偏 20 ms 以上所以不用），核心逐样本复制，桥两端 3 ms 交叉淡化。
 - Core：`core/rhythm.py`（逐采样参数 `sample.rhythm`、节奏视图、方案按需计算、试听渲染缓存 `Data/Cache/rhythm/<键>.wav`、全局 BPM 设置 `rhythm.bpm`），
@@ -720,6 +726,16 @@ Windows：`tools/package_win.py` 由云端构建，免安装文件夹 + ZIP，�
 - 任务摘要带 `actor`，任务抽屉给命令行提交的任务一个“agent”小标记；顶栏「操作历史」面板列出所有人的修改、错过的确认请求（history/UI_PLAN §11）。
 
 ### 15.4 命令目录与命令行
+
+2026-12-22。顶层参数继续用 TypedDict。有限联合用 msgspec 的带 `kind` 标记的 Struct，目录和 TypeScript 从同一份定义生成。`audio.render`、`audio.export`、`video.export` 按嵌套的 `target.kind` 分派，见 [导出命令](../core/ottosmasher/cli/guide/reference/zh-CN/50-export.md)。`results.page` 返回 sample、asset、unavailable 三种行，state 另行描述失效原因。
+
+| 原命令 | 新命令 | target.kind |
+|---|---|---|
+| rhythm.render、music.render、hits.render | audio.render | sample、music、hit |
+| exports.wav、exports.range | audio.export | named、range |
+| exports.stretched、hits.export | audio.export | sample（音乐用 music）、hit |
+| exports.video、exports.videoRange、hits.video | video.export | sample、range、hit |
+
 
 - `docs/api/commands.json`（目录版本 3：每条带 `layer`）：命令（作用类别、danger、参数与返回 Schema）、**事件**（`api/events.py`：名称 + 负载 Schema；测试扫描源码里的 `emit` 检查登记齐全）、错误码表。
 - 命令行 `otto`（`core/ottosmasher/cli/`；开发期 `tools/otto` / `tools/otto.cmd`；发布包里是 `Contents/Resources/bin/otto`）：`status`、`commands`、`describe`、`errors`、`call`（`--wait` 跟到任务 / 检索 / 视频导出结束）、

@@ -16,6 +16,7 @@ import numpy as np
 from scipy.io import wavfile
 from scipy.signal import resample_poly
 
+from ..store.workspace import ensure_output, output_failure
 from ..core import assets
 from ..core.errors import CoreError
 from ..domain.mapping import Mapping, check_range
@@ -249,12 +250,12 @@ def publish(job_dir: Path, destination: Path, result: dict[str, Any]) -> None:
     stage = job_dir / "voicebank"
     if not (stage / "manifest.json").is_file():
         raise _invalid("missing-stage")
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    ensure_output(destination.parent)
     if destination.exists():
         raise CoreError("export-exists", path=str(destination))
     try:
         os.rename(stage, destination)
     except OSError as exc:
-        raise _invalid("publish-failed") from exc
+        raise output_failure(destination.parent) from exc
     result.pop("stage", None)
     result["path"] = str(destination)

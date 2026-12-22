@@ -1944,6 +1944,18 @@
    "danger": "always"
   },
   {
+   "name": "storage.outputFolder",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Ensure the requested library output folder exists and return its path.",
+   "params": {
+    "$ref": "#/$defs/OutputFolderParams"
+   },
+   "result": {
+    "type": "string"
+   }
+  },
+  {
    "name": "storage.report",
    "effect": "read",
    "layer": "library",
@@ -3799,6 +3811,14 @@
     "start"
    ],
    "summary": "OP/ED range overlaps an existing one."
+  },
+  {
+   "code": "output-directory",
+   "args": [
+    "path",
+    "reveal"
+   ],
+   "summary": "The output directory cannot be created or written. Check for conflicting files and write access."
   },
   {
    "code": "pitch-param-invalid",
@@ -10229,6 +10249,21 @@
     "applied",
     "edit_id",
     "skipped"
+   ]
+  },
+  "OutputFolderParams": {
+   "title": "OutputFolderParams",
+   "type": "object",
+   "properties": {
+    "area": {
+     "enum": [
+      "exports",
+      "reaper"
+     ]
+    }
+   },
+   "required": [
+    "area"
    ]
   },
   "PathError": {

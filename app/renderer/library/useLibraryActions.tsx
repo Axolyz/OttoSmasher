@@ -9,11 +9,11 @@ import type { EffectiveTag, FacetCondition, SampleFilter, SampleRow, Pronunciati
 import { Button } from "../components/Button";
 import { type MenuItems, type MenuSpec, useContextMenu } from "../components/Menu";
 import { NATURES, NATURE_KEYS } from "../components/NaturePicker";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useCommands } from "../state/commands";
 import { type PaletteCommand, type PaletteSection, fromMenu } from "../components/CommandPalette";
 import { useUndo } from "../shell/useUndo";
-import { projectTag } from "../state/project";
+
 import { type AuditionVersion, startAudition, stopAudition } from "../state/audition";
 import { useApp } from "../state/store";
 import { EMPTY_FIND, normScope, scopeSize } from "./FindBar";
@@ -33,10 +33,10 @@ import type { useLibraryBrowse } from "./useLibraryBrowse";
 export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse>) {
   const {
     ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, speechDraft, pitchDraft,
-    find, setFind, currentTag, projectFilter, filters, facets, limit, setAnchor, offset, data, setData, focus,
+    find, setFind, currentTag, projectFilter, filters, limit, setAnchor, offset, data, setData, focus,
     setFocus, checked, setChecked, playing, playingVer, stageRhythm, setFocusRow, focusRow, scope, metrics,
     query, load, reloadBrowse, loadFilters, refreshTick, reloadFocus, playRange, setResultPositions, results,
-    inResult, resPage, resOffset, reloadActiveResult, items, rows,
+    inResult, resPage, resOffset, reloadActiveResult, rows,
   } = collection;
   const requestSpeech = useApp((st) => st.requestSpeech);
   const requestFlatten = useApp((st) => st.requestFlatten);
@@ -140,7 +140,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
   /** ``kind``：original = 原声 + 音头处的 1 倍速标记；fitted = 原声 + 卡拍拉伸标记（12 §12.3）；不给 = 按设置（⌘C） */
   const copyReaper = async (ids: string[], opts: AuditionOpts = {}, kind?: "original" | "fitted") => {
     const r = await window.otto.reaper.copy({ ids, words: trackWords(), ...rhythmOptions(opts), kind });
-    if (!r.ok) return toast({ text: errorText(r.e), tone: "error" });
+    if (!r.ok) return showFailure(r.e);
     toast({ text: t(r.r.count > 1 ? "reaper.copiedN" : "reaper.copied", { n: r.r.count }) });
   };
   const reaperTemplate = async (ids: string[], opts: AuditionOpts = {}) => {

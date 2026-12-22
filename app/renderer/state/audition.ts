@@ -1,13 +1,11 @@
 // 试听入口共用当前请求与结束处理（ARCHITECTURE §10.1）。
 import { create } from "zustand";
 import type { PlayerState } from "../../shared/protocol";
-import { call, CoreFailure } from "../api/core";
+import { call, showFailure } from "../api/core";
 import type { HitRefParams, RhythmRendered, RhythmSound } from "../api/types";
 import type { AudioFile } from "../components/AudioButton";
 import { exportSound } from "./sound";
-import { errorText } from "../i18n";
 import type { Position } from "./navigation";
-import { useApp } from "./store";
 
 export type AuditionVersion = "original" | "stretched";
 
@@ -124,13 +122,6 @@ function finish(position: number | null): void {
   useAudition.setState({ current: null });
 }
 
-function reportError(e: unknown): void {
-  const wire = e instanceof CoreFailure ? e.wire : e;
-  const text = wire && typeof wire === "object" && "code" in wire && typeof wire.code === "string"
-    ? errorText({ code: wire.code, args: "args" in wire ? wire.args as Record<string, unknown> : undefined })
-    : String(wire);
-  useApp.getState().toast({ text, tone: "error" });
-}
 
 export function onAuditionState(state: PlayerState): void {
   const success = state.ended || (state.playing && !state.loading && state.time != null);
@@ -153,7 +144,7 @@ export function onAuditionState(state: PlayerState): void {
     finish(auditionPosition()); // 原片接管时，引擎先结束当前试听
   } else if (state.error) {
     stopAudition();
-    reportError(state.error);
+    showFailure(state.error);
   } else if (state.ended) {
     finish(state.time);
   } else if (state.playing && !state.loading && state.time != null) {
@@ -196,7 +187,7 @@ export async function startAudition(
   } catch (e) {
     if (isCurrent()) {
       stopAudition();
-      reportError(e);
+      showFailure(e);
     }
   }
 }

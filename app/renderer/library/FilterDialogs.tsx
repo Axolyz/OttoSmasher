@@ -58,7 +58,7 @@ export function SaveFilterDialog(props: { isOpen: boolean; scope: Scope; filters
 }
 
 export function ManageFiltersDialog(props: { isOpen: boolean; filters: SavedFilter[]; onClose: () => void; onChanged: () => void }) {
-  const toast = useApp((st) => st.toast);
+
   const [names, setNames] = useState<Record<string, string>>({});
   const [del, setDel] = useState<SavedFilter | null>(null);
   useEffect(() => {

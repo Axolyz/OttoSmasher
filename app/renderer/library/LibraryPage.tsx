@@ -44,9 +44,9 @@ export function LibraryPage() {
   const hits = useLibraryHits(collection, actions);
   const view = { collection, actions, hits };
   const {
-    page, purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
-    setSpeechDraft, pitchDraft, setPitchDraft, metricsDraft, setMetricsDraft, find, setFind, filters, data,
-    split, setSplit, scope, metrics, reloadBrowse, loadFilters, reloadFocus, results, items,
+    purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
+    setSpeechDraft, pitchDraft, setPitchDraft, metricsDraft, setMetricsDraft, find, setFind, filters,
+    split, setSplit, scope, reloadBrowse, loadFilters, reloadFocus, results,
   } = collection;
   const {
     importPaths, setImportPaths, promoteFor, setPromoteFor, drop, setDrop, filterDialog, setFilterDialog,

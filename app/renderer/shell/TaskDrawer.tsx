@@ -1,6 +1,6 @@
 // 任务抽屉（UI_PLAN §1）：进度、取消、提到最前、重试、错误与日志位置。
 import { useEffect, useState } from "react";
-import { messageOf, CoreFailure, call, type Result, useCoreEvent } from "../api/core";
+import { recoveryAction, messageOf, CoreFailure, call, type Result } from "../api/core";
 import type { JobSummary } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, ProgressBar } from "../components/Controls";
@@ -42,6 +42,7 @@ export function jobDeviceText(job: JobSummary): string {
 
 function JobRow({ job }: { job: JobSummary }) {
   const toast = useApp((st) => st.toast);
+  const recovery = job.error && recoveryAction(job.error);
   const openProduct = useOpenProduct();
   const [open, setOpen] = useState(false);
   // 单个拉平：「打开结果」= 选中成品采样并回到采样库（03 §3.1.3）
@@ -107,6 +108,7 @@ function JobRow({ job }: { job: JobSummary }) {
       {job.error ? (
         <div className={s.err}>
           <div>{errorText(job.error)}</div>
+          {recovery && <Button size="sm" variant="flat" onPress={recovery.run}>{recovery.label}</Button>}
           {typeof job.error.args.log === "string" ? <div className={`${s.path} mono`}>{t("tasks.log", { path: job.error.args.log })}</div> : null}
         </div>
       ) : null}

@@ -1,3 +1,4 @@
+import { showFailure } from "../api/core";
 import { exportSound, renderSound } from "../state/sound";
 import { navigate, type Position } from "../state/navigation";
 import { type AudioFile } from "../components/AudioButton";
@@ -5,7 +6,7 @@ import { useState } from "react";
 import { CoreFailure, call } from "../api/core";
 import type { ResultRow } from "../api/types";
 import { type MenuItems, useContextMenu } from "../components/Menu";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { type AuditionVersion, startAudition, stopAudition } from "../state/audition";
 import { trackWords, Item } from "./libraryModel";
 
@@ -14,7 +15,7 @@ import type { useLibraryActions } from "./useLibraryActions";
 
 export function useLibraryHits(collection: ReturnType<typeof useLibraryBrowse>, actions: ReturnType<typeof useLibraryActions>) {
   const {
-    page, toast, focusHit, setFocusHit, pad, focus, setFocus, auditionRequest, focusRow, scope, results,
+    toast, focusHit, setFocusHit, pad, focus, setFocus, auditionRequest, focusRow, results,
     hitPlaying, resPage, items,
   } = collection;
   const {
@@ -91,7 +92,7 @@ export function useLibraryHits(collection: ReturnType<typeof useLibraryBrowse>, 
   };
   const reaperHit = async (r: ResultRow, i: number, kind: "original" | "fitted") => {
     const x = await window.otto.reaper.copy({ ids: [], hits: [hitRef(r, i)], words: trackWords(), kind });
-    if (!x.ok) return toast({ text: errorText(x.e), tone: "error" });
+    if (!x.ok) return showFailure(x.e);
     toast({ text: t("reaper.copied", { n: 1 }) });
   };
   const openHitMenu = (it: Item, i: number, e: { clientX: number; clientY: number }) => {

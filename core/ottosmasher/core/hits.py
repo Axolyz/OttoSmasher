@@ -10,29 +10,20 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
 import sqlite3
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from ..algo import rhythm as rh
 from ..algo import speech_search as ss
 from ..algo import stretch as st
 from ..domain.mapping import Mapping
-from ..media import stretch as render_mod
 from ..media import wavfile
 from . import assets as assets_mod
-from .clock import new_id, now_iso
+from .clock import now_iso
 from .errors import CoreError
-from .exports import processing_label, track_label
-from .rhythm import SoundPlan
-from .exports import bpm_text
-
-SOUNDS = ("voice", "voice+click", "click")
+from .exports import bpm_text, processing_label, track_label
+from .rhythm import SOUNDS, SoundPlan
 
 
 class HitService:
@@ -97,29 +88,16 @@ class HitService:
             joints = [j for j in range(first + 1, first + count) if seg_of.get(j) != seg_of.get(j - 1)]
             rests = {j - 1: int(v) for j, v in zip(joints, ev["rests"])}
             cand = st.scheme(plan, cand.density, cand.bpm, rests)
-        cut = self._slice(an, plan, cand, *plan.window) if whole else self._slice(an, plan, cand, r["start"], r["end"])
+        cut = (0, cand.map.out_frames) if whole else self._slice(plan, cand, r["start"], r["end"])
         return SoundPlan(an, plan.window, tuple(plan.cells), cand, name, cut)
 
-    def _slice(self, an: Any, plan: st.Plan, s: st.Scheme, start: float, end: float) -> tuple[int, int]:
+    @staticmethod
+    def _slice(plan: st.Plan, s: st.Scheme, start: float, end: float) -> tuple[int, int]:
         m = s.map
         w0 = plan.window[0]
         a = int(round(m.to_target((max(start, w0) - w0) * m.sr)))
         b = int(round(m.to_target((min(end, plan.window[1]) - w0) * m.sr)))
         return max(0, a), min(m.out_frames, max(a + 1, b))
-
-    @staticmethod
-    def _render_key(plan: SoundPlan, sound: str) -> str:
-        return hashlib.sha1(json.dumps([plan.identity(), sound]).encode()).hexdigest()
-
-    def _stretched(self, plan: SoundPlan, *, pure: bool = True) -> tuple[np.ndarray, int]:
-        final = self.rhythm.render_dir / f"{self._render_key(plan, 'voice')}.wav"
-        if pure and final.is_file():
-            return wavfile.load_wav24(final)
-        pcm, sr, media = self.rhythm._audio(plan.analysis.asset_id, *plan.window)
-        out = render_mod.render(pcm, plan.scheme.map)
-        assets_mod.check_media(media)
-        a, b = plan.cut
-        return out[a:b], sr
 
     # ------------------------------------------------------------ 试听
 
@@ -128,33 +106,10 @@ class HitService:
             raise CoreError("rhythm-param-invalid", field="version" if version not in ("original", "stretched") else "sound", min=None, max=None)
         r = self.resolve(result_id, rank, index)
         if version == "stretched":
-            plan = self.sound_plan(r)
-            key = self._render_key(plan, sound)
+            key, path = self.rhythm.render_plan(self.sound_plan(r), sound)
         else:
             an = self.rhythm.analysis(r["sampleId"]) if r["sampleId"] and r["stretch"] else None
-            key = hashlib.sha1(json.dumps(["hit-original", r["assetId"], r["start"], r["end"], sound, an.identity if an else None]).encode()).hexdigest()
-        path = self.rhythm.render_dir / f"{key}.wav"
-        sr = None
-        if not path.is_file():
-            if version == "stretched":
-                out, sr = self._stretched(plan, pure=sound == "voice")
-                s, (a, b) = plan.scheme, plan.cut
-                onsets = [f - a for c, f in zip(s.map.cps, s.map.onsets) if c.kind == "onset" and a <= f < b]
-            else:
-                pcm, sr, _media = self.rhythm._audio(r["assetId"], r["start"], r["end"])
-                out = pcm.astype(np.float32)
-                onsets = []
-                if an is not None:
-                    onsets = [int(round((bl.onset - r["start"]) * sr)) for bl in an.blocks if r["start"] <= bl.onset < r["end"]]
-            if sound != "voice":
-                out = render_mod.mix_clicks(out, onsets, sr, voice=sound == "voice+click")
-            self.rhythm.render_dir.mkdir(parents=True, exist_ok=True)
-            tmp = self.rhythm.render_dir / f".{key}.{new_id()[:8]}.tmp"
-            try:
-                wavfile.save_wav24(tmp, out, sr)
-                os.replace(tmp, path)
-            finally:
-                tmp.unlink(missing_ok=True)
+            key, path = self.rhythm.render_original(r["assetId"], (r["start"], r["end"]), sound, an)
         rate, _ch, _bits, frames = wavfile.info(path)
         ev = r["hit"].get("evidence") or {}
         return {"key": key, "duration": frames / rate, "version": version, "sound": sound, "plan": ev.get("plan") if version == "stretched" else None,
@@ -183,7 +138,7 @@ class HitService:
         processing = "_".join(x for x in (processing_label(asset, words), stretch) if x)
 
         def make(ref: Any, a: int, b: int) -> tuple[np.ndarray, int]:
-            return self._stretched(plan)
+            return self.rhythm.plan_pcm(plan)
 
         def manifest(path: str, key: str) -> dict[str, Any]:
             inner = plan.inner()
@@ -203,7 +158,7 @@ class HitService:
         映射 = 命中段输出秒 → 资产局部秒（与卡拍 WAV 清单里的同一条）。"""
         r = self.resolve(result_id, rank, index)
         plan = self.sound_plan(r)
-        out, sr = self._stretched(plan)
+        out, sr = self.rhythm.plan_pcm(plan)
         bundle = {
             "pcm": out, "sr": sr, "bpm": plan.scheme.bpm, "inner": plan.inner(),
             "key": ["hit", *plan.identity()],

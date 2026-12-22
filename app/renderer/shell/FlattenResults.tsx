@@ -2,7 +2,7 @@ import { openSample } from "../state/navigation";
 // 拉平结果（规格 11 §11.4、§11.6、03 §3.1.3）：批量的逐条结果表（成品 / 失败原因）与「只重跑失败项」；单个的「打开结果」直接跳到成品采样。
 import { useEffect, useRef, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../api/core";
-import type { FlattenResultRow, JobSummary } from "../api/types";
+import type { FlattenResultRow } from "../api/types";
 import { Button } from "../components/Button";
 import { PagedTable } from "../components/PagedTable";
 import { errorText, t } from "../i18n";

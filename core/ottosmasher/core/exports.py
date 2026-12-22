@@ -21,11 +21,11 @@ from itertools import product
 from pathlib import Path
 from typing import Any
 
+from ..store.workspace import Workspace, ensure_output, output_failure
 from ottosmasher.domain import filename as fname
 from ottosmasher.domain.mapping import Mapping, check_range
 from ottosmasher.media import decode as dec
 from ottosmasher.media import wavfile
-from ottosmasher.store.workspace import Workspace
 
 from . import assets as assets_mod
 from .clock import new_id, now_iso
@@ -76,7 +76,7 @@ class ExportService:
             return dict(key=existing[0], path=existing[1], reused=True)
         key = keys[0]
         target = self.target_dir() / (fname.truncate_utf8(fname.portable(content), 100) + f"__{key[:12]}.wav")
-        target.parent.mkdir(parents=True, exist_ok=True)
+        ensure_output(target.parent)
         self.ws.staging.mkdir(parents=True, exist_ok=True)
         staged = self.ws.staging / f"{new_id()}.wav"
         try:
@@ -103,7 +103,7 @@ class ExportService:
     ) -> dict[str, Any]:
         """原声：资产区间的真实样本。"""
         if self.drag_out and directory:
-            raise CoreError("bad-request", method="exports.wav", reason="dragOut and directory are mutually exclusive")
+            raise CoreError("bad-request", method="audio.export", reason="dragOut and directory are mutually exclusive")
 
         def make(ref: Any, a: int, b: int) -> tuple[Any, int]:
             return dec.decode_frames(ref, a, b, cache=self.ws.data / "Cache"), ref.sample_rate
@@ -182,6 +182,7 @@ class ExportService:
         if target.exists():
             raise CoreError("export-exists", path=str(target))
 
+        ensure_output(target.parent)
         pcm, out_sr = make(ref, a, b)
         assets_mod.check_media(media)  # 生成期间源文件变化 → 报错
         self.write_wav(target, key, pcm, out_sr)
@@ -193,7 +194,7 @@ class ExportService:
 
     def write_wav(self, target: Path, key: str, pcm: Any, out_sr: int) -> None:
         """Publish and register a persistent 24-bit WAV, including multi-source mixes."""
-        target.parent.mkdir(parents=True, exist_ok=True)
+        ensure_output(target.parent)
         staged = self.ws.staging / f"{new_id()}.wav"
         self.ws.staging.mkdir(parents=True, exist_ok=True)
         try:
@@ -233,6 +234,13 @@ class ExportService:
         return None
 
     def _publish(self, staged: Path, target: Path) -> None:
+        try:
+            self._publish_file(staged, target)
+        except OSError as exc:
+            raise output_failure(target.parent) from exc
+
+    @staticmethod
+    def _publish_file(staged: Path, target: Path) -> None:
         """原子发布，不覆盖已有文件。"""
         try:
             same_volume = os.stat(staged).st_dev == os.stat(target.parent).st_dev
@@ -287,19 +295,6 @@ def processing_label(asset: dict[str, Any], words: dict[str, str]) -> str:
         if name:
             return f"{words.get('flatten', 'flatten')}-{name}"
     return ""
-
-
-def export_samples(svc: ExportService, ids: list[str], words: dict[str, str]) -> list[str]:
-    """整个采样导出 WAV（拖出、交接）：内容 = 采样当前名称；同一请求复用同一文件。"""
-    out = []
-    for sid in dict.fromkeys(ids):
-        row = svc.conn.execute('SELECT asset_id, start, "end", name FROM active_sample WHERE id=?', (sid,)).fetchone()
-        if row is None:
-            raise CoreError("sample-not-found", id=sid)
-        asset = assets_mod.get(svc.conn, row[0])
-        r = svc.export_wav(row[0], row[1], row[2], content=row[3], track=track_label(asset, words), processing=processing_label(asset, words))
-        out.append(r["path"])
-    return out
 
 
 def export_range(svc: ExportService, suggest: Any, asset_id: str, start: float, end: float, words: dict[str, str], content: str | None = None) -> dict[str, Any]:
