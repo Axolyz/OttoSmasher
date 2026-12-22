@@ -80,4 +80,4 @@
 | L91 | 导出目录同名文件及写入失败 | 开发版按需建目录。macOS 合成冲突与模拟拒写测试通过。待 Windows 实机复核启动、定位和处理后重试。 |
 | L92 | Windows 原素材页波形编辑失焦后 Esc | 已统一两处波形编辑的 Esc 与切换保护。macOS 桌面回归已覆盖主动失焦，待 Windows 实机确认。 |
 | L93 | 已分发组件的源码和许可补档 | 核 v0.3.3、third-party-1 和历史二进制对应源码、OpenVPI 声明、第三方许可及换库验证。另核 Windows DirectML 及运行库、OpenH264 专利和两端动态库替换。 |
-| L94 | 新媒体引擎双平台验收 | [DECISIONS §6、§10](DECISIONS.md#6-节奏卡拍与交接) 已用 Signalsmith 和 LGPL FFmpeg。Mac 合成回归已覆盖，待 Windows 构建及运行、双端发布包和 YY1-01 真实素材复核。 |
+| L94 | 新媒体引擎双平台验收 | [DECISIONS §6、§10](DECISIONS.md#6-节奏卡拍与交接) 已用 Signalsmith 和 LGPL FFmpeg。0.4.0 双端发布包冒烟通过。Windows 标签任务的三项桌面测试失败，修正测试准备步骤后[同一应用代码云端通过](https://github.com/Axolyz/OttoSmasher/actions/runs/51082232923)。待 Windows 实机及 YY1-01 真实素材复核。 |

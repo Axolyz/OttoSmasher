@@ -4,6 +4,8 @@ name: 编译 libmpv（macOS）
 on:
   workflow_dispatch:
   push:
+    # 标签推送不检查 paths。发布包直接使用清单中的固定制品。
+    branches: ["**"]
     paths:
       - tools/build_libmpv_macos.sh
       - .github/workflows/build-libmpv.yml
