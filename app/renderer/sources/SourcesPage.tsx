@@ -1,3 +1,4 @@
+import { blockWaveSwitch } from "../state/waveEdit";
 import { usePageChanges, usePageRead } from "../api/pageRead";
 import { openSource } from "../state/navigation";
 // 原片页（UI_PLAN §4）：左边按作品分组的原片列表（可收起），右边查看器（画面、台本、时间线、动作条）。
@@ -225,6 +226,7 @@ export function SourcesPage() {
   };
 
   const open = (id: string) => {
+    if (blockWaveSwitch()) return;
     setCurrent(id);
     const row = rows?.find((r) => r.id === id);
     if (row && !expanded.includes(row.work)) setExpanded((e) => [...e, row.work]);
@@ -236,7 +238,7 @@ export function SourcesPage() {
   const onImported = async (r: ImportResult) => {
     const list = await reload();
     const first = r.sourceIds[0];
-    if (!first) return;
+    if (!first || blockWaveSwitch()) return;
     const row = list.find((x) => x.id === first);
     setCurrent(first);
     if (row && !expanded.includes(row.work)) setExpanded((e) => [...e, row.work]);

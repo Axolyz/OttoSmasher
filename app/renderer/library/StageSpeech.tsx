@@ -1,3 +1,4 @@
+import { useWaveEdit } from "../state/waveEdit";
 import { exportSound } from "../state/sound";
 import { usePageChanges, usePageRead } from "../api/pageRead";
 import { openSample } from "../state/navigation";
@@ -146,7 +147,7 @@ export function StageSpeech(props: {
   const judgeOn = useApp((st) => st.stageJudgeLane);
   const setJudgeOn = useApp((st) => st.setStageJudgeLane);
 
-  const loadSpeech = usePageRead("library", smp.id, () => call("speech.sample", { id: smp.id }), setView, () => setView(null));
+  const loadSpeech = usePageRead("library", JSON.stringify([smp.id, smp.asset_id]), () => call("speech.sample", { id: smp.id }), setView, () => setView(null));
   useEffect(() => {
     setView(null);
     setUnitSel(null);
@@ -251,6 +252,8 @@ export function StageSpeech(props: {
     }
     try {
       await call("speech.saveManual", { ...base, ...args });
+      // Old phoneme buttons must not select pre-save times while the new version loads.
+      setView(null);
       toast({ text: t("speech.manualSaved") });
       loadSpeech();
       return true;
@@ -271,19 +274,10 @@ export function StageSpeech(props: {
     setEditBands(null);
     setEditFocus(null);
   };
-  // 编辑期间 Esc = 放弃（捕获阶段，先于集合的 Esc 清除勾选）
-  useEffect(() => {
-    if (!editing) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      e.preventDefault();
-      stopEdit();
-      toast({ text: t("speech.editDiscarded") });
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useWaveEdit(editing, card, () => {
+    stopEdit();
+    toast({ text: t("speech.editDiscarded") });
+  }, text => toast({ text }));
   const saveEdit = async () => {
     if (!editBands) return;
     const byIdx = [...editBands].sort((x, y) => Number(x.id!.slice(2)) - Number(y.id!.slice(2)));

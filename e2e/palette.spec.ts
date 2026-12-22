@@ -36,7 +36,17 @@ test("命令面板：对象命令、过滤、BPM、设置分组、最近用过",
   await page.screenshot({ path: `${SHOTS}/10-palette.png` });
 
   // 子串过滤：“编辑资料” → 回车 → 只作用于当前采样的编辑资料对话框
-  await page.getByTestId("palette-input").fill("编辑资料");
+  const input = page.getByTestId("palette-input");
+  const initial = await pal.getByTestId("palette-item").count();
+  await input.focus();
+  await input.dispatchEvent("compositionstart");
+  await input.fill("bian'ji");
+  await expect(input).toHaveValue("bian'ji");
+  await expect(pal.getByTestId("palette-item")).toHaveCount(initial);
+  await page.keyboard.press("Enter");
+  await expect(pal).toBeVisible();
+  await input.fill("编辑资料");
+  await input.dispatchEvent("compositionend", { data: "编辑资料" });
   await expect(pal.getByTestId("palette-item").first()).toHaveAttribute("data-command", "library-target/edit");
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/11-palette-filter.png` });

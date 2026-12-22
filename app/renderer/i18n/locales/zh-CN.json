@@ -1235,6 +1235,7 @@
   "edit.buttonNone": "编辑边界",
   "edit.boundsSaved": "已保存 {n} 处边界修改",
   "edit.boundsUndo": "撤销边界修改",
+  "edit.finishFirst": "请先保存波形编辑，或按 Esc 放弃修改。",
   "edit.boundsDiscarded": "已放弃边界修改",
   "edit.label.bounds-edit": "边界修改",
   "edit.label.annotation-edit": "编辑区段标签",

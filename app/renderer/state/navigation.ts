@@ -1,3 +1,4 @@
+import { blockWaveSwitch } from "../state/waveEdit";
 import type { SampleRow, SourceDetail } from "../api/types";
 // DECISIONS §13. Only explicit jumps create history. Each viewer reports its live
 // position, so scrolling, selecting, editing and listening never grow the stacks.
@@ -86,7 +87,7 @@ export function openSource(jump: SourceJump) {
 }
 export async function navigate(request: Position | Direction, record = true) {
   const history = useNavigation.getState();
-  if (history.busy) return;
+  if (history.busy || blockWaveSwitch()) return;
   const app = useApp.getState();
   forgetDestination();
   const from = current();
@@ -98,7 +99,7 @@ export async function navigate(request: Position | Direction, record = true) {
     while (candidates.length) {
       const to = candidates.pop()!;
       if (!(await valid(to))) continue;
-      if (app.page !== useApp.getState().page) return forgetDestination();
+      if (blockWaveSwitch() || app.page !== useApp.getState().page) return forgetDestination();
       const back = direction === "back" ? candidates : append(history.back, from, to);
       const forward = direction === "forward" ? candidates : direction === "back" ? append(history.forward, from, to) : [];
       useNavigation.setState({ ...(record ? { back, forward } : {}), sample: "id" in to ? to : null });

@@ -1235,6 +1235,7 @@
   "edit.buttonNone": "Edit boundaries",
   "edit.boundsSaved": "Saved {n} boundary edits",
   "edit.boundsUndo": "Undo boundary edits",
+  "edit.finishFirst": "Save the waveform edit or press Esc to discard it before switching.",
   "edit.boundsDiscarded": "Boundary edits discarded",
   "edit.label.bounds-edit": "Boundary edits",
   "edit.label.annotation-edit": "Edit range tag",

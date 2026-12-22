@@ -1,3 +1,4 @@
+import { useComposedText } from "./composition";
 // 输入件：开关、数字输入、文字输入、选择框（React Aria）。
 import { Check, ChevronDown, Minus, Plus } from "lucide-react";
 import {
@@ -83,10 +84,11 @@ export function TextField(props: {
   onEscape?: () => void;
   autoFocus?: boolean;
 }) {
+  const ime = useComposedText(props.value, props.onChange);
   return (
     <RacTextField
-      value={props.value}
-      onChange={props.onChange}
+      value={ime.value}
+      onChange={ime.change}
       autoFocus={props.autoFocus}
       onKeyDown={
         props.onSubmit || props.onEscape
@@ -107,6 +109,7 @@ export function TextField(props: {
       className={s.text}
     >
       <Input
+        {...ime.events}
         className={`${s.textInput} ${props.mono ? "mono" : ""}`}
         placeholder={props.placeholder}
         spellCheck={false}
@@ -256,9 +259,11 @@ export function TextArea(props: {
     caret.current = a + 1;
     props.onChange(props.value.slice(0, a) + "\t" + props.value.slice(b));
   };
+  const ime = useComposedText(props.value, props.onChange);
   return (
-    <RacTextField value={props.value} onChange={props.onChange} aria-label={props.label} isInvalid={props.invalid} className={s.text}>
+    <RacTextField value={ime.value} onChange={ime.change} aria-label={props.label} isInvalid={props.invalid} className={s.text}>
       <RacTextArea
+        {...ime.events}
         ref={ref}
         className={`${s.textInput} ${s.textArea} ${props.mono ? "mono" : ""}`}
         rows={props.rows ?? 2}
@@ -301,23 +306,24 @@ export function OptionalNumber(props: {
     return n;
   };
   const bad = parse(draft) === undefined;
+  const ime = useComposedText(draft, v => {
+    setDraft(v);
+    const n = parse(v);
+    if (n !== undefined) {
+      last.current = n;
+      props.onChange(n);
+    }
+  });
   return (
     <RacTextField
-      value={draft}
-      onChange={(v) => {
-        setDraft(v);
-        const n = parse(v);
-        if (n !== undefined) {
-          last.current = n;
-          props.onChange(n);
-        }
-      }}
+      value={ime.value}
+      onChange={ime.change}
       aria-label={props.label}
       isInvalid={bad}
       className={s.text}
       style={props.width ? { flex: "none", width: props.width } : undefined}
     >
-      <Input className={`${s.textInput} num`} placeholder={props.placeholder} data-testid={props.testId} />
+      <Input {...ime.events} className={`${s.textInput} num`} placeholder={props.placeholder} data-testid={props.testId} />
     </RacTextField>
   );
 }
@@ -355,11 +361,12 @@ export function Suggest(props: {
   inputRef?: Ref<HTMLInputElement>;
 }) {
   const reopen = useRef<(() => void) | null>(null);
+  const ime = useComposedText(props.query, props.onQuery);
   return (
     <ComboBox
       aria-label={props.label}
-      inputValue={props.query}
-      onInputChange={props.onQuery}
+      inputValue={ime.value}
+      onInputChange={ime.change}
       selectedKey={null}
       onSelectionChange={(k) => {
         if (k == null) return;
@@ -376,6 +383,7 @@ export function Suggest(props: {
     >
       <SuggestReopen register={reopen} />
       <Input
+        {...ime.events}
         ref={props.inputRef}
         className={s.suggestInput}
         placeholder={props.placeholder}

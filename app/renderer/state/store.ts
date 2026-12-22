@@ -1,3 +1,4 @@
+import { blockWaveSwitch } from "../state/waveEdit";
 // 界面状态（不是用户资料）：当前页、抽屉、工作台、提示条、Core 状态。
 import { create } from "zustand";
 import type { CoreStatus } from "../../shared/protocol";
@@ -202,7 +203,7 @@ export const useApp = create<AppState>((set) => ({
     }),
   stageJudgeLane: false,
   setStageJudgeLane: (stageJudgeLane) => set({ stageJudgeLane }),
-  setPage: (page) => set({ page }),
+  setPage: (page) => { if (!blockWaveSwitch()) set({ page }); },
   setTasksOpen: (tasksOpen) => set({ tasksOpen }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   settingsGroup: null,

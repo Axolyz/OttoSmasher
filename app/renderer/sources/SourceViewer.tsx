@@ -1,3 +1,4 @@
+import { blockWaveSwitch, useWaveEdit } from "../state/waveEdit";
 import { navigate } from "../state/navigation";
 import { AudioButton } from "../components/AudioButton";
 import { AudioLines, Pencil, Plus, TriangleAlert, Info, Pause, Play, Repeat, SquarePlay, Volume2, VolumeX } from "lucide-react";
@@ -76,6 +77,10 @@ export function SourceViewer(props: {
   const [reimport, setReimport] = useState<ReimportRequest | null>(null);
   const [spectrum, setSpectrum] = useState<SpectrumScale>(null);
   const root = useRef<HTMLDivElement>(null);
+  useWaveEdit(editing, root, () => {
+    stopEdit();
+    toast({ text: t("edit.boundsDiscarded") });
+  }, text => toast({ text }));
   // 编辑框（段 / 提示 / 区段标签）与右键菜单（03 §3.5.4：波形右键与选区操作栏同源，另含“设为开始 / 设为结束”）
   const [annTarget, setAnnTarget] = useState<AnnTarget | null>(null);
   const tlMenu = useContextMenu("timeline-menu");
@@ -253,6 +258,7 @@ export function SourceViewer(props: {
               }}
               onLocate={(g, aid, play) => {
                 if (aid && !assets.some((a) => a.id === aid)) return outOfCover();
+                if (aid && aid !== asset?.id && blockWaveSwitch()) return;
                 if (aid) setAssetSel(aid);
                 setSel({ a: g.start, b: g.end });
                 pendingZoom.current = { a: g.start, b: g.end, zoom: true, track: aid, play };
@@ -310,6 +316,7 @@ export function SourceViewer(props: {
             label={t("sources.audioSource")}
             prefix={t("sources.audioSource")}
             options={sourceOptions.map((a) => ({ id: a.id, label: assetLabel(a), group: a.isFullTrack ? undefined : t("sources.partialHere") }))}
+            isDisabled={editing}
             testId="audio-source"
           />
         }
@@ -384,7 +391,7 @@ export function SourceViewer(props: {
           ) : (
             <WaveLayers<LayerId>
               testId="layer-bar"
-              overlay={{ value: overlayId, onChange: setOverlayId, options: LAYER_IDS.map((id) => ({ id, label: t(`layers.${id}`) })) }}
+              overlay={{ value: overlayId, onChange: setOverlayId, options: LAYER_IDS.map((id) => ({ id, isDisabled: editing, label: t(`layers.${id}`) })) }}
               lanes={(["sub", "hint", "seg", "ph", "derived"] as const).map((id) => ({
                 id,
                 label: t(`layers.${id}`),
@@ -402,7 +409,7 @@ export function SourceViewer(props: {
             ref={tl}
             overlay={overlay}
             lanes={lanes}
-            onLaneDoubleClick={(id) => id !== "derived" && setOverlayId(id as LayerId)}
+            onLaneDoubleClick={(id) => !editing && id !== "derived" && setOverlayId(id as LayerId)}
             editing={editing}
             independentEdges={overlayId === "sub"}
             editFocus={editFocus}

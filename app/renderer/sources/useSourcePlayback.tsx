@@ -18,7 +18,7 @@ import type { useSourceTimeline } from "./useSourceTimeline";
 export function useSourcePlayback(row: SourceRow, timeline: ReturnType<typeof useSourceTimeline>) {
   const {
     toast, requestFlatten, detail, assets, assetSel, setHasVideo, sel, setSel, stamp, tl, pendingZoom,
-    zoomNonce, highlight, segs, asset, offset, duration, editing, stopEdit,
+    zoomNonce, highlight, segs, asset, offset, duration,
   } = timeline;
   const [loaded, setLoaded] = useState<string | null>(null);
   const [coverage, setCoverage] = useState<[number, number] | null>(null);
@@ -171,14 +171,6 @@ export function useSourcePlayback(row: SourceRow, timeline: ReturnType<typeof us
 
   const onKey = (e: React.KeyboardEvent) => {
     if (isTyping(document.activeElement)) return;
-    if (editing && e.key === "Escape") {
-      // Esc = 放弃（UI_PLAN §3.1）
-      e.preventDefault();
-      e.stopPropagation();
-      stopEdit();
-      toast({ text: t("edit.boundsDiscarded") });
-      return;
-    }
     waveKey(e, {
       playPause,
       playSel,

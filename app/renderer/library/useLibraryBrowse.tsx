@@ -1,3 +1,4 @@
+import { blockWaveSwitch } from "../state/waveEdit";
 import { usePageChanges, usePageRead } from "../api/pageRead";
 import { takeSample } from "../state/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -54,7 +55,10 @@ export function useLibraryBrowse() {
   const [data, setData] = useState<SamplePage | null>(null);
   /** 列表行的副信息（用途视图）：每次换页 / 刷新后按本页的采样取一次 */
   const [glyphs, setGlyphs] = useState<Record<string, SampleGlyph>>({});
-  const [focus, setFocus] = useState<string | null>(null);
+  const [focus, updateFocus] = useState<string | null>(null);
+  const setFocus = useCallback((next: string | null) => {
+    if (!blockWaveSwitch()) updateFocus(next);
+  }, []);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const auditionRequest = useAudition((st) => st.current?.request);
   const playing = auditionRequest?.target.kind === "sample" ? auditionRequest.target.sampleId : null;
@@ -162,16 +166,16 @@ export function useLibraryBrowse() {
   const refreshTick = useApp((st) => st.refreshTick);
   const libraryVisible = page === "library";
   // 只在真正更换筛选或排序时回第一页。尺寸变化、回到采样库、手动刷新都读当前位置。
-  const paging = useRef<{ key: string; sort: Sort } | null>(null);
+  const paging = useRef<{ key: string; sort: Sort; limit: number; refreshTick: number } | null>(null);
   useEffect(() => {
     if (!ready || !browseRestored || !libraryVisible) return;
     const prev = paging.current;
-    paging.current = { key: queryKey, sort };
+    paging.current = { key: queryKey, sort, limit, refreshTick };
     const changed = !!prev && prev.key !== queryKey;
     if (!prev || changed || prev.sort !== sort) {
       setAnchor(0);
       void load(0);
-    } else if (libraryVisible) {
+    } else if (prev.limit !== limit || prev.refreshTick !== refreshTick) {
       reloadBrowse();
     }
     // 条件变化清空勾选（UI_PLAN §6.1）；排序、翻页和窗口变化保留勾选。
@@ -324,7 +328,7 @@ export function useLibraryBrowse() {
     const retired = new Set(changes.subtitle_candidate_retired ?? []);
     if (retired.size) {
       setChecked((old) => new Set([...old].filter((id) => !retired.has(id))));
-      setFocus((id) => id && retired.has(id) ? null : id);
+      updateFocus((id) => id && retired.has(id) ? null : id);
     }
   });
   const items: Item[] = inResult ? (resPage?.rows ?? []).map(toItem) : (data?.rows ?? []);

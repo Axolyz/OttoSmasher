@@ -60,7 +60,9 @@ test("边界编辑、区段标签、编辑段文本、添加台词切开、提�
   await page.mouse.down();
   await page.mouse.move(await xOf(3.6), y, { steps: 4 });
   await page.mouse.up();
-  await page.getByTestId("source-viewer").focus();
+  await page.getByTestId("nav-library").click();
+  await expect(page.getByTestId("edit-bar")).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("edit-bar")).toHaveCount(0);
   expect((await anns(page, sid))[1]!.end).toBeCloseTo(3);

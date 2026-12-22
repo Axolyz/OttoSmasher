@@ -1,3 +1,4 @@
+import { useComposedText } from "./composition";
 // 命令面板（规格 03 §3、UI_PLAN §8 的“同源入口”）：⌘K 打开（输入框里也生效）；输入几个字按子串过滤，↑↓ 选、回车执行、Esc 关。
 // 命令来自各处已有的菜单（右键菜单、批量操作 ▾ 等同一份 MenuItems，子菜单展开成“父 › 子”），所以与菜单同源、不另起动作。
 // 空输入时按分组列出（最近用过的在最上面）；有输入时按匹配程度排成一列，每条右边写它属于哪一组。
@@ -81,6 +82,7 @@ export function CommandPalette(props: {
   empty: ReactNode;
 }) {
   const [query, setQuery] = useState("");
+  const ime = useComposedText(query, setQuery);
   const all = useMemo(() => props.sections.flatMap((x) => x.items), [props.sections]);
   const found = useMemo(() => {
     if (!query.trim()) return null;
@@ -110,9 +112,10 @@ export function CommandPalette(props: {
     <ModalOverlay isOpen={props.isOpen} onOpenChange={(o) => !o && close()} isDismissable className={s.paletteOverlay}>
       <Modal className={s.palette}>
         <Dialog className={s.paletteDialog} aria-label={props.label} data-testid="palette">
-          <Autocomplete inputValue={query} onInputChange={setQuery}>
+          <Autocomplete inputValue={ime.value} onInputChange={ime.change}>
             <SearchField aria-label={props.label} autoFocus className={s.paletteField}>
               <Input
+                {...ime.events}
                 className={s.paletteInput}
                 placeholder={props.placeholder}
                 data-testid="palette-input"

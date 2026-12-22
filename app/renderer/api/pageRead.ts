@@ -15,7 +15,9 @@ export function usePageRead<T>(page: Page, key: string | null, read: () => Promi
   useEffect(() => {
     if (!key) { last.current = null; return; }
     const token = JSON.stringify([key, revision]);
-    if (!visible || last.current === token) return;
+    if (last.current === token) return;
+    last.current = null;
+    if (!visible) return;
     let live = true;
     const timer = setTimeout(() => {
       if (useApp.getState().page !== page) return;
