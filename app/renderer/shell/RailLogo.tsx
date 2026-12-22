@@ -13,14 +13,17 @@ const wheel = [
 ];
 // Geometry from brand/logo-transparent.svg. Both directions sample the same
 // pose (DECISIONS §13), including the two moving edges of the arrow mask.
-function Emblem({ phase, arrowPhase, lean, jump, direction }: LogoFrame) {
+function Emblem({ phase, arrowPhase, lean, easing, jump, direction }: LogoFrame) {
   const id = "otto" + useId().replace(/[^a-z0-9]/gi, "");
   const u = (s: string) => "url(#" + id + s + ")";
-  const offset = arrowOffset(arrowPhase);
+  const offset = arrowOffset(arrowPhase, easing);
   const angle = 2 * Math.PI * phase;
-  const spin = 360 * phase - 24 * Math.sin(angle) + direction * 720 * smooth(jump);
   const stride = Math.sin(2 * Math.PI * arrowPhase);
   const kick = 6.8 * stride ** 2 - 3 * stride + lean;
+  // The rim is nested in the rider's rotating group. Cancel that extra
+  // rotation at high speed so the kick doesn't pulse the wheel every turn.
+  const spin = 360 * phase - easing * 24 * Math.sin(angle) + (1 - easing) * kick
+    + direction * 720 * smooth(jump);
   // Brief anticipation, fast launch, then a much slower return and recoil.
   const out = smooth((jump - 0.1) / 0.17);
   const back = smooth((jump - 0.41) / 0.47);

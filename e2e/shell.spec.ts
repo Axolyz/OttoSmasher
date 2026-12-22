@@ -64,17 +64,28 @@ test("标志可中途反转，持续满速连点可重复扑屏，停手回正",
   await page.clock.runFor(1320);
   await expect(icon).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (let i = 0; i < 29; i++) await hit("left", 100);
+  // 连点时穿过原位不能等下一击。逐帧取渲染后的箭头位移，按一圈 1920 折回。
+  for (let i = 0; i < 12; i++) await hit("left", 100);
+  let last = await offset();
+  for (let i = 0; i < 12; i++) {
+    await hit("left", 16);
+    for (let frame = 0; frame < 9; frame++) {
+      if (frame) await page.clock.runFor(16);
+      const current = await offset();
+      expect((current - last + 1920) % 1920).toBeCloseTo(1920 * 16 / 220, 1);
+      last = current;
+    }
+  }
   await expect(logo.locator("svg")).toHaveCount(1);
   // 停手后箭头先归位，轮子继续转，到静止前箭头不能再次穿入。
   const wheel = svg.locator('g[transform^="rotate("]').first();
-  await page.clock.runFor(220);
+  await page.clock.runFor(320);
   const spin = await wheel.getAttribute("transform");
   expect(await offset()).toBe(0);
   await page.clock.runFor(100);
   expect(await wheel.getAttribute("transform")).not.toBe(spin);
   expect(await offset()).toBe(0);
-  await page.clock.runFor(480);
+  await page.clock.runFor(336);
   expect(await offset()).toBe(0);
   await expect(svg).toBeVisible();
   await page.clock.runFor(600);

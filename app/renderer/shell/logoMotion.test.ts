@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { arrowOffset, LogoMotion } from "./logoMotion";
+import { arrowOffset, LogoMotion, type LogoFrame } from "./logoMotion";
+
+const position = (frame: LogoFrame) => arrowOffset(frame.arrowPhase, frame.easing);
 
 describe("rail logo", () => {
   it("plays one 1.32 s turn in either direction and wraps offscreen", () => {
@@ -13,13 +15,13 @@ describe("rail logo", () => {
       expect(motion.frame(1319)).not.toBeNull();
       expect(motion.frame(1320)).toBeNull();
     }
-    expect(arrowOffset(0)).toBe(0);
-    expect(arrowOffset(1)).toBe(0);
-    expect(arrowOffset(0.499)).toBeGreaterThan(930);
-    expect(arrowOffset(0.501)).toBeLessThan(-930);
+    expect(arrowOffset(0, 1)).toBe(0);
+    expect(arrowOffset(1, 1)).toBe(0);
+    expect(arrowOffset(0.499, 1)).toBeGreaterThan(930);
+    expect(arrowOffset(0.501, 1)).toBeLessThan(-930);
     for (let t = 10; t < 660; t += 10) {
       expect(reverse.frame(t)!.phase).toBeCloseTo(forward.frame(1320 - t)!.phase);
-      expect(arrowOffset(forward.frame(t)!.arrowPhase)).toBeCloseTo(-arrowOffset(reverse.frame(t)!.arrowPhase));
+      expect(position(forward.frame(t)!)).toBeCloseTo(-position(reverse.frame(t)!));
     }
   });
 
@@ -49,26 +51,54 @@ describe("rail logo", () => {
     }
   });
 
-  it.each([1, -1] as const)("seats the arrow once while the wheel coasts in direction %i", (dir) => {
-    for (let taps = 8; taps <= 12; taps++) {
+  it.each([1, -1] as const)("keeps moving through every seam at 6x in direction %i", (dir) => {
+    const patterns = [5, 6, 7, 8, 9, 10].map((hz) => [1000 / hz]);
+    patterns.push([103, 161, 132, 188, 79, 151]);
+    for (const intervals of patterns) {
+      const motion = new LogoMotion();
+      let time = 0;
+      for (let i = 0; i < 40; i++) {
+        const interval = intervals[i % intervals.length]!;
+        const before = motion.frame(time);
+        motion.press(time, dir, false);
+        const start = motion.frame(time)!;
+        if (before) expect(position(start)).toBeCloseTo(position(before), 7);
+        if (i >= 10) {
+          // Test the rendered displacement, including the speed curve and the
+          // offscreen jump from +960 to -960. Each full turn takes 220 ms.
+          for (let dt = 5; dt < interval; dt += 5) {
+            const delta = dir * (position(motion.frame(time + dt)!) - position(start));
+            expect((delta + 1920) % 1920).toBeCloseTo(dt * 1920 / 220, 6);
+          }
+        }
+        time += interval;
+      }
+    }
+  });
+
+  it.each([1, -1] as const)("finishes only the current pass after the grace period in direction %i", (dir) => {
+    // Sample stop positions around the whole cycle, including either side of the seam.
+    for (let taps = 8; taps <= 28; taps++) {
       const motion = new LogoMotion();
       const last = (taps - 1) * 143;
-      for (let t = 0; t <= last; t += 143) motion.press(t, dir, true);
+      for (let t = 0; t <= last; t += 143) motion.press(t, dir, false);
       let wraps = 0;
-      let previous = arrowOffset(motion.frame(last)!.arrowPhase);
+      let previous = position(motion.frame(last + 200)!);
       let seated = false;
-      for (let ms = 5; ms <= 1450; ms += 5) {
+      for (let ms = 205; ms <= 1450; ms += 5) {
         const frame = motion.frame(last + ms);
         if (!frame) break;
-        const offset = arrowOffset(frame.arrowPhase);
-        if (seated || ms >= 250) expect(offset).toBe(0);
+        const offset = position(frame);
+        if (seated || ms >= 450) expect(offset).toBe(0);
         if (offset === 0) seated = true;
-        if ((previous - offset) * dir > 1000) wraps++;
+        const step = (offset - previous) * dir;
+        if (step < -1000) wraps++;
+        else expect(step).toBeGreaterThanOrEqual(0);
         previous = offset;
       }
       expect(wraps).toBeLessThanOrEqual(1);
-      expect(motion.frame(last + 400)!.phase).not.toBeCloseTo(motion.frame(last + 500)!.phase);
-      expect(motion.frame(last + 600)!.lean).toBeGreaterThan(2);
+      expect(motion.frame(last + 500)!.phase).not.toBeCloseTo(motion.frame(last + 600)!.phase);
+      expect(motion.frame(last + 750)!.lean).toBeGreaterThan(0);
     }
   });
 
@@ -80,7 +110,7 @@ describe("rail logo", () => {
     expect(before.lean).toBeGreaterThan(0);
     motion.press(1700, dir, true);
     expect(motion.frame(1700)).toEqual({ ...before, direction: dir });
-    expect(arrowOffset(motion.frame(1710)!.arrowPhase) * dir).toBeGreaterThan(0);
+    expect(position(motion.frame(1710)!) * dir).toBeGreaterThan(0);
   });
 
   it("keeps the pose on reversal, shares acceleration and caps it at 6x", () => {
@@ -88,11 +118,11 @@ describe("rail logo", () => {
     motion.press(0, 1, true);
     for (let n = 1; n <= 10; n++) {
       const t = 100 * n;
-      const before = motion.frame(t)!.phase;
+      const before = motion.frame(t)!;
       const dir = n % 2 ? -1 : 1;
       motion.press(t, dir, false);
-      expect(motion.frame(t)?.phase).toBeCloseTo(before);
-      const change = motion.frame(t + 1)!.phase - before;
+      expect(motion.frame(t)).toEqual({ ...before, direction: dir });
+      const change = motion.frame(t + 1)!.phase - before.phase;
       expect(((change * dir + 1) % 1) * 1320).toBeCloseTo(Math.min(6, 1 + 0.75 * n));
     }
     expect(motion.frame(2440)).toBeNull();
@@ -125,7 +155,7 @@ describe("rail logo", () => {
     for (let t = 0; t <= 2700; t += 100) motion.press(t, 1, true);
     expect(motion.frame(3050)?.jump).toBeCloseTo(0.5);
     for (let t = 3100; t < 3400; t += 100) motion.press(t, -1, true);
-    expect(motion.frame(3400)).toEqual({ phase: 0, arrowPhase: 0, lean: 0, jump: 0, direction: -1 });
+    expect(motion.frame(3400)).toEqual({ phase: 0, arrowPhase: 0, lean: 0, easing: 0, jump: 0, direction: -1 });
     expect(motion.frame(3455)?.phase).toBeCloseTo(0.75);
     for (let t = 3500; t < 5400; t += 100) {
       motion.press(t, -1, true);
