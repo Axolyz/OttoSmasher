@@ -1,7 +1,7 @@
 [project]
 name = "ottosmasher-core"
 license = "MIT"
-version = "0.4.0"
+version = "0.4.1"
 description = "OttoSmasher Core：领域、数据库、任务调度、检索协调"
 requires-python = ">=3.12,<3.13"
 dependencies = [
