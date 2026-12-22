@@ -229,3 +229,13 @@ class FileWindow:
 
     def covers(self, start: float, end: float) -> bool:
         return start >= self.local_start - EPS and end <= self.local_end + EPS
+
+
+HANG_TOLERANCE = 0.020
+"""挂到原片时间轴的条件（05 §5.4）：映射每个控制点的 原片秒 − 局部秒 相同（容差 20 ms），即未变速。"""
+
+
+def hang_offset(mapping: list[list[float]]) -> float | None:
+    """未变速的映射 → 原片秒 = 局部秒 + 偏移；变速了返回 None。"""
+    offs = [src - loc for loc, src in mapping]
+    return offs[0] if max(offs) - min(offs) <= HANG_TOLERANCE else None

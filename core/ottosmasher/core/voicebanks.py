@@ -193,7 +193,7 @@ class VoicebankService:
         for start in range(0, len(ids), 900):
             part = ids[start:start + 900]
             found = {row[0] for row in self.conn.execute(
-                f"SELECT id FROM sample WHERE candidate_state<>2 AND id IN ({','.join('?' * len(part))})", part,
+                f"SELECT id FROM active_sample WHERE id IN ({','.join('?' * len(part))})", part,
             )}
             for sample_id in part:
                 if sample_id not in found:

@@ -577,32 +577,10 @@ class SourceService:
             x("DELETE FROM visual_binding WHERE owner_type='source' AND owner_id=?", (source_id,))
             media: set[str] = set()
             if assets:
-                media |= {r[0] for r in x(f"SELECT media_file_id FROM sound_asset WHERE id IN ({am}) AND media_file_id IS NOT NULL", assets)}
-                media |= {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE asset_id IN ({am})", assets)}
-                runs = [r[0] for r in x(f"SELECT id FROM measure_run WHERE asset_id IN ({am})", assets)]
-                if runs:
-                    rm = ",".join("?" * len(runs))
-                    x(f"DELETE FROM measure_head WHERE run_id IN ({rm})", runs)
-                    x(f"DELETE FROM measure_run WHERE id IN ({rm})", runs)
-                x(f"DELETE FROM range_tag WHERE scope_asset_id IN ({am})", assets)
-                x(f"DELETE FROM default_track WHERE asset_id IN ({am})", assets)
-                # 生成资产之间有“输入”引用（如分离声部上的拉平），先断开再整体删除
-                x(f"UPDATE sound_asset SET input_asset_id=NULL WHERE id IN ({am})", assets)
-                x(f"DELETE FROM sound_asset WHERE id IN ({am})", assets)
+                self._drop_assets(assets, media, deleting_source=True)
             x("DELETE FROM source WHERE id=?", (source_id,))
             # 不再被任何对象引用的媒体文件记录：库内文件（为它生成的音轨与成品）连同文件删除；外部文件只删记录
-            for mid in media:
-                still = x(
-                    "SELECT (SELECT COUNT(*) FROM sound_asset WHERE media_file_id=?) + (SELECT COUNT(*) FROM asset_storage WHERE media_file_id=?)"
-                    " + (SELECT COUNT(*) FROM visual_binding WHERE media_file_id=?)",
-                    (mid, mid, mid),
-                ).fetchone()[0]
-                if still:
-                    continue
-                row = x("SELECT path, location FROM media_file WHERE id=?", (mid,)).fetchone()
-                if row is not None and row[1] == "library":
-                    library_files.append(row[0])
-                x("DELETE FROM media_file WHERE id=?", (mid,))
+            self._collect_unreferenced(media, library_files)
         for rel in library_files:
             self._remove_library_file(rel)
         cs = ChangeSet()
@@ -638,30 +616,9 @@ class SourceService:
             x(f"UPDATE sound_asset SET media_file_id=NULL WHERE id IN ({km})", keep_assets)
             if drop_assets:
                 am = ",".join("?" * len(drop_assets))
-                media |= {r[0] for r in x(f"SELECT media_file_id FROM sound_asset WHERE id IN ({am}) AND media_file_id IS NOT NULL", drop_assets)}
-                media |= {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE asset_id IN ({am})", drop_assets)}
-                runs = [r[0] for r in x(f"SELECT id FROM measure_run WHERE asset_id IN ({am})", drop_assets)]
-                if runs:
-                    rm = ",".join("?" * len(runs))
-                    x(f"DELETE FROM measure_head WHERE run_id IN ({rm})", runs)
-                    x(f"DELETE FROM measure_run WHERE id IN ({rm})", runs)
-                x(f"DELETE FROM range_tag WHERE scope_asset_id IN ({am})", drop_assets)
-                x(f"DELETE FROM default_track WHERE asset_id IN ({am})", drop_assets)
-                x(f"UPDATE sound_asset SET input_asset_id=NULL WHERE input_asset_id IN ({am})", drop_assets)
-                x(f"DELETE FROM sound_asset WHERE id IN ({am})", drop_assets)
+                self._drop_assets(drop_assets, media, deleting_source=False)
             x("UPDATE source SET media_state='released', updated_at=? WHERE id=?", (now_iso(), source_id))
-            for mid in media:
-                still = x(
-                    "SELECT (SELECT COUNT(*) FROM sound_asset WHERE media_file_id=?) + (SELECT COUNT(*) FROM asset_storage WHERE media_file_id=?)"
-                    " + (SELECT COUNT(*) FROM visual_binding WHERE media_file_id=?)",
-                    (mid, mid, mid),
-                ).fetchone()[0]
-                if still:
-                    continue
-                row = x("SELECT path, location FROM media_file WHERE id=?", (mid,)).fetchone()
-                if row is not None and row[1] == "library":
-                    library_files.append(row[0])
-                x("DELETE FROM media_file WHERE id=?", (mid,))
+            self._collect_unreferenced(media, library_files)
         for rel in library_files:
             self._remove_library_file(rel)
         cs = ChangeSet()
@@ -763,29 +720,9 @@ class SourceService:
         library_files: list[str] = []
         with transaction(self.conn):
             x = self.conn.execute
-            media = {r[0] for r in x(f"SELECT media_file_id FROM sound_asset WHERE id IN ({am}) AND media_file_id IS NOT NULL", ids)}
-            media |= {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE asset_id IN ({am})", ids)}
-            runs = [r[0] for r in x(f"SELECT id FROM measure_run WHERE asset_id IN ({am})", ids)]
-            if runs:
-                rm = ",".join("?" * len(runs))
-                x(f"DELETE FROM measure_head WHERE run_id IN ({rm})", runs)
-                x(f"DELETE FROM measure_run WHERE id IN ({rm})", runs)
-            x(f"DELETE FROM range_tag WHERE scope_asset_id IN ({am})", ids)
-            x(f"DELETE FROM default_track WHERE asset_id IN ({am})", ids)
-            x(f"UPDATE sound_asset SET input_asset_id=NULL WHERE input_asset_id IN ({am})", ids)  # 拿它加工出来的成品留下，只断开来源
-            x(f"DELETE FROM sound_asset WHERE id IN ({am})", ids)
-            for mid in media:
-                still = x(
-                    "SELECT (SELECT COUNT(*) FROM sound_asset WHERE media_file_id=?) + (SELECT COUNT(*) FROM asset_storage WHERE media_file_id=?)"
-                    " + (SELECT COUNT(*) FROM visual_binding WHERE media_file_id=?)",
-                    (mid, mid, mid),
-                ).fetchone()[0]
-                if still:
-                    continue
-                row = x("SELECT path, location FROM media_file WHERE id=?", (mid,)).fetchone()
-                if row is not None and row[1] == "library":
-                    library_files.append(row[0])
-                x("DELETE FROM media_file WHERE id=?", (mid,))
+            media: set[str] = set()
+            self._drop_assets(ids, media, deleting_source=False)
+            self._collect_unreferenced(media, library_files)
         left = 0
         for rel in library_files:
             try:
@@ -800,6 +737,38 @@ class SourceService:
         if self.on_change:
             self.on_change(cs)
         return {"deleted": len(ids), "bytes": total, "filesLeft": left}
+
+    def _drop_assets(self, ids: list[str], media: set[str], *, deleting_source: bool) -> None:
+        """只改事务内引用。整个原片删除时先断开待删资产自身的输入链。"""
+        x = self.conn.execute
+        am = ",".join("?" * len(ids))
+        link = "id" if deleting_source else "input_asset_id"
+        media |= {r[0] for r in x(f"SELECT media_file_id FROM sound_asset WHERE id IN ({am}) AND media_file_id IS NOT NULL", ids)}
+        media |= {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE asset_id IN ({am})", ids)}
+        runs = [r[0] for r in x(f"SELECT id FROM measure_run WHERE asset_id IN ({am})", ids)]
+        if runs:
+            rm = ",".join("?" * len(runs))
+            x(f"DELETE FROM measure_head WHERE run_id IN ({rm})", runs)
+            x(f"DELETE FROM measure_run WHERE id IN ({rm})", runs)
+        x(f"DELETE FROM range_tag WHERE scope_asset_id IN ({am})", ids)
+        x(f"DELETE FROM default_track WHERE asset_id IN ({am})", ids)
+        x(f"UPDATE sound_asset SET input_asset_id=NULL WHERE {link} IN ({am})", ids)  # 拿它加工出来的成品留下，只断开来源
+        x(f"DELETE FROM sound_asset WHERE id IN ({am})", ids)
+
+    def _collect_unreferenced(self, media: set[str], library_files: list[str]) -> None:
+        x = self.conn.execute
+        for mid in media:
+            still = x(
+                "SELECT (SELECT COUNT(*) FROM sound_asset WHERE media_file_id=?) + (SELECT COUNT(*) FROM asset_storage WHERE media_file_id=?)"
+                " + (SELECT COUNT(*) FROM visual_binding WHERE media_file_id=?)",
+                (mid, mid, mid),
+            ).fetchone()[0]
+            if still:
+                continue
+            row = x("SELECT path, location FROM media_file WHERE id=?", (mid,)).fetchone()
+            if row is not None and row[1] == "library":
+                library_files.append(row[0])
+            x("DELETE FROM media_file WHERE id=?", (mid,))
 
     def _remove_library_file(self, rel: str) -> None:
         """只删工作区素材库里的文件；路径越出素材库一律不碰。"""

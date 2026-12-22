@@ -15,7 +15,7 @@
 
 ``sample_effective_tag`` 是派生索引：在**同一个写事务**里按受影响的采样增量刷新（编辑通道的每次写入、采样新建）。
 所有刷新都走 ``refresh``（就是对受影响采样做完整重算），所以“增量 = 完整重算”（R8.8）只取决于受影响集合找得全不全——
-``affected_by_change`` 集中列出各种变化影响哪些采样。
+``affected_by_batch`` 集中列出各种变化影响哪些采样。
 """
 
 from __future__ import annotations
@@ -143,22 +143,32 @@ def samples_of_asset(conn: sqlite3.Connection, asset_id: str) -> list[str]:
 _SOURCE_FIELDS = {"work", "source_type"}
 
 
-def affected_by_change(conn: sqlite3.Connection, entity: str, entity_id: str, fields: Iterable[str]) -> list[str]:
-    """一个对象的一次修改会影响哪些采样的有效标签。"""
-    fields = set(fields)
-    if entity == "sample":
-        return [entity_id] if fields & {"local_tags", "judge"} else []
-    if entity == "source":
-        return samples_of_source(conn, entity_id) if fields & _SOURCE_FIELDS else []
-    if entity == "asset":
-        return samples_of_asset(conn, entity_id) if "roles" in fields else []
-    if entity in ("segment", "range_tag"):
-        table = "text_segment" if entity == "segment" else "range_tag"
-        if entity == "segment" and not fields & {"speakers", "start", "end", "deleted"}:
-            return []  # 只改了文本：标签不变
-        row = conn.execute(f"SELECT source_id FROM {table} WHERE id=?", (entity_id,)).fetchone()
-        return samples_of_source(conn, row[0]) if row else []
-    return []
+def affected_by_batch(conn: sqlite3.Connection, plan: list[dict[str, Any]]) -> tuple[set[str], set[str], dict[str, str]]:
+    """Resolve each segment once and expand each source at most once per transaction."""
+    segments = list(dict.fromkeys(p["id"] for p in plan if p["entity"] == "segment"))
+    owners = {}
+    for i in range(0, len(segments), 800):
+        part = segments[i:i + 800]
+        owners.update(conn.execute(f"SELECT id, source_id FROM text_segment WHERE id IN ({','.join('?' * len(part))})", part))
+    sources, assets, samples = set(), set(), set()
+    for p in plan:
+        entity, key, fields = p["entity"], p["id"], p["diffs"].keys()
+        if entity == "sample" and fields & {"local_tags", "judge"}:
+            samples.add(key)
+        elif entity == "source" and fields & _SOURCE_FIELDS:
+            sources.add(key)
+        elif entity == "asset" and "roles" in fields:
+            assets.add(key)
+        elif entity == "segment" and fields & {"speakers", "start", "end", "deleted"} and key in owners:
+            sources.add(owners[key])
+        elif entity == "range_tag":
+            if row := conn.execute("SELECT source_id FROM range_tag WHERE id=?", (key,)).fetchone():
+                sources.add(row[0])
+    for key in sources:
+        samples.update(samples_of_source(conn, key))
+    for key in assets:
+        samples.update(samples_of_asset(conn, key))
+    return samples, sources, owners
 
 
 def people(conn: sqlite3.Connection, sample_ids: list[str]) -> dict[str, list[str]]:

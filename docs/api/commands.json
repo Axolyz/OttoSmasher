@@ -3094,7 +3094,7 @@
   },
   {
    "name": "data.changed",
-   "summary": "User data changed: entity -> ids. Re-read what you show; nothing refreshes by itself.",
+   "summary": "Changed ids by entity. segment_source scopes segment_scoped ids. sample_metadata skips timeline reload unless sample_timeline also lists the id. Unknown changes require refresh.",
    "payload": {
     "type": "object",
     "additionalProperties": {
@@ -5652,6 +5652,16 @@
     "from_separation": {
      "type": "integer"
     },
+    "hangOffset": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "id": {
      "type": "string"
     },
@@ -5799,6 +5809,7 @@
     "created_at",
     "duration",
     "from_separation",
+    "hangOffset",
     "id",
     "input_asset_id",
     "input_end",
@@ -5866,6 +5877,16 @@
     },
     "from_separation": {
      "type": "integer"
+    },
+    "hangOffset": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "id": {
      "type": "string"
@@ -6011,6 +6032,7 @@
     "created_at",
     "duration",
     "from_separation",
+    "hangOffset",
     "id",
     "input_asset_id",
     "input_end",

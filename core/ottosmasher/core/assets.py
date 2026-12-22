@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from ottosmasher.domain.mapping import FileWindow, Mapping
+from ottosmasher.domain.mapping import FileWindow, Mapping, hang_offset
 from ottosmasher.media import decode as dec
 from ottosmasher.media import probe as probe_mod
 
@@ -70,6 +70,7 @@ def get(conn: sqlite3.Connection, asset_id: str) -> dict[str, Any]:
         raise CoreError("asset-not-found", id=asset_id)
     d = dict(row)
     d["mapping"] = loads(d["mapping"])
+    d["hangOffset"] = hang_offset(d["mapping"])
     d["production"] = loads(d["production"]) if d["production"] else None
     d["roles"] = [
         r[0] for r in conn.execute("SELECT role FROM asset_role WHERE asset_id=? AND state='on' ORDER BY role", (asset_id,))

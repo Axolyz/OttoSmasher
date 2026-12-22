@@ -78,7 +78,7 @@ def _scan(conn, speech, batch, patterns, character, scope, sequence, coverage, r
     cache_keys = speech_keys(conn, list(batch))
     wires = {w["id"]: w for w in read_wires(conn, list(batch))}
     sample_rows = conn.execute(
-        f'SELECT s.*,a.source_id,a.mapping,a.duration,a.version AS asset_version FROM sample s JOIN sound_asset a ON s.asset_id=a.id WHERE s.candidate_state<>2 AND s.id IN ({",".join("?" * len(batch))})',
+        f'SELECT s.*,a.source_id,a.mapping,a.duration,a.version AS asset_version FROM active_sample s JOIN sound_asset a ON s.asset_id=a.id WHERE s.id IN ({",".join("?" * len(batch))})',
         list(batch),
     )
     sample_rows = list(sample_rows)

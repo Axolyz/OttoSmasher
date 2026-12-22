@@ -104,19 +104,18 @@ def refresh(conn: sqlite3.Connection, source_ids: set[str]) -> ChangeSet:
     return changes
 
 
-def affected(conn: sqlite3.Connection, plan: list[dict[str, Any]]) -> set[str]:
-    out = set()
+def affected(conn: sqlite3.Connection, plan: list[dict[str, Any]], owners: dict[str, str]) -> set[str]:
+    out = set(owners.values())
     for p in plan:
         entity, entity_id, diffs = p["entity"], p["id"], p["diffs"]
         if entity == "source" and "subtitle_candidates" in diffs:
             out.add(entity_id)
-        elif entity in ("segment", "oped", "asset", "sample"):
+        elif entity in ("oped", "asset", "sample"):
             if entity == "sample" and not ({"judge", "candidate_state"} & diffs.keys()):
                 continue
             if entity == "asset" and "roles" not in diffs:
                 continue
             sql = {
-                "segment": "SELECT source_id FROM text_segment WHERE id=?",
                 "oped": "SELECT source_id FROM oped WHERE id=?",
                 "asset": "SELECT source_id FROM sound_asset WHERE id=?",
                 "sample": "SELECT a.source_id FROM sample s JOIN sound_asset a ON a.id=s.asset_id"

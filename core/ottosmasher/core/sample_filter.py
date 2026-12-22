@@ -73,7 +73,7 @@ def check_tags(tags: Any) -> dict[str, Any]:
 def where(conn: sqlite3.Connection, f: dict[str, Any] | None, reader: text_search.Reader | None = None) -> tuple[str, list[Any]]:
     """WHERE 子句（别名 s = sample、a = sound_asset、src = source）与参数。"""
     f = f or {}
-    clauses, args = ["s.candidate_state<>2"], []
+    clauses, args = [], []
     natures = f.get("natures")
     if natures:
         if any(n not in NATURES for n in natures):
@@ -121,7 +121,7 @@ def where(conn: sqlite3.Connection, f: dict[str, Any] | None, reader: text_searc
             c, a = tagexpr.to_sql(node)
             clauses.append(c)
             args += a
-    return " WHERE " + " AND ".join(clauses), args
+    return (" WHERE " + " AND ".join(clauses) if clauses else ""), args
 
 
 def _text_clause(conn: sqlite3.Connection, reader: text_search.Reader | None, text: str) -> tuple[str, list[Any]]:

@@ -11,22 +11,12 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from ottosmasher.domain.mapping import check_range
+from ottosmasher.domain.mapping import check_range, hang_offset
 from ottosmasher.media import probe as probe_mod
 
 from . import assets as assets_mod
 from .edits import loads
 from .errors import CoreError
-
-
-HANG_TOLERANCE = 0.020
-"""挂到原片时间轴的条件（05 §5.4）：映射每个控制点的 原片秒 − 局部秒 相同（容差 20 ms），即未变速。"""
-
-
-def hang_offset(mapping: list[list[float]]) -> float | None:
-    """未变速的映射 → 原片秒 = 局部秒 + 偏移；变速了返回 None。"""
-    offs = [src - loc for loc, src in mapping]
-    return offs[0] if max(offs) - min(offs) <= HANG_TOLERANCE else None
 
 
 def resolve_source(conn: sqlite3.Connection, source_id: str, ordinal: int | None = None, *, asset_id: str | None = None, workspace_root: Path | None = None) -> dict[str, Any]:

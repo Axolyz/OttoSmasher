@@ -179,3 +179,25 @@ def test_incremental_equals_full_rebuild(db, ops):
         eff.rebuild_all(db)
         assert snapshot == sorted(tuple(r) for r in db.execute(q))
     _ = dumps
+
+
+def test_batch_materializes_each_source_once():
+    import sqlite3
+    from ottosmasher.core import effective_tags, subtitle_candidates
+
+    with sqlite3.connect(":memory:") as db:
+        db.executescript("""
+            CREATE TABLE sample(id, asset_id);
+            CREATE TABLE sound_asset(id, source_id);
+            CREATE TABLE text_segment(id, source_id);
+            INSERT INTO sound_asset VALUES ('a','src');
+            INSERT INTO sample VALUES ('clip','a');
+        """)
+        db.executemany("INSERT INTO text_segment VALUES (?, 'src')", [(str(i),) for i in range(1000)])
+        plan = [dict(entity="segment", id=str(i), diffs={"start": None}) for i in range(1000)]
+        queries = []
+        db.set_trace_callback(queries.append)
+        affected, sources, owners = effective_tags.affected_by_batch(db, plan)
+        assert affected == {"clip"}
+        assert sources == subtitle_candidates.affected(db, plan, owners) == {"src"}
+        assert len(queries) == 3

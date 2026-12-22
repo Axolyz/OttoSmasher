@@ -188,7 +188,7 @@ class SampleService:
         # 语音分析状态（所有者 2026-10-08：分析属于文本单元，采样按规则读取）：manual / ok / partial（◐）/ failed / none
         f" {units.state_sql('s', 'a')} AS analysis"
     )
-    _FROM = " FROM sample s JOIN sound_asset a ON a.id = s.asset_id JOIN source src ON src.id = a.source_id"
+    _FROM = " FROM active_sample s JOIN sound_asset a ON a.id = s.asset_id JOIN source src ON src.id = a.source_id"
 
     def _row(self, r: sqlite3.Row) -> dict[str, Any]:
         return self._row_dict(dict(r))
@@ -205,7 +205,7 @@ class SampleService:
 
     def get(self, sample_id: str) -> dict[str, Any]:
         self._memo = {}
-        r = self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.id=? AND s.candidate_state<>2", (sample_id,)).fetchone()
+        r = self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.id=?", (sample_id,)).fetchone()
         if r is None:
             raise CoreError("sample-not-found", id=sample_id)
         d = self._row(r)
@@ -242,7 +242,7 @@ class SampleService:
         if s is None:
             raise CoreError("sample-not-found", id=sample_id)
         lo, hi = float(s["src_start"]), float(s["src_end"])
-        cond = (" WHERE a.source_id = ? AND s.candidate_state<>2 AND s.id <> ? AND s.src_start < ? - 1e-6 AND s.src_end > ? + 1e-6")
+        cond = (" WHERE a.source_id = ? AND s.id <> ? AND s.src_start < ? - 1e-6 AND s.src_end > ? + 1e-6")
         args = [s["source_id"], sample_id, hi, lo]
         total = self.conn.execute(f"SELECT COUNT(*){self._FROM}{cond}", args).fetchone()[0]
         limit = max(1, min(int(limit), 200))
@@ -268,7 +268,7 @@ class SampleService:
         out: dict[str, dict[str, Any]] = {}
         for i in range(0, len(ids), 900):
             part = ids[i : i + 900]
-            for r in self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.candidate_state<>2 AND s.id IN ({','.join('?' * len(part))})", part):
+            for r in self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.id IN ({','.join('?' * len(part))})", part):
                 d = self._row(r)
                 out[d["id"]] = d
         translations.attach_samples(self.conn, list(out.values()))

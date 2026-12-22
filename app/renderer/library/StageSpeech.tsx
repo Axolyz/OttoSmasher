@@ -1,3 +1,4 @@
+import { segmentsChanged, timelineChanged } from "../api/changes";
 import { usePosition, useNavigation } from "../state/navigation";
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { audioFile } from "../state/audition";
@@ -19,7 +20,6 @@ import { Select, TextArea, TextField, TimeField } from "../components/Fields";
 import { assetLabel } from "../sources/assetLabel";
 import { PhonemeGroups, usePhonemeSwitch } from "../sources/PhonemeGroups";
 import { AnnotationDialog, type AnnTarget } from "../sources/AnnotationDialog";
-import { hangOffset } from "../sources/hang";
 import { exportWords } from "../exportWords";
 import { ClipPanel } from "../sources/ClipPanel";
 import { AnchoredPanel } from "../components/Panel";
@@ -202,7 +202,7 @@ export function StageSpeech(props: {
   // 读到的段、它们的分析、判定区间变了都要重读（段在别处改了也会影响这里）
   useCoreEvent("data.changed", (d) => {
     const c = d;
-    if (c.asset || c.segment || (c.measure ?? []).includes(smp.id) || (c.sample ?? []).includes(smp.id)) loadSpeech();
+    if (c.asset || segmentsChanged(c, smp.source_id) || c.measure?.includes(smp.id) || timelineChanged(c, smp.id)) loadSpeech();
   });
 
   useEffect(() => {
@@ -325,7 +325,7 @@ export function StageSpeech(props: {
   };
   const selInside = sel != null && sel.a >= smp.start - 1e-6 && sel.b <= smp.end + 1e-6 && sel.b - sel.a > 1e-3;
   // 原片秒 = 局部秒 + 偏移（变速了的资产不能从这里加台词）
-  const offset = asset ? hangOffset(asset.mapping) : null;
+  const offset = asset ? asset.hangOffset : null;
   const addLine = () => {
     if (!sel || offset == null || !asset) return;
     setAnnTarget({ mode: "create-segment", sourceId: asset.source_id, start: sel.a + offset, end: sel.b + offset, text: "" });

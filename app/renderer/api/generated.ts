@@ -196,6 +196,7 @@ export interface AssetInfo {
   created_at: string;
   duration: number;
   from_separation: number;
+  hangOffset: number | null;
   id: string;
   input_asset_id: string | null;
   input_end: number | null;
@@ -228,6 +229,7 @@ export interface AssetRecord {
   created_at: string;
   duration: number;
   from_separation: number;
+  hangOffset: number | null;
   id: string;
   input_asset_id: string | null;
   input_end: number | null;
@@ -4538,7 +4540,7 @@ export interface Events {
   "core.fatal": ErrorWire;
   /** Core opened the workspace and accepts requests. */
   "core.ready": Hello;
-  /** User data changed: entity -> ids. Re-read what you show; nothing refreshes by itself. */
+  /** Changed ids by entity. segment_source scopes segment_scoped ids. sample_metadata skips timeline reload unless sample_timeline also lists the id. Unknown changes require refresh. */
   "data.changed": Record<string, string[]>;
   /** A queued video clip export finished; path is the file. */
   "exports.videoDone": VideoDone;

@@ -1,3 +1,4 @@
+import { segmentsChanged, timelineChanged } from "../api/changes";
 import { usePosition, navigate } from "../state/navigation";
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { audioFile, sourceAudition } from "../state/audition";
@@ -24,7 +25,6 @@ import { exportWords } from "../exportWords";
 import { type SpectrumScale } from "../components/SpectrumMenu";
 import { WaveCard, WaveEditBar, WaveEditHint, WaveEditName, WaveHint, WaveLayers, WaveProcess, WaveSelection } from "../components/WaveCard";
 import { ReimportDialog, type ReimportRequest } from "./ReimportDialog";
-import { hangOffset } from "./hang";
 import { SubtitleQuality } from "./SubtitleQuality";
 import { ClipPanel } from "./ClipPanel";
 import type { SeparationRequest as SeparationInput } from "../state/store";
@@ -147,7 +147,7 @@ export function SourceViewer(props: {
   const [phNonce, setPhNonce] = useState(0);
   useCoreEvent("data.changed", (d) => {
     const c = d;
-    if (c.translation?.includes(row.id) || c.setting?.some((k) => k.startsWith("subtitle.translation_")) || c.segment || c.sfx_hint || c.range_tag || c.oped || c.source || c.sample) setAnnNonce((n) => n + 1);
+    if (c.translation?.includes(row.id) || c.setting?.some((k) => k.startsWith("subtitle.translation_")) || segmentsChanged(c, row.id) || c.sfx_hint || c.range_tag || c.oped || c.source?.includes(row.id) || timelineChanged(c)) setAnnNonce((n) => n + 1);
     if (c.measure) setPhNonce((n) => n + 1); // 语音分析结果、人工修正（属于原素材时间线，不一定有采样）
   });
   // 只按内容调整（所有者 2026-10-07：原片只有一种）：没有视频又没有字幕时上面一行缩矮
@@ -185,7 +185,7 @@ export function SourceViewer(props: {
   const selectedAsset = assets.find((a) => a.id === assetSel) ?? mainAsset;
   const asset = selectedAsset?.source_id === row.id ? selectedAsset : null;
   // 原片秒 = 局部秒 + offset（只列未变速的资产）
-  const offset = asset ? (hangOffset(asset.mapping) ?? 0) : 0;
+  const offset = asset ? (asset.hangOffset ?? 0) : 0;
   phOffset.current = offset;
   useEffect(() => {
     if (!asset) return setAligned([]);
@@ -548,17 +548,17 @@ export function SourceViewer(props: {
   const assetLabel = (a: AssetInfo) => {
     if (a.origin === "stream") return trackLabel(a.stream_ordinal ?? 0);
     const base = [a.production?.model ?? t(`track.origin.${a.origin}`), a.stem_name ?? ""].filter(Boolean).join(" · ");
-    const off = hangOffset(a.mapping) ?? 0;
+    const off = a.hangOffset ?? 0;
     return a.isFullTrack ? base : t("sources.partialTrack", { name: base, a: clock(off), b: clock(off + a.duration) });
   };
   // 音源（所有者 2026-10-13：原素材页管整条时间线，拉平 / 局部分离 / 回导这些“某一段的另一个版本”属于采样那一侧）：
   // 整轨（容器音轨在前）都列；局部音轨只列盖住播放头的那几个，放在“这里的局部音轨”小节里（正在用的那条总在）
   const phNow = playhead() ?? sel?.a ?? null;
   const sourceOptions = assets
-    .filter((a) => hangOffset(a.mapping) != null)
+    .filter((a) => a.hangOffset != null)
     .filter((a) => {
       if (a.isFullTrack || a.id === asset?.id) return true;
-      const o = hangOffset(a.mapping);
+      const o = a.hangOffset;
       return phNow != null && o != null && phNow >= o - 1e-6 && phNow <= o + a.duration + 1e-6;
     })
     .sort((x, y) => Number(x.origin !== "stream") - Number(y.origin !== "stream") || Number(!x.isFullTrack) - Number(!y.isFullTrack));

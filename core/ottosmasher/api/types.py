@@ -843,6 +843,7 @@ AssetOrigin = Literal["stream", "separation", "flatten", "reimport", "external_t
 
 
 class AssetRecord(TypedDict):
+    hangOffset: float | None
     id: str
     source_id: str
     origin: AssetOrigin

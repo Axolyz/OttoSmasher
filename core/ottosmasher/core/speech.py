@@ -293,7 +293,7 @@ class SpeechService:
         out = []
         for i in range(0, len(ids), 500):
             chunk = ids[i : i + 500]
-            rows = {r["id"]: r for r in self.conn.execute(f"SELECT {self._SAMPLE_COLS} FROM sample WHERE candidate_state<>2 AND id IN ({','.join('?' * len(chunk))})", chunk)}
+            rows = {r["id"]: r for r in self.conn.execute(f"SELECT {self._SAMPLE_COLS} FROM active_sample WHERE id IN ({','.join('?' * len(chunk))})", chunk)}
             out += [rows[x] for x in chunk if x in rows]
         return out
 
@@ -1033,7 +1033,7 @@ class SpeechService:
 
     def sample_view(self, sample_id: str) -> dict[str, Any]:
         """舞台语音面板：采用的组、合并结果、未匹配台词、判定区间。"""
-        s = self.conn.execute(f"SELECT {self._SAMPLE_COLS} FROM sample WHERE id=? AND candidate_state<>2", (sample_id,)).fetchone()
+        s = self.conn.execute(f"SELECT {self._SAMPLE_COLS} FROM active_sample WHERE id=?", (sample_id,)).fetchone()
         if s is None:
             raise CoreError("sample-not-found", id=sample_id)
         return {"sampleId": sample_id, **self.reading(s)}
@@ -1113,7 +1113,7 @@ class SpeechService:
         """每个原片：语音性质采样数与“已分析”（有相交的采用标注，含 ◐）数。"""
         q = (
             f"SELECT a.source_id, COUNT(*), SUM(CASE WHEN {units.state_sql('s', 'a')} IN ('ok', 'manual', 'partial') THEN 1 ELSE 0 END)"
-            " FROM sample s JOIN sound_asset a ON a.id=s.asset_id WHERE s.nature='speech' AND s.candidate_state<>2"
+            " FROM active_sample s JOIN sound_asset a ON a.id=s.asset_id WHERE s.nature='speech'"
         )
         args: list[Any] = []
         if source_id:

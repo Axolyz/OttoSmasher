@@ -221,7 +221,7 @@ def test_change_set_is_reported(db, sample_id):
     seen = []
     svc = EditService(db, on_change=lambda cs: seen.append(cs.to_wire()))
     svc.apply({"ops": [upd("sample", sample_id, 1, starred=True)]})
-    assert seen == [{"sample": [sample_id]}]
+    assert seen == [{"sample": [sample_id], "sample_metadata": [sample_id]}]
 
 
 # 原片推断规则（P10，所有者 2026-10-07）：有序正则列表也走编辑通道，保存时校验

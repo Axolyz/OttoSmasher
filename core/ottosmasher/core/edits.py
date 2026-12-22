@@ -450,6 +450,10 @@ class ChangeSet:
     def add(self, entity: str, entity_id: str) -> None:
         self.entities.setdefault(entity, set()).add(entity_id)
 
+    def merge(self, other: "ChangeSet") -> None:
+        for entity, ids in other.entities.items():
+            self.entities.setdefault(entity, set()).update(ids)
+
     def to_wire(self) -> dict[str, list[str]]:
         return {k: sorted(v) for k, v in self.entities.items()}
 
@@ -782,8 +786,7 @@ class EditService:
             real = [p for p in plan if p["diffs"]]
             if not real:
                 return {"edit_id": None, "changes": []}
-            edit_id = self._write(real, label, undo_of=None)
-        changes = _changeset(real)
+            edit_id, changes = self._write(real, label, undo_of=None)
         if self.on_change:
             self.on_change(changes)
         return {"edit_id": edit_id, "changes": [_wire(p) for p in real]}
@@ -796,10 +799,9 @@ class EditService:
         changes = ChangeSet()
         if not plan:
             return None, changes
-        edit_id = self._write(plan, label, undo_of=None)
-        return edit_id, _changeset(plan)
+        return self._write(plan, label, undo_of=None)
 
-    def _write(self, plan: list[dict[str, Any]], label: dict[str, Any], undo_of: str | None) -> str:
+    def _write(self, plan: list[dict[str, Any]], label: dict[str, Any], undo_of: str | None) -> tuple[str, ChangeSet]:
         edit_id = new_id()
         seq = (self.conn.execute("SELECT COALESCE(MAX(seq), 0) FROM edit").fetchone()[0] or 0) + 1
         ts = now_iso()
@@ -840,19 +842,22 @@ class EditService:
         # 有效标签索引在同一事务里跟着改（ARCHITECTURE §4、R8.8）
         from . import effective_tags  # 避免循环导入
 
-        affected: list[str] = []
-        for p in plan:
-            affected += effective_tags.affected_by_change(self.conn, p["entity"], p["id"], p["diffs"].keys())
+        affected, tag_sources, owners = effective_tags.affected_by_batch(self.conn, plan)
         effective_tags.refresh(self.conn, affected)
         from . import subtitle_candidates
 
-        sources = subtitle_candidates.affected(self.conn, plan)
-        changes = subtitle_candidates.refresh(self.conn, sources)
+        sources = subtitle_candidates.affected(self.conn, plan, owners)
+        changes = _changeset(plan)
+        changes.merge(subtitle_candidates.refresh(self.conn, sources))
+        for source_id in tag_sources:
+            changes.add("tags_source", source_id)
+        for segment, source_id in owners.items():
+            changes.add("segment_source", source_id)
+            changes.add("segment_scoped", segment)
         if any("candidate_state" in p["diffs"] for p in plan):
             for source_id in sources:
                 changes.add("subtitle_candidates", source_id)
-        plan[-1]["derived_changes"] = changes.entities
-        return edit_id
+        return edit_id, changes
 
     def _encode_col(self, spec: EntitySpec, name: str, value: Any) -> Any:
         f = spec.fields.get(name) or spec.creatable[name]
@@ -978,13 +983,12 @@ class EditService:
             if cand is None:
                 raise CoreError("undo-nothing-safe")
             e, changes = cand
-            edit_id, label, plan = self._undo_one(e, changes)
-        changes_set = _changeset(plan)
+            edit_id, label, plan, changes_set = self._undo_one(e, changes)
         if self.on_change:
             self.on_change(changes_set)
         return {"edit_id": edit_id, "undone": e["id"], "label": label, "changes": [_wire(p) for p in plan]}
 
-    def _undo_one(self, e: sqlite3.Row, changes: list[sqlite3.Row]) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
+    def _undo_one(self, e: sqlite3.Row, changes: list[sqlite3.Row]) -> tuple[str, dict[str, Any], list[dict[str, Any]], ChangeSet]:
         """在调用方事务里撤一条编辑（调用方已确认每条改动仍是它写下的样子）。"""
         plan: list[dict[str, Any]] = []
         for c in changes:
@@ -1002,8 +1006,8 @@ class EditService:
                 diffs = {n: (after[n], before[n]) for n in before}
             plan.append({"index": c["idx"], "entity": c["entity"], "id": c["entity_id"], "op": "update", "version": version, "diffs": diffs})
         label = {"code": "undo", "args": {"of": e["label_code"], "of_args": loads(e["label_args"])}}
-        edit_id = self._write(plan, label, undo_of=e["id"])
-        return edit_id, label, plan
+        edit_id, impact = self._write(plan, label, undo_of=e["id"])
+        return edit_id, label, plan, impact
 
     # ---------- 按来源（命令行 / agent 会话，阶段 A）
 
@@ -1059,16 +1063,16 @@ class EditService:
                           else "before-barrier" if e["label_code"] == "barrier" or e["seq"] <= self._barrier_seq() else "changed-later")
                 raise CoreError("edit-not-undoable", id=edit_id, reason=reason)
             changes = self.conn.execute("SELECT * FROM edit_change WHERE edit_id=? ORDER BY idx", (edit_id,)).fetchall()
-            new_id, label, plan = self._undo_one(e, changes)
+            new_id, label, plan, impact = self._undo_one(e, changes)
         if self.on_change:
-            self.on_change(_changeset(plan))
+            self.on_change(impact)
         return {"edit_id": new_id, "undone": edit_id, "label": label, "changes": [_wire(p) for p in plan]}
 
     def undo_session(self, session: str) -> dict[str, Any]:
         """整批撤回一个会话（命令行连接）做的修改：从新到旧逐条撤；遇到被之后的修改改过的那条就停下并报告它（不跳过，免得撤出半套）。"""
         undone: list[str] = []
         blocked = None
-        all_plans: list[dict[str, Any]] = []
+        combined = ChangeSet()
         with transaction(self.conn):
             barrier = self._barrier_seq()
             edits = self.conn.execute(
@@ -1080,11 +1084,11 @@ class EditService:
                 if not all(self._still_after(c) for c in changes):
                     blocked = {"edit_id": e["id"], "label": {"code": e["label_code"], "args": loads(e["label_args"])}}
                     break
-                _, _, plan = self._undo_one(e, changes)
+                _, _, plan, impact = self._undo_one(e, changes)
                 undone.append(e["id"])
-                all_plans += plan
-        if all_plans and self.on_change:
-            self.on_change(_changeset(all_plans))
+                combined.merge(impact)
+        if undone and self.on_change:
+            self.on_change(combined)
         return {"undone": len(undone), "blocked": blocked, "remaining": len(edits) - len(undone)}
 
 
@@ -1100,8 +1104,10 @@ def _changeset(plan: list[dict[str, Any]]) -> ChangeSet:
     cs = ChangeSet()
     for p in plan:
         cs.add(p["entity"], p["id"])
-        for entity, ids in p.get("derived_changes", {}).items():
-            cs.entities.setdefault(entity, set()).update(ids)
+        if p["entity"] == "sample" and p["op"] == "update" and p["diffs"].keys() <= {"starred", "rating", "local_tags", "note"}:
+            cs.add("sample_metadata", p["id"])
+        if p["entity"] == "sample" and p["diffs"].keys() - {"starred", "rating", "local_tags", "note"}:
+            cs.add("sample_timeline", p["id"])
         if p["entity"] == "segment" and (p["op"] == "create" or set(p["diffs"]) & set(SEGMENT_CONTENT) or "deleted" in p["diffs"]):
             cs.add("segment_content", p["id"])
     return cs
