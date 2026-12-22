@@ -299,7 +299,11 @@ test("伪语言：阶段 8 / 9 的界面（范围行、批量、管理标签、�
   await page.waitForTimeout(300);
   await check();
   await page.keyboard.press("Escape");
-  await page.getByTestId("stage-reimport").click();
+  if (await page.getByTestId("stage-reimport").isVisible()) await page.getByTestId("stage-reimport").click();
+  else {
+    await page.getByTestId("stage-export-more").click();
+    await page.getByTestId("menu-reimport").click();
+  }
   await check();
   await page.keyboard.press("Escape");
   await page.getByTestId("top-more").click();

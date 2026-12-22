@@ -27,7 +27,7 @@ test("详情区：光标、选区播放、快捷键、判定区间开关", async
   const tl = card.getByTestId("timeline");
   await expect(tl).toBeVisible();
   // 头部不再有「试听原声」：动作条是 播放 · 选区 · 循环
-  await expect(page.getByTestId("stage-actions").getByTestId("stage-play")).toHaveText("播放");
+  await expect(page.getByTestId("stage-actions").getByTestId("stage-play")).toHaveText("从光标");
   await expect(page.getByTestId("stage-play-range")).toBeDisabled();
   await expect(card).toHaveAttribute("data-cursor", "5.000");
 

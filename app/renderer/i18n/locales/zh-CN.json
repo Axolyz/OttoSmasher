@@ -1,4 +1,6 @@
 {
+  "wave.cursor": "从光标",
+  "wave.whole": "整条卡拍",
   "project.remove": "移出当前项目",
   "library.outsidePage": "不在当前页",
   "dragout.batch": "单击打开菜单，拖动取出勾选的 WAV",

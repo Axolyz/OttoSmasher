@@ -229,6 +229,16 @@ test("原素材页：列表、时间线、导出、设置、删除", async () =>
     await expect(tl).toHaveAttribute("data-view", viewBefore!);
     expect([await readout.getAttribute("data-a"), await readout.getAttribute("data-b")]).toEqual(selectionBefore);
     await expect(canvas).toHaveAttribute("data-track-test", "same");
+    if (index === 2) {
+      await expect(viewer.getByTestId("outside-track")).toBeVisible();
+      for (const id of ["play-selection", "clip", "flatten", "separate"]) {
+        await expect(viewer.getByTestId(id)).toBeDisabled();
+      }
+      await expect(viewer.getByTestId("sel-start")).toBeEnabled();
+    } else {
+      await expect(viewer.getByTestId("play-selection")).toBeEnabled();
+      await expect(viewer.getByTestId("outside-track")).toHaveCount(0);
+    }
     await expect.poll(() => page.evaluate(() => window.otto.player.position("source"))).toBeCloseTo(2.5, 1);
   }
   await page.getByTestId("play-pause").click();
@@ -248,7 +258,7 @@ test("原素材页：列表、时间线、导出、设置、删除", async () =>
   await page.screenshot({ path: ".cache/playwright-results/sources-page.png" });
 
   // 导出 WAV：在素材库导出目录
-  await page.getByTestId("export-menu").click();
+  await page.locator('[data-testid="export-menu"]:visible, [data-testid="export-menu-more"]:visible').click();
   await page.getByRole("menuitem", { name: "导出 WAV" }).click();
   await expect(page.getByText(/已导出：/)).toBeVisible();
   const exports = join(workspace, "Library", "Exports");

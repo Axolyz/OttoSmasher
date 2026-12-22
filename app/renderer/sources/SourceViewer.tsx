@@ -409,7 +409,8 @@ export function SourceViewer(props: {
   const partial = cov[0] > 1e-3 || cov[1] < duration - 1e-3;
   const covers = (a: number, b: number) => a >= cov[0] - 1e-6 && b <= cov[1] + 1e-6;
   const local = (r: Sel): Sel => ({ a: r.a - offset, b: r.b - offset });
-  const selLocal = sel && covers(sel.a, sel.b) ? local(sel) : null;
+  const trackReady = !!asset && loaded === asset.id;
+  const selLocal = trackReady && sel && covers(sel.a, sel.b) ? local(sel) : null;
   const outOfCover = () => toast({ text: t("sources.outOfCoverage", { a: clock(cov[0]), b: clock(cov[1]) }), tone: "error" });
   useEffect(() => {
     const z = pendingZoom.current;
@@ -439,7 +440,7 @@ export function SourceViewer(props: {
   };
   const playSel = (loop = false) => {
     if (!sel) return;
-    if (!covers(sel.a, sel.b)) return outOfCover();
+    if (!selLocal) return outOfCover();
     playBounded(sel.a, sel.b, loop);
   };
   const seekBy = (d: number) => {
@@ -450,13 +451,13 @@ export function SourceViewer(props: {
   // 导出文件名的“音轨”段（规格 12 §12.1）：原混音 / 声部名
   const exportTrack = asset && asset.origin !== "stream" ? (asset.stem_name ?? t(`track.origin.${asset.origin}`)) : t("track.original");
   const boundedAudio = useCallback((a: number, b: number) => {
-    if (!asset || a < cov[0] - 1e-6 || b > cov[1] + 1e-6 || b <= a)
+    if (!trackReady || !asset || a < cov[0] - 1e-6 || b > cov[1] + 1e-6 || b <= a)
       throw new CoreFailure({ code: "out-of-coverage", args: { a: clock(cov[0]), b: clock(cov[1]) } });
     const content = t("sources.exportContent", { name: displayName(row), a: clock(a), b: clock(b) });
     return { assetId: asset.id, start: a - offset, end: b - offset, content, track: exportTrack };
-  }, [asset, cov[0], cov[1], offset, row, exportTrack]);
+  }, [trackReady, asset, cov[0], cov[1], offset, row, exportTrack]);
   function playBounded(a: number, b: number, loop = false) {
-    if (!asset || !covers(a, b) || b <= a) return outOfCover();
+    if (!trackReady || !asset || !covers(a, b) || b <= a) return outOfCover();
     const audio = boundedAudio(a, b);
     sourceAudition(a, b, { ...audio, loop }, audio.content);
   }
@@ -833,7 +834,8 @@ export function SourceViewer(props: {
               </Tip>
           </>
         }
-        error={openError ? <span data-testid="open-error">{openError}</span> : null}
+        error={openError ? <span data-testid="open-error">{openError}</span> : trackReady && sel && !selLocal
+          ? <span data-testid="outside-track">{t("sources.outOfCoverage", { a: clock(cov[0]), b: clock(cov[1]) })}</span> : null}
         bar={
           editing ? (
             <WaveEditBar
@@ -910,11 +912,11 @@ export function SourceViewer(props: {
                   { id: "in", label: t("sources.setStart"), shortcut: "I", run: () => setEdge("a") },
                   { id: "out", label: t("sources.setEnd"), shortcut: "O", run: () => setEdge("b") },
                   "-",
-                  { id: "clip", label: t("clip.menu"), disabled: !sel || !asset || editing, run: () => setClipOpen(true) },
-                  { id: "flatten", label: t("flatten.menuSel"), disabled: !sel || !asset || editing, run: () => flattenSel() },
+                  { id: "clip", label: t("clip.menu"), disabled: !selLocal || !asset || editing, run: () => setClipOpen(true) },
+                  { id: "flatten", label: t("flatten.menuSel"), disabled: !selLocal || !asset || editing, run: () => flattenSel() },
                   { id: "reimport", label: t("reimport.action"), disabled: !selLocal || !asset, run: () => asset && selLocal && setReimport({ assetId: asset.id, start: selLocal.a }) },
-                  { id: "wav", label: t("sources.exportWav"), disabled: !sel || !asset, run: () => void exportWav() },
-                  { id: "video", label: t("video.selection"), disabled: !sel || !asset, run: () => void exportVideo() },
+                  { id: "wav", label: t("sources.exportWav"), disabled: !selLocal || !asset, run: () => void exportWav() },
+                  { id: "video", label: t("video.selection"), disabled: !selLocal || !asset, run: () => void exportVideo() },
                   "-",
                   { id: "add-seg", label: t("seg.menu.add"), disabled: !sel || editing, run: () => sel && setAnnTarget({ mode: "create-segment", sourceId: row.id, start: sel.a, end: sel.b }) },
                   { id: "add-hint", label: t("hint.menu.add"), disabled: !sel || editing, run: () => sel && setAnnTarget({ mode: "create-hint", sourceId: row.id, start: sel.a, end: sel.b }) },
@@ -955,21 +957,22 @@ export function SourceViewer(props: {
               window.otto.player.seek(tt);
               window.otto.player.play();
             }}
-            onDragOut={exportSelection}
+            onDragOut={selLocal ? exportSelection : undefined}
           />
         }
         play={
-          <>
-            <Button variant="flat" icon={playing ? <Pause /> : <Play />} onPress={playPause} data-testid="play-pause">
-              {playing ? t("player.pause") : t("player.play")}
-            </Button>
-            <AudioButton file={selectionFile(sel?.a ?? 0, sel?.b ?? 0)} variant="flat" icon={<SquarePlay />} onPress={() => playSel(false)} isDisabled={!sel} data-testid="play-selection">
-              {t("player.selection")}
-            </AudioButton>
-            <AudioButton file={selectionFile(sel?.a ?? 0, sel?.b ?? 0)} variant="flat" icon={<Repeat />} onPress={() => playSel(true)} isDisabled={!sel} aria-label={t("player.loop")} title={t("player.loop")} />
-          </>
+          <Button variant="flat" icon={playing ? <Pause /> : <Play />} onPress={playPause} data-testid="play-pause">
+            {playing ? t("player.pause") : t("wave.cursor")}
+          </Button>
         }
-        selection={<WaveSelection a={sel?.a ?? null} b={sel?.b ?? null} onCommit={commitSel} isDisabled={!sel} testId="readout" startTestId="sel-start" endTestId="sel-end" />}
+        selection={
+          <WaveSelection a={sel?.a ?? null} b={sel?.b ?? null} onCommit={commitSel} isDisabled={!sel} testId="readout" startTestId="sel-start" endTestId="sel-end"
+            play={<AudioButton file={selectionFile(sel?.a ?? 0, sel?.b ?? 0)} variant="flat" icon={<SquarePlay />} onPress={() => playSel(false)} isDisabled={!selLocal} data-testid="play-selection">
+              {t("player.selection")}
+            </AudioButton>}
+            loop={<AudioButton file={selectionFile(sel?.a ?? 0, sel?.b ?? 0)} variant="flat" icon={<Repeat />} onPress={() => playSel(true)} isDisabled={!selLocal} aria-label={t("player.loop")} title={t("player.loop")} />}
+          />
+        }
         process={
           <WaveProcess
             clip={
@@ -992,9 +995,9 @@ export function SourceViewer(props: {
               </>
             }
             onFlatten={flattenSel}
-            flattenDisabled={!sel || !asset || editing}
-            onSeparate={() => asset && props.onSeparate({ assetId: asset.id, trackLabel: trackName, duration: asset.duration, selection: selLocal, scope: selLocal ? "sel" : "full" })}
-            separateDisabled={!asset}
+            flattenDisabled={!selLocal || !asset || editing}
+            onSeparate={() => asset && (!sel || selLocal) && props.onSeparate({ assetId: asset.id, trackLabel: trackName, duration: asset.duration, selection: selLocal, scope: selLocal ? "sel" : "full" })}
+            separateDisabled={!asset || (!!sel && !selLocal)}
             onReimport={() => asset && selLocal && setReimport({ assetId: asset.id, start: selLocal.a })}
             reimportDisabled={!sel || !selLocal || !asset}
             exportHead={sel ? t("sources.selectionIs", { a: clock(sel.a), b: clock(sel.b) }) : undefined}
@@ -1002,7 +1005,7 @@ export function SourceViewer(props: {
               { id: "wav", label: t("sources.exportWav"), run: () => void exportWav() },
               { id: "video", label: t("video.selection"), run: () => void exportVideo() },
             ]}
-            exportDisabled={!sel || !asset || exporting}
+            exportDisabled={!selLocal || !asset || exporting}
             testIds={{ flatten: "flatten", separate: "separate", reimport: "reimport", export: "export-menu" }}
           />
         }

@@ -513,7 +513,7 @@ export function StageSpeech(props: {
         data={{ cursor: cursor.toFixed(3), mode: props.playing ? mode : undefined }}
         ariaLabel={t("speech.sound", { name: assetLabel(asset) })}
         title={<WaveTitle>{t("speech.sound", { name: assetLabel(asset) })}</WaveTitle>}
-        fitLabel={t("speech.fit")}
+        fitLabel={t("speech.fit")} fitTip={t("sources.fitTip")}
         onFit={() => tl.current?.zoomTo(smp.start, smp.end)}
         onZoomSel={() => sel && tl.current?.zoomTo(sel.a, sel.b)}
         zoomSelDisabled={!sel}
@@ -595,14 +595,16 @@ export function StageSpeech(props: {
           </div>
         }
         play={
-          <>
-            <AudioButton freeze={() => rangeFile(fromCursor())} file={(drag) => rangeFile(fromCursor())(drag)} variant="flat" icon={props.playing && mode === "play" ? <Square /> : <Play />} onPress={play} data-testid="stage-play">
-              {props.playing && mode === "play" ? t("library.stop") : t("player.play")}
-            </AudioButton>
-            <AudioButton file={rangeFile(range)} variant="flat" icon={props.playing && mode === "sel" ? <Square /> : <SquarePlay />} onPress={() => playSel(false)} isDisabled={!sel} data-testid="stage-play-range" data-start={sel?.a} data-end={sel?.b}>
+          <AudioButton freeze={() => rangeFile(fromCursor())} file={(drag) => rangeFile(fromCursor())(drag)} variant="flat" icon={props.playing && mode === "play" ? <Square /> : <Play />} onPress={play} data-testid="stage-play">
+            {props.playing && mode === "play" ? t("library.stop") : t("wave.cursor")}
+          </AudioButton>
+        }
+        selection={
+          <WaveSelection a={range.a} b={range.b} onCommit={commitSel} testId="stage-readout" startTestId="stage-sel-start" endTestId="stage-sel-end"
+            play={<AudioButton file={rangeFile(range)} variant="flat" icon={props.playing && mode === "sel" ? <Square /> : <SquarePlay />} onPress={() => playSel(false)} isDisabled={!sel} data-testid="stage-play-range" data-start={sel?.a} data-end={sel?.b}>
               {props.playing && mode === "sel" ? t("library.stop") : t("player.selection")}
-            </AudioButton>
-            <AudioButton file={rangeFile(range)}
+            </AudioButton>}
+            loop={<AudioButton file={rangeFile(range)}
               variant="flat"
               icon={props.playing && mode === "loop" ? <Square /> : <Repeat />}
               onPress={() => playSel(true)}
@@ -610,15 +612,14 @@ export function StageSpeech(props: {
               aria-label={t("player.loop")}
               title={t("player.loop")}
               data-testid="stage-loop"
-            />
-            {props.onStretched ? (
-              <AudioButton file={props.stretchedFile} variant="flat" icon={props.stretchedPlaying ? <Square /> : <Music2 />} onPress={props.onStretched} isDisabled={editing} data-testid="stage-stretched">
-                {props.stretchedPlaying ? t("library.stop") : t(smp.nature === "music" ? "music.audition" : "stage.stretched")}
-              </AudioButton>
-            ) : null}
-          </>
+            />}
+          />
         }
-        selection={<WaveSelection a={range.a} b={range.b} onCommit={commitSel} testId="stage-readout" startTestId="stage-sel-start" endTestId="stage-sel-end" />}
+        whole={props.onStretched ? (
+          <AudioButton file={props.stretchedFile} variant="flat" icon={props.stretchedPlaying ? <Square /> : <Music2 />} onPress={props.onStretched} isDisabled={editing} data-testid="stage-stretched">
+            {props.stretchedPlaying ? t("library.stop") : t(smp.nature === "music" ? "music.audition" : "wave.whole")}
+          </AudioButton>
+        ) : null}
         process={
           <WaveProcess
             clip={

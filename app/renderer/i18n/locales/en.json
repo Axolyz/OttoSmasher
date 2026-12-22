@@ -1,4 +1,6 @@
 {
+  "wave.cursor": "From cursor",
+  "wave.whole": "Beat-fit all",
   "project.remove": "Remove from current project",
   "library.outsidePage": "Off this page",
   "dragout.batch": "Click for actions, drag for checked WAVs",
