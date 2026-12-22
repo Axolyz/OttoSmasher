@@ -79,5 +79,5 @@
 | L90 | YY1-01 校正版字幕与分离人声抽测 26 条，3 条在两处音素交叠，无法卡拍。KF08 字幕错位，停用。 | [复现记录](history/acceptance-0.3.2.md)。先听原片 4.1、45.8 秒，再评估对齐和判定范围。 |
 | L91 | 导出目录同名文件及写入失败 | 开发版按需建目录。macOS 合成冲突与模拟拒写测试通过。待 Windows 实机复核启动、定位和处理后重试。 |
 | L92 | Windows 原素材页波形编辑失焦后 Esc | 已统一两处波形编辑的 Esc 与切换保护。macOS 桌面回归已覆盖主动失焦，待 Windows 实机确认。 |
-| L93 | 已分发组件的源码和许可补档 | 按[许可证审计](ideas/mit-license-audit.md)核 v0.3.3、third-party-1 和历史二进制对应源码、OpenVPI 声明、第三方许可及换库验证。另核 Windows DirectML 及运行库、OpenH264 专利和两端动态库替换。 |
+| L93 | 已分发组件的源码和许可补档 | 核 v0.3.3、third-party-1 和历史二进制对应源码、OpenVPI 声明、第三方许可及换库验证。另核 Windows DirectML 及运行库、OpenH264 专利和两端动态库替换。 |
 | L94 | 新媒体引擎双平台验收 | [DECISIONS §6、§10](DECISIONS.md#6-节奏卡拍与交接) 已用 Signalsmith 和 LGPL FFmpeg。Mac 合成回归已覆盖，待 Windows 构建及运行、双端发布包和 YY1-01 真实素材复核。 |
