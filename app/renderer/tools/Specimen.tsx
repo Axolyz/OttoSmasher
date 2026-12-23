@@ -340,7 +340,7 @@ export function Specimen() {
             onRatio={setSplit}
             label={t("library.splitter")}
             left={
-              <CollectionList<Demo>
+              <CollectionList<Demo> overlayCheck
                 label={t("specimen.list")}
                 items={shown}
                 textValue={(d) => t(d.name)}
@@ -364,6 +364,7 @@ export function Specimen() {
                 )}
                 renderItem={(d) => (
                   <>
+                    <Thumb size="sm" url={null} placeholder={<Film />} />
                     <NatureDot nature={d.nature} />
                     <span style={{ flex: 1 }} lang="ja">
                       {t(d.name)}

@@ -44,7 +44,6 @@
 .thumb[data-size="md"] { width: 88px; height: 50px; }
 .thumb[data-size="sm"] { width: 56px; height: 32px; border-radius: 5px; }
 .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.row:has(.overlayCheck):not(:has(.thumb)) .overlayCheck { position: static; }
 .thumb > svg { width: 15px; height: 15px; }
 @container (max-width: 370px) {
   .wrap[data-fixed-rows] .thumb[data-size="md"] { width: 48px; height: 28px; }
@@ -55,6 +54,12 @@
   .actionRow > :nth-child(2) { display: none; }
 }
 .row[data-top] { align-items: flex-start; }
-.overlayCheck { position: absolute; left: 15px; top: 10px; display: flex; border-radius: 5px; padding: 2px; background: var(--s2); z-index: 2; opacity: 0; }
+/* 跟随本行缩略图，兼容窄窗、顶对齐的命中行和小尺寸原素材。无图的只读行仍占原来的位置。 */
+.row:has(.overlayCheck) { gap: 8px; anchor-scope: --row-thumb; }
+.row:has(.overlayCheck) .thumb { anchor-name: --row-thumb; }
+.overlayCheck { display: flex; opacity: 0; transition: opacity var(--t-fast); }
+.row:has(.thumb) .overlayCheck {
+  position: absolute; position-anchor: --row-thumb; left: anchor(left); top: anchor(top); z-index: 2;
+}
+.row:not(:has(.thumb)) .overlayCheck { padding: 2px; background: var(--s2); border-radius: 5px; }
 .row:is(:hover, :focus-within, [data-checked]) .overlayCheck { opacity: 1; }
-.row:has(.overlayCheck) { gap: 8px; }

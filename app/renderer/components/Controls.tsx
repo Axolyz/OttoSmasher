@@ -24,6 +24,7 @@ import s from "./Controls.module.css";
  */
 export function Checkbox(props: {
   isSelected: boolean;
+  thumbnail?: boolean;
   isIndeterminate?: boolean;
   onChange: (v: boolean) => void;
   label: string;
@@ -40,6 +41,7 @@ export function Checkbox(props: {
       isDisabled={props.isDisabled}
       aria-label={props.children ? undefined : props.label}
       className={s.checkbox}
+      data-thumbnail={props.thumbnail || undefined}
       data-testid={props.testId}
     >
       {({ isIndeterminate, isSelected }) => (

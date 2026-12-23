@@ -307,7 +307,8 @@ export function CollectionList<T extends CollectionRow>(props: {
                 {...(props.rowData?.(item) ?? {})}
               >
                 <span className={props.overlayCheck ? s.overlayCheck : undefined}>
-                  <Checkbox isSelected={st.checked} isDisabled={item.dead || item.checkable === false} onChange={() => toggle(item.id)} label={props.checkLabel(item)} />
+                  <Checkbox thumbnail={props.overlayCheck && item.checkable !== false}
+                    isSelected={st.checked} isDisabled={item.dead || item.checkable === false} onChange={() => toggle(item.id)} label={props.checkLabel(item)} />
                 </span>
                 {props.renderItem(item, st)}
               </GridListItem>

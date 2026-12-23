@@ -2,8 +2,24 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { launch } from "./helpers";
+
+async function checkThumbnail(row: Locator, thumbId: string) {
+  const thumb = row.getByTestId(thumbId);
+  await row.hover();
+  const check = row.locator("label[data-thumbnail]");
+  const before = (await thumb.boundingBox())!;
+  expect(await check.boundingBox()).toEqual({ x: before.x, y: before.y, width: 24, height: 24 });
+  // 可见方框外的留白也可点，移出后仍显示勾选。
+  await check.click({ position: { x: 21, y: 21 } });
+  await expect(row).toHaveAttribute("data-checked", /.*/);
+  await row.page().mouse.move(0, 0);
+  await expect(check.locator("..")).toHaveCSS("opacity", "1");
+  expect(await thumb.boundingBox()).toEqual(before);
+  await check.click();
+  await expect(row).not.toHaveAttribute("data-checked");
+}
 
 // 采样库导入与短音频原素材（规格 06 §6.6、ARCHITECTURE §4.10、UI_PLAN §4/§8）
 test("导入文件夹：预览（同名画面、读不了的）→ 导入 → 采样库与短音频查看器", async () => {
@@ -43,12 +59,14 @@ test("导入文件夹：预览（同名画面、读不了的）→ 导入 → �
   await expect(page.getByTestId("stage-title")).toBeVisible();
   // 绑定了图片的那个有缩略图
   await expect(page.getByTestId("sample-thumb").locator("img")).toHaveCount(2, { timeout: 15000 }); // 绑定图片的那个 + 视频
+  await checkThumbnail(page.getByTestId("sample-row").filter({ hasText: "hit_01" }), "sample-thumb");
 
   // 原素材页：作品组「游戏 A」，行显示时长秒、子文件夹、同名画面；查看器只有一种，只按内容调整（所有者 2026-10-07）
   await page.keyboard.press("ControlOrMeta+2");
   await page.getByTestId("source-group").filter({ hasText: "游戏 A" }).click();
   const coin = page.getByTestId("source-row").filter({ hasText: "coin" });
   await expect(coin).toContainText("se/ui");
+  await checkThumbnail(coin, "source-thumb");
   await expect(page.getByTestId("source-row").filter({ hasText: "hit_01" })).toContainText("同名画面");
   await page.getByTestId("source-row").filter({ hasText: "hit_01" }).click();
   // 没有视频、没有字幕：上面一行缩矮，画面区显示绑定的图片；台本、准备清单照常
