@@ -1,8 +1,9 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
 import { Beta } from "../components/Beta";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Crosshair, Plus, SquareStack, Star } from "lucide-react";
+import { SearchCheck, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Crosshair, Plus, SquareStack, Star } from "lucide-react";
+import { MaterialLookup } from "./MaterialLookup";
 import { useThumb } from "../api/thumbs";
 import { RhythmGlyph, Sparkline } from "../components/Glyphs";
 import type { ResultHit, SampleGlyph, SampleRow } from "../api/types";
@@ -28,6 +29,7 @@ import { PAGE_SIZES, SORTS, FIT_ROW_HEIGHT, HIT_CHIPS_HEIGHT, isSingle, Item, HU
 import type { LibraryView } from "./LibraryPage";
 
 export function LibraryList({ collection, actions, hits }: LibraryView) {
+  const [lookup, setLookup] = useState(false);
   const {
     candidates, setCandidates, toast, purpose, bpm, composer, setComposer, metricsDraft, setMetricsDraft, pad, setPad, find, setFind,
     currentTag, projectOnly, setProjectOnly, sort, setSort, direction, setDirection, pageSize, setPageSize, filters, facets, plusRef,
@@ -81,6 +83,13 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             ]}
           />
         </div>
+        <Button size="sm" variant="flat" icon={<SearchCheck />} onPress={() => setLookup(true)} title={t("lookup.title")} aria-label={t("lookup.title")} data-testid="lookup-open" />
+        {lookup && <MaterialLookup onClose={() => setLookup(false)} show={ids => {
+          setCandidates(ids);
+          setResultTab(BROWSE);
+          setFocus(ids[0]!);
+          collection.setFocusHit(null);
+        }} />}
         <Button size="sm" variant="flat" icon={<Plus />} onPress={() => void pickImport()} title={t("import.button")} data-testid="library-import">
           <span className={s.toolbarLabel}>{t("import.button")}</span>
         </Button>

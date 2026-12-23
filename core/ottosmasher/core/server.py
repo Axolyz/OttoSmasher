@@ -36,7 +36,7 @@ from .agent_link import CONFIRM_SECONDS, AgentLink, Confirmations, Peer
 from . import text_layer as text_layer_mod
 from . import assets as assets_mod
 from . import playback as playback_mod
-from . import provenance
+from . import materials, provenance
 from . import sample_filter, saved_filters, text_search, translations
 from . import voicebank_edits
 from . import visuals as visuals_mod
@@ -328,6 +328,9 @@ class Core:
         r("reaper.template", "write", T.ReaperParams, T.ReaperTemplate, "Write the same items as an .RTrackTemplate file; dropping it into REAPER gives items with stretch markers.",
           lambda p: self.handoff.reaper_template(list(p["ids"]), dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")),
                                                  p.get("kind"), hits=p.get("hits"), drag_out=p.get("dragOut", False)))
+        r("materials.lookup", "read", T.MaterialQuery, T.MaterialReport,
+          "Trace WAVs, directories, REAPER and HiFiShifter projects or text to current samples and source intervals.",
+          lambda p: materials.Lookup(self.conn, self.ws).run(p))
         r("exports.delivered", "ui", T.PathsParams, None, "Mark samples handed to the OS by the desktop.", self._delivered)
         r("storage.clearOrigins", "ui", T.NoParams, None, "Clear only the lookup index after confirmation in storage settings.",
           self._clear_origins)

@@ -4,6 +4,7 @@ import { needsChoice, pickProperties } from "./file-pick";
 describe("文件对话框", () => {
   it("导入和模型都先问选文件还是文件夹，其他入口不用问", () => {
     expect(needsChoice("import")).toBe(true);
+    expect(needsChoice("lookup")).toBe(true);
     expect(needsChoice("models")).toBe(true);
     expect(needsChoice("media")).toBe(false);
     expect(needsChoice("folder")).toBe(false);

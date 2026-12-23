@@ -20,3 +20,5 @@
 `storage.cleanDragOut` 单独删除已登记的拖出 WAV。先在各 DAW 工程收集媒体并保存工程，再查看 `storage.report` 中的数量和占用。应用无法检查外部工程引用。默认移到系统废纸篓。
 
 使用 `storage.outputFolder {"area":"exports"}` 或 area 为 reaper 可按需创建并返回目录。遇到同名文件时请先检查，应用不会删除它。
+
+`materials.lookup` 接收 paths 数组或 text。读 WAV、文件夹、RPP 和 HSHP，按路径去重，包含所有 take。rows 含 input、evidence、candidates，每项返回当前 sampleId 或原片 sourceId 和原片秒 start、end。检查 errors、online、歧义和 conflict。仅 digest 表示新索引内容一致，同名和旧记录须核对。用 `desktop.action` 展示候选。

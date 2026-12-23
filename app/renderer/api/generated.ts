@@ -1070,6 +1070,31 @@ export interface MatchItem {
   sourceId: string;
 }
 
+export interface MaterialMatch {
+  candidates: MaterialOrigin[];
+  evidence: "broad" | "conflict" | "digest" | "filename" | "interval" | "key" | "legacy" | "manifest" | "partial" | "unknown";
+  input: string;
+}
+
+export interface MaterialOrigin {
+  end: number;
+  name: string;
+  online: boolean;
+  sampleId: string | null;
+  sourceId: string;
+  start: number;
+}
+
+export interface MaterialQuery {
+  paths?: string[];
+  text?: string;
+}
+
+export interface MaterialReport {
+  errors: string[];
+  rows: MaterialMatch[];
+}
+
 export interface MetricCond {
   max?: number | null;
   metric: string;
@@ -4257,6 +4282,8 @@ export interface Commands {
   "jobs.submit": { params: JobSubmitParams; result: JobSummary; effect: "job" };
   /** Compact recent jobs with per-channel queuedAhead counts; full results are available through jobs.get. */
   "jobs.summaries": { params: JobsBriefParams; result: JobBrief[]; effect: "read" };
+  /** Trace WAVs, directories, REAPER and HiFiShifter projects or text to current samples and source intervals. */
+  "materials.lookup": { params: MaterialQuery; result: MaterialReport; effect: "read" };
   /** FCPE pitch/confidence/energy frames of an asset range (unmeasured frames are NaN). */
   "measure.f0": { params: AssetRangeParams; result: F0Frames; effect: "read" };
   /** Queue a job that measures missing F0 and computes the single-sound metrics for a scope. */

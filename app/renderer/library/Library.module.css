@@ -191,3 +191,11 @@
   .purposeWide { display: none; }
   .purposeNarrow { display: flex; }
 }
+
+.lookup {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}

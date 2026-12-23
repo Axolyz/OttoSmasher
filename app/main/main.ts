@@ -203,7 +203,9 @@ ipcMain.handle("files:pick", async (e, kind: PickKind) => {
   const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
   // picture：画面绑定（视频 / 动图 / 图片，规格 12 §12.4）；reimport：回导的成品（任何音频，规格 06 §6.7）
   const filters =
-    kind === "subtitle"
+    kind === "lookup"
+      ? [{ name: "WAV / REAPER / HiFiShifter", extensions: ["wav", "rpp", "hshp"] }, { name: "*", extensions: ["*"] }]
+    : kind === "subtitle"
       ? [{ name: "Subtitles", extensions: ["srt", "ass"] }]
       : kind === "models"
         ? [{ name: "ONNX", extensions: ["onnx"] }, { name: "*", extensions: ["*"] }]

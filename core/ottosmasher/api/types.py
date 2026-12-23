@@ -4263,3 +4263,28 @@ class DesktopReply(TypedDict):
     token: str
     context: NotRequired[DesktopContext]
     reason: NotRequired[str]
+
+
+class MaterialQuery(TypedDict):
+    paths: NotRequired[list[str]]
+    text: NotRequired[str]
+
+
+class MaterialOrigin(TypedDict):
+    sampleId: str | None
+    name: str
+    sourceId: str
+    start: float
+    end: float
+    online: bool
+
+
+class MaterialMatch(TypedDict):
+    input: str
+    evidence: Literal["digest", "legacy", "filename", "key", "manifest", "interval", "partial", "unknown", "conflict", "broad"]
+    candidates: list[MaterialOrigin]
+
+
+class MaterialReport(TypedDict):
+    rows: list[MaterialMatch]
+    errors: list[str]

@@ -188,3 +188,28 @@ test("otto 找到正在运行的应用：登记、不用指定工作区、otto o
   await app.close();
   expect(files()).toEqual([]);
 });
+
+test("反查面板与命令行定位相同 WAV，恢复原浏览", async () => {
+  const { app, page, workspace } = await launch();
+  try {
+    const wav = join(workspace, "tone.wav");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=f=440:duration=2", wav]);
+    const env = { ...process.env, OTTO_WORKSPACE: workspace };
+    const call = async (method: string, params: object) => JSON.parse((await run(PY, ["-m", "ottosmasher.cli", "call", method, JSON.stringify(params)], { env })).stdout);
+    const [{ sourceId }] = await call("sources.add", { paths: [wav] });
+    const [track] = await call("assets.listForSource", { sourceId });
+    const { id } = await call("samples.create", { assetId: track.id, start: 0.2, end: 1.4, name: "my tone" });
+    const [path] = await call("exports.samples", { ids: [id] });
+    const { rows } = await call("materials.lookup", { paths: [path] });
+    expect(rows[0].evidence).toBe("digest");
+    expect(rows[0].candidates[0].sampleId).toBe(id);
+    await page.getByTestId("lookup-open").click();
+    await page.getByTestId("lookup-text").fill(path.split(/[\\/]/).pop());
+    await page.getByTestId("lookup-run").click();
+    await expect(page.getByTestId("lookup-rows")).toContainText("同名候选");
+    await page.getByTestId("lookup-show").click();
+    await expect(page.getByTestId("close-candidates")).toBeVisible();
+    expect((await call("desktop.context", {})).scope.orderedIds).toEqual([id]);
+    await page.getByTestId("close-candidates").click();
+  } finally { await app.close(); }
+});

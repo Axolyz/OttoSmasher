@@ -20,3 +20,5 @@ Use dragOut true only for drag-out with `audio.export`, `exports.samples`, `voic
 `storage.cleanDragOut` deletes registered drag-out WAVs independently of regular cleanup. Collect referenced media into all DAW projects and save them first. Check `storage.report` for the file count and size. The app cannot check external project references. Files go to system Trash by default.
 
 Use `storage.outputFolder {"area":"exports"}` or area reaper to create the directory on demand and return its path. Conflicting files are preserved.
+
+`materials.lookup` accepts paths or text. It reads WAVs, folders, RPP and HSHP, including all takes, deduplicated by path. Inspect errors and each row’s input, evidence and candidates. Check online, ambiguity and conflict before presenting sampleId or sourceId with start/end in source seconds via `desktop.action`. Only digest confirms content against the new index. Verify name and legacy matches.

@@ -703,6 +703,18 @@
    }
   },
   {
+   "name": "materials.lookup",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Trace WAVs, directories, REAPER and HiFiShifter projects or text to current samples and source intervals.",
+   "params": {
+    "$ref": "#/$defs/MaterialQuery"
+   },
+   "result": {
+    "$ref": "#/$defs/MaterialReport"
+   }
+  },
+  {
    "name": "measure.f0",
    "effect": "read",
    "layer": "library",
@@ -9835,6 +9847,117 @@
     "kind",
     "picture",
     "sourceId"
+   ]
+  },
+  "MaterialMatch": {
+   "title": "MaterialMatch",
+   "type": "object",
+   "properties": {
+    "candidates": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/MaterialOrigin"
+     }
+    },
+    "evidence": {
+     "enum": [
+      "broad",
+      "conflict",
+      "digest",
+      "filename",
+      "interval",
+      "key",
+      "legacy",
+      "manifest",
+      "partial",
+      "unknown"
+     ]
+    },
+    "input": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "candidates",
+    "evidence",
+    "input"
+   ]
+  },
+  "MaterialOrigin": {
+   "title": "MaterialOrigin",
+   "type": "object",
+   "properties": {
+    "end": {
+     "type": "number"
+    },
+    "name": {
+     "type": "string"
+    },
+    "online": {
+     "type": "boolean"
+    },
+    "sampleId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sourceId": {
+     "type": "string"
+    },
+    "start": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "end",
+    "name",
+    "online",
+    "sampleId",
+    "sourceId",
+    "start"
+   ]
+  },
+  "MaterialQuery": {
+   "title": "MaterialQuery",
+   "type": "object",
+   "properties": {
+    "paths": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": []
+  },
+  "MaterialReport": {
+   "title": "MaterialReport",
+   "type": "object",
+   "properties": {
+    "errors": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/MaterialMatch"
+     }
+    }
+   },
+   "required": [
+    "errors",
+    "rows"
    ]
   },
   "MetricCond": {
