@@ -9,6 +9,7 @@ import { useApp } from "../../state/store";
 
 export const BROWSE = "browse";
 
+import type { ScopeOrigin } from "./resultScope";
 import type { LookupSnapshot } from "../lookupSegments";
 interface TemporaryTab extends Partial<LookupSnapshot> {
   id: string;
@@ -32,14 +33,19 @@ export interface Running {
   searchId: string;
   kind: ResultHeader["kind"];
   position: string;
+  origin?: ScopeOrigin;
 }
 
-export function useResults(ready: boolean, navigationKey: string, onFinished: (r: ResultHeader, activated: boolean) => void) {
+export function useResults(ready: boolean, navigationKey: string, sourceName: string | undefined, onFinished: (r: ResultHeader, activated: boolean) => void) {
   const toast = useApp((st) => st.toast);
   const [tabs, setTabs] = useState<ResultHeader[]>([]);
   const [temporary, setTemporary] = useState<TemporaryTab[] | null>(null);
   const [active, setActiveRaw] = useState<string>(BROWSE);
   const activeTemporary = temporary?.find(tab => tab.id === active);
+  const activeResult = tabs.find(tab => tab.id === active);
+  const origin: ScopeOrigin | undefined = activeTemporary ? { kind: activeTemporary.kind, number: activeTemporary.number }
+    : activeResult ? (activeResult.uiState as { scopeOrigin?: ScopeOrigin } | null)?.scopeOrigin
+    : sourceName ? { kind: "source", name: sourceName } : undefined;
   const [running, setRunning] = useState<Running | null>(null);
   const restored = useRef(false);
   const savedTabs = useRef<TemporaryTab[] | null>(null);
@@ -101,6 +107,12 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     setRunning(null);
     if (resultId) {
       void call("results.page", { id: resultId, offset: 0, limit: 1 }).then(({ result }) => {
+        // Save only a display label. The search itself always reads the Core snapshot.
+        if (current.origin) {
+          const uiState = { ...(result.uiState as object), scopeOrigin: current.origin };
+          result = { ...result, uiState };
+          void call("results.setUi", { id: resultId, uiState }).catch(showFailure);
+        }
         setTabs((ts) => [...ts.filter((x) => x.id !== resultId), result]);
         const activate = current.position === currentPosition.current;
         if (activate) setActive(resultId);
@@ -137,14 +149,14 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
       const position = currentPosition.current;
       try {
         const r = await run();
-        setRunning({ searchId: r.searchId, kind, position });
+        setRunning({ searchId: r.searchId, kind, position, origin });
         return true;
       } catch (e) {
         showFailure(e);
         return false;
       }
     },
-    [toast],
+    [origin],
   );
 
   const pronounce = useCallback((params: PronunciationParams) =>
@@ -174,6 +186,6 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
   );
 
   const allTabs = [...tabs, ...(temporary ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  return { tabs: allTabs, setTabs, active, setActive, running, start, pronounce, cancel, close,
+  return { tabs: allTabs, activeResult, origin, setTabs, active, setActive, running, start, pronounce, cancel, close,
     restored: temporary !== null, activeTemporary, openTemporary, moveTemporary };
 }

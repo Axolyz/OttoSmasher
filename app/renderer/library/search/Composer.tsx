@@ -1,10 +1,10 @@
 import { featureLabel, Beta } from "../../components/Beta";
 // 检索浮层（UI_PLAN §2.1：横跨采样库、从顶部展开，查找后自动收起变成结果标签；Esc 收起）。
 // 覆盖预检：语音“n/m 已就绪”、音高“已索引 a/b”；为 0 时禁用查找并给「准备当前范围索引」；准备完成只刷新覆盖数，不重新搜索（10 §10.2.5）。
-import { normScope, scopeSummary } from "../FindBar";
+import { describeScope, type ScopeOrigin } from "./resultScope";
 import { useEffect, useRef, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../../api/core";
-import type { SampleFilter, SearchCoverage } from "../../api/types";
+import type { PitchSourceScope, SearchCoverage } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Segmented } from "../../components/Controls";
 import { t } from "../../i18n";
@@ -33,8 +33,8 @@ export function Composer(props: {
   setPitch: (d: PitchDraft) => void;
   metrics: MetricsDraft;
   setMetrics: (d: MetricsDraft) => void;
-  scope: SampleFilter;
-  sourceName?: string;
+  scope: PitchSourceScope;
+  origin?: ScopeOrigin;
   bpm: number | null;
   running: boolean;
   onFind: () => void;
@@ -49,20 +49,11 @@ export function Composer(props: {
   const [cov, setCov] = useState<SearchCoverage | null>(null);
   const tracks = mode === "pitch" && props.pitch.mode !== "samples";
   const { scope } = props;
+  const rolesOnly = !tracks && !!scope.roles?.length;
   const incompatibleProject = tracks && !!scope.projectTag;
   const incompatibleSelection = tracks && (scope.orderedIds != null || scope.createdBySession != null);
-  const incompatible = tracks && (incompatibleProject || incompatibleSelection || !!scope.starred || !!scope.natures?.length);
-  const summary = [
-    t(tracks ? "search.range.tracks" : "search.range.samples"),
-    scope.sourceId && (props.sourceName || scope.sourceId),
-    scope.text && `“${scope.text}”`,
-    !tracks && scope.projectTag,
-    !tracks && scope.natures?.map(n => t(`nature.${n}`)).join(", "),
-    !tracks && scope.starred && t("library.starredOnly"),
-    !tracks && scope.tags && scopeSummary(normScope(scope.tags)),
-    !tracks && scope.expr,
-    tracks && (scope.tags || scope.expr) && t("search.range.noTags"),
-  ].filter(Boolean).join(" · ");
+  const incompatible = rolesOnly || incompatibleProject || incompatibleSelection || (tracks && (!!scope.starred || !!scope.natures?.length || !!scope.languages?.length || !!scope.metrics));
+  const summary = describeScope(scope, tracks, props.origin);
   const revision = useRef(0);
   const covMode = incompatible ? null : mode === "speech" ? "speech" : mode === "pitch" ? (props.pitch.mode === "samples" ? "pitch" : "pitchSources") : null;
   const loadCov = () => {
@@ -85,9 +76,9 @@ export function Composer(props: {
       showFailure(e);
     }
   };
-  const problem = incompatibleProject ? t("project.pitchTracks") : incompatibleSelection ? t("search.range.samplesOnly") : incompatible ? t("search.range.conflict") : mode === "speech" ? speechProblem(props.speech) : mode === "pitch" ? (check && !check.ok ? t("search.pitch.fix") : null) : null;
+  const problem = rolesOnly ? t("search.range.rolesOnly") : incompatibleProject ? t("project.pitchTracks") : incompatibleSelection ? t("search.range.samplesOnly") : incompatible ? t("search.range.conflict") : mode === "speech" ? speechProblem(props.speech) : mode === "pitch" ? (check && !check.ok ? t("search.pitch.fix") : null) : null;
   const noneReady = cov != null && cov.ready === 0;
-  const canFind = mode === "pronunciation" ? props.pronunciation.text.trim().split(/\s+/u).some((x) => x && x !== "-") : (mode === "speech" || mode === "pitch") && !problem && !noneReady && (mode !== "pitch" || check?.ok === true);
+  const canFind = !rolesOnly && (mode === "pronunciation" ? props.pronunciation.text.trim().split(/\s+/u).some((x) => x && x !== "-") : (mode === "speech" || mode === "pitch") && !problem && !noneReady && (mode !== "pitch" || check?.ok === true));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -144,7 +135,7 @@ export function Composer(props: {
       </div>
       <div className={s.scope} title={summary} data-testid="search-scope">{summary}</div>
       {props.running ? <span className={s.muted} data-testid="search-running">{t("search.running")}</span> : null}
-      {mode === "speech" ? (
+      {rolesOnly && mode !== "pitch" ? <span className={s.err}>{problem}</span> : mode === "speech" ? (
         <>
           <div className={s.cv}>
             <SpeechCanvas d={props.speech} set={props.setSpeech} sel={sSel} setSel={setSSel} />
@@ -164,11 +155,11 @@ export function Composer(props: {
           <PitchFooter d={props.pitch} set={props.setPitch} check={check} />
         </>
       ) : null}
-      {mode === "pronunciation" && <div className={s.pron} data-testid="pronunciation">
+      {!rolesOnly && mode === "pronunciation" && <div className={s.pron} data-testid="pronunciation">
         <PronunciationFields draft={props.pronunciation} update={props.setPronunciation} running={props.running} find={props.onFind} />
         {props.running && <Button size="sm" onPress={props.onCancel} data-testid="search-cancel">{t("search.cancel")}</Button>}
       </div>}
-      {mode === "timbre" || mode === "transient" ? (
+      {!rolesOnly && (mode === "timbre" || mode === "transient") ? (
         <MetricsBody d={{ ...props.metrics, mode }} set={(d) => props.setMetrics({ ...d, mode })} scope={props.scope} />
       ) : null}
     </div>

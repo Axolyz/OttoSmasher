@@ -1,3 +1,4 @@
+import { resultScope } from "./search/resultScope";
 import { blockWaveSwitch } from "../state/waveEdit";
 import { usePageChanges, usePageRead } from "../api/pageRead";
 import { takeSample } from "../state/navigation";
@@ -35,7 +36,7 @@ export function useLibraryBrowse() {
   const [focusHit, setFocusHit] = useState<{ id: string; index: number; cut?: number; selection?: number } | null>(null);
   const [pad, setPad] = useState(false);
   // 查找栏 + 范围行（UI_PLAN §2.3）、排序、分页；重启恢复（勾选不恢复）
-  const [find, setFind] = useState<FindState>(EMPTY_FIND);
+  const [find, updateFind] = useState<FindState>(EMPTY_FIND);
   const currentProject = useApp((st) => st.currentProject);
   const currentTag = projectTag(currentProject);
   const [projectOnly, setProjectOnly] = useState(false);
@@ -75,7 +76,7 @@ export function useLibraryBrowse() {
   const [browseRestored, setBrowseRestored] = useState(false);
   const browseStateRead = useRef(false);
 
-  /** 检索范围 = 当前浏览范围（用途 + 查找栏 + 范围行 + 临时原片块）；单音指标是浏览里的即时筛选，另外加在列表查询上 */
+  /** 浏览标签的检索范围（用途 + 查找栏 + 范围行 + 临时原片块）；单音指标是浏览里的即时筛选，另外加在列表查询上 */
   const scope = useMemo<SampleFilter>(
     () => ({
       natures: purpose === "all" ? undefined : [purpose],
@@ -147,7 +148,7 @@ export function useLibraryBrowse() {
             legacyExpr = undefined;
           }
         }
-        setFind((current) => ({ ...EMPTY_FIND, source: current.source, text: f.text ?? "", starred: !!f.starred, tags, legacyExpr, preset: f.preset ?? null }));
+        updateFind((current) => ({ ...EMPTY_FIND, source: current.source, text: f.text ?? "", starred: !!f.starred, tags, legacyExpr, preset: f.preset ?? null }));
         setProjectOnly(f.projectOnly === true);
         if (f.purpose && PURPOSES.includes(f.purpose)) setPurpose(f.purpose);
         if (f.sort && SORTS.includes(f.sort)) {
@@ -234,21 +235,6 @@ export function useLibraryBrowse() {
   }, [libraryVisible, reloadBrowse]);
   useEffect(() => () => void (patchTimer.current && clearTimeout(patchTimer.current)), []);
 
-  // ⌘F：聚焦查找栏的文字（UI_PLAN §7）
-  useEffect(() => {
-    if (page !== "library") return;
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
-        e.preventDefault();
-        // ⌘F 聚焦查找栏的文字；⌘⇧F 聚焦范围行的「＋」（UI_PLAN §7）
-        if (e.shiftKey) plusRef.current?.focus();
-        else document.querySelector<HTMLInputElement>('[data-testid="library-search"]')?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [page]);
-
   // 截取、回导、相关采样等只打开详情，保留列表、标签和浏览位置。
   useEffect(() => {
     if (!openSample || !ready) return;
@@ -269,17 +255,42 @@ export function useLibraryBrowse() {
   // 固定结果（04 §4.2.10）：恢复不重搜；翻页只读；检索完成 → 新标签并激活、收起浮层
   const [resultPositions, setResultPositions] = useState<Record<string, number>>({});
   const navigationKey = JSON.stringify([page, queryKey, sort, direction, pageSize, anchor, focus, resultPositions]);
-  const results = useResults(ready, navigationKey, (r: ResultHeader, activated) => {
+  const results = useResults(ready, navigationKey, find.source?.name, (r: ResultHeader, activated) => {
     if (activated) setComposer(null);
     if (r.stats) toast({ text: t("search.done", { n: r.stats.samples, m: r.stats.hits }) });
   });
   const { setActive: setResultTab } = results;
+  // Explicit browse edits (including palette commands and the detail tag menu) belong on Browse.
+  const setFind: typeof updateFind = useCallback(next => {
+    if (results.active !== BROWSE) setResultTab(BROWSE);
+    updateFind(next);
+  }, [results.active, setResultTab]);
+  // ⌘F：聚焦查找栏的文字（UI_PLAN §7）
+  useEffect(() => {
+    if (page !== "library") return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        // ⌘F 聚焦查找栏的文字；⌘⇧F 聚焦范围行的「＋」（UI_PLAN §7）
+        if (results.active !== BROWSE) setResultTab(BROWSE);
+        setComposer(null);
+        const shift = e.shiftKey;
+        requestAnimationFrame(() => {
+          if (shift) plusRef.current?.focus();
+          else document.querySelector<HTMLInputElement>('[data-testid="library-search"]')?.focus();
+        });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [page, results.active, setResultTab]);
+
   const activeHit = auditionRequest?.target.kind === "hit" ? auditionRequest.target.ref : null;
   const hitPlaying = activeHit?.resultId === results.active ? activeHit : null;
   // 只加临时原片条件。保留用户自己的筛选，并切回浏览以显示新范围。
   useEffect(() => {
     if (!libraryScope || !browseRestored) return;
-    setFind((f) => ({ ...f, source: libraryScope }));
+    updateFind((f) => ({ ...f, source: libraryScope }));
     setResultTab(BROWSE);
     setLibraryScope(null);
   }, [libraryScope, browseRestored, setLibraryScope, setResultTab]);
@@ -333,7 +344,12 @@ export function useLibraryBrowse() {
       if (temporaryOffset > last) results.moveTemporary(last);
       else setLoadedTemporary({ key: temporaryKey!, data: page });
     });
-  const activeQuery = candidates ? { orderedIds: candidates } : query;
+  const activeScope = useMemo(() => {
+    if (results.activeResult) return resultScope(results.activeResult);
+    if (candidates) return { orderedIds: candidates };
+    return scope;
+  }, [results.activeResult, candidates, scope]);
+  const activeQuery = results.active === BROWSE ? query : activeScope;
 
   const resAnchor = resultPositions[results.active] ?? 0;
   const resOffset = Math.floor(resAnchor / resultLimit) * resultLimit;
@@ -410,7 +426,7 @@ export function useLibraryBrowse() {
     setPageSize, filters, facets, plusRef, sampleGrid, limit: inResult ? resultLimit : temporary ? temporaryLimit : limit,
     setAnchor, offset: temporary ? temporaryOffset : offset, data: samplePage, setData, glyphs, focus,
     setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, setFocusRow, focusRow,
-    split, setSplit, scope: candidates ? activeQuery : scope, metrics: candidates ? null : metrics, query: activeQuery, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
+    split, setSplit, scope: activeScope, metrics: results.active === BROWSE ? metrics : null, query: activeQuery, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
     reloadFocus, playRange, setResultPositions, results, setResultTab, hitPlaying, inResult, resPage,
     fit, resOffset, reloadActiveResult, items, rows,
   };

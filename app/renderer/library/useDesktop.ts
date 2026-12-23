@@ -10,7 +10,6 @@ import { EMPTY_FIND } from "./FindBar";
 import type { LibraryView } from "./LibraryPage";
 import { newMetricsDraft } from "./search/MetricsComposer";
 import { lookupGroups, cutRange } from "./lookupSegments";
-import { BROWSE } from "./search/useResults";
 
 function snapshot({ collection: c, hits }: LibraryView): DesktopContext {
   const { page, stageRhythm, bpm, currentProject } = useApp.getState();
@@ -76,7 +75,6 @@ async function perform(view: LibraryView, p: DesktopAction, live: () => boolean)
     c.setProjectOnly(false);
     c.setMetricsDraft(newMetricsDraft("transient"));
     c.setFind({ ...EMPTY_FIND, text: p.text ?? "", tags });
-    c.setResultTab(BROWSE);
     return;
   }
   if (p.action === "seek") {

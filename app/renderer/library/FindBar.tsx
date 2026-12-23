@@ -74,7 +74,9 @@ export function FindBar(props: { find: FindState; setFind: (f: (x: FindState) =>
   const { find, setFind } = props;
   const [text, setText] = useState(find.text);
   useEffect(() => setText(find.text), [find.text]);
-  useDebounced(text, 250, (v) => setFind((f) => ({ ...f, text: v })));
+  // Switching tabs unmounts the field. Commit before the debounce expires on blur.
+  const commitText = () => setFind(f => f.text === text ? f : { ...f, text });
+  useDebounced(text, 250, commitText);
   return (
     <div className={s.findWrap}>
       <div className={s.find}>
@@ -87,7 +89,7 @@ export function FindBar(props: { find: FindState; setFind: (f: (x: FindState) =>
               </button>
             </span>
           ) : null}
-          <div className={s.findText}>
+          <div className={s.findText} onBlur={commitText}>
             <TextField value={text} onChange={setText} label={t("library.search")} placeholder={t("library.searchPlaceholder")} testId="library-search" />
           </div>
         </div>

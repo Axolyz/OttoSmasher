@@ -23,6 +23,7 @@ import { InputSettingsDialog, ReplaceMediaDialog } from "../sources/SourceDialog
 import { Composer } from "./search/Composer";
 import { Purpose, PURPOSES } from "./libraryModel";
 
+import { BROWSE } from "./search/useResults";
 import { useDesktop } from "./useDesktop";
 import { useLibraryBrowse } from "./useLibraryBrowse";
 import { useLibraryActions } from "./useLibraryActions";
@@ -82,7 +83,7 @@ export function LibraryPage() {
         if (paths.length) setImportPaths(paths);
       }}
     >
-      <TopSlot page="library">
+      {results.active === BROWSE && <TopSlot page="library">
         <div className={s.purposeWide}>
           <Segmented<Purpose>
             variant="lens"
@@ -107,7 +108,7 @@ export function LibraryPage() {
             </Button>
           } />
         </div>
-      </TopSlot>
+      </TopSlot>}
       <VisualDialog target={visualFor} onClose={() => setVisualFor(null)} />
       <InputSettingsDialog sourceId={sourceSettings} onClose={() => setSourceSettings(null)} onSaved={reloadFocus} />
       <ReplaceMediaDialog request={replaceFor} onClose={() => setReplaceFor(null)} />
@@ -175,7 +176,7 @@ export function LibraryPage() {
           metrics={metricsDraft}
           setMetrics={setMetricsDraft}
           scope={scope}
-          sourceName={find.source?.name}
+          origin={results.origin}
           bpm={bpm}
           running={!!results.running}
           onFind={() => void runSearch()}

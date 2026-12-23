@@ -7,7 +7,7 @@ import { type AudioFile } from "../components/AudioButton";
 import { Folder, FolderCheck } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFailure, call } from "../api/core";
-import type { EffectiveTag, FacetCondition, SampleFilter, SampleRow, PronunciationParams, ResultHeader } from "../api/types";
+import type { EffectiveTag, FacetCondition, SearchPitchParams, SpeechQueryInput, SampleRow, PronunciationParams, ResultHeader } from "../api/types";
 import { Button } from "../components/Button";
 import { type MenuItems, type MenuSpec, useContextMenu } from "../components/Menu";
 import { NATURES, NATURE_KEYS } from "../components/NaturePicker";
@@ -30,6 +30,7 @@ import { pitchBlocks, pitchParams } from "./search/PitchComposer";
 import { speechQuery } from "./search/SpeechComposer";
 import { PAGE, trackWords, PURPOSES, KEY_OF, isSingle, Item, AuditionOpts, facetValue } from "./libraryModel";
 
+import { BROWSE } from "./search/useResults";
 import type { useLibraryBrowse } from "./useLibraryBrowse";
 
 export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse>) {
@@ -317,15 +318,13 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
     else if (composer === "pitch")
       await results.start(() => call("search.pitch", { blocks: pitchBlocks(pitchDraft), params: pitchParams(pitchDraft), mode: pitchDraft.mode, scope }), "pitch");
   };
-  /** 「再搜一次」：用这个结果当时的条件再搜（生成新标签；范围用当时的快照） */
+  // Re-run the saved query even if the composer draft or current BPM has changed.
   const again = async () => {
-    const h = resPage?.result;
+    const h = results.activeResult;
     if (!h) return;
-    const q = h.query as Record<string, unknown>;
-    const sc = (h.scope as { scope?: SampleFilter }).scope ?? {};
     if (h.kind === "pronunciation") await results.pronounce(h.query as PronunciationParams);
-    else if (h.kind === "speech") await results.start(() => call("search.speech", { query: q as never, scope: sc, bpm: h.stats.bpm }), "speech");
-    else await results.start(() => call("search.pitch", { blocks: q.blocks as never, params: q.params as never, mode: q.mode as "samples", scope: sc }), "pitch");
+    else if (h.kind === "speech") await results.start(() => call("search.speech", { query: h.query as SpeechQueryInput, scope, bpm: h.stats.bpm }), "speech");
+    else await results.start(() => call("search.pitch", { ...(h.query as SearchPitchParams), scope }), "pitch");
   };
   const resultTitle = (h: ResultHeader) =>
     h.kind === "pronunciation"
@@ -511,11 +510,15 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
         key: `library/search-${k}`, label: t("cmd.search", { kind: searchEntryLabel(k) }), group: g, run: () => setComposer(k),
       })),
       ...PURPOSES.map((x) => ({
-        key: `library/purpose-${x}`, label: t("cmd.purpose", { name: x === "all" ? t("library.all") : t(`nature.${x}`) }), group: g, disabled: purpose === x, run: () => setPurpose(x),
+        key: `library/purpose-${x}`, label: t("cmd.purpose", { name: x === "all" ? t("library.all") : t(`nature.${x}`) }), group: g, disabled: results.active === BROWSE && purpose === x,
+        run: () => {
+          if (results.active !== BROWSE) results.setActive(BROWSE);
+          setPurpose(x);
+        },
       })),
       { key: "library/starred", label: find.starred ? t("cmd.starredOff") : t("library.starredOnly"), group: g, run: () => setFind((f) => ({ ...f, starred: !f.starred })) },
       ...filters.map((f) => ({
-        key: `library/filter-${f.id}`, label: t("cmd.filter", { name: f.name }), group: g, disabled: find.preset === f.id,
+        key: `library/filter-${f.id}`, label: t("cmd.filter", { name: f.name }), group: g, disabled: results.active === BROWSE && find.preset === f.id,
         run: () => setFind((x) => ({ ...x, preset: f.id, tags: normScope(f.conditions), legacyExpr: undefined })),
       })),
       { key: "library/scope-clear", label: t("scope.clear"), group: g, disabled: !scopeSize(find.tags), run: () => setFind((f) => ({ ...f, preset: null, tags: EMPTY_FIND.tags, legacyExpr: undefined })) },

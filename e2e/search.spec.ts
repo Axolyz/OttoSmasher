@@ -78,6 +78,8 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await composer.getByTestId("search-find").click();
   await expect(page.getByTestId("result-tab")).toHaveCount(1, { timeout: 30000 });
   await expect(composer).toHaveCount(0);
+  await expect(page.getByTestId("result-query")).toContainText("节奏检索");
+  await expect(page.getByTestId("purpose-speech")).toHaveCount(0);
   await expect(page.getByTestId("result-status")).toContainText(/固定结果 · \d+ 个采样 · \d+ 处命中/);
   const row = page.getByTestId("sample-row").filter({ hasText: "かかかかかか" });
   await expect(row.getByTestId("hit")).toHaveCount(4);
@@ -162,7 +164,12 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await vd.getByRole("button", { name: "取消" }).click();
 
   // ---- 音高检索（采样模式）：0.15 秒 A3（220 Hz）→ 命中；画布与就地提示
+  // 在浏览里输入后直接切回节奏结果。音高检索仍沿用节奏检索的整个范围。
+  await page.getByTestId("tab-browse").click();
+  await page.getByTestId("library-search").fill("単音");
+  await page.getByTestId("result-tab").last().click();
   await page.getByTestId("hunt-open").click();
+  await expect(composer.getByTestId("search-scope")).toContainText("全部");
   for (const mode of ["pitch", "timbre", "transient"]) {
     await expect(composer.getByTestId(`composer-${mode}`)).toContainText("Beta");
   }
@@ -182,6 +189,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(composer.getByTestId("search-find")).toBeEnabled();
   await composer.getByTestId("search-find").click();
   await expect(page.getByTestId("result-tab")).toHaveCount(3, { timeout: 30000 });
+  await expect(page.getByTestId("result-query")).toContainText("A3");
   await expect(page.getByTestId("result-status")).toContainText(/固定结果 · 2 个采样/);
 
   // 进程预热后，小库检索可能在界面登记任务前完成。每次都应只新增一个结果。
@@ -193,6 +201,9 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
 
   // ---- 单音 · 瞬态：后台准备当前范围指标 → 勾指标填范围 → 浏览列表即时筛选
   await page.getByTestId("tab-browse").click();
+  await expect(page.getByTestId("library-search")).toHaveValue("単音");
+  await page.getByTestId("library-search").clear();
+  await expect(page.getByTestId("sample-row")).toHaveCount(2);
   await page.getByTestId("hunt-open").click();
   await composer.getByTestId("composer-transient").click();
   await expect(composer.getByTestId("metrics-status")).toContainText("已准备 0/2");

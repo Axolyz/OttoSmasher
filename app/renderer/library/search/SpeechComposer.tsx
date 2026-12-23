@@ -76,10 +76,10 @@ export function speechQuery(d: SpeechDraft): SpeechQueryInput {
   };
 }
 
-function blockLabel(c: SpeechBlockCond): string {
+export function blockLabel(c: SpeechBlockCond, empty = "·"): string {
   const parts = [];
   if (c.consonants) parts.push(c.consonants.length ? c.consonants.join("") : "∅");
-  parts.push(c.vowel ?? "·");
+  parts.push(c.vowel ?? (parts.length || c.pitch != null ? "·" : empty));
   if (c.pitch != null) parts.push(` ${NOTE_NAMES[c.pitch]}${c.octave ?? ""}`);
   return parts.join("");
 }

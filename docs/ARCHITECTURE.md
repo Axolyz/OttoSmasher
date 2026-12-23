@@ -144,6 +144,8 @@
 
 2026-12-22。采样库由 LibraryPage 组合列表和详情，useLibraryBrowse 管分页与固定结果，useLibraryActions 管采样操作，useLibraryHits 管命中。原素材页由 SourceViewer 组合 useSourceTimeline 和 useSourcePlayback。两页通过 state/navigation 验证并交接定位数据，只有显式跳转记入历史。api/pageRead 合并隐藏页变更并丢弃过期读取。state/jobs 独立合并任务快照和在途进度。输入法处理在 components/composition，两处波形编辑共用 state/waveEdit。
 
+采样库的检索范围由 useLibraryBrowse 按当前标签页解析（DECISIONS §13）。浏览用筛选条件，临时候选和反查用本组 orderedIds。固定结果由 search/resultScope 从 result_set.scope_snapshot 还原原范围，节奏、音高读 scope，发音读 filters 和可选的 sampleIds 交集。新检索、预检和准备共用这一范围，重搜另读原 query 和节奏 BPM。useResults 在提交时记住来源，用 ui_state.scopeOrigin 保存展示用的原片名或临时组编号。范围不依赖来源标签页和命中列表。
+
 ```
 app/                     Electron + 前端（TypeScript）
   main/                  主进程：窗口、Core 进程管理（core-client.ts）、IPC 转发、拖出、剪贴板（REAPERMedia）、退出流程；paths.ts = 源码运行 / 发布版的位置

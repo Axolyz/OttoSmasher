@@ -974,3 +974,59 @@ test("移除的发音不再占格或接受自定义添加，旧收藏仍能打�
     await app.close();
   }
 });
+
+test("固定结果沿用原范围，浏览筛选、关闭候选和重启不改变范围", async () => {
+  const workspace = reviewWorkspace(true);
+  let launched = await launch({ workspace });
+  try {
+    let { page } = launched;
+    await page.getByTestId("nav-library").click();
+    const search = async (phones: string, count: number) => {
+      await page.getByTestId("hunt-open").click();
+      await page.getByTestId("composer-pronunciation").click();
+      await page.getByTestId("pron-input").fill(phones);
+      await page.getByTestId("pron-find").click();
+      await expect(page.getByTestId("result-tab")).toHaveCount(count);
+      await expect(page.getByTestId("result-query")).toContainText(phones);
+      await expect(page.getByTestId("library-search")).toHaveCount(0);
+    };
+    await page.getByTestId("library-search").fill("fixture");
+    await expect(page.getByTestId("sample-row")).toHaveCount(1);
+    await search("k a", 1);
+    await expect(page.getByTestId("result-scope")).toContainText("fixture");
+    await expect(page.getByTestId("result-status")).toContainText("0 处命中");
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(page.getByTestId("library-search")).toBeFocused();
+    await page.getByTestId("library-search").fill("か");
+    await expect(page.getByTestId("sample-row")).toContainText("か");
+    await page.getByTestId("result-tab").click();
+    await search("a", 2);
+    await expect(page.getByTestId("result-scope")).toContainText("fixture");
+    await expect(page.getByTestId("sample-row")).toContainText("55 ms fixture");
+    const call = cli(launched);
+    const ids = await call("samples.ids", {});
+    await call("desktop.action", { action: "candidates", ids });
+    await search("k a", 3);
+    await expect(page.getByTestId("result-scope")).toContainText("临时候选 1");
+    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await page.getByTestId("agent-tab").getByTestId("tab-close").click();
+    await launched.app.close();
+    launched = await launch({ workspace });
+    page = launched.page;
+    await expect(page.getByTestId("result-scope")).toContainText("临时候选 1");
+    await expect(page.getByTestId("result-scope")).toContainText("指定 2 个采样");
+    await search("a", 4);
+    await expect(page.getByTestId("result-status")).toContainText("2 处命中");
+    expect((await cli(launched)("desktop.context", {})).scope.orderedIds).toEqual(ids);
+    await page.getByTestId("result-tab").nth(2).click();
+    await expect(page.getByTestId("search-again")).toHaveText("按原条件重搜");
+    await page.getByTestId("search-again").click();
+    await expect(page.getByTestId("result-tab")).toHaveCount(5);
+    await expect(page.getByTestId("result-query")).toContainText("k a");
+    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await page.getByTestId("tab-browse").click();
+    await expect(page.getByTestId("library-search")).toHaveValue("か");
+  } finally {
+    await launched.app.close();
+  }
+});

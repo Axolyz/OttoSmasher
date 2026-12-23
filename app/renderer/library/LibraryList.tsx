@@ -1,3 +1,4 @@
+import { describeQuery, describeScope } from "./search/resultScope";
 import { useState, type CSSProperties } from "react";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
@@ -7,7 +8,7 @@ import { VideoDrag } from "./videoFiles";
 import { MaterialLookup } from "./MaterialLookup";
 import { useThumb } from "../api/thumbs";
 import { RhythmGlyph, Sparkline } from "../components/Glyphs";
-import type { ResultHit, SampleGlyph, SampleRow } from "../api/types";
+import type { ResultHit, SampleGlyph, SampleRow, SearchPitchParams } from "../api/types";
 import { BatchBar } from "../components/BatchBar";
 import { Button } from "../components/Button";
 import { CollectionList } from "../components/CollectionList";
@@ -35,7 +36,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
     candidates, openTemporary, toast, purpose, bpm, composer, setComposer, metricsDraft, setMetricsDraft, pad, setPad, find, setFind,
     currentTag, projectOnly, setProjectOnly, sort, setSort, direction, setDirection, pageSize, setPageSize, filters, facets, plusRef,
     sampleGrid, data, glyphs, focus, setFocus, checked, setChecked, playing, playingVer, stageRhythm, metrics,
-    loadFacets, results, setResultTab, hitPlaying, inResult, resPage, fit, items,
+    loadFacets, results, hitPlaying, inResult, resPage, fit, items,
   } = collection;
   const {
     pickImport, setFilterDialog, setDeleteIds, audition, edit, checkAllMatching, total, filtered,
@@ -45,28 +46,12 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
   const {
     hitRef, locate, playHit, prepareHit, planFile, openHitMenu, hitIndex, stageHit,
   } = hits;
+  const fixed = results.activeResult;
+  const rangeText = fixed && describeScope(collection.scope, fixed.kind === "pitch" && (fixed.query as SearchPitchParams).mode === "sources", results.origin);
+  const queryText = fixed && describeQuery(fixed);
+  const huntPurpose = collection.scope.natures?.length === 1 ? collection.scope.natures[0]! : "all";
   return (
     <section className={s.left}>
-      {!candidates && <><FindBar find={find} setFind={setFind} project={currentTag ? {
-        active: projectOnly,
-        toggle: () => {
-          setProjectOnly((only) => !only);
-          setResultTab(BROWSE);
-        },
-      } : undefined} />
-      <ScopeRow
-        find={find}
-        setFind={setFind}
-        filters={filters}
-        facets={facets}
-        loadFacets={loadFacets}
-        onSaveAs={() => setFilterDialog("save")}
-        onUpdate={() => void updatePreset()}
-        onManage={() => setFilterDialog("manage")}
-        onEditExpr={() => setFilterDialog("expr")}
-        plusRef={plusRef}
-      />
-      </>}
       <div className={s.resultHead}>
         <div className={s.resultTabs}>
           <ClosableTabs
@@ -92,16 +77,16 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
           <span className={s.toolbarLabel}>{t("import.button")}</span>
         </Button>
         <span className={ss.hunt}>
-          {purpose !== "music" ? (
+          {huntPurpose !== "music" ? (
           <Button
             size="sm"
             variant={composer ? "primary" : "secondary"}
             icon={<Crosshair />}
-            title={searchEntryLabel(HUNT[purpose]!, "hunt")}
-            onPress={() => setComposer((c) => (c ? null : HUNT[purpose]!))}
+            title={searchEntryLabel(HUNT[huntPurpose]!, "hunt")}
+            onPress={() => setComposer((c) => (c ? null : HUNT[huntPurpose]!))}
             data-testid="hunt-open"
           >
-            <span className={s.toolbarLabel}>{t(`search.hunt.${HUNT[purpose]}`)}<Beta feature={HUNT[purpose]!} /></span>
+            <span className={s.toolbarLabel}>{t(`search.hunt.${HUNT[huntPurpose]}`)}<Beta feature={HUNT[huntPurpose]!} /></span>
           </Button>
           ) : null}
           <Menu
@@ -112,17 +97,39 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
           />
         </span>
       </div>
+      {results.active === BROWSE && <><FindBar find={find} setFind={setFind} project={currentTag ? {
+        active: projectOnly,
+        toggle: () => setProjectOnly((only) => !only),
+      } : undefined} />
+      <ScopeRow
+        find={find}
+        setFind={setFind}
+        filters={filters}
+        facets={facets}
+        loadFacets={loadFacets}
+        onSaveAs={() => setFilterDialog("save")}
+        onUpdate={() => void updatePreset()}
+        onManage={() => setFilterDialog("manage")}
+        onEditExpr={() => setFilterDialog("expr")}
+        plusRef={plusRef}
+      />
+      </>}
+      {fixed && <div className={s.fixedSummary}>
+        <span data-testid="result-scope" title={rangeText}>{rangeText}</span>
+        <span data-testid="result-query" title={queryText}>{queryText}</span>
+        <Button size="sm" variant="flat" onPress={() => void again()} isDisabled={!!results.running}
+          title={t("search.againHint")} aria-label={t("search.again")} data-testid="search-again">
+          {t("search.again")}
+        </Button>
+      </div>}
       <div className={s.status}>
-        {inResult && resPage ? (
+        {inResult ? resPage && (
           <>
             <span data-testid="result-status">
               {t("search.status", { n: resPage.result.stats.samples, m: resPage.result.stats.hits, ms: resPage.result.stats.ms, k: resPage.result.stats.noAnalysis })}
             </span>
             {resPage.result.stats.stale ? <span className={ss.approx}>· {t(resPage.result.kind === "pronunciation" ? "search.statusChanged" : "search.statusStale", { n: resPage.result.stats.stale })}</span> : null}
             {resPage.result.kind === "speech" && resPage.result.stats.bpm != null ? <span>· {t("search.statusBpm", { bpm: resPage.result.stats.bpm })}</span> : null}
-            <Button size="sm" variant="flat" onPress={() => void again()} isDisabled={!!results.running} data-testid="search-again">
-              {t("search.again")}
-            </Button>
           </>
         ) : (
           <>
