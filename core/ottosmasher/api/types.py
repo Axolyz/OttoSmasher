@@ -4246,7 +4246,7 @@ class DesktopRequest(TypedDict):
     expires: int
 
 
-class DesktopContext(TypedDict):
+class DesktopContext(WorkflowContext):
     checkedSources: list[str]
     page: str
     position: dict[str, Any] | None
@@ -4259,7 +4259,9 @@ class DesktopContext(TypedDict):
     visible: list[str]
     audition: dict[str, Any]
     rhythm: dict[str, Any]
-    bpm: float | None
+    offset: int
+    sort: str
+    direction: Literal["asc", "desc"] | None
 
 
 class DesktopReply(TypedDict):

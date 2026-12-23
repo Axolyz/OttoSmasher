@@ -111,6 +111,13 @@ test("范围行：分面、表达式、保存筛选器、排序", async () => {
   await page.getByTestId("menu-sort-created").click();
   await expect(page.getByTestId("sample-row").first()).toContainText("え無");
 
+  await page.getByTestId("sample-row").first().locator("label").first().click();
+  await page.getByTestId("library-sort").click();
+  await page.getByTestId("menu-sort-used").click();
+  await page.getByTestId("library-sort").click();
+  await page.getByTestId("menu-asc").click();
+  await expect(page.getByTestId("sample-row").first()).toHaveAttribute("data-checked", "true");
+
   // ⌘⇧F 聚焦范围行「＋」；重启恢复条件（筛选器、表达式、星标）
   await page.keyboard.press("ControlOrMeta+Shift+f");
   await expect(page.getByTestId("scope-add")).toBeFocused();
@@ -144,6 +151,10 @@ test("范围行：分面、表达式、保存筛选器、排序", async () => {
   ({ app, page } = await launch({ workspace }));
   await page.getByTestId("nav-library").click();
   await expect(page.getByTestId("scope-chips")).toContainText('(好用 OR "pitch:A4") AND (NOT "pitch:A4")');
+  await expect(page.getByTestId("library-sort")).toContainText("最近使用");
+  await page.getByTestId("library-sort").click();
+  await expect(page.getByTestId("menu-asc")).toContainText("✓");
+  await page.keyboard.press("Escape");
   const presetsAfterUpgrade = await page.evaluate(async () => {
     const result = await window.otto.core.request<Array<{ conditions: { expr: string } }>>("filters.list", {});
     if (!result.ok) throw new Error(result.e.code);

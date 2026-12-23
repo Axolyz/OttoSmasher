@@ -12,14 +12,18 @@ import { newMetricsDraft } from "./search/MetricsComposer";
 import { BROWSE } from "./search/useResults";
 
 function snapshot({ collection: c, hits }: LibraryView): DesktopContext {
-  const { page, stageRhythm, bpm } = useApp.getState();
+  const { page, stageRhythm, bpm, currentProject } = useApp.getState();
   const position = current();
   const { current: playing, last, sourceStart } = useAudition.getState();
   return {
+    currentProject: currentProject ?? null, projectTag: c.currentTag ?? null,
+    offset: c.inResult ? c.resOffset : c.offset,
+    sort: c.inResult ? "rank" : c.candidates ? "orderedIds" : c.sort,
+    direction: c.inResult || c.candidates ? null : c.direction,
     page, position: position && !("pageOnly" in position) ? { ...position } : null,
     clock: !position || "pageOnly" in position ? null : page === "sources" ? "source" : "asset",
     focus: c.focus, checked: [...c.checked], checkedSources: checkedSources(), resultId: c.inResult ? c.results.active : null,
-    hit: hits.stageHit ? { ...hits.stageHit, index: hits.hitIndex } : c.focusHit,
+    hit: hits.stageHit ? { ...hits.stageHit, rank: hits.focusedResult?.rank, index: hits.hitIndex } : c.focusHit,
     scope: { ...c.query }, visible: c.items.map(row => row.id), bpm, rhythm: { ...stageRhythm },
     audition: { current: sourceStart == null ? playing : last, last, auditionSeconds: auditionPosition(),
       sourceSeconds: page === "sources" ? window.otto.player.position("source") : null },
@@ -146,7 +150,8 @@ export function useDesktop(view: LibraryView) {
           if (action.action === "sample" && c.focusRow?.id !== action.id) continue;
           if (action.action === "source" && snapshot(latest.current).position?.sourceId !== action.id) continue;
           if (action.action === "result" && c.resPage?.result.id !== action.id) continue;
-          if (action.action === "candidates" && c.items[0]?.id !== action.ids?.[0]) continue;
+          if (action.action === "filter" && (!c.browseLoaded || c.inResult || c.candidates)) continue;
+          if (action.action === "candidates" && (!c.browseLoaded || c.items[0]?.id !== action.ids?.[0])) continue;
           break;
         }
         if (!live()) invalid("superseded");

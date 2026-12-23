@@ -203,6 +203,13 @@ test("反查面板与命令行定位相同 WAV，恢复原浏览", async () => {
     const { rows } = await call("materials.lookup", { paths: [path] });
     expect(rows[0].evidence).toBe("digest");
     expect(rows[0].candidates[0].sampleId).toBe(id);
+    for (let i = 0; i < 22; i++) {
+      await call("samples.create", { assetId: track.id, start: 0.2, end: 1.4, name: "other-" + i });
+    }
+    await page.getByTestId("library-sort").click();
+    await page.getByTestId("menu-size-20").click();
+    await page.getByTestId("library-pager").getByRole("button", { name: "下一页" }).click();
+    await expect.poll(async () => (await call("desktop.context", {})).offset).toBe(20);
     await page.getByTestId("lookup-open").click();
     await page.getByTestId("lookup-text").fill(path.split(/[\\/]/).pop());
     await page.getByTestId("lookup-run").click();
@@ -211,5 +218,9 @@ test("反查面板与命令行定位相同 WAV，恢复原浏览", async () => {
     await expect(page.getByTestId("close-candidates")).toBeVisible();
     expect((await call("desktop.context", {})).scope.orderedIds).toEqual([id]);
     await page.getByTestId("close-candidates").click();
+    await expect.poll(async () => (await call("desktop.context", {})).offset).toBe(20);
+    const filtered = await call("desktop.action", { action: "filter", text: "my tone" });
+    expect(filtered.visible).toEqual([id]);
+    expect(filtered.offset).toBe(0);
   } finally { await app.close(); }
 });

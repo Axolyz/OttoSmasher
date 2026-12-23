@@ -431,13 +431,18 @@ export interface DesktopContext {
   checked: string[];
   checkedSources: string[];
   clock: "asset" | "source" | null;
+  currentProject: string | null;
+  direction: "asc" | "desc" | null;
   focus: string | null;
   hit: Record<string, unknown> | null;
+  offset: number;
   page: string;
   position: Record<string, unknown> | null;
+  projectTag: string | null;
   resultId: string | null;
   rhythm: Record<string, unknown>;
   scope: Record<string, unknown>;
+  sort: string;
   visible: string[];
 }
 

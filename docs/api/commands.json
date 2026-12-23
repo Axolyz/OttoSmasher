@@ -6941,6 +6941,29 @@
       }
      ]
     },
+    "currentProject": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "direction": {
+     "anyOf": [
+      {
+       "enum": [
+        "asc",
+        "desc"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "focus": {
      "anyOf": [
       {
@@ -6961,6 +6984,9 @@
       }
      ]
     },
+    "offset": {
+     "type": "integer"
+    },
     "page": {
      "type": "string"
     },
@@ -6968,6 +6994,16 @@
      "anyOf": [
       {
        "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "projectTag": {
+     "anyOf": [
+      {
+       "type": "string"
       },
       {
        "type": "null"
@@ -6990,6 +7026,9 @@
     "scope": {
      "type": "object"
     },
+    "sort": {
+     "type": "string"
+    },
     "visible": {
      "type": "array",
      "items": {
@@ -7003,13 +7042,18 @@
     "checked",
     "checkedSources",
     "clock",
+    "currentProject",
+    "direction",
     "focus",
     "hit",
+    "offset",
     "page",
     "position",
+    "projectTag",
     "resultId",
     "rhythm",
     "scope",
+    "sort",
     "visible"
    ]
   },
