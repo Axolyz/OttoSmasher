@@ -35,3 +35,5 @@
 将请求范围与落盘文件、应用状态和逐项结果对一遍。精细档每个可疑项都有保留、修正或仍待定的结论。汇报实际核验范围，以及还需留意的地方。
 
 修订后复查重叠和覆盖，刷新受影响的分析。编排变化时一起更新相关时间行，或注明哪些行仍对应旧版本。遇到必要工具或外部条件暂时不可用，保存进度，说明继续工作需要什么。
+
+`desktop.context` 即时读取工作区窗口，`position` 的 `clock` 为 asset（采样资产局部秒）或 source（原片秒）。`audition` 包含当前和最近试听。`desktop.action` 传 action，`sample` / `source` 传 id 和可选 start、end；`play` 传采样 id 和可选 version、plan、mora、longVowel、sound，或原声区间。`stop` 停止，`seek` 传当前时钟的 cursor。`candidates` 传 ids 临时展示，`result` 传 id 打开固定结果，`filter` 用 text 和 tag 替换浏览条件。返回窗口快照。用户接手或窗口忙时先重读，勿盲目重试。

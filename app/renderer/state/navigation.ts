@@ -17,6 +17,12 @@ type Direction = "back" | "forward";
 type History = Record<Direction, Entry[]> & { busy: boolean; sample: SamplePosition | null };
 export const useNavigation = create<History>(() => ({ back: [], forward: [], busy: false, sample: null }));
 
+let sourceChecked: ReadonlySet<string> = new Set();
+export function useSourceChecked(ids: ReadonlySet<string>) {
+  useLayoutEffect(() => { sourceChecked = ids; }, [ids]);
+}
+export function checkedSources() { return [...sourceChecked]; }
+
 const viewers: Partial<Record<Position["page"], Position>> = {};
 export function usePosition(position: Position) {
   useLayoutEffect(() => {
@@ -25,7 +31,7 @@ export function usePosition(position: Position) {
   });
 }
 
-function current(): Entry | undefined {
+export function current(): Entry | undefined {
   const { page } = useApp.getState();
   return page === "library" || page === "sources" ? viewers[page] ?? { page, pageOnly: true } : undefined;
 }
@@ -85,7 +91,7 @@ export function openSample(id: string) {
 export function openSource(jump: SourceJump) {
   return navigate({ page: "sources", ...jump }, false);
 }
-export async function navigate(request: Position | Direction, record = true) {
+export async function navigate(request: Position | Direction, record = true, allowed = () => true) {
   const history = useNavigation.getState();
   if (history.busy || blockWaveSwitch()) return;
   const app = useApp.getState();
@@ -99,14 +105,14 @@ export async function navigate(request: Position | Direction, record = true) {
     while (candidates.length) {
       const to = candidates.pop()!;
       if (!(await valid(to))) continue;
-      if (blockWaveSwitch() || app.page !== useApp.getState().page) return forgetDestination();
+      if (!allowed() || blockWaveSwitch() || app.page !== useApp.getState().page) return forgetDestination();
       const back = direction === "back" ? candidates : append(history.back, from, to);
       const forward = direction === "forward" ? candidates : direction === "back" ? append(history.forward, from, to) : [];
       useNavigation.setState({ ...(record ? { back, forward } : {}), sample: "id" in to ? to : null });
       if ("id" in to) app.setOpenSample(to.id);
       if ("sourceId" in to) app.setSourceJump(to);
       app.setPage(to.page);
-      return;
+      return true;
     }
     if (direction) useNavigation.setState({ [direction]: [] });
     app.toast({ text: t("nav.unavailable"), tone: "error" });

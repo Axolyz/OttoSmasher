@@ -1,4 +1,8 @@
 {
+  "error.desktop-unavailable": "Desktop request did not complete ({reason}).",
+  "library.temporary": "Candidates",
+  "library.candidates": "Temporary candidates · {n}. Add tags to keep them.",
+  "library.restoreBrowse": "Restore browsing",
   "storage.originWarning": "Some old files may become untraceable. Samples, files, manifests and last-used dates will be kept.",
   "storage.clearOrigins": "Clear lookup index",
   "storage.origins": "Material lookup index · {n} entries",

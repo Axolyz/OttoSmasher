@@ -408,6 +408,51 @@ export interface DerivedSample {
   start: number;
 }
 
+export interface DesktopAction {
+  action: "candidates" | "filter" | "play" | "result" | "sample" | "seek" | "source" | "stop";
+  assetId?: string;
+  cursor?: number;
+  end?: number;
+  id?: string;
+  ids?: string[];
+  longVowel?: boolean;
+  mora?: boolean;
+  plan?: "double" | "near_fast" | "near_slow";
+  sound?: "click" | "voice" | "voice+click";
+  start?: number;
+  tag?: string;
+  text?: string;
+  version?: "original" | "stretched";
+}
+
+export interface DesktopContext {
+  audition: Record<string, unknown>;
+  bpm: number | null;
+  checked: string[];
+  checkedSources: string[];
+  clock: "asset" | "source" | null;
+  focus: string | null;
+  hit: Record<string, unknown> | null;
+  page: string;
+  position: Record<string, unknown> | null;
+  resultId: string | null;
+  rhythm: Record<string, unknown>;
+  scope: Record<string, unknown>;
+  visible: string[];
+}
+
+export interface DesktopReply {
+  context?: DesktopContext;
+  reason?: string;
+  token: string;
+}
+
+export interface DesktopRequest {
+  action: DesktopAction | null;
+  expires: number;
+  token: string;
+}
+
 export interface DictionaryCheck {
   entries: number;
   errors: DictionaryLineError[];
@@ -1908,6 +1953,7 @@ export interface SampleFilter {
   languages?: string[] | null;
   metrics?: MetricFilter | null;
   natures?: string[] | null;
+  orderedIds?: string[];
   projectTag?: string;
   sourceId?: string | null;
   starred?: boolean | null;
@@ -2094,6 +2140,7 @@ export interface SamplesListParams {
   metrics?: MetricFilter | null;
   natures?: string[] | null;
   offset?: number;
+  orderedIds?: string[];
   projectTag?: string;
   sort?: "created" | "duration" | "name" | "rating" | "source" | "used";
   sourceId?: string | null;
@@ -4023,6 +4070,7 @@ export interface VoicebankScope {
   languages?: string[] | null;
   metrics?: MetricFilter | null;
   natures?: string[] | null;
+  orderedIds?: string[];
   projectTag?: string;
   sampleIds?: string[];
   sourceId?: string | null;
@@ -4133,6 +4181,12 @@ export interface Commands {
   "audio.render": { params: AudioRenderParams; result: RhythmRendered; effect: "write" };
   /** Core version, workspace and schema version. */
   "core.hello": { params: NoParams; result: Hello; effect: "read" };
+  /** Explicitly navigate, filter, present candidates or control playback in the desktop window. */
+  "desktop.action": { params: DesktopAction; result: DesktopContext; effect: "write" };
+  /** Read live selection, focus, current result and auditions in the desktop window. */
+  "desktop.context": { params: NoParams; result: DesktopContext; effect: "read" };
+  /** Complete a pending desktop request. */
+  "desktop.reply": { params: DesktopReply; result: null; effect: "ui" };
   /** Dev hook: register an existing stem file as a full-track asset (S1.2). */
   "dev.registerStem": { params: RegisterStemParams; result: StemRegistered; effect: "dev" };
   /** Validate user dictionary text line by line (no compiling). */
@@ -4595,6 +4649,10 @@ export interface Events {
   "core.upgrading": Record<string, number>;
   /** Changed ids by entity. segment_source scopes segment_scoped ids. sample_metadata skips timeline reload unless sample_timeline also lists the id. Unknown changes require refresh. */
   "data.changed": Record<string, string[]>;
+  /** Cancel a disconnected desktop request. */
+  "desktop.cancel": IdParams;
+  /** Live desktop context or action request for the workspace window. */
+  "desktop.request": DesktopRequest;
   /** A queued video clip export finished; path is the file. */
   "exports.videoDone": VideoDone;
   /** A job was queued, progressed or finished (status succeeded / failed / cancelled / interrupted). */
@@ -4651,6 +4709,7 @@ export type ErrorCode =
   | "decode-misaligned"
   | "default-track-invalid"
   | "default-track-missing"
+  | "desktop-unavailable"
   | "dev-only"
   | "dictionary-compile-failed"
   | "dictionary-invalid"

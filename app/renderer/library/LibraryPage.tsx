@@ -23,6 +23,7 @@ import { InputSettingsDialog, ReplaceMediaDialog } from "../sources/SourceDialog
 import { Composer } from "./search/Composer";
 import { Purpose, PURPOSES } from "./libraryModel";
 
+import { useDesktop } from "./useDesktop";
 import { useLibraryBrowse } from "./useLibraryBrowse";
 import { useLibraryActions } from "./useLibraryActions";
 import { useLibraryHits } from "./useLibraryHits";
@@ -43,6 +44,7 @@ export function LibraryPage() {
   const actions = useLibraryActions(collection);
   const hits = useLibraryHits(collection, actions);
   const view = { collection, actions, hits };
+  useDesktop(view);
   const {
     purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
     setSpeechDraft, pitchDraft, setPitchDraft, metricsDraft, setMetricsDraft, find, setFind, filters,

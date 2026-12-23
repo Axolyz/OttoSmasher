@@ -89,7 +89,8 @@ export function useLibraryBrowse() {
     [purpose, find.starred, projectFilter, find.text, find.legacyExpr, find.tags, find.source],
   );
   const metrics = useMemo(() => metricFilter(metricsDraft), [metricsDraft]);
-  const query = useMemo(() => ({ ...scope, metrics }), [scope, metrics]);
+  const [candidates, setCandidates] = useState<string[] | null>(null);
+  const query = useMemo<SampleFilter>(() => candidates ? { orderedIds: candidates } : { ...scope, metrics }, [scope, metrics, candidates]);
   const queryKey = JSON.stringify(query);
 
   const browseRequest = useRef(0);
@@ -274,6 +275,7 @@ export function useLibraryBrowse() {
   // 只加临时原片条件。保留用户自己的筛选，并切回浏览以显示新范围。
   useEffect(() => {
     if (!libraryScope || !browseRestored) return;
+    setCandidates(null);
     setFind((f) => ({ ...f, source: libraryScope }));
     setResultTab(BROWSE);
     setLibraryScope(null);
@@ -369,12 +371,12 @@ export function useLibraryBrowse() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [glyphKey, ready, refreshTick]);
   return {
-    ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
+    candidates, setCandidates, browseRestored, ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
     setSpeechDraft, pitchDraft, setPitchDraft, metricsDraft, setMetricsDraft, focusHit, setFocusHit, pad,
     setPad, find, setFind, currentTag, projectOnly, setProjectOnly, projectFilter, sort, setSort, direction, setDirection, pageSize,
     setPageSize, filters, facets, plusRef, sampleGrid, limit: inResult ? resultLimit : limit, setAnchor, offset, data, setData, glyphs, focus,
     setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, setFocusRow, focusRow,
-    split, setSplit, scope, metrics, query, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
+    split, setSplit, scope: candidates ? query : scope, metrics: candidates ? null : metrics, query, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
     reloadFocus, playRange, setResultPositions, results, setResultTab, hitPlaying, inResult, resPage,
     fit, resOffset, reloadActiveResult, items, rows,
   };

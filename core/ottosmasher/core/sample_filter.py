@@ -10,6 +10,7 @@ NOT 的补集只在其他条件筛出的范围里取（都在同一个 WHERE 里
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import unicodedata
 from typing import Any
@@ -74,6 +75,9 @@ def where(conn: sqlite3.Connection, f: dict[str, Any] | None, reader: text_searc
     """WHERE 子句（别名 s = sample、a = sound_asset、src = source）与参数。"""
     f = f or {}
     clauses, args = [], []
+    if "orderedIds" in f:
+        clauses.append("s.id IN (SELECT value FROM json_each(?))")
+        args.append(json.dumps(f["orderedIds"]))
     natures = f.get("natures")
     if natures:
         if any(n not in NATURES for n in natures):

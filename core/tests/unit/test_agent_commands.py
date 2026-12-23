@@ -151,3 +151,26 @@ def test_agent_switches_analysis_stream(core, tmp_path):
     ok(call(core, "tracks.originalAsVocal", agent, sourceIds=[sid]))
     first = {a["stream_ordinal"]: a["id"] for a in ok(call(core, "assets.listForSource", sourceId=sid)) if a["origin"] == "stream"}[0]
     assert defaults(core, sid) == {"vocal": first}
+
+
+def test_ordered_candidates_and_desktop_reply(core):
+    from unittest.mock import Mock
+
+    track = asset(core.conn, make_source(core.conn))
+    a, b, c = [make_sample(core.conn, track, name) for name in "abc"]
+    params = {"orderedIds": [a, c, a, "missing", b]}
+    page = ok(call(core, "samples.list", **params, limit=2))
+    assert page["total"] == 3 and [r["id"] for r in page["rows"]] == [a, c]
+    assert ok(call(core, "samples.ids", orderedIds=[])) == []
+    assert call(core, "desktop.context")["e"]["code"] == "desktop-unavailable"
+    peer = Mock(kind="agent", session="unit", open=True)
+    core.writer = Mock()
+    assert core.dispatch({"m": "desktop.context", "id": 3}, peer=peer) is None
+    token = core.writer.event.call_args.args[1]["token"]
+    assert core.dispatch({"m": "desktop.reply", "p": {"token": token}}, peer=peer)["e"]["code"] == "agent-command-forbidden"
+    ok(call(core, "desktop.reply", token=token, reason="busy"))
+    ok(call(core, "desktop.reply", token=token, reason="late"))
+    peer.send.assert_called_once()
+    assert peer.send.call_args.args[0]["id"] == 3
+    assert not core.desktop_pending
+    core.writer = None

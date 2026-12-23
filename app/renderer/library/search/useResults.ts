@@ -122,5 +122,5 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     [setActive],
   );
 
-  return { tabs, active, setActive, running, start, pronounce, cancel, close };
+  return { tabs, setTabs, active, setActive, running, start, pronounce, cancel, close };
 }

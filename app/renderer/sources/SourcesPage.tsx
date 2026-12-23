@@ -1,6 +1,6 @@
 import { blockWaveSwitch } from "../state/waveEdit";
 import { usePageChanges } from "../api/pageRead";
-import { openSource } from "../state/navigation";
+import { openSource, useSourceChecked } from "../state/navigation";
 // 原片页（UI_PLAN §4）：左边按作品分组的原片列表（可收起），右边查看器（画面、台本、时间线、动作条）。
 // 界面状态（当前原片、展开的作品组、列表是否收起）记在 ui_state 里，重启恢复（规格 03 §3.1）。
 import { Clapperboard, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
@@ -54,6 +54,7 @@ export function SourcesPage() {
   const [listSplit, setListSplit] = useState(LIST_SPLIT.initial);
   const [stageSplit, setStageSplit] = useState(STAGE_SPLIT.initial);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  useSourceChecked(checked);
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
   const [translationSources, setTranslationSources] = useState<SourceRow[]>([]);

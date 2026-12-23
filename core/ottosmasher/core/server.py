@@ -13,6 +13,7 @@ import queue
 import shutil
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -90,6 +91,7 @@ class Core:
         self.link: AgentLink | None = None
         self.confirms = Confirmations(emit=self.emit, post=self.post,
                                       seconds=float(os.environ.get("OTTO_AGENT_CONFIRM_SECONDS", CONFIRM_SECONDS)))
+        self.desktop_pending: dict[str, tuple[Peer, Any, threading.Timer]] = {}
         self.api = CommandSet()
         self._register(self.api)
 
@@ -97,6 +99,9 @@ class Core:
         """全部公开命令（ROADMAP L2）：名称、作用类别、参数与返回类型、一句说明（英文，进命令目录）、处理函数。"""
         r = api.add
         # ---- 应用、设置、界面状态
+        r("desktop.context", "read", T.NoParams, T.DesktopContext, "Read live selection, focus, current result and auditions in the desktop window.", self._desktop_unavailable)
+        r("desktop.action", "write", T.DesktopAction, T.DesktopContext, "Explicitly navigate, filter, present candidates or control playback in the desktop window.", self._desktop_unavailable)
+        r("desktop.reply", "ui", T.DesktopReply, None, "Complete a pending desktop request.", self._desktop_reply)
         r("core.hello", "read", T.NoParams, T.Hello, "Core version, workspace and schema version.", self._hello)
         r("agent.sessions", "read", T.NoParams, list[T.AgentSession], "Command-line (agent / script) connections currently attached to this app.",
           lambda p: self.link.sessions() if self.link is not None else [])
@@ -874,6 +879,9 @@ class Core:
                 kind, session = peer.kind, peer.session
                 if cmd.effect in ("ui", "app", "dev"):
                     raise CoreError("agent-command-forbidden", method=method, effect=cmd.effect)
+                if method in ("desktop.context", "desktop.action"):
+                    self._desktop_request(peer, rid, params if method == "desktop.action" else None)
+                    return None
                 if not confirmed and cmd.dangerous(params) and (
                     params.get("permanent") or method == "storage.cleanBackups"
                     or not settings_mod.values(self.conn)["agent.skip_confirm"]
@@ -904,7 +912,41 @@ class Core:
 
     # ---------- 外部连接（阶段 A）
 
+    @staticmethod
+    def _desktop_unavailable(_):
+        raise CoreError("desktop-unavailable", reason="requires a running desktop connection")
+
+    def _desktop_request(self, peer, rid, action):
+        # Never block the writer queue. The renderer may itself need more Core calls.
+        if not self.writer or not peer.open or len(self.desktop_pending) >= 32:
+            raise CoreError("desktop-unavailable", reason="busy or disconnected")
+        token = new_id()
+        timer = threading.Timer(15, lambda: self.post(lambda: self._desktop_reply({"token": token, "reason": "timeout"})))
+        timer.daemon = True
+        self.desktop_pending[token] = peer, rid, timer
+        timer.start()
+        self.writer.event("desktop.request", {"token": token, "action": action, "expires": int(time.time()*1000) + 15000})
+
+    def _desktop_reply(self, p):
+        pending = self.desktop_pending.pop(p["token"], None)
+        if pending is None:
+            return
+        peer, rid, timer = pending
+        timer.cancel()
+        if peer.open:
+            if "context" in p:
+                peer.send({"t": "res", "id": rid, "ok": True, "r": p["context"]})
+            else:
+                error = CoreError("desktop-unavailable", reason=p.get("reason", "unavailable"))
+                peer.send({"t": "res", "id": rid, "ok": False, "e": error.to_wire()})
+
     def _peers_changed(self) -> None:
+        for token, (peer, _, timer) in list(self.desktop_pending.items()):
+            if not peer.open:
+                timer.cancel()
+                del self.desktop_pending[token]
+                if self.writer:
+                    self.writer.event("desktop.cancel", {"id": token})
         live = {p["id"] for p in self.link.sessions()} if self.link is not None else set()
         for item in list(self.confirms.pending.values()):
             if item["peer"].id not in live:

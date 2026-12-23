@@ -28,6 +28,29 @@ test("命令行：资料已更新、会话标记与撤回、危险命令等确�
     return smp.r.id;
   }, wav);
 
+  const desktop = (action: object) => otto("call", "desktop.action", JSON.stringify(action))
+    .catch(e => { throw new Error(e.stdout || String(e)); });
+  const shown = await desktop({ action: "candidates", ids: [sample, sample] });
+  expect(shown.visible).toEqual([sample]);
+  await expect(page.getByTestId("close-candidates")).toBeVisible();
+  await page.getByTestId("close-candidates").click();
+  await desktop({ action: "sample", id: sample, start: 0.65, end: 1.25 });
+  await expect.poll(async () => (await otto("call", "desktop.context")).position?.range).toEqual({ a: 0.65, b: 1.25 });
+  const live = await otto("call", "desktop.context");
+  expect(live.clock).toBe("asset");
+  expect(live.focus).toBe(sample);
+  await desktop({ action: "seek", cursor: 0.85 });
+  await expect.poll(async () => (await otto("call", "desktop.context")).position?.cursor).toBeCloseTo(0.85);
+  await desktop({ action: "play", id: sample });
+  await expect.poll(async () => (await otto("call", "desktop.context")).audition.last?.request.target.sampleId).toBe(sample);
+  await desktop({ action: "stop" });
+  await desktop({ action: "filter", text: "agent test" });
+  await expect(page.getByTestId("library-search")).toHaveValue("agent test");
+  const detail = await otto("call", "samples.get", JSON.stringify({ id: sample }));
+  const source = await desktop({ action: "source", id: detail.source_id, start: 0.5, end: 1.5 });
+  expect(source.clock).toBe("source");
+  await desktop({ action: "sample", id: sample });
+
   // 命令行打标签：界面提示“资料已更新”（别处的改动，P8）
   const plan = await otto("call", "samples.batchEdit", JSON.stringify({ ids: [sample], fields: { addTags: ["topic:game"] } }));
   const applied = await otto("call", "edits.apply", JSON.stringify({ batch: plan.batch }));

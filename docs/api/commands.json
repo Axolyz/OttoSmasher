@@ -219,6 +219,42 @@
    }
   },
   {
+   "name": "desktop.action",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Explicitly navigate, filter, present candidates or control playback in the desktop window.",
+   "params": {
+    "$ref": "#/$defs/DesktopAction"
+   },
+   "result": {
+    "$ref": "#/$defs/DesktopContext"
+   }
+  },
+  {
+   "name": "desktop.context",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Read live selection, focus, current result and auditions in the desktop window.",
+   "params": {
+    "$ref": "#/$defs/NoParams"
+   },
+   "result": {
+    "$ref": "#/$defs/DesktopContext"
+   }
+  },
+  {
+   "name": "desktop.reply",
+   "effect": "ui",
+   "layer": "library",
+   "summary": "Complete a pending desktop request.",
+   "params": {
+    "$ref": "#/$defs/DesktopReply"
+   },
+   "result": {
+    "type": "null"
+   }
+  },
+  {
    "name": "dev.registerStem",
    "effect": "dev",
    "layer": "library",
@@ -3097,6 +3133,20 @@
    }
   },
   {
+   "name": "desktop.cancel",
+   "summary": "Cancel a disconnected desktop request.",
+   "payload": {
+    "$ref": "#/$defs/IdParams"
+   }
+  },
+  {
+   "name": "desktop.request",
+   "summary": "Live desktop context or action request for the workspace window.",
+   "payload": {
+    "$ref": "#/$defs/DesktopRequest"
+   }
+  },
+  {
    "name": "exports.videoDone",
    "summary": "A queued video clip export finished; path is the file.",
    "payload": {
@@ -3363,6 +3413,13 @@
     "role"
    ],
    "summary": "No default track for this role."
+  },
+  {
+   "code": "desktop-unavailable",
+   "args": [
+    "reason"
+   ],
+   "summary": "The workspace window could not complete the action."
   },
   {
    "code": "dev-only",
@@ -6742,6 +6799,239 @@
     "name",
     "nature",
     "start"
+   ]
+  },
+  "DesktopAction": {
+   "title": "DesktopAction",
+   "type": "object",
+   "properties": {
+    "action": {
+     "enum": [
+      "candidates",
+      "filter",
+      "play",
+      "result",
+      "sample",
+      "seek",
+      "source",
+      "stop"
+     ]
+    },
+    "assetId": {
+     "type": "string"
+    },
+    "cursor": {
+     "type": "number"
+    },
+    "end": {
+     "type": "number"
+    },
+    "id": {
+     "type": "string"
+    },
+    "ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "longVowel": {
+     "type": "boolean"
+    },
+    "mora": {
+     "type": "boolean"
+    },
+    "plan": {
+     "enum": [
+      "double",
+      "near_fast",
+      "near_slow"
+     ]
+    },
+    "sound": {
+     "enum": [
+      "click",
+      "voice",
+      "voice+click"
+     ]
+    },
+    "start": {
+     "type": "number"
+    },
+    "tag": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "version": {
+     "enum": [
+      "original",
+      "stretched"
+     ]
+    }
+   },
+   "required": [
+    "action"
+   ]
+  },
+  "DesktopContext": {
+   "title": "DesktopContext",
+   "type": "object",
+   "properties": {
+    "audition": {
+     "type": "object"
+    },
+    "bpm": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "checked": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "checkedSources": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "clock": {
+     "anyOf": [
+      {
+       "enum": [
+        "asset",
+        "source"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "focus": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "hit": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "page": {
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "resultId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "rhythm": {
+     "type": "object"
+    },
+    "scope": {
+     "type": "object"
+    },
+    "visible": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "audition",
+    "bpm",
+    "checked",
+    "checkedSources",
+    "clock",
+    "focus",
+    "hit",
+    "page",
+    "position",
+    "resultId",
+    "rhythm",
+    "scope",
+    "visible"
+   ]
+  },
+  "DesktopReply": {
+   "title": "DesktopReply",
+   "type": "object",
+   "properties": {
+    "context": {
+     "$ref": "#/$defs/DesktopContext"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "token"
+   ]
+  },
+  "DesktopRequest": {
+   "title": "DesktopRequest",
+   "type": "object",
+   "properties": {
+    "action": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/DesktopAction"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "expires": {
+     "type": "integer"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "action",
+    "expires",
+    "token"
    ]
   },
   "DictionaryCheck": {
@@ -13728,6 +14018,12 @@
       }
      ]
     },
+    "orderedIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
     "projectTag": {
      "type": "string"
     },
@@ -14711,6 +15007,12 @@
     },
     "offset": {
      "type": "integer"
+    },
+    "orderedIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     },
     "projectTag": {
      "type": "string"
@@ -23559,6 +23861,12 @@
        "type": "null"
       }
      ]
+    },
+    "orderedIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     },
     "projectTag": {
      "type": "string"

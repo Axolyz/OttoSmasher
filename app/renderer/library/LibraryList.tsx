@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
 import { Beta } from "../components/Beta";
-import { ChevronDown, ChevronLeft, ChevronRight, Crosshair, Plus, SquareStack, Star } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Crosshair, Plus, SquareStack, Star } from "lucide-react";
 import { useThumb } from "../api/thumbs";
 import { RhythmGlyph, Sparkline } from "../components/Glyphs";
 import type { ResultHit, SampleGlyph, SampleRow } from "../api/types";
@@ -29,7 +29,7 @@ import type { LibraryView } from "./LibraryPage";
 
 export function LibraryList({ collection, actions, hits }: LibraryView) {
   const {
-    toast, purpose, bpm, composer, setComposer, metricsDraft, setMetricsDraft, pad, setPad, find, setFind,
+    candidates, setCandidates, toast, purpose, bpm, composer, setComposer, metricsDraft, setMetricsDraft, pad, setPad, find, setFind,
     currentTag, projectOnly, setProjectOnly, sort, setSort, direction, setDirection, pageSize, setPageSize, filters, facets, plusRef,
     sampleGrid, data, glyphs, focus, setFocus, checked, setChecked, playing, playingVer, stageRhythm, metrics,
     loadFacets, results, setResultTab, hitPlaying, inResult, resPage, fit, items,
@@ -44,7 +44,10 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
   } = hits;
   return (
     <section className={s.left}>
-      <FindBar find={find} setFind={setFind} project={currentTag ? {
+      {candidates ? <div className={s.status}>
+        <span>{t("library.candidates", { n: candidates.length })}</span>
+        <Button size="sm" variant="flat" data-testid="close-candidates" onPress={() => setCandidates(null)}>{t("library.restoreBrowse")}</Button>
+      </div> : <><FindBar find={find} setFind={setFind} project={currentTag ? {
         active: projectOnly,
         toggle: () => {
           setProjectOnly((only) => !only);
@@ -63,6 +66,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
         onEditExpr={() => setFilterDialog("expr")}
         plusRef={plusRef}
       />
+      </>}
       <div className={s.resultHead}>
         <div className={s.resultTabs}>
           <ClosableTabs
@@ -72,7 +76,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             onChange={results.setActive}
             onClose={(id) => void results.close(id)}
             items={[
-              { id: BROWSE, label: t("library.browse"), count: inResult ? undefined : total, testId: "tab-browse" },
+              { id: BROWSE, label: t(candidates ? "library.temporary" : "library.browse"), count: inResult ? undefined : total, testId: "tab-browse" },
               ...results.tabs.map((h) => ({ id: h.id, label: resultTitle(h), closable: true, testId: "result-tab" })),
             ]}
           />
@@ -125,7 +129,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
           <>
             <span data-testid="library-total">{t("library.total", { n: total })}</span>
             <span>·</span>
-            <Menu
+            {!candidates && <Menu
               head={t("library.sortHead")}
               items={[
                 ...SORTS.map((k) => ({ id: `sort-${k}`, label: `${sort === k ? "✓ " : ""}${t(`library.sort.${k}`)}`, run: () => setSort(k) })),
@@ -136,11 +140,11 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
               ]}
               trigger={
                 <Button size="sm" variant="flat" data-testid="library-sort">
-                  {t(`library.sort.${sort}`)} {direction === "desc" ? "↓" : "↑"}
+                  {t(`library.sort.${sort}`)} {direction === "desc" ? <ArrowDown size={12} /> : <ArrowUp size={12} />}
                   <ChevronDown size={12} />
                 </Button>
               }
-            />
+            />}
             {metrics ? (
               <>
                 <span data-testid="metrics-active">· {t("search.metrics.active", { kind: t(`search.kind.${metrics.mode}`), n: metrics.conditions.length })}</span>

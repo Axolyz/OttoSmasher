@@ -1,4 +1,8 @@
 {
+  "error.desktop-unavailable": "桌面操作未完成（{reason}）",
+  "library.temporary": "候选",
+  "library.candidates": "临时候选 · {n} 条，保留请打标签",
+  "library.restoreBrowse": "恢复浏览",
   "storage.originWarning": "清空后，部分旧文件可能无法定位来源。采样、文件、交接清单和最近使用时间均保留。",
   "storage.clearOrigins": "清空反查索引",
   "storage.origins": "素材反查索引 · {n} 条",

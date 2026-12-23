@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -295,6 +296,10 @@ class SampleService:
         order += ", s.rowid" + (" DESC" if sort in ("used", "rating", "created") else "")
         join = " LEFT JOIN sample_usage u ON u.sample_id=s.id" if sort == "used" else ""
         total = self.conn.execute(f"SELECT COUNT(*){self._FROM}{cond}", args).fetchone()[0]
+        if "orderedIds" in f:
+            join = " JOIN (SELECT value, min(key) AS ordinal FROM json_each(?) GROUP BY value) picked ON picked.value=s.id"
+            args.insert(0, json.dumps(f["orderedIds"]))
+            order = "picked.ordinal"
         limit = max(1, min(int(limit), 500))
         rows = self.conn.execute(
             f"SELECT {self._COLUMNS}{self._FROM}{join}{cond} ORDER BY {order} LIMIT ? OFFSET ?", [*args, limit, max(0, int(offset))]

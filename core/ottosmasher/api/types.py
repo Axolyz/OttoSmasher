@@ -1221,6 +1221,7 @@ class TagScope(TypedDict):
 
 
 class SampleFilter(TypedDict):
+    orderedIds: NotRequired[list[str]]
     natures: NotRequired[list[str] | None]
     starred: NotRequired[bool | None]
     projectTag: NotRequired[str]  # exact local sample tag
@@ -4217,3 +4218,48 @@ class VoiceLibraryChanged(TypedDict):
     id: str
     key: NotRequired[str]
     version: NotRequired[int]
+
+
+class DesktopAction(TypedDict):
+    action: Literal["sample", "source", "candidates", "filter", "result", "play", "stop", "seek"]
+    id: NotRequired[str]
+    ids: NotRequired[list[str]]
+    assetId: NotRequired[str]
+    start: NotRequired[float]
+    end: NotRequired[float]
+    cursor: NotRequired[float]
+    text: NotRequired[str]
+    tag: NotRequired[str]
+    version: NotRequired[Literal["original", "stretched"]]
+    plan: NotRequired[RhythmPlan]
+    sound: NotRequired[RhythmSound]
+    mora: NotRequired[bool]
+    longVowel: NotRequired[bool]
+
+
+class DesktopRequest(TypedDict):
+    token: str
+    action: DesktopAction | None
+    expires: int
+
+
+class DesktopContext(TypedDict):
+    checkedSources: list[str]
+    page: str
+    position: dict[str, Any] | None
+    clock: Literal["asset", "source"] | None
+    focus: str | None
+    checked: list[str]
+    resultId: str | None
+    hit: dict[str, Any] | None
+    scope: dict[str, Any]
+    visible: list[str]
+    audition: dict[str, Any]
+    rhythm: dict[str, Any]
+    bpm: float | None
+
+
+class DesktopReply(TypedDict):
+    token: str
+    context: NotRequired[DesktopContext]
+    reason: NotRequired[str]
