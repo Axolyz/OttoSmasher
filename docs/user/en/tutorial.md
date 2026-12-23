@@ -32,6 +32,16 @@ A reference translation is an annotation. You can read it alongside the dialogue
 3. **You only have Chinese subtitles and want to use more features.** Import them directly into the text layer with **Import subtitles…**. Skip **Reference translations…**. See [what works with different kinds of material](../../../README.en.md#can-i-use-it-without-separated-vocals-without-subtitles-or-with-material-that-is-not-in-japanese).
 4. **Both languages are in one file.** Split it into two clean SRT files, one containing only the Japanese lines and one containing only the Chinese lines. Then follow the advice above.
 
+### Finding and syncing Japanese subtitles
+
+To try one episode, download the [YuruYuri sample subtitles](../../../subtitle-sample/YuruYuri_refined_subtitles_51.zip) and use **VCB-Studio’s release of YuruYuri**. The archive contains 39 manually timed Japanese SRT files with speaker labels. Video is separate. Extract the file for your season and episode and match its name to the video as shown in step 1.
+
+**Find subtitles.** Check the video for a Japanese text track you can export as SRT. Otherwise, search [Jimaku](https://jimaku.cc/) by Japanese title (e.g. ゆるゆり). Match the season, episode and release, such as Blu-ray.
+
+**For browsing**, open the video and subtitles in Aegisub. Check a distinctive line near the start, another after the opening theme and one near the end. If all three subtitles appear two seconds early, shift everything two seconds later. If the offset starts after the opening, shift only the lines from there on. For growing drift, find a matching release or use two widely spaced lines to rescale the timing.
+
+**For precise cuts**, complete steps 1–5, then open subtitle inspection in the transcript. Listen to the start and end of flagged lines on the vocal track. Compare each edit with the original, keeping quiet sounds without catching the next line. Select all lines for a [full listening pass](../how-to.md#精校与连续听审) (in Chinese). Edits stay in the library and leave the SRT unchanged.
+
 ## 1. Organize your files
 
 Create a parent folder outside your workspace, with a subfolder for this series. Put the video and the matching Japanese subtitles in the series folder. If you have a Chinese translation, create a `Translations/` subfolder there and put the matching Chinese SRT file inside.
