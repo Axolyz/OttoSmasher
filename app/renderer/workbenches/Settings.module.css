@@ -43,3 +43,5 @@
 .storageActions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .btnRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
 .selectable { user-select: text; word-break: break-all; }
+.review { margin: 10px 0; padding: 12px; background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-lg); min-width: 0; }
+.reviewNames { max-height: 180px; overflow: auto; flex-shrink: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }

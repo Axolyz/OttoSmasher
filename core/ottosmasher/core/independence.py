@@ -73,7 +73,7 @@ class IndependenceService:
                         "picture": bool(b and b["origin"] == "stream"), "independent": bool(r["independent"])})
         return out
 
-    def submit(self, ids: list[str], delete_source: str | None = None) -> dict[str, Any]:
+    def submit(self, ids: list[str], delete_source: str | None = None, permanent: bool = False) -> dict[str, Any]:
         items = []
         for sid in dict.fromkeys(ids):
             r = self.conn.execute('SELECT id, name, asset_id, start, "end", independent, candidate_state FROM sample WHERE id = ?', (sid,)).fetchone()
@@ -120,7 +120,7 @@ class IndependenceService:
             raise CoreError("independ-invalid", reason="nothing")
         self.ws.staging.mkdir(parents=True, exist_ok=True)
         affects = {"sample": [i["sample"] for i in items], "source": sorted({i["source"] for i in items} | ({delete_source} if delete_source else set()))}
-        return self.jobs.submit(JOB_KIND, {"items": items, "deleteSource": delete_source, "cache": str(self.ws.data / "Cache")}, affects)
+        return self.jobs.submit(JOB_KIND, {"items": items, "deleteSource": delete_source, "permanent": permanent, "cache": str(self.ws.data / "Cache")}, affects)
 
     # ------------------------------------------------------------ 登记
 
@@ -170,7 +170,7 @@ class IndependenceService:
         if self.on_change and cs.entities:
             self.on_change(cs)
         if params.get("deleteSource"):
-            self.sources.delete(params["deleteSource"], release=True, skip_jobs=(job["id"],))  # 这个任务自己还算“运行中”
+            self.sources.delete(params["deleteSource"], release=True, permanent=params.get("permanent") is True, skip_jobs=(job["id"],))  # 这个任务自己还算“运行中”
 
 
 def _bits(conn: sqlite3.Connection, asset: dict[str, Any]) -> int | None:

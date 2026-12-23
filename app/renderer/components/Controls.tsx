@@ -1,5 +1,6 @@
 // 小控件（UI_PLAN §5–§6，原型样式按 React Aria 的状态属性实现）：复选框（含半选）、分段选择、条件块、进度条、分段进度、空状态。
 import { Check, ChevronRight, Minus, X } from "lucide-react";
+import { t } from "../i18n";
 import type { ReactNode } from "react";
 import {
   Button as RacButton,
@@ -347,3 +348,12 @@ export function ClosableTabs(props: { items: TabItem[]; value: string; onChange:
   );
 }
 
+
+export function RemovalChoice({ permanent, onChange }: { permanent: boolean; onChange: (v: boolean) => void }) {
+  return <>
+    <Checkbox isSelected={permanent} onChange={onChange} label={t("storage.permanent")} testId="delete-permanent">
+      {t("storage.permanent")}
+    </Checkbox>
+    <Callout tone={permanent ? "bad" : "warn"}>{t(permanent ? "storage.irreversible" : "storage.trash")}</Callout>
+  </>;
+}

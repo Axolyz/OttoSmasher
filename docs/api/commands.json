@@ -92,18 +92,6 @@
    }
   },
   {
-   "name": "app.userInput",
-   "effect": "ui",
-   "layer": "library",
-   "summary": "The UI reports real user input (idle timer for automatic cache cleanup; polling does not count).",
-   "params": {
-    "$ref": "#/$defs/NoParams"
-   },
-   "result": {
-    "type": "null"
-   }
-  },
-  {
    "name": "assets.delete",
    "effect": "write",
    "layer": "library",
@@ -1568,7 +1556,7 @@
    "layer": "library",
    "summary": "Delete a source with its assets, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'.",
    "params": {
-    "$ref": "#/$defs/IdParams"
+    "$ref": "#/$defs/SourceDeleteParams"
    },
    "result": {
     "$ref": "#/$defs/DeletePreview"
@@ -1908,9 +1896,9 @@
    "name": "storage.cleanBackups",
    "effect": "write",
    "layer": "library",
-   "summary": "Reject legacy unscoped backup deletion.",
+   "summary": "Remove selected verified migration backups from storage.review. Keep the latest complete backup.",
    "params": {
-    "$ref": "#/$defs/NoParams"
+    "$ref": "#/$defs/StorageSelectionParams"
    },
    "result": {
     "$ref": "#/$defs/StorageCleaned"
@@ -1921,9 +1909,9 @@
    "name": "storage.cleanDragOut",
    "effect": "write",
    "layer": "library",
-   "summary": "Delete registered drag-out WAVs only. Collect media in all DAW projects first.",
+   "summary": "Remove registered drag-out WAVs only. Collect media in all DAW projects first.",
    "params": {
-    "$ref": "#/$defs/NoParams"
+    "$ref": "#/$defs/RemovalParams"
    },
    "result": {
     "$ref": "#/$defs/DragOutCleaned"
@@ -1934,12 +1922,38 @@
    "name": "storage.cleanJobHistory",
    "effect": "write",
    "layer": "library",
-   "summary": "Delete terminal jobs and their private files older than the jobHistory cutoff in storage.report.",
+   "summary": "Remove selected terminal jobs from storage.review or just their regenerable intermediate files.",
+   "params": {
+    "$ref": "#/$defs/HistorySelectionParams"
+   },
+   "result": {
+    "$ref": "#/$defs/StorageCleaned"
+   },
+   "danger": "always"
+  },
+  {
+   "name": "storage.cleanResiduals",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Remove selected obsolete measurement files from storage.review, checking current references only.",
+   "params": {
+    "$ref": "#/$defs/StorageSelectionParams"
+   },
+   "result": {
+    "$ref": "#/$defs/StorageCleaned"
+   },
+   "danger": "always"
+  },
+  {
+   "name": "storage.compact",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Rebuild and verify a compact database while idle.",
    "params": {
     "$ref": "#/$defs/NoParams"
    },
    "result": {
-    "$ref": "#/$defs/StorageCleaned"
+    "$ref": "#/$defs/StorageReport"
    },
    "danger": "always"
   },
@@ -1965,6 +1979,21 @@
    },
    "result": {
     "$ref": "#/$defs/StorageReport"
+   }
+  },
+  {
+   "name": "storage.review",
+   "effect": "read",
+   "layer": "library",
+   "summary": "Review jobs, verified database backups or residual measurements. Select eligible IDs from this snapshot.",
+   "params": {
+    "$ref": "#/$defs/StorageReviewParams"
+   },
+   "result": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/StorageEntry"
+    }
    }
   },
   {
@@ -4459,6 +4488,18 @@
    "summary": "Cleanup is refused while jobs are queued or running."
   },
   {
+   "code": "storage-dependency",
+   "args": [],
+   "summary": "A retained retry depends on this job."
+  },
+  {
+   "code": "storage-remove",
+   "args": [
+    "path"
+   ],
+   "summary": "Removal failed. No fallback to permanent deletion."
+  },
+  {
    "code": "storage-selection",
    "args": [],
    "summary": "Review and select verified items before deleting."
@@ -5485,6 +5526,9 @@
      "items": {
       "type": "string"
      }
+    },
+    "permanent": {
+     "type": "boolean"
     }
    },
    "required": [
@@ -8343,6 +8387,27 @@
     "text"
    ]
   },
+  "HistorySelectionParams": {
+   "title": "HistorySelectionParams",
+   "type": "object",
+   "properties": {
+    "ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "intermediate": {
+     "type": "boolean"
+    },
+    "permanent": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ids"
+   ]
+  },
   "HitHandoffRefParams": {
    "title": "HitHandoffRefParams",
    "type": "object",
@@ -8882,6 +8947,9 @@
      "items": {
       "type": "string"
      }
+    },
+    "permanent": {
+     "type": "boolean"
     }
    },
    "required": [
@@ -12195,6 +12263,16 @@
     "folder",
     "ids"
    ]
+  },
+  "RemovalParams": {
+   "title": "RemovalParams",
+   "type": "object",
+   "properties": {
+    "permanent": {
+     "type": "boolean"
+    }
+   },
+   "required": []
   },
   "RenderExportParams": {
    "title": "RenderExportParams",
@@ -15587,6 +15665,21 @@
     "speech"
    ]
   },
+  "SourceDeleteParams": {
+   "title": "SourceDeleteParams",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "permanent": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
   "SourceDetail": {
    "title": "SourceDetail",
    "type": "object",
@@ -17948,6 +18041,8 @@
       "independent",
       "jobs",
       "measurements",
+      "models",
+      "other",
       "searchIndex",
       "tracks"
      ]
@@ -17969,6 +18064,9 @@
    "type": "object",
    "properties": {
     "derived": {
+     "type": "boolean"
+    },
+    "permanent": {
      "type": "boolean"
     }
    },
@@ -17994,20 +18092,65 @@
     "rows"
    ]
   },
-  "StorageJobHistory": {
-   "title": "StorageJobHistory",
+  "StorageEntry": {
+   "title": "StorageEntry",
    "type": "object",
    "properties": {
-    "count": {
+    "bytes": {
      "type": "integer"
     },
-    "days": {
+    "date": {
+     "type": "string"
+    },
+    "files": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "intermediate": {
+     "type": "integer"
+    },
+    "intermediateFiles": {
+     "type": "integer"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "retryOf": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "type": "string"
+    },
+    "version": {
      "type": "integer"
     }
    },
    "required": [
-    "count",
-    "days"
+    "bytes",
+    "files",
+    "id",
+    "kind",
+    "name",
+    "path",
+    "reason"
    ]
   },
   "StorageReport": {
@@ -18026,36 +18169,59 @@
       "type": "string"
      }
     },
-    "idleCleanup": {
-     "type": "boolean"
-    },
-    "jobHistory": {
-     "$ref": "#/$defs/StorageJobHistory"
-    },
-    "lastAuto": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ]
+    "reusable": {
+     "type": "integer"
     },
     "sources": {
      "type": "array",
      "items": {
       "$ref": "#/$defs/StorageSource"
      }
+    },
+    "total": {
+     "type": "integer"
     }
    },
    "required": [
     "categories",
     "folders",
-    "idleCleanup",
-    "jobHistory",
-    "lastAuto",
-    "sources"
+    "reusable",
+    "sources",
+    "total"
+   ]
+  },
+  "StorageReviewParams": {
+   "title": "StorageReviewParams",
+   "type": "object",
+   "properties": {
+    "area": {
+     "enum": [
+      "backups",
+      "jobs",
+      "residuals"
+     ]
+    }
+   },
+   "required": [
+    "area"
+   ]
+  },
+  "StorageSelectionParams": {
+   "title": "StorageSelectionParams",
+   "type": "object",
+   "properties": {
+    "ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "permanent": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ids"
    ]
   },
   "StorageSource": {

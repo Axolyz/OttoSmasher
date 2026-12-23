@@ -109,6 +109,7 @@ test("设置 → 存储与缓存：按类别列出、手动清理", async () => 
   await expect(page.getByTestId("storage-panel")).toContainText("可重建缓存");
   await expect(page.getByTestId("storage-panel")).toContainText("测量结果");
   await page.getByTestId("storage-clean").click();
+  await page.getByTestId("storage-clean-confirm").getByTestId("confirm-ok").click();
   await expect(page.getByText(/已清理 \d+ 个文件/)).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/09-storage.png` });
   await app.close();

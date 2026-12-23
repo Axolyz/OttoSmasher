@@ -165,6 +165,7 @@ export interface AssetAlignment {
 
 export interface AssetDeleteParams {
   ids: string[];
+  permanent?: boolean;
 }
 
 export interface AssetDeletePreview {
@@ -785,6 +786,12 @@ export interface HintAddParams {
   text: string;
 }
 
+export interface HistorySelectionParams {
+  ids: string[];
+  intermediate?: boolean;
+  permanent?: boolean;
+}
+
 export interface HitHandoffRefParams {
   index: number;
   rank: number;
@@ -906,6 +913,7 @@ export interface IndependItem {
 export interface IndependParams {
   deleteSource?: string | null;
   ids: string[];
+  permanent?: boolean;
 }
 
 export interface InferTest {
@@ -1611,6 +1619,10 @@ export interface RelocatePlanParams {
   ids: string[];
 }
 
+export interface RemovalParams {
+  permanent?: boolean;
+}
+
 export interface RenderExportParams {
   content: string;
   dragOut?: boolean;
@@ -2307,6 +2319,11 @@ export interface SourceCounts {
   speech: number;
 }
 
+export interface SourceDeleteParams {
+  id: string;
+  permanent?: boolean;
+}
+
 export interface SourceDetail {
   actor_kind: string;
   actor_session: string | null;
@@ -2724,12 +2741,13 @@ export interface StorageCategory {
   bytes: number;
   cleanable: number;
   files: number;
-  key: "backups" | "cache" | "database" | "dragOut" | "exports" | "independent" | "jobs" | "measurements" | "searchIndex" | "tracks";
+  key: "backups" | "cache" | "database" | "dragOut" | "exports" | "independent" | "jobs" | "measurements" | "models" | "other" | "searchIndex" | "tracks";
   recent: number;
 }
 
 export interface StorageCleanParams {
   derived?: boolean;
+  permanent?: boolean;
 }
 
 export interface StorageCleaned {
@@ -2738,18 +2756,37 @@ export interface StorageCleaned {
   rows: number;
 }
 
-export interface StorageJobHistory {
-  count: number;
-  days: number;
+export interface StorageEntry {
+  bytes: number;
+  date?: string;
+  files: number;
+  id: string;
+  intermediate?: number;
+  intermediateFiles?: number;
+  kind: string;
+  name: string;
+  path: string;
+  reason: string;
+  retryOf?: string | null;
+  status?: string;
+  version?: number;
 }
 
 export interface StorageReport {
   categories: StorageCategory[];
   folders: Record<string, string>;
-  idleCleanup: boolean;
-  jobHistory: StorageJobHistory;
-  lastAuto: number | null;
+  reusable: number;
   sources: StorageSource[];
+  total: number;
+}
+
+export interface StorageReviewParams {
+  area: "backups" | "jobs" | "residuals";
+}
+
+export interface StorageSelectionParams {
+  ids: string[];
+  permanent?: boolean;
 }
 
 export interface StorageSource {
@@ -4073,8 +4110,6 @@ export interface Commands {
   "app.prepareQuit": { params: NoParams; result: PrepareQuit; effect: "app" };
   /** Cancel jobs and stop Core. */
   "app.quit": { params: QuitParams; result: Quit; effect: "app" };
-  /** The UI reports real user input (idle timer for automatic cache cleanup; polling does not count). */
-  "app.userInput": { params: NoParams; result: null; effect: "ui" };
   /** Delete generated tracks, library files, measurements including shared phoneme versions measured on these tracks, and range tags (not undoable). Refused for original streams and tracks with samples on them. */
   "assets.delete": { params: AssetDeleteParams; result: AssetsDeleted; effect: "write" };
   /** What deleting a track would do: whether it can be deleted, samples on it, default roles, analyses, size. */
@@ -4306,7 +4341,7 @@ export interface Commands {
   /** Register source files (each succeeds or fails on its own). */
   "sources.add": { params: SourcesAddParams; result: AddResult[]; effect: "write" };
   /** Delete a source with its assets, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'. */
-  "sources.delete": { params: IdParams; result: DeletePreview; effect: "write" };
+  "sources.delete": { params: SourceDeleteParams; result: DeletePreview; effect: "write" };
   /** What deleting a source would remove. */
   "sources.deletePreview": { params: IdParams; result: DeletePreview; effect: "read" };
   /** One source with its streams. */
@@ -4357,16 +4392,22 @@ export interface Commands {
   "speech.switchHead": { params: SpeechSwitchParams; result: SpeechHeadRef; effect: "write" };
   /** Clean rebuildable caches and adopted job intermediates, archive old alignment results, and optionally clear the derived search index. */
   "storage.clean": { params: StorageCleanParams; result: StorageCleaned; effect: "write" };
-  /** Reject legacy unscoped backup deletion. */
-  "storage.cleanBackups": { params: NoParams; result: StorageCleaned; effect: "write" };
-  /** Delete registered drag-out WAVs only. Collect media in all DAW projects first. */
-  "storage.cleanDragOut": { params: NoParams; result: DragOutCleaned; effect: "write" };
-  /** Delete terminal jobs and their private files older than the jobHistory cutoff in storage.report. */
-  "storage.cleanJobHistory": { params: NoParams; result: StorageCleaned; effect: "write" };
+  /** Remove selected verified migration backups from storage.review. Keep the latest complete backup. */
+  "storage.cleanBackups": { params: StorageSelectionParams; result: StorageCleaned; effect: "write" };
+  /** Remove registered drag-out WAVs only. Collect media in all DAW projects first. */
+  "storage.cleanDragOut": { params: RemovalParams; result: DragOutCleaned; effect: "write" };
+  /** Remove selected terminal jobs from storage.review or just their regenerable intermediate files. */
+  "storage.cleanJobHistory": { params: HistorySelectionParams; result: StorageCleaned; effect: "write" };
+  /** Remove selected obsolete measurement files from storage.review, checking current references only. */
+  "storage.cleanResiduals": { params: StorageSelectionParams; result: StorageCleaned; effect: "write" };
+  /** Rebuild and verify a compact database while idle. */
+  "storage.compact": { params: NoParams; result: StorageReport; effect: "write" };
   /** Ensure the requested library output folder exists and return its path. */
   "storage.outputFolder": { params: OutputFolderParams; result: string; effect: "write" };
   /** Disk usage by category (cleanable vs. never cleaned) and persistent tracks per source. */
   "storage.report": { params: NoParams; result: StorageReport; effect: "read" };
+  /** Review jobs, verified database backups or residual measurements. Select eligible IDs from this snapshot. */
+  "storage.review": { params: StorageReviewParams; result: StorageEntry[]; effect: "read" };
   /** PyMSS Studio installation and model list (submits a listing job when unknown). */
   "studio.status": { params: StudioStatusParams; result: StudioStatus; effect: "read" };
   /** Apply a reviewed subtitle timing preview as one undoable edit. Reject stale evidence. */
@@ -4753,6 +4794,8 @@ export type ErrorCode =
   | "speech-nothing-to-do"
   | "speech-query-invalid"
   | "storage-busy"
+  | "storage-dependency"
+  | "storage-remove"
   | "storage-selection"
   | "stream-not-found"
   | "stretch-render-failed"

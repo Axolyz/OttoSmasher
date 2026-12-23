@@ -161,6 +161,8 @@ class Scheduler:
         if row["status"] not in RETRYABLE:
             raise CoreError("job-not-retryable", id=jid, status=row["status"])
         params = loads(row["params"])
+        if row["kind"] == "samples.independ" and params.get("deleteSource"):
+            raise CoreError("storage-selection")
         if row["kind"] == "separate":
             params = {**params, "device": self.get_setting("studio.device"), "deviceId": self.get_setting("studio.device_id")}
         if prepare := self.retry_params.get(row["kind"]):

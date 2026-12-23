@@ -30,7 +30,11 @@ with LinkClient.from_env() as c:
 
 ## Shells, pagination and binary results
 
-`storage.report` includes `jobHistory` with the age cutoff and eligible job count. With confirmation in the app, `storage.cleanJobHistory` deletes eligible terminal jobs, including logs and per-item results. Saved outputs and jobs referenced by newer retries are kept. Use `speech.alignResults` to page through alignment results, including archived ones.
+`storage.report` returns workspace file sizes and reusable database space. The database already includes the search index. Call `storage.review` with `{"area":"jobs"}`, `{"area":"backups"}` or `{"area":"residuals"}`. Have the user review names, sizes and reasons. Pass only the selected eligible `ids`, never paths. Rescan if the selection changes.
+
+- `storage.cleanJobHistory` removes selected terminal jobs, logs and per-item results. Saved outputs and retry dependencies are protected. The 90-day filter is optional. Set `intermediate:true` to keep the job and remove only available intermediate files. Read archived results via `speech.alignResults`.
+- `storage.cleanBackups` requires app confirmation and keeps the latest complete backup. `storage.cleanResiduals` checks current references only. Restoring a backup may require measuring pitch again.
+- `storage.clean` clears caches manually and archives old alignment results losslessly. `storage.compact` rebuilds and verifies the database while idle. File removal defaults to system Trash. Use `permanent:true` only on explicit request and confirm in the app. Restoring a file cannot restore deleted database records.
 
 Otto emits UTF-8. If the host decodes native output differently, set `$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)`. Save JSON with `otto call sources.list | Set-Content -Encoding utf8 sources.json`. Windows PowerShell 5.1 writes UTF-16LE with `>`; PowerShell 7.4+ preserves native stdout bytes when redirecting. These are different cases.
 

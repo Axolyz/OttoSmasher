@@ -3256,7 +3256,15 @@ class IndependItem(TypedDict):
     independent: bool
 
 
-class IndependParams(TypedDict):
+class RemovalParams(TypedDict):
+    permanent: NotRequired[bool]
+
+
+class SourceDeleteParams(RemovalParams):
+    id: str
+
+
+class IndependParams(RemovalParams):
     ids: list[str]
     # 独立化完成后接着删除这个原片（原片保留为“媒体已释放”）
     deleteSource: NotRequired[str | None]
@@ -3278,7 +3286,7 @@ class DragOutCleaned(TypedDict):
 
 
 class StorageCategory(TypedDict):
-    key: Literal["cache", "dragOut", "searchIndex", "measurements", "tracks", "independent", "exports", "jobs", "database", "backups"]
+    key: Literal["cache", "dragOut", "searchIndex", "measurements", "tracks", "independent", "exports", "jobs", "database", "backups", "models", "other"]
     bytes: int
     # 现在可以清理的量（15 分钟内生成的不算）；永不当缓存删的类别为 0
     cleanable: int
@@ -3294,9 +3302,32 @@ class StorageSource(TypedDict):
     files: int
 
 
-class StorageJobHistory(TypedDict):
-    days: int
-    count: int
+class StorageReviewParams(TypedDict):
+    area: Literal["jobs", "backups", "residuals"]
+
+
+class StorageEntry(TypedDict):
+    id: str
+    name: str
+    path: str
+    kind: str
+    reason: str
+    bytes: int
+    files: int
+    status: NotRequired[str]
+    date: NotRequired[str]
+    retryOf: NotRequired[str | None]
+    intermediate: NotRequired[int]
+    intermediateFiles: NotRequired[int]
+    version: NotRequired[int]
+
+
+class StorageSelectionParams(RemovalParams):
+    ids: list[str]
+
+
+class HistorySelectionParams(StorageSelectionParams):
+    intermediate: NotRequired[bool]
 
 
 class OutputFolderParams(TypedDict):
@@ -3306,9 +3337,8 @@ class OutputFolderParams(TypedDict):
 class StorageReport(TypedDict):
     categories: list[StorageCategory]
     sources: list[StorageSource]
-    idleCleanup: bool
-    lastAuto: float | None
-    jobHistory: StorageJobHistory
+    total: int
+    reusable: int
     # 给“打开文件夹”用
     folders: dict[str, str]
 
@@ -3346,7 +3376,7 @@ class UnusedAsset(TypedDict):
     fileMissing: bool
 
 
-class AssetDeleteParams(TypedDict):
+class AssetDeleteParams(RemovalParams):
     ids: list[str]
 
 
@@ -3357,7 +3387,7 @@ class AssetsDeleted(TypedDict):
     filesLeft: int
 
 
-class StorageCleanParams(TypedDict):
+class StorageCleanParams(RemovalParams):
     # 同时清掉语音检索索引与单音指标（数据库里的派生数据，之后后台重建）
     derived: NotRequired[bool]
 

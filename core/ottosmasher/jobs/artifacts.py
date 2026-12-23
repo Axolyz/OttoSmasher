@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import stat
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -80,13 +81,34 @@ def adopted_f0(job: Path, root: Path, plan: Iterable[dict[str, Any]]) -> Iterato
                 yield worker, adopted
 
 
+def cache_file(rel: Path) -> bool:
+    return bool(re.fullmatch(
+        r"(?:Peaks|FrameIndex)/[0-9a-f]{24}\.npz(?:\.\d+\.tmp\.npz)?"
+        r"|Thumbs/([0-9a-f]{2})/\1[0-9a-f]{38}\.jpg"
+        r"|rhythm/(?:[0-9a-f]{40}\.wav|\.[0-9a-f]{40}\.[0-9a-f]{8}\.tmp)"
+        r"|studio-models\.json", rel.as_posix()))
+
+
+def job_file(rel: Path) -> bool:
+    if rel.parts[0] == "cache":
+        return cache_file(rel.relative_to("cache"))
+    return bool(re.fullmatch(
+        r"(?:input|result|children|rows|candidates|studio-[a-z_-]+-request)\.json"
+        r"|log\.txt|studio\.log|rows\.msgpack|alignment-results\.zip|suggestions\.sqlite3"
+        r"|(?:draft|user)\.(?:dic|csv)|items/\d+\.(?:json|npy)"
+        r"|(?:items/\d+/f0|f0/[a-f0-9]{32})/\d+\.npy|items/\d+/out\.(?:mp3|wav)"
+        r"|input/input-\d+\.wav|tracks/(?:part-\d+-\d+\.wav|\d+-\d+\.mp3)"
+        r"|out/(?:[^/]+/)*[^/]+\.wav", rel.as_posix()))
+
+
 def intermediate_files(
     job: Path, kind: str, f0_root: Path, plan: Iterable[dict[str, Any]],
 ) -> Iterator[tuple[Path, int, float, Path | None]]:
     names = ("input", "out", "tracks") if kind == "separate" else ("cache",) if kind in CACHE_JOBS else ()
     for name in names:
         for p, size, mtime in regular_files(job / name):
-            yield p, size, mtime, None
+            if job_file(p.relative_to(job)):
+                yield p, size, mtime, None
     if kind in ("f0.measure", "speech.analyze", "acoustic.measure"):
         for worker, formal in adopted_f0(job, f0_root, plan):
             try:

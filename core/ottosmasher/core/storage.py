@@ -1,59 +1,55 @@
-"""存储与缓存（规格 13 §13.3.3–§13.3.5、16 R20.4–R20.5、S12.4；ARCHITECTURE §6）。
-
-- **永不当缓存删**：原片；素材库里的正式音轨、独立化切片与画面片段、导出、REAPER 文件；测量结果（对齐、F0〔= 音高检索索引〕、清单）；数据库；模型。
-- **可清理**：``Data/Cache/``（波形峰值、缩略图、帧索引、卡拍试听渲染、Studio 模型列表等）、``Data/Staging/`` 里残留的临时文件、
-  成功任务留下的私有解码缓存、分离中间音频及与正式测量一致的 F0 副本；手动整理也归档旧的原始对齐结果；
-  另可选清掉语音检索索引与单音指标（数据库里的派生数据，后台会按需重建）。
-- 保护：15 分钟内生成 / 修改的文件不删；不跟随符号链接；有任务排队或运行时拒绝手动清理。
-- **自动整理**（设置「空闲时整理可重建缓存」，默认开）：用户空闲 ≥ 5 分钟（按界面上报的真实输入时间，界面轮询不算）、没有任务时，
-  至多每小时一次：删除超过 1 天的可清理文件；总量仍超过 512 MiB 时从最旧的删到 384 MiB 以下。
-- 面板：按类别列出占用、可清理量、近期（15 分钟内）数量；按原片列出库内持久音轨的占用。
-"""
-
+"""Manual storage maintenance (DECISIONS §11). No background deletion."""
 from __future__ import annotations
 
 import hashlib
-import logging
-import shutil
+import os
+import re
+import tempfile
+from collections import defaultdict
+from contextlib import closing
 import sqlite3
 import time
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from ..store.workspace import Workspace, ensure_output, output_failure
-from ..jobs.artifacts import INTERMEDIATE_JOBS, archive_alignment, intermediate_files, job_directory, regular_files, remove_intermediate
-from ..store.db import transaction
-from . import settings as settings_mod
+from ..jobs.artifacts import INTERMEDIATE_JOBS, archive_alignment, cache_file, intermediate_files, job_directory, regular_files
+from ..store import db, upgrade
+from ..store.removal import removal, dispose
+from . import storage_review as review
 from .edits import loads
 from .errors import CoreError
 
-log = logging.getLogger(__name__)
-
 RECENT = 15 * 60
-IDLE = 5 * 60
-INTERVAL = 60 * 60
-AGE = 24 * 60 * 60
-HIGH = 512 * 1024 * 1024
-LOW = 384 * 1024 * 1024
-HISTORY_DAYS = 90
-
-_OLD_JOBS = """
-WITH RECURSIVE kept(id, retry_of) AS (
-    SELECT id, retry_of FROM job WHERE status IN ('queued', 'running') OR COALESCE(finished_at, created_at) >= ?
-    UNION
-    SELECT j.id, j.retry_of FROM job j JOIN kept k ON j.id = k.retry_of
-)
-SELECT id FROM job WHERE id NOT IN (SELECT id FROM kept)
-"""
 
 
 def _walk(root: Path) -> list[tuple[Path, int, float]]:
     return list(regular_files(root))
 
 
-def _size(root: Path) -> int:
-    return sum(s for _p, s, _m in _walk(root))
+def _inventory(ws: Workspace):
+    # Count each regular file once. Derived rows live inside SQLite.
+    groups = defaultdict(list)
+    total = 0
+    for f in regular_files(ws.root):
+        p, size, _ = f
+        total += size
+        parts = p.relative_to(ws.root).parts
+        if len(parts) == 2 and parts[0] == "Data" and parts[1] in (
+                "library.sqlite3", "library.sqlite3-wal", "library.sqlite3-shm", "library.sqlite3-journal"):
+            key = "database"
+        elif parts[0] == "Models":
+            key = "models"
+        elif len(parts) >= 3 and parts[0] == "Data":
+            key = {"Cache": "cache", "Staging": "cache", "Jobs": "jobs", "Measurements": "measurements",
+                   "Backups": "backups"}.get(parts[1], "other")
+        elif len(parts) >= 3 and parts[0] == "Library":
+            key = {"Tracks": "tracks", "Independent": "independent", "Exports": "exports",
+                   "REAPER": "exports", "DragOut": "dragOut"}.get(parts[1], "other")
+        else:
+            key = "other"
+        groups[key].append(f)
+    return total, groups
 
 
 class StorageService:
@@ -61,8 +57,6 @@ class StorageService:
         self.conn = conn
         self.ws = ws
         self.jobs = jobs
-        self.last_input = time.time()  # 界面上报的最后一次真实输入
-        self.last_auto = 0.0
         self.retained_render: Path | None = None
 
     def output_folder(self, area: str) -> str:
@@ -73,11 +67,21 @@ class StorageService:
         self.retained_render = path
         return True
 
-    def _cache_files(self) -> list[tuple[Path, int, float]]:
-        return [f for f in _walk(self.ws.data / "Cache") if f[0] != self.retained_render] + _walk(self.ws.staging)
+    def _cache_files(self, files):
+        protected = review.registered(self.conn, self.ws)
+        cache = self.ws.data / "Cache"
+        for f in files:
+            p = f[0]
+            if p == self.retained_render or review.file_key(p) in protected:
+                continue
+            if p.is_relative_to(cache) and cache_file(p.relative_to(cache)):
+                yield f
+            elif p.parent == self.ws.staging and re.fullmatch(r"[a-f0-9]{32}\.(wav|mp4|mkv|mov)", p.name):
+                yield f
 
     def _drag_files(self, *, verify: bool = False):
         root = self.ws.library / "DragOut"
+        protected = review.registered(self.conn, self.ws, include_drag=False)
         for key, name, size, modified, digest in self.conn.execute(
             "SELECT stable_key, path, size, mtime_ns, sha256 FROM export_file WHERE kind='drag-wav'"
         ).fetchall():
@@ -91,7 +95,7 @@ class StorageService:
                 continue
             except OSError as exc:
                 raise output_failure(root) from exc
-            unchanged = (stat.st_size, stat.st_mtime_ns) == (size, modified)
+            unchanged = review.file_key(path) not in protected and (stat.st_size, stat.st_mtime_ns) == (size, modified)
             if verify and unchanged:
                 try:
                     with path.open("rb") as f:
@@ -100,29 +104,29 @@ class StorageService:
                     unchanged = False
             yield key, path, stat.st_size, unchanged
 
-    def clean_drag_out(self) -> dict[str, int]:
+    def clean_drag_out(self, permanent=False) -> dict[str, int]:
         """Explicit only. Never follow links, delete unregistered files or touch another workspace."""
         self._require_idle()
         files = freed = skipped = 0
-        for key, path, size, unchanged in self._drag_files(verify=True):
-            if not unchanged:
-                skipped += 1
-                continue
-            if size:
-                try:
-                    path.unlink()
-                except OSError:
+        with removal(self.conn, self.ws.root, permanent) as remove:
+            paths = []
+            for key, path, size, unchanged in self._drag_files(verify=True):
+                if not unchanged:
                     skipped += 1
                     continue
-                files += 1
-                freed += size
-            self.conn.execute("DELETE FROM export_file WHERE stable_key=? AND kind='drag-wav'", (key,))
+                if size:
+                    paths.append(path)
+                    files += 1
+                    freed += size
+                self.conn.execute("DELETE FROM export_file WHERE stable_key=? AND kind='drag-wav'", (key,))
+            remove(paths)
         return {"files": files, "bytes": freed, "skipped": skipped}
 
     # ------------------------------------------------------------ 统计
 
     def _cleanable(self) -> list[tuple[Path, int, float, Path | None]]:
-        return [(*f, None) for f in self._cache_files()] + self._job_cleanable()
+        cache = _walk(self.ws.data / "Cache") + _walk(self.ws.staging)
+        return [(*f, None) for f in self._cache_files(cache)] + self._job_cleanable()
 
     def _job_cleanable(self) -> list[tuple[Path, int, float, Path | None]]:
         files = []
@@ -138,42 +142,75 @@ class StorageService:
                 params = loads(params)
                 plan = params.get("plan") or params.get("f0") or (loads(result) or {}).get("f0") or ()
             files.extend(intermediate_files(job, kind, self.ws.f0, plan))
-        return files
+        protected = review.registered(self.conn, self.ws)
+        return [f for f in files if review.file_key(f[0]) not in protected]
 
-    def history_preview(self) -> dict[str, int]:
-        return {"days": HISTORY_DAYS, "count": len(self._old_jobs())}
+    def _parts(self):
+        parts = defaultdict(list)
+        now = time.time()
+        for p, size, m, other in self._job_cleanable():
+            if now - m >= RECENT and (other is None or p.read_bytes() == other.read_bytes()):
+                parts[p.relative_to(self.ws.jobs).parts[0]].append((p, size, m))
+        for jid, in self.conn.execute("SELECT id FROM job WHERE kind='separate' AND status IN ('failed','interrupted','cancelled')"):
+            folder = job_directory(self.ws.jobs, jid)
+            if folder:
+                parts[jid].extend((p, size, m) for p, size, m in _walk(folder / "input")
+                                  if p.parent == folder / "input" and re.fullmatch(r"input-[0-9]+[.]wav", p.name))
+        protected = review.registered(self.conn, self.ws)
+        for jid in parts:
+            parts[jid] = [f for f in parts[jid] if review.file_key(f[0]) not in protected]
+        return parts
 
-    def _old_jobs(self) -> list[str]:
-        cutoff = (datetime.now(UTC) - timedelta(days=HISTORY_DAYS)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        return [r[0] for r in self.conn.execute(_OLD_JOBS, (cutoff,))]
+    def _entries(self, area, parts=None):
+        if area == "backups":
+            return review.backup_entries(self.ws)
+        if area == "jobs":
+            return review.job_entries(self.conn, self.ws, self._parts() if parts is None else parts)
+        if area == "residuals":
+            return review.residual_entries(self.conn, self.ws)
+        raise CoreError("storage-selection")
+
+    def review(self, area):
+        return [e.row for e in self._entries(area)]
+
+    def compact(self):
+        self._require_idle()
+        # Validate the compact copy before SQLite's atomic online backup into the live DB.
+        with tempfile.TemporaryDirectory(dir=self.ws.data) as temp:
+            target = db.backup_to(self.conn, Path(temp) / "compact")
+            with closing(db.connect(target)) as c:
+                upgrade.compact(c)
+                c.backup(self.conn)
+        self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        return self.report()
 
     def report(self) -> dict[str, Any]:
         now = time.time()
-        cache = _walk(self.ws.data / "Cache") + _walk(self.ws.staging)
+        total, groups = _inventory(self.ws)
+        cache = groups["cache"]
+        cleanable_cache = list(self._cache_files(cache))
         job_files = self._job_cleanable()
-        job_contents = _walk(self.ws.jobs)
+        job_contents = groups["jobs"]
         lib = self.ws.library
-        db = sum(p.stat().st_size for p in self.ws.data.glob("library.sqlite3*") if p.is_file())
-        backups = self._backups()
+
+        def usage(key):
+            files = groups[key]
+            return {"key": key, "bytes": sum(s for _, s, _ in files), "cleanable": 0, "files": len(files), "recent": 0}
+
         speech_index = self.conn.execute("SELECT COALESCE(SUM(length(data)), 0), COUNT(*) FROM speech_index").fetchone()
         metrics = self.conn.execute("SELECT COALESCE(SUM(length(metrics)), 0), COUNT(*) FROM acoustic_metric").fetchone()
         drag = [f for f in self._drag_files() if f[2]]
         cats = [
             {"key": "dragOut", "bytes": sum(f[2] for f in drag), "cleanable": sum(f[2] for f in drag if f[3]),
              "files": len(drag), "recent": 0},
-            {"key": "cache", "bytes": sum(s for _p, s, _m in cache), "cleanable": sum(s for _p, s, m in cache if _p != self.retained_render and now - m >= RECENT),
+            {"key": "cache", "bytes": sum(s for _p, s, _m in cache), "cleanable": sum(s for _p, s, m in cleanable_cache if now - m >= RECENT),
              "files": len(cache), "recent": sum(1 for _p, _s, m in cache if now - m < RECENT)},
             {"key": "searchIndex", "bytes": int(speech_index[0]) + int(metrics[0]), "cleanable": int(speech_index[0]) + int(metrics[0]),
              "files": int(speech_index[1]) + int(metrics[1]), "recent": 0},
-            {"key": "measurements", "bytes": _size(self.ws.data / "Measurements"), "cleanable": 0, "files": len(_walk(self.ws.data / "Measurements")), "recent": 0},
-            {"key": "tracks", "bytes": _size(lib / "Tracks"), "cleanable": 0, "files": len(_walk(lib / "Tracks")), "recent": 0},
-            {"key": "independent", "bytes": _size(lib / "Independent"), "cleanable": 0, "files": len(_walk(lib / "Independent")), "recent": 0},
-            {"key": "exports", "bytes": _size(lib / "Exports") + _size(lib / "REAPER"), "cleanable": 0,
-             "files": len(_walk(lib / "Exports")) + len(_walk(lib / "REAPER")), "recent": 0},
-            {"key": "jobs", "bytes": sum(s for _p, s, _m in job_contents), "cleanable": sum(s for _p, s, m, _formal in job_files if now - m >= RECENT),
+            usage("measurements"), usage("tracks"), usage("independent"), usage("exports"),
+            {"key": "jobs", "bytes": sum(s for _p, s, _m in job_contents), "cleanable": sum(s for _p, s, m, _formal in job_files if now - m >= RECENT and (_formal is None or _p.read_bytes() == _formal.read_bytes())),
              "files": len(job_contents), "recent": sum(1 for _p, _s, m, _formal in job_files if now - m < RECENT)},
-            {"key": "database", "bytes": db, "cleanable": 0, "files": 1, "recent": 0},
-            {"key": "backups", "bytes": sum(s for _p, s, _m in backups), "cleanable": 0, "files": len(backups), "recent": 0},
+            usage("database"), usage("backups"), usage("models"),
         ]
         # 按原片：库内持久音轨（分离、拉平、回导）与独立化切片的占用（引用来自数据库，不靠路径字符串）
         per: dict[str, dict[str, Any]] = {}
@@ -189,19 +226,54 @@ class StorageService:
             row = per.setdefault(sid, {"sourceId": sid, "name": " ".join(x for x in (work, episode) if x) or Path(path).stem, "bytes": 0, "files": 0})
             row["bytes"] += size
             row["files"] += 1
-        return {"categories": cats, "sources": sorted(per.values(), key=lambda r: -r["bytes"]), "idleCleanup": bool(settings_mod.values(self.conn)["storage.idle_cleanup"]),
-                "jobHistory": self.history_preview(),
-                "lastAuto": self.last_auto or None, "folders": {"dragOut": str(lib / "DragOut"), "exports": str(lib / "Exports"), "reaper": str(lib / "REAPER")}}
+        registered_drag = {p for _, p, _, _ in drag}
+        groups["other"].extend(f for f in groups["dragOut"] if f[0] not in registered_drag)
+        cats.append(usage("other"))
+        free = self.conn.execute("SELECT page_size*freelist_count FROM pragma_page_size,pragma_freelist_count").fetchone()[0]
+        return {"categories": cats, "sources": sorted(per.values(), key=lambda r: -r["bytes"]),
+                "total": total, "reusable": free,
+                "folders": {"dragOut": str(lib / "DragOut"), "exports": str(lib / "Exports"),
+                            "reaper": str(lib / "REAPER"), "models": str(self.ws.models), "other": str(self.ws.root),
+                            "measurements": str(self.ws.data / "Measurements"), "tracks": str(lib / "Tracks"),
+                            "jobs": str(self.ws.jobs), "database": str(self.ws.db_path), "backups": str(self.ws.backups),
+                            "independent": str(lib / "Independent"), "cache": str(self.ws.data / "Cache")}}
 
-    def _backups(self) -> list[tuple[Path, int, float]]:
-        """升级前的数据库备份，旧的在前。"""
-        return sorted(_walk(self.ws.data / "Backups"), key=lambda x: x[2])
+    def clean_backups(self, ids=(), permanent=False):
+        if not ids:
+            raise CoreError("storage-selection")
+        return self.clean_entries("backups", ids, permanent)
 
-    def clean_backups(self) -> dict[str, Any]:
-        # L95: a directory listing is never authorization to delete.
-        raise CoreError("storage-selection")
-
-    # ------------------------------------------------------------ 清理
+    def clean_entries(self, area, ids, permanent=False, intermediate=False):
+        self._require_idle()
+        parts = self._parts() if area == "jobs" else {}
+        chosen = review.selection(self._entries(area, parts), ids, intermediate=intermediate)
+        expected = {p: stamp for e in chosen for p, stamp in e.paths.items()}
+        paths = list(expected)
+        jobs = {e.row["name"] for e in chosen} if area == "jobs" else set()
+        if intermediate:
+            paths = [p.absolute() for jid in jobs for p, _, _ in parts[jid]]
+            jobs.clear()
+        if jobs and any(parent in jobs and jid not in jobs for jid, parent in self.conn.execute(
+                "SELECT id,retry_of FROM job WHERE retry_of IS NOT NULL")):
+            raise CoreError("storage-dependency")
+        if area == "backups" and any(os.path.lexists(str(p) + ext) for p in paths
+                                     for ext in ("-wal", "-shm", "-journal")):
+            raise CoreError("storage-selection")
+        size = sum(expected[p][2] for p in paths)
+        with removal(self.conn, self.ws.root, permanent) as remove:
+            if jobs:
+                self.conn.executemany("UPDATE job SET retry_of=NULL WHERE id=?", ((j,) for j in jobs))
+                self.conn.executemany("DELETE FROM job WHERE id=?", ((j,) for j in jobs))
+            remove(paths, expected=expected)
+        for d in sorted({p.parent for p in paths}, reverse=True):
+            roots = (self.ws.jobs.absolute(), self.ws.f0.absolute())
+            while d.parent != d and any(d != root and d.is_relative_to(root) for root in roots):
+                try:
+                    d.rmdir()
+                except OSError:
+                    break
+                d = d.parent
+        return {"files": len(paths), "bytes": size, "rows": len(jobs)}
 
     def _busy(self) -> list[str]:
         return [r[0] for r in self.conn.execute("SELECT id FROM job WHERE status IN ('queued', 'running')")]
@@ -210,103 +282,23 @@ class StorageService:
         if busy := self._busy():
             raise CoreError("storage-busy", jobs=",".join(busy))
 
-    def clean_job_history(self) -> dict[str, int]:
-        self._require_idle()
-        ids = self._old_jobs()
-        markers = self.ws.jobs / ".history-cleanup"
-        with transaction(self.conn):
-            for jid in ids:
-                job = job_directory(self.ws.jobs, jid)
-                if job is None or not job.is_dir() or markers.is_symlink() or markers.is_junction():
-                    continue
-                markers.mkdir(exist_ok=True)
-                marker = markers / jid
-                try:
-                    marker.touch(exist_ok=False)
-                except FileExistsError:
-                    if marker.is_symlink() or not marker.is_file():
-                        raise
-            # The self-reference has no ON DELETE action. Both ends of any discarded retry chain are old.
-            self.conn.executemany("UPDATE job SET retry_of=NULL WHERE id=? AND retry_of IS NOT NULL", ((jid,) for jid in ids))
-            self.conn.executemany("DELETE FROM job WHERE id=?", ((jid,) for jid in ids))
-        files, freed = self._remove_retired_jobs()
-        return {"files": files, "bytes": freed, "rows": len(ids)}
-
-    def _remove_retired_jobs(self) -> tuple[int, int]:
-        markers = self.ws.jobs / ".history-cleanup"
-        if self.ws.jobs.is_symlink() or self.ws.jobs.is_junction() or markers.is_symlink() or markers.is_junction() or not markers.is_dir():
-            return 0, 0
-        count = freed = 0
-        for marker in markers.iterdir():
-            job = job_directory(self.ws.jobs, marker.name)
-            if job is None or marker.is_symlink() or not marker.is_file():
-                continue
-            if self.conn.execute("SELECT 1 FROM job WHERE id=?", (marker.name,)).fetchone() is not None:
-                continue
-            try:
-                if job.is_dir():
-                    files = _walk(job)
-                    shutil.rmtree(job)
-                    count += len(files)
-                    freed += sum(s for _p, s, _m in files)
-                marker.unlink()
-            except OSError:
-                log.exception("Could not remove retired job files for %s", marker.name)
-        return count, freed
-
-    def clean(self, *, derived: bool = False) -> dict[str, Any]:
-        """手动清理 15 分钟前的中间文件和缓存，归档旧对齐结果。有任务时拒绝。"""
+    def clean(self, *, derived=False, permanent=False):
         self._require_idle()
         now = time.time()
-        count, freed = self._remove([f for f in self._cleanable() if now - f[2] >= RECENT])
-        for (jid,) in self.conn.execute("SELECT id FROM job WHERE kind='speech.align' AND status='succeeded'"):
+        count = freed = rows = 0
+        for p, size, m, other in self._cleanable():
+            if now - m < RECENT or (other is not None and p.read_bytes() != other.read_bytes()):
+                continue
+            dispose(self.ws.root, p, permanent)
+            count += 1
+            freed += size
+        for jid, in self.conn.execute("SELECT id FROM job WHERE kind IN ('speech.align','speech.analyze') AND status='succeeded'"):
             if (job := job_directory(self.ws.jobs, jid)) is not None:
                 n, size = archive_alignment(job, before=now - RECENT)
                 count += n
                 freed += size
-        retired_count, retired_freed = self._remove_retired_jobs()
-        rows = 0
         if derived:
-            rows += self.conn.execute("DELETE FROM speech_index").rowcount
-            rows += self.conn.execute("DELETE FROM acoustic_metric").rowcount
-        return {"files": count + retired_count, "bytes": freed + retired_freed, "rows": rows}
-
-    def _remove(self, files: list[tuple[Path, int, float, Path | None]]) -> tuple[int, int]:
-        count = freed = 0
-        for p, s, _m, formal in files:
-            try:
-                if remove_intermediate(p, formal):
-                    freed += s
-                    count += 1
-            except OSError:
-                pass
-        return count, freed
-
-    # ------------------------------------------------------------ 空闲时自动整理
-
-    def user_input(self) -> None:
-        self.last_input = time.time()
-
-    def tick(self) -> dict[str, Any] | None:
-        """主循环每分钟调一次：满足条件才整理。返回这次整理的结果（没整理 → None）。"""
-        now = time.time()
-        if not settings_mod.values(self.conn)["storage.idle_cleanup"]:
-            return None
-        if now - self.last_input < IDLE or now - self.last_auto < INTERVAL or self._busy():
-            return None
-        self.last_auto = now
-        files = [f for f in self._cleanable() if now - f[2] >= RECENT]
-        old = [x for x in files if now - x[2] >= AGE]
-        count, freed = self._remove(old)
-        rest = sorted((x for x in files if now - x[2] < AGE and x[0].exists()), key=lambda x: x[2])
-        total = sum(f[1] for f in rest)
-        drop = []
-        if total > HIGH:
-            for x in rest:
-                if total <= LOW:
-                    break
-                drop.append(x)
-                total -= x[1]
-        drop_count, drop_freed = self._remove(drop)
-        retired_count, retired_freed = self._remove_retired_jobs()
-        return {"files": count + drop_count + retired_count, "bytes": freed + drop_freed + retired_freed}
+            with db.transaction(self.conn):
+                rows += self.conn.execute("DELETE FROM speech_index").rowcount
+                rows += self.conn.execute("DELETE FROM acoustic_metric").rowcount
+        return {"files": count, "bytes": freed, "rows": rows}

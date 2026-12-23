@@ -25,6 +25,7 @@ from ottosmasher.media import peaks as peaks_mod
 from ottosmasher.media import probe as probe_mod
 from ottosmasher.media.decode import StreamRef
 from ottosmasher.store.db import transaction
+from ottosmasher.store.removal import checked, removal
 
 from . import assets as assets_mod
 from . import rootpaths
@@ -547,7 +548,7 @@ class SourceService:
             "activeJobs": self._active_jobs(source_id, owned),
         }
 
-    def delete(self, source_id: str, *, release: bool = False, skip_jobs: tuple[str, ...] = ()) -> dict[str, Any]:
+    def delete(self, source_id: str, *, release: bool = False, permanent: bool = False, skip_jobs: tuple[str, ...] = ()) -> dict[str, Any]:
         """删除原片（规格 04 §4.5）。有独立化采样且 ``release``：这些采样、它们的资产（只留独立化切片）、文本层的段、音效提示、区段标签、
         OP/ED、角色与测量都留下，原片记录变成“媒体已释放”（04 §4.8、ARCHITECTURE §4.9）；其余照常删除。
         没有 ``release`` 而有独立化采样 → 拒绝（不静默删掉独立化的采样）；媒体已释放的原片再删除 = 全部删除（确认框写明）。"""
@@ -564,11 +565,11 @@ class SourceService:
             keep_samples = [r[0] for r in self.conn.execute(
                 f"SELECT id FROM sample WHERE independent=1 AND id IN ({','.join('?' * len(owned['sample']))})", owned["sample"])]
         if keep_samples:
-            return self._release(source_id, owned, keep_samples, preview)
+            return self._release(source_id, owned, keep_samples, preview, permanent)
         assets, samples = owned["asset"], owned["sample"]
         am, sm = ",".join("?" * len(assets)), ",".join("?" * len(samples))
         library_files: list[str] = []
-        with transaction(self.conn):
+        with removal(self.conn, self.workspace_root, permanent) as remove:
             x = self.conn.execute
             if samples:
                 # 固定结果里的成员保留采样 ID，界面据此显示“已删除”（规格 04 §4.5）
@@ -581,8 +582,7 @@ class SourceService:
             x("DELETE FROM source WHERE id=?", (source_id,))
             # 不再被任何对象引用的媒体文件记录：库内文件（为它生成的音轨与成品）连同文件删除；外部文件只删记录
             self._collect_unreferenced(media, library_files)
-        for rel in library_files:
-            self._remove_library_file(rel)
+            remove(self._library_paths(library_files))
         cs = ChangeSet()
         cs.add("source", source_id)
         for s in samples:
@@ -591,7 +591,7 @@ class SourceService:
             self.on_change(cs)
         return preview
 
-    def _release(self, source_id: str, owned: dict[str, list[str]], keep_samples: list[str], preview: dict[str, Any]) -> dict[str, Any]:
+    def _release(self, source_id: str, owned: dict[str, list[str]], keep_samples: list[str], preview: dict[str, Any], permanent: bool) -> dict[str, Any]:
         """“媒体已释放”：留下独立化采样与它们的资产（只留切片）、文本层与音素（测音素用的音轨只留记录）、标签、OP/ED、测量；删其余采样与资产、库内整轨；原片文件不碰。"""
         x = self.conn.execute
         keep_assets = {r[0] for r in x(f"SELECT asset_id FROM sample WHERE id IN ({','.join('?' * len(keep_samples))})", keep_samples)}
@@ -603,7 +603,7 @@ class SourceService:
         drop_samples = [s for s in owned["sample"] if s not in set(keep_samples)]
         drop_assets = [a for a in owned["asset"] if a not in set(keep_assets)]
         library_files: list[str] = []
-        with transaction(self.conn):
+        with removal(self.conn, self.workspace_root, permanent) as remove:
             if drop_samples:
                 sm = ",".join("?" * len(drop_samples))
                 x(f"DELETE FROM visual_binding WHERE owner_type='sample' AND owner_id IN ({sm}) AND id NOT IN (SELECT visual_binding_id FROM sample WHERE visual_binding_id IS NOT NULL AND id NOT IN ({sm}))", drop_samples + drop_samples)
@@ -619,8 +619,7 @@ class SourceService:
                 self._drop_assets(drop_assets, media, deleting_source=False)
             x("UPDATE source SET media_state='released', updated_at=? WHERE id=?", (now_iso(), source_id))
             self._collect_unreferenced(media, library_files)
-        for rel in library_files:
-            self._remove_library_file(rel)
+            remove(self._library_paths(library_files))
         cs = ChangeSet()
         cs.add("source", source_id)
         for s in owned["sample"]:
@@ -702,7 +701,7 @@ class SourceService:
             })
         return out
 
-    def delete_assets(self, ids: list[str]) -> dict[str, Any]:
+    def delete_assets(self, ids: list[str], *, permanent: bool = False) -> dict[str, Any]:
         """删除音轨（不可撤销，确认由调用方做）：连带该轨测量的版本与区段标签，其他轨上的历史不会自动采用；是默认轨就取消默认（不自动换一条）；
         素材库里的文件一起删，外部文件只删记录。其中一条不能删 → 整批不动。"""
         ids = list(dict.fromkeys(ids))
@@ -716,19 +715,12 @@ class SourceService:
                 raise CoreError("asset-not-deletable", id=aid, reason=pv["reason"])
             sources.add(pv["sourceId"])
             total += pv["bytes"]
-        am = ",".join("?" * len(ids))
         library_files: list[str] = []
-        with transaction(self.conn):
-            x = self.conn.execute
+        with removal(self.conn, self.workspace_root, permanent) as remove:
             media: set[str] = set()
             self._drop_assets(ids, media, deleting_source=False)
             self._collect_unreferenced(media, library_files)
-        left = 0
-        for rel in library_files:
-            try:
-                self._remove_library_file(rel)
-            except OSError:  # Windows：文件正被播放器打开时删不掉；记录已经没了，下次再清
-                left += 1
+            remove(self._library_paths(library_files))
         cs = ChangeSet()
         for aid in ids:
             cs.add("asset", aid)
@@ -736,7 +728,7 @@ class SourceService:
             cs.add("source", sid)
         if self.on_change:
             self.on_change(cs)
-        return {"deleted": len(ids), "bytes": total, "filesLeft": left}
+        return {"deleted": len(ids), "bytes": total, "filesLeft": 0}
 
     def _drop_assets(self, ids: list[str], media: set[str], *, deleting_source: bool) -> None:
         """只改事务内引用。整个原片删除时先断开待删资产自身的输入链。"""
@@ -770,13 +762,11 @@ class SourceService:
                 library_files.append(row[0])
             x("DELETE FROM media_file WHERE id=?", (mid,))
 
-    def _remove_library_file(self, rel: str) -> None:
-        """只删工作区素材库里的文件；路径越出素材库一律不碰。"""
-        lib = (self.workspace_root / "Library").resolve()
-        p = (self.workspace_root / rel).resolve()
-        if lib not in p.parents:
-            return
-        try:
-            p.unlink()
-        except FileNotFoundError:
-            pass
+    def _library_paths(self, paths: list[str]) -> list[Path]:
+        if not paths:
+            return []
+        from .storage_review import file_key, registered
+        from ..store.workspace import Workspace
+        protected = registered(self.conn, Workspace(self.workspace_root))
+        return [checked(self.workspace_root / "Library", self.workspace_root / rel)
+                for rel in paths if file_key(self.workspace_root / rel) not in protected]

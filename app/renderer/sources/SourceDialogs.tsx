@@ -4,6 +4,7 @@ import { messageOf, showFailure, call } from "../api/core";
 import type { DeletePreview, IndependItem, RelocateItem, SampleRow, SourceDetail, SourceMediaPlan, SourceRow, SourceStream } from "../api/types";
 import { Button } from "../components/Button";
 import { Select, TextField, Switch } from "../components/Fields";
+import { RemovalChoice } from "../components/Controls";
 import { ConfirmDialog } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
 import { basename, seconds } from "../format";
@@ -215,6 +216,7 @@ export function ReplaceMediaDialog({ request, onClose }: { request: ReplacementR
 
 export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; onClose: () => void; onDeleted: (ids: string[]) => void }) {
   const toast = useApp((st) => st.toast);
+  const [permanent, setPermanent] = useState(false);
   const [previews, setPreviews] = useState<DeletePreview[] | null>(null);
   const [busy, setBusy] = useState(false);
   // 只删一个原片时可以先勾选要独立化的采样（规格 04 §4.8；原型 delSrcModal）
@@ -226,6 +228,7 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
   const [plan, setPlan] = useState<IndependItem[]>([]);
 
   useEffect(() => {
+    setPermanent(false);
     setPreviews(null);
     setKeep(new Set());
     setQ("");
@@ -258,11 +261,11 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
     try {
       if (canIndepend && keep.size) {
         // 先独立化（任务），完成后接着删除原片（原片保留为“媒体已释放”）
-        await call("samples.independ", { ids: [...keep], deleteSource: props.ids[0] });
+        await call("samples.independ", { ids: [...keep], deleteSource: props.ids[0], permanent });
         toast({ text: t("indep.queuedDelete", { n: keep.size }) });
       } else {
         for (const id of props.ids) {
-          await call("sources.delete", { id });
+          await call("sources.delete", { id, permanent });
           done.push(id);
         }
         toast({ text: t("sources.deleted", { n: done.length }) });
@@ -297,6 +300,7 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
             {released ? null : <li>{t("sources.deleteTextLayer", { n: sum("segments"), h: sum("hints"), g: sum("rangeTags"), o: sum("oped") })}</li>}
           </ul>
           <div className={s.keep}>{t("sources.deleteKeeps")}</div>
+          <RemovalChoice permanent={permanent} onChange={setPermanent} />
           {!released && (independentBefore || keep.size) ? (
             <div className={s.keep} data-testid="delete-release">{t("indep.releaseNote", { n: independentBefore + keep.size })}</div>
           ) : null}

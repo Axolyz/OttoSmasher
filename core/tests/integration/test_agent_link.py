@@ -247,3 +247,23 @@ def test_skip_confirm_setting_is_human_only(app):
             a.call("edits.undo")
         assert ei.value.code == "setting-human-only"
         assert c.call("settings.list")["r"]["agent.skip_confirm"]["value"] is True
+
+
+@pytest.mark.parametrize(("method", "params"), [
+    ("storage.cleanBackups", {"ids": ["not-selected"]}),
+    ("storage.clean", {"permanent": True}),
+])
+def test_backup_and_permanent_removal_always_ask(app, method, params):
+    c, root = app
+    assert c.call("edits.apply", **_skip_confirm(0, True))["ok"]
+    with LinkClient(root, session="maintenance") as a:
+        out = {}
+        def run():
+            out["res"] = a.request(method, params, timeout=30)
+        t = threading.Thread(target=run)
+        t.start()
+        ev = _wait_ui_event(c, lambda e: e["e"] == "agent.confirm")
+        assert ev["d"]["method"] == method
+        assert c.call("agent.confirmReply", id=ev["d"]["id"], approve=False)["ok"]
+        t.join(10)
+        assert out["res"]["e"]["code"] == "agent-confirm-declined"

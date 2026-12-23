@@ -22,6 +22,12 @@
 | 发音检索、活字声库 | §4.11。先看 `pronunciation.py` 的共享匹配，排序看 `voice_library_filters.py`，收藏和版本看 `voice_library.py`。`VoiceCell` 负责听选，`VoiceRecordingWave` 负责标记 | `test_voice_library.py`、`e2e/voicebanks.spec.ts` |
 | 交给下游 | HiFiShifter 用 `voice_handoff.py`。UTAU 直接导出收藏。`voicebanks.*` 仅处理训练语料。两类包共用后台导出与发布目录的处理 | `test_voicebank_export.py`、`test_voicebanks.py`、`test_voice_library.py` |
 
+### 从 0.2.0 起验证升级
+
+兼容起点为结构 0018。合成测试用 `tools/uv run python -m pytest core/tests/unit/test_db.py core/tests/unit/test_storage.py`，覆盖 0018、0020、0026、0028、0029 到最新、备份解包、再打开、失败保护和清理边界。发布前还需在 Windows 上实测回收站、文件占用和低空间失败。
+
+2026-12-22 在 macOS 上用两份真实数据库隔离副本验证 0029 → 0031。主库分别约 604 → 431 MiB、601 → 414 MiB，新建 ZIP 分别约 158、152 MiB。解包并按行号逐行核对原素材、采样、测量、任务、撤销变更、声库条目、音素组、资产存储与声音资产，二次打开不再生成备份。数据有开发历史，只用于验证大库，不代表普通用户的升级路径。
+
 ### 从 0.2.2 升级
 
 `store/db.py` 在升级前先将用户数据库备份到 `Data/Backups`。从结构 0020 顺序运行 0021–0026。前两步新增语料项目与角色录音，随后将对齐版本归入独立音素组、回填已知台词关联、保留旧核准记录，最后增加单集质检表。升级不要求重跑模型。旧开发版项目的隐藏和固定区兼容在读取时处理，无需删库或重建收藏。

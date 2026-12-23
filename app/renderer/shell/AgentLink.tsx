@@ -1,8 +1,9 @@
 // 命令行 / agent（阶段 A，UI_PLAN §11）：撤销不了的命令的确认框。会话与修改记录在操作历史里（History.tsx）。
 import { useEffect, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../api/core";
-import type { AgentConfirm, DeletePreview, IndependItem } from "../api/types";
+import type { AgentConfirm, DeletePreview, IndependItem, StorageEntry } from "../api/types";
 import { ConfirmDialog } from "../components/Overlay";
+import { fileSize } from "../format";
 import { hasKey, t } from "../i18n";
 import { useApp } from "../state/store";
 import s from "./AgentLink.module.css";
@@ -11,9 +12,14 @@ export function methodName(m: string): string {
   return hasKey(`agent.method.${m}`) ? t(`agent.method.${m}`) : m;
 }
 
-export function previewText(c: Pick<AgentConfirm, "method" | "preview">): string | null {
+export function previewText(c: Pick<AgentConfirm, "method" | "preview"> & { params?: AgentConfirm["params"] }): string | null {
   const p = c.preview as Record<string, unknown> | null;
   if (!p) return null;
+  if (c.method.startsWith("storage.") && Array.isArray(p)) {
+    const rows = p as StorageEntry[];
+    return t("storage.selection", { n: rows.length, size: fileSize(rows.reduce((v, x) => v + (c.params?.intermediate ? (x.intermediate ?? 0) : x.bytes), 0)) })
+      + " " + rows.map(x => x.name).join(t("agent.preview.sep"));
+  }
   if (c.method === "sources.delete") {
     const d = p as unknown as DeletePreview;
     return t("agent.preview.sourceDelete", { path: d.path, samples: d.samples, segments: d.segments, hints: d.hints, rangeTags: d.rangeTags, independent: d.independentSamples });
@@ -76,6 +82,11 @@ export function AgentConfirmHost() {
       <p>
         <b>{methodName(cur.method)}</b>
       </p>
+      {cur.params.permanent === true && <b>{t("storage.irreversible")}</b>}
+      {cur.params.permanent !== true && (cur.method.startsWith("storage.clean") ||
+        cur.method === "assets.delete" || cur.method === "sources.delete" || cur.method === "samples.independ")
+        && <p>{t("storage.trash")}</p>}
+      {cur.params.intermediate === true && <p>{t("storage.partsOnly")}</p>}
       {preview ? <p data-user-data="">{preview}</p> : null}
       <p className={s.meta}>
         {cur.seconds > 0 ? t("agent.confirmCountdown", { s: Math.max(0, Math.round((cur.until - now) / 1000)) }) : t("agent.confirmWaiting")}

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../api/core";
 import type { AssetDeletePreview, SourceDetail, SourceRow, TrackRow, Tracks } from "../api/types";
 import { Button } from "../components/Button";
-import { Callout, Checkbox } from "../components/Controls";
+import { Callout, Checkbox, RemovalChoice } from "../components/Controls";
 import { Select } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
 import { fileSize } from "../format";
@@ -44,6 +44,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
   const src = props.source;
   const [data, setData] = useState<Tracks | null>(null);
   const [detail, setDetail] = useState<SourceDetail | null>(null);
+  const [permanent, setPermanent] = useState(false);
   const [del, setDel] = useState<{ tr: TrackRow; pv: AssetDeletePreview } | null>(null);
   const setPage = useApp((st) => st.setPage);
   const setLibraryScope = useApp((st) => st.setLibraryScope);
@@ -97,6 +98,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
 
   const askDelete = async (tr: TrackRow) => {
     try {
+      setPermanent(false);
       setDel({ tr, pv: await call("assets.deletePreview", { id: tr.id }) });
     } catch (e) {
       showFailure(e);
@@ -105,7 +107,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
   const confirmDelete = async () => {
     if (!del) return;
     try {
-      const r = await call("assets.delete", { ids: [del.tr.id] });
+      const r = await call("assets.delete", { ids: [del.tr.id], permanent });
       toast({ text: t("tracks.deleted", { size: fileSize(r.bytes) }) });
     } catch (e) {
       showFailure(e);
@@ -162,6 +164,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
               {del.pv.deletable ? (
                 <>
                   <div>{t("tracks.deleteConfirm", { name: trackName(del.tr, detail), size: fileSize(del.pv.bytes) })}</div>
+                  <RemovalChoice permanent={permanent} onChange={setPermanent} />
                   {del.pv.defaults.length ? <div>{t("tracks.deleteDefault", { roles: del.pv.defaults.map((x) => t(`role.${x}`)).join(t("settings.subtitle.speakerSep")) })}</div> : null}
                   {del.pv.analyses ? <div>{t("tracks.deleteAnalyses", { n: del.pv.analyses, active: del.pv.activeGroups, manual: del.pv.manualVersions })}</div> : null}
                 </>

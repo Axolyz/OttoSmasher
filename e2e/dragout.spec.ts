@@ -163,6 +163,7 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
   await expect(confirm).toContainText("DAW");
   await confirm.getByTestId("confirm-ok").click();
   await expect(page.getByTestId("storage-clean-drag")).toBeDisabled();
+  await expect(confirm).toHaveCount(0);
   expect(second.every((p) => !existsSync(p))).toBe(true);
   expect(existsSync(formal!)).toBe(true);
   await app.close();

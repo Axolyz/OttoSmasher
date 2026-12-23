@@ -98,7 +98,7 @@ Exit code 3 means the command did not run: the user declined (`agent-confirm-dec
 **Do not retry.** Stop the work that depends on this step, carry on with the rest, and report what you wanted to do and why. Send it again when the user tells you to continue.
 
 On approval the app re-checks the data; if it changed, the user is asked again with the new impact.
-The user can turn this confirmation off in Settings › Command line & agent; the command line cannot change that setting.
+The user can turn this confirmation off in Settings › Command line & agent; the command line cannot change that setting. Permanent file removal and upgrade backup removal still require confirmation.
 
 ## Current project and BPM
 

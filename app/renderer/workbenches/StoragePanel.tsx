@@ -1,12 +1,10 @@
-// 设置 → 存储与缓存（规格 13 §13.3.3–§13.3.4、16 S12.4）：按类别列出占用、可清理量、近期（15 分钟内，受保护）数量；
-// 按原片列出库内持久音轨的占用；「清理缓存与闲置结果」（有任务时拒绝；可选同时清掉语音检索索引与单音指标）。
-// 没有采样在用的音轨与成品（所有者 2026-11-03）：重复分离、删掉采样后留下的成品，勾选后删除；旧的数据库备份；打开导出 / REAPER 文件夹。
-// “空闲时整理可重建缓存”的开关在下面的设置项里。
+// DECISIONS §11
+import { StorageReview } from "./StorageReview";
 import { useEffect, useState } from "react";
 import { showFailure, call } from "../api/core";
 import type { StorageReport, UnusedAsset } from "../api/types";
 import { Button } from "../components/Button";
-import { Callout, Checkbox } from "../components/Controls";
+import { Callout, Checkbox, RemovalChoice } from "../components/Controls";
 import { ConfirmDialog } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
 import { fileSize } from "../format";
@@ -28,7 +26,7 @@ export function StoragePanel() {
   const cleanDrag = async () => {
     setBusy(true);
     try {
-      const result = await call("storage.cleanDragOut");
+      const result = await call("storage.cleanDragOut", { permanent });
       toast({ text: t("storage.dragCleaned", { n: result.files, size: fileSize(result.bytes), skipped: result.skipped }),
         tone: result.skipped ? "error" : undefined });
     } catch (e) {
@@ -39,28 +37,36 @@ export function StoragePanel() {
       load();
     }
   };
-  const [confirmingHistory, setConfirmingHistory] = useState(false);
+  const [permanent, setPermanent] = useState(false);
+  const [action, setAction] = useState<"clean" | "compact" | null>(null);
+  const choice = <RemovalChoice permanent={permanent} onChange={setPermanent} />;
   const load = () => {
-    void call("storage.report", {}).then(setRep, () => setRep(null));
-    void call("assets.unused", {}).then(setUnused, () => setUnused([]));
+    void call("storage.report", {}).then(setRep, showFailure);
+    void call("assets.unused", {}).then(setUnused, showFailure);
   };
   useEffect(load, []);
   const clean = async () => {
     setBusy(true);
     try {
-      const r = await call("storage.clean", { derived });
+      if (action === "compact") {
+        setRep(await call("storage.compact"));
+        toast({ text: t("storage.compacted") });
+        return;
+      }
+      const r = await call("storage.clean", { derived, permanent });
       toast({ text: t("storage.cleaned", { n: r.files, size: fileSize(r.bytes), rows: r.rows }) });
     } catch (e) {
       showFailure(e);
     } finally {
       setBusy(false);
+      setAction(null);
       load();
     }
   };
   const deleteUnused = async () => {
     setBusy(true);
     try {
-      const r = await call("assets.delete", { ids: [...checked] });
+      const r = await call("assets.delete", { ids: [...checked], permanent });
       toast({ text: t("storage.unusedDeleted", { n: r.deleted, size: fileSize(r.bytes) }) + (r.filesLeft ? ` ${t("storage.unusedLeft", { n: r.filesLeft })}` : "") });
       setChecked(new Set());
     } catch (e) {
@@ -71,25 +77,13 @@ export function StoragePanel() {
       load();
     }
   };
-  const cleanHistory = async () => {
-    setBusy(true);
-    try {
-      const r = await call("storage.cleanJobHistory", {});
-      toast({ text: t("storage.jobHistoryCleaned", { count: r.rows, size: fileSize(r.bytes) }) });
-    } catch (e) {
-      showFailure(e);
-    } finally {
-      setBusy(false);
-      setConfirmingHistory(false);
-      load();
-    }
-  };
-  if (!rep) return null;
+  if (!rep) return <div>{t("common.loading")}</div>;
   const selectedRows = unused.filter((u) => checked.has(u.assetId));
   const drag = rep.categories.find((c) => c.key === "dragOut");
   return (
     <div className={s.itemWide} data-testid="storage-panel">
-      <div className={s.label}>{t("storage.title")}</div>
+      <div className={s.label}>{t("storage.title")} · {fileSize(rep.total)}</div>
+      <div className={s.hint}>{t("storage.reusable", { size: fileSize(rep.reusable) })}</div>
       <div className={s.hint}>{t("storage.hint")}</div>
       <PagedTable<StorageReport["categories"][number] & { id: string }>
         label={t("storage.title")}
@@ -98,12 +92,14 @@ export function StoragePanel() {
         columns={[
           { id: "k", label: t("storage.col.category"), isRowHeader: true, render: (c) => <span title={t(`storage.cat.${c.key}.hint`)}>{t(`storage.cat.${c.key}`)}</span> },
           { id: "b", label: t("storage.col.size"), width: "90px", align: "end", render: (c) => <span className="num">{fileSize(c.bytes)}</span> },
-          { id: "c", label: t("storage.col.cleanable"), width: "90px", align: "end", render: (c) => <span className="num">{c.key === "dragOut" || c.key === "cache" || c.key === "searchIndex" || c.key === "jobs" || c.key === "backups" ? fileSize(c.cleanable) : t("storage.never")}</span> },
+          { id: "c", label: t("storage.col.cleanable"), width: "90px", align: "end", render: (c) => <span className="num">{c.key === "dragOut" || c.key === "cache" || c.key === "searchIndex" || c.key === "jobs" ? fileSize(c.cleanable) : c.key === "backups" || c.key === "measurements" ? t("storage.scan") : t("storage.never")}</span> },
+          { id: "folder", label: "", width: "72px", render: c => rep.folders[c.key] &&
+            <Button size="sm" variant="flat" onPress={() => void window.otto.files.reveal(rep.folders[c.key]!)}>{t("storage.locate")}</Button> },
           { id: "r", label: t("storage.col.recent"), width: "90px", align: "end", render: (c) => <span className="num">{c.recent || ""}</span> },
         ]}
       />
       <div className={s.storageActions}>
-        <Button variant="secondary" onPress={() => void clean()} isDisabled={busy} data-testid="storage-clean">
+        <Button variant="secondary" onPress={() => { setPermanent(false); setAction("clean"); }} isDisabled={busy} data-testid="storage-clean">
           {t("storage.clean")}
         </Button>
         <Checkbox isSelected={derived} onChange={setDerived} label={t("storage.derived")}>
@@ -111,8 +107,8 @@ export function StoragePanel() {
         </Checkbox>
       </div>
       <div className={s.storageActions}>
-        <Button variant="secondary" onPress={() => setConfirmingHistory(true)} isDisabled={busy || rep.jobHistory.count === 0} data-testid="storage-clean-job-history">
-          {t("storage.cleanJobHistory", { days: rep.jobHistory.days, count: rep.jobHistory.count })}
+        <Button variant="secondary" onPress={() => setAction("compact")} isDisabled={busy} data-testid="storage-compact">
+          {t("storage.compact")}
         </Button>
         <Button variant="flat" onPress={() => void revealOutput("exports")} data-testid="storage-open-exports">
           {t("storage.openExports")}
@@ -121,6 +117,15 @@ export function StoragePanel() {
           {t("storage.openReaper")}
         </Button>
       </div>
+      <ConfirmDialog isOpen={!!action} title={t(action === "compact" ? "storage.compact" : "storage.clean")}
+        confirmLabel={t(action === "compact" ? "storage.compact" : "storage.clean")} danger={action !== "compact"}
+        busy={busy} onConfirm={() => void clean()} onClose={() => setAction(null)} testId="storage-clean-confirm">
+        {action === "compact" ? t("storage.compactHint") : <>
+          {t("storage.cleanHint", { size: fileSize(rep.categories.filter(c => ["cache", "jobs"].includes(c.key)).reduce((v,c) => v + c.cleanable, 0)) })}
+          {derived && <div>{t("storage.derived")}</div>}{choice}
+        </>}
+      </ConfirmDialog>
+      <StorageReview onChange={load} />
       {drag && <>
         <div className={s.label}>{t("storage.dragSummary", { n: drag.files, size: fileSize(drag.bytes) })}</div>
         <Callout tone="warn">{t("storage.dragWarning")}</Callout>
@@ -128,29 +133,16 @@ export function StoragePanel() {
           <Button variant="flat" isDisabled={!drag.files} onPress={() => void window.otto.files.reveal(rep.folders.dragOut!)}>
             {t("storage.openDrag")}
           </Button>
-          <Button variant="danger" isDisabled={busy || !drag.files} data-testid="storage-clean-drag" onPress={() => setConfirmingDrag(true)}>
+          <Button variant="danger" isDisabled={busy || !drag.files} data-testid="storage-clean-drag" onPress={() => { setPermanent(false); setConfirmingDrag(true); }}>
             {t("storage.cleanDrag")}
           </Button>
         </div>
         <ConfirmDialog isOpen={confirmingDrag} title={t("storage.dragSummary", { n: drag.files, size: fileSize(drag.bytes) })}
           confirmLabel={t("storage.cleanDrag")} danger busy={busy} onConfirm={() => void cleanDrag()}
           onClose={() => setConfirmingDrag(false)} testId="storage-drag-confirm">
-          {t("storage.dragWarning")}
+          {t("storage.dragWarning")}{choice}
         </ConfirmDialog>
       </>}
-      <ConfirmDialog
-        isOpen={confirmingHistory}
-        title={t("storage.jobHistoryConfirmTitle", { count: rep.jobHistory.count })}
-        confirmLabel={t("storage.jobHistoryConfirmRun")}
-        danger
-        busy={busy}
-        onConfirm={() => void cleanHistory()}
-        onClose={() => setConfirmingHistory(false)}
-        testId="storage-job-history-confirm"
-      >
-        {t("storage.jobHistoryConfirmBody", { days: rep.jobHistory.days })}
-      </ConfirmDialog>
-      {rep.lastAuto ? <div className={s.hint}>{t("storage.lastAuto", { at: new Date(rep.lastAuto * 1000).toTimeString().slice(0, 8) })}</div> : null}
       {rep.sources.length ? (
         <>
           <div className={s.label}>{t("storage.perSource")}</div>
@@ -189,7 +181,7 @@ export function StoragePanel() {
             ]}
           />
           <div className={s.storageActions}>
-            <Button variant="danger" onPress={() => setConfirming(true)} isDisabled={!checked.size || busy} data-testid="storage-unused-delete">
+            <Button variant="danger" onPress={() => { setPermanent(false); setConfirming(true); }} isDisabled={!checked.size || busy} data-testid="storage-unused-delete">
               {t("storage.unusedDelete", { n: checked.size })}
             </Button>
           </div>
@@ -207,6 +199,7 @@ export function StoragePanel() {
         onClose={() => setConfirming(false)}
         testId="storage-unused-confirm"
       >
+        {choice}
         {t("storage.unusedConfirmBody", { size: fileSize(selectedRows.reduce((a, u) => a + u.bytes, 0)), n: selectedRows.filter((u) => u.analyses).length,
           active: selectedRows.reduce((a, u) => a + u.activeGroups, 0), manual: selectedRows.reduce((a, u) => a + u.manualVersions, 0) })}
       </ConfirmDialog>

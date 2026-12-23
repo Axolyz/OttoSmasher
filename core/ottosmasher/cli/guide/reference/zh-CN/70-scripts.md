@@ -40,7 +40,11 @@ with LinkClient.from_env() as c:
 
 ## PowerShell 与任务摘要
 
-`storage.report` 的 `jobHistory` 给出旧任务天数门槛和可删除数。在应用中确认后，可用 `storage.cleanJobHistory` 删除已结束的旧任务及其日志和逐条结果。已登记的产物和较新重试所引用的任务保留。对齐任务结果可能在磁盘上打包，照常用 `speech.alignResults` 分页读取。
+`storage.report` 返回工作区文件大小和数据库可复用空间。检索索引已计入数据库。用 `storage.review`，参数 `{"area":"jobs"}`、`{"area":"backups"}` 或 `{"area":"residuals"}` 取得最新清单。让用户核对名称、大小和原因。只传所选可清理行的 `ids`，不传路径。清单发生变化时重新扫描。
+
+- `storage.cleanJobHistory` 可删除已结束任务、日志和逐条结果，保留正式成果和重试依赖。90 天只是筛选项。指定 `intermediate:true` 只处理有中间文件的任务，保留记录。对齐结果仍用 `speech.alignResults` 分页读取。
+- `storage.cleanBackups` 只操作已核验的所选旧升级备份，始终需要应用确认，保留最新完整备份。`storage.cleanResiduals` 仅检查当前库引用，恢复旧备份后可能需要重新测音高。
+- `storage.clean` 手动清缓存并无损打包历史对齐结果。`storage.compact` 在空闲时整理并校验主库。删除文件默认移到系统废纸篓。只有用户明确要求永久删除时才传 `permanent:true`，需要应用确认。恢复文件无法恢复已删记录。
 
 Otto 输出 UTF-8。宿主若按其他编码读取原生命令，可先设置 `$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)`。保存 JSON 用 `otto call sources.list | Set-Content -Encoding utf8 sources.json`；Windows PowerShell 5.1 的 `>` 默认写 UTF-16LE，PowerShell 7.4 起原生命令的 stdout 重定向会保留原始字节，不应把两者混为一谈。
 

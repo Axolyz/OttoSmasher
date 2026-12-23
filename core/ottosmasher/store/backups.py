@@ -37,6 +37,9 @@ def verify_db(path: Path, version: int) -> None:
         raise ValueError("unsupported schema")
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as c:
         c.execute("PRAGMA trusted_schema=OFF")
+        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if not {"schema_migrations", "source", "sample", "media_file", "sound_asset", "job", "edit_change"} <= tables:
+            raise ValueError("incomplete database")
         actual = c.execute("SELECT version,name FROM schema_migrations ORDER BY version").fetchall()
         if actual != [(m.version, m.name) for m in migrations[:version]]:
             raise ValueError("migration history mismatch")
@@ -56,6 +59,8 @@ def read_archive(path: Path, dest: Path | None = None) -> dict:
             if dest is None:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
             else:
+                if z.getinfo(MEMBER).file_size + 16 * 1024**2 > shutil.disk_usage(dest.parent).free:
+                    raise OSError("not enough space to verify archive")
                 with dest.open("xb") as out:
                     shutil.copyfileobj(stream, out)
                 digest = sha(dest)

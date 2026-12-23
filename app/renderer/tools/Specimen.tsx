@@ -7,7 +7,7 @@ import { useState } from "react";
 import { BatchBar } from "../components/BatchBar";
 import { Button } from "../components/Button";
 import { CollectionList, type CollectionRow } from "../components/CollectionList";
-import { Checkbox, Chips, type ChipItem, ClosableTabs, Disclosure, EmptyState, ProgressBar, RadioList, Segmented, StepsBar, Token } from "../components/Controls";
+import { RemovalChoice, Checkbox, Chips, type ChipItem, ClosableTabs, Disclosure, EmptyState, ProgressBar, RadioList, Segmented, StepsBar, Token } from "../components/Controls";
 import { NumberField, OptionalNumber, Select, Suggest, Switch, TextArea, TextField, TimeField } from "../components/Fields";
 import { Menu, useContextMenu } from "../components/Menu";
 import { NatureDot, NaturePicker } from "../components/NaturePicker";
@@ -39,6 +39,7 @@ const LINES = Array.from({ length: 23 }, (_, i) => ({ id: `l${i}`, i, a: 80.2 + 
 
 export function Specimen() {
   const toast = useApp((st) => st.toast);
+  const [permanent, setPermanent] = useState(false);
   const [on, setOn] = useState(true);
   const [thumbPlaying, setThumbPlaying] = useState(false);
   const [opt, setOpt] = useState<number | null>(null);
@@ -183,6 +184,7 @@ export function Specimen() {
       <section>
         <h4>{t("specimen.controls")}</h4>
         <div className={s.row}>
+          <RemovalChoice permanent={permanent} onChange={setPermanent} />
           <Checkbox isSelected={cb === "all"} isIndeterminate={cb === "some"} onChange={() => setCb(cb === "all" ? "none" : "all")} label={t("specimen.checkbox")}>
             {t("specimen.checkbox")}
           </Checkbox>

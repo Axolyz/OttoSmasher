@@ -443,11 +443,15 @@ docs/                    开发文档；spec/（原始规格）、history/（过
     ├── Manifests/                   导出清单（规格 12 §12.1：放数据目录，不放导出目录）
     ├── Dictionary/                  用户辞典源与编译产物
     ├── Logs/                        核心日志、界面事件日志（滚动，有上限）
-    ├── Backups/                     结构迁移前的一致性备份
+    ├── Backups/                     结构迁移前的一致性备份（新建为 ZIP，兼容原 SQLite）
     └── Staging/                     原子发布用的临时文件（与 Library 同卷）
 ```
 
-任务历史手动清理只删超过 90 天的终止任务，保留较新重试链。`Jobs/.history-cleanup/` 记录待清理的目录，清理器只移除任务行已经删除的目录。被占用的文件稍后重试。正式产物仍按素材库和测量目录的引用读取。
+持锁启动时，`store/upgrade.py` 预检空间，在同卷用 SQLite 在线备份取得一致快照。先生成 `library-v<结构号>-<UTC>.sqlite3.zip`，单一成员 `library.sqlite3`，注释记录时间、结构号、原始大小和 SHA-256。解包校验通过再在私有副本迁移和整理，核对逻辑内容、行号、完整性及外键，关闭旧连接并确认无日志后原子替换。应用内复制对识别出的库内路径重新定位，重建 ZIP 校验信息。
+
+0030 将 job 的 params/result、measure_run 的 inputs/result、edit_change 的 before/after 按值无损压缩。仅在达到阈值且节省空间时写带前缀的 BLOB。连接由 `store.db.connect` 注册读写函数和行解码，SQL 内提取 JSON 先调用 `otto_text`。手动整理先在副本 VACUUM 和校验，再通过 SQLite 备份接口写回。
+
+`storage.review` 按需扫描，提交时重新核对选择、文件身份和依赖。任务历史不限天数，保留重试依赖，清中间文件不动任务记录。0031 的 `removal_guard` 配合 `Data/.remove-<id>` 中的临时硬链接保护涉及数据库的文件删除。事务失败或重新打开时只补回未提交操作缺失的文件，遇同名冲突停止。永久删除须明确指定，默认由系统移到废纸篓。禁止失败后改用永久删除。
 
 - 原片目录名按 `<作品 集数> [<原片 ID 前 8 位>]` 在第一次生成文件时取（`core/libdirs.py`），之后按末尾的 `[id8]` 找回、不随改名移动（L23，阶段 9 统一了分离 / 拉平 / 回导 / 独立化）。
 - **长期固定的目录名一律英文**（`Library/`、`Tracks/`、`Separation/`、`Flatten/`、`Reimport/`、`Independent/`、`DragOut/`、`Exports/`、`REAPER/`、`Models/`、`Data/` 及其下各目录）；按原片、按日期生成的子目录不受限制，可以用中日文（所有者 2026-10-06）。子目录与文件名都经过可移植处理（规格 12 §12.1）。界面里每个原片/采样都有“打开所在目录”。
@@ -456,7 +460,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
   未完成的发布记录在数据库里，启动时清理残留——用户可见目录里不会长期留下 `.part`/`.lock`（规格 12 §12.6）。
 - **清理保护**：临时解码 PCM 走管道不落盘，没有需要保护的租约文件；清理器跳过 15 分钟内生成的文件、不跟随符号链接，有任务在跑时拒绝清理。
 - **清理口径**：引用关系来自数据库外键（`media_file` 被谁引用），不是在来源记录里搜路径字符串（规格 17 §17.3 #20）。
-- 空闲判定用 UI 上报的“最后一次用户输入时间”，界面轮询不刷新空闲计时；策略与规格 13 §13.3.3 一致（空闲 5 分钟、每小时至多一次、1 天、512/384 MiB）。
+- 取消空闲清理。成功任务可自行回收私有临时文件。备份与历史残留独立核对，音高残留只核对当前库，旧备份引用不阻止手动清理。
 
 ---
 
@@ -595,7 +599,7 @@ class LanguageProfile:
 
 - `useFileDrag` 供播放键、批量菜单、命中标记、分离结果标题和最近导出共用。左右键在松手时区分单击与拖动，嵌套控件只响应最内层。保留 Option/Alt 拖动行或选区。按下时冻结请求 → 移动 > 4 px 才请求 Core 生成 → 生成期间提示，Esc/松手/失焦放弃 → 完成且仍按住时由主进程启动系统拖拽。
   进入系统拖拽后 Esc 交给系统。生成失败或无法启动原生拖拽时显示错误。（阶段 2 探针验证了“生成后再发起”的时序。）
-- Core 为拖出使用独立的 ExportService 实例。稳定键加用途前缀，`export_file.kind=drag-wav`，与正式导出互不替换。仅 `storage.cleanDragOut` 按登记清理本工作区 DragOut 中的 WAV，保留未登记或外部改动文件。普通清理和自动清理都不扫描这个目录。
+- Core 为拖出使用独立的 ExportService 实例。稳定键加用途前缀，`export_file.kind=drag-wav`，与正式导出互不替换。仅 `storage.cleanDragOut` 按登记清理本工作区 DragOut 中的 WAV，保留未登记或外部改动文件。普通清理不扫描这个目录。
 - macOS 上 Electron 的 `webContents.startDrag` 用 `CFURLCreateWithFileSystemPath` 把路径转为拖拽 URL，会分解 `が.wav` 的浊点。右键拖动或路径含可分解字符时，主进程用 Node 的 `pathToFileURL` 编码原路径，再由 `app/native/mpv-bridge/src/file-drag-mac.mm` 使用对应的左右键拖动事件将 URL 交给 AppKit。原生接收窗口实测 `public.file-url` 保留单码位假名。接收端取 `fileSystemRepresentation` 时仍可能分解，具体 DAW 待按 ROADMAP L82 验证。
   [Electron 的 macOS 拖拽实现](https://github.com/electron/electron/blob/v44.6.0/shell/browser/ui/drag_util_mac.mm#L51-L55) · [Chromium 的路径转换](https://github.com/chromium/chromium/blob/152.0.7977.130/base/apple/foundation_util.mm#L346-L374)
 - REAPER：Core 生成未烘焙原声 WAV（`Library/REAPER/<日期>/`）与 `<ITEM …>` 文本（规格 12 §12.3，12 位小数、引号选择、单调性校验；`domain/reaper.py`、`core/handoff.py`）；
@@ -716,7 +720,7 @@ Windows：`tools/package_win.py` 由云端构建，免安装文件夹 + ZIP，�
 - 登记命令时标 `danger`（总是，或按参数）：`sources.delete`、`samples.delete`、`works.rename`、`storage.clean`、`samples.independ`（带删原素材时）。目录里写 `"danger": "always" | "conditional"`。
 - 外部连接调用它们 → Core 发 `agent.confirm`（命令、参数、影响预览、会话、秒数）→ 外壳弹确认框 → `agent.confirmReply`（ui 类，只有应用能调）。
   同意才执行；拒绝 → `agent-confirm-declined`；缺省 120 秒没人回答 → `agent-confirm-timeout`（`OTTO_AGENT_CONFIRM_SECONDS` 可改，0 = 不限时）；提问的连接断了 → 作废；这两种都记进“错过的请求”（`agent.missed`，本次运行内，最多 50 条）。
-  提问时记下资料指纹（影响预览 + 涉及对象的版本），放行时重算，不同就不执行、带新预览重新问（`{"reasked": true}`）。设置 `agent.skip_confirm`（默认关）打开后不问、直接执行；这一项在 `settings.HUMAN_ONLY` 里，只有用户来源能改或撤销（否则 `setting-human-only`）。等待期间不占主线程；`agent.confirmClosed` 让其他窗口撤下框。
+  提问时记下资料指纹（影响预览 + 涉及对象的版本），放行时重算，不同就不执行、带新预览重新问（`{"reasked": true}`）。设置 `agent.skip_confirm`（默认关）打开后普通请求直接执行，永久删除文件和删除升级备份仍要确认；这一项在 `settings.HUMAN_ONLY` 里，只有用户来源能改或撤销（否则 `setting-human-only`）。等待期间不占主线程；`agent.confirmClosed` 让其他窗口撤下框。
 
 ### 15.3 来源与撤回
 

@@ -172,9 +172,9 @@ class Core:
         r("sources.replaceMedia", "write", T.SourceMediaParams, T.SourceRelocated, "Apply a confirmed equivalent replacement, retaining existing audio identities, mappings and measurements.",
           lambda p: self.sources.replace_media(p["id"], p["path"], p["token"]))
         r("sources.deletePreview", "read", T.IdParams, T.DeletePreview, "What deleting a source would remove.", lambda p: self.sources.delete_preview(p["id"]))
-        r("sources.delete", "write", T.IdParams, T.DeletePreview,
+        r("sources.delete", "write", T.SourceDeleteParams, T.DeletePreview,
           "Delete a source with its assets, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'.",
-          lambda p: self.sources.delete(p["id"], release=True), danger=True)
+          lambda p: self.sources.delete(p["id"], release=True, permanent=p.get("permanent") is True), danger=True)
         r("sources.relocatePlan", "read", T.RelocatePlanParams, list[T.RelocateItem],
           "Batch relocate: find each source in a new folder by its path relative to the import root, else by unique file name.",
           lambda p: self.sources.relocate_plan(list(p["ids"]), p["folder"]))
@@ -184,7 +184,7 @@ class Core:
           lambda p: self.independence.plan(list(p["ids"])))
         r("samples.independ", "job", T.IndependParams, T.JobSummary,
           "Make samples independent of their source media (lossless WAV slice + picture clip), optionally then delete the source (media released).",
-          lambda p: self.independence.submit(list(p["ids"]), p.get("deleteSource")), danger=lambda p: bool(p.get("deleteSource")))
+          lambda p: self.independence.submit(list(p["ids"]), p.get("deleteSource"), p.get("permanent") is True), danger=lambda p: bool(p.get("deleteSource")))
         r("sources.rescan", "job", T.NoParams, T.JobRef | None, "Scan all source folders for new, moved or missing files, and link newly found subtitles to registered sources (link only, no import; subtitles chosen or cleared by hand are kept).", lambda p: self.roots.rescan())
         r("roots.list", "read", T.NoParams, list[T.SourceRoot], "Source folders.", lambda p: self.roots.list())
         r("roots.add", "write", T.PathParams, T.RootAdded, "Add a source folder (adopts sources already inside, then scans).", lambda p: self.roots.add(str(p["path"])))
@@ -215,7 +215,7 @@ class Core:
           lambda p: self.sources.unused_assets())
         r("assets.delete", "write", T.AssetDeleteParams, T.AssetsDeleted,
           "Delete generated tracks, library files, measurements including shared phoneme versions measured on these tracks, and range tags (not undoable). Refused for original streams and tracks with samples on them.",
-          lambda p: self.sources.delete_assets(list(p["ids"])), danger=True)
+          lambda p: self.sources.delete_assets(list(p["ids"]), permanent=p.get("permanent") is True), danger=True)
         r("tracks.originalAsVocal", "write", T.SourceIdsParams, T.OriginalAsVocal,
           "For sources without a default vocal track: give the original mix the vocal role and make it the default vocal track (one undoable edit).",
           self._tracks_original_as_vocal)
@@ -573,19 +573,26 @@ class Core:
           lambda p: self.storage.output_folder(p["area"]), layer="library")
         r("storage.report", "read", T.NoParams, T.StorageReport, "Disk usage by category (cleanable vs. never cleaned) and persistent tracks per source.",
           lambda p: self.storage.report())
+        r("storage.review", "read", T.StorageReviewParams, list[T.StorageEntry],
+          "Review jobs, verified database backups or residual measurements. Select eligible IDs from this snapshot.",
+          lambda p: self.storage.review(p["area"]))
+        r("storage.compact", "write", T.NoParams, T.StorageReport, "Rebuild and verify a compact database while idle.",
+          lambda p: self.storage.compact(), danger=True)
         r("storage.clean", "write", T.StorageCleanParams, T.StorageCleaned,
           "Clean rebuildable caches and adopted job intermediates, archive old alignment results, and optionally clear the derived search index.",
-          lambda p: self.storage.clean(derived=bool(p.get("derived"))), danger=True)
-        r("storage.cleanDragOut", "write", T.NoParams, T.DragOutCleaned,
-          "Delete registered drag-out WAVs only. Collect media in all DAW projects first.",
-          lambda p: self.storage.clean_drag_out(), danger=True, layer="library")
-        r("storage.cleanBackups", "write", T.NoParams, T.StorageCleaned, "Reject legacy unscoped backup deletion.",
-          lambda p: self.storage.clean_backups(), danger=True)
-        r("storage.cleanJobHistory", "write", T.NoParams, T.StorageCleaned,
-          "Delete terminal jobs and their private files older than the jobHistory cutoff in storage.report.",
-          lambda p: self._clean_job_history(), danger=True)
-        r("app.userInput", "ui", T.NoParams, None, "The UI reports real user input (idle timer for automatic cache cleanup; polling does not count).",
-          lambda p: self.storage.user_input())
+          lambda p: self.storage.clean(derived=bool(p.get("derived")), permanent=p.get("permanent") is True), danger=True)
+        r("storage.cleanDragOut", "write", T.RemovalParams, T.DragOutCleaned,
+          "Remove registered drag-out WAVs only. Collect media in all DAW projects first.",
+          lambda p: self.storage.clean_drag_out(p.get("permanent") is True), danger=True, layer="library")
+        r("storage.cleanBackups", "write", T.StorageSelectionParams, T.StorageCleaned,
+          "Remove selected verified migration backups from storage.review. Keep the latest complete backup.",
+          lambda p: self.storage.clean_backups(p["ids"], p.get("permanent") is True), danger=True)
+        r("storage.cleanResiduals", "write", T.StorageSelectionParams, T.StorageCleaned,
+          "Remove selected obsolete measurement files from storage.review, checking current references only.",
+          lambda p: self.storage.clean_entries("residuals", p["ids"], p.get("permanent") is True), danger=True)
+        r("storage.cleanJobHistory", "write", T.HistorySelectionParams, T.StorageCleaned,
+          "Remove selected terminal jobs from storage.review or just their regenerable intermediate files.",
+          self._clean_job_history, danger=True)
         r("results.list", "read", T.NoParams, list[T.ResultHeader], "Open fixed results (restored without searching again).",
           lambda p: self.search.results())
         r("results.page", "read", T.ResultPageParams, T.ResultPage,
@@ -624,6 +631,8 @@ class Core:
         self.ws.ensure()
         self._lock.acquire()
         self.conn, report = open_library(self.ws, progress)
+        from ..store.removal import recover
+        recover(self.conn, self.ws.root)
         actor_mod.install(self.conn)
         self._upgrade_steps()
         if report.backup:
@@ -702,7 +711,6 @@ class Core:
         from .storage import StorageService
 
         self.storage = StorageService(self.conn, self.ws, self.jobs)
-        self._storage_soon()
 
     def _upgrade_steps(self) -> None:
         """迁移后在 Python 里补做的步骤（``upgrade_pending``；做完就删，失败下次打开再做）。"""
@@ -755,8 +763,8 @@ class Core:
     def post(self, fn: Callable[[], None]) -> None:
         self._q.put(("call", fn))
 
-    def _clean_job_history(self) -> T.StorageCleaned:
-        result = self.storage.clean_job_history()
+    def _clean_job_history(self, p) -> T.StorageCleaned:
+        result = self.storage.clean_entries("jobs", p["ids"], p.get("permanent") is True, p.get("intermediate") is True)
         if result["rows"]:
             self.emit("jobs.pruned", {})
         return result
@@ -789,22 +797,6 @@ class Core:
         self._readings_timer = threading.Timer(delay, lambda: self.post(self._fill_readings))
         self._readings_timer.daemon = True
         self._readings_timer.start()
-
-    def _storage_soon(self) -> None:
-        """空闲时自动整理可重建缓存（13 §13.3.3）：每分钟在主循环里看一次条件。"""
-        t = threading.Timer(60.0, lambda: self.post(self._storage_tick))
-        t.daemon = True
-        t.start()
-
-    def _storage_tick(self) -> None:
-        try:
-            r = self.storage.tick()
-            if r and r["files"]:
-                log.info("idle cleanup removed %s files (%s bytes)", r["files"], r["bytes"])
-        except Exception:  # noqa: BLE001 — 整理失败不影响别的
-            log.exception("idle cleanup failed")
-        if not self._stop:
-            self._storage_soon()
 
     def _fill_readings(self) -> None:
         try:
@@ -878,7 +870,10 @@ class Core:
                 kind, session = peer.kind, peer.session
                 if cmd.effect in ("ui", "app", "dev"):
                     raise CoreError("agent-command-forbidden", method=method, effect=cmd.effect)
-                if not confirmed and cmd.dangerous(params) and not settings_mod.values(self.conn)["agent.skip_confirm"]:
+                if not confirmed and cmd.dangerous(params) and (
+                    params.get("permanent") or method == "storage.cleanBackups"
+                    or not settings_mod.values(self.conn)["agent.skip_confirm"]
+                ):
                     preview = self._danger_preview(method, params)
                     self.confirms.ask(peer, msg, preview=preview, state=self._danger_state(method, params, preview))
                     return None
@@ -924,8 +919,11 @@ class Core:
                 marks = ",".join("?" * len(ids[:20]))
                 names = [r[0] for r in self.conn.execute(f"SELECT name FROM sample WHERE id IN ({marks})", ids[:20])] if ids else []
                 return {"count": len(ids), "names": names}
-            if method == "storage.cleanJobHistory":
-                return self.storage.history_preview()
+            area = {"storage.cleanJobHistory": "jobs", "storage.cleanBackups": "backups",
+                    "storage.cleanResiduals": "residuals"}.get(method)
+            if area:
+                ids = set(params["ids"])
+                return [row for row in self.storage.review(area) if row["id"] in ids]
         except Exception:  # noqa: BLE001
             log.exception("danger preview failed for %s", method)
         return None

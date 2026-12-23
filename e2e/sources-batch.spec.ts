@@ -166,7 +166,7 @@ test("批量：整片分离、设默认人声轨、从台词段建采样、重�
   await expect(tracks.getByTestId("track-delete-confirm")).toContainText("不能撤销");
   await tracks.getByTestId("track-delete-run").click();
   await expect(trackRows).toHaveCount(4);
-  await expect(page.getByText(/已删除，释放/)).toBeVisible();
+  await expect(page.getByText(/已移除音轨，文件大小/)).toBeVisible();
   await tracks.getByRole("button", { name: "关闭" }).click();
 
   // 设置 › 存储：其余没人用的音轨一次清掉，默认轨不在里面
@@ -178,7 +178,7 @@ test("批量：整片分离、设默认人声轨、从台词段建采样、重�
   await page.getByTestId("storage-unused-delete").click();
   await page.getByTestId("storage-unused-confirm").getByTestId("confirm-ok").click();
   await expect(page.getByTestId("storage-unused-empty")).toBeVisible();
-  await expect(page.getByText(/已删除 \d+ 条音轨/)).toBeVisible();
+  await expect(page.getByText(/已移除 \d+ 条音轨/)).toBeVisible();
   const left = await page.evaluate(async () => {
     const res = (await window.otto.core.request("samples.list", { offset: 0, limit: 50 })) as { r: { rows: unknown[] } };
     return res.r.rows.length;

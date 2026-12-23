@@ -175,7 +175,6 @@ SPECS: dict[str, SettingSpec] = {
         SettingSpec("jobs.concurrency_model", 1, _int_range(1, 4), "jobs"),
         SettingSpec("jobs.concurrency_light", 2, _int_range(1, 4), "jobs"),
         # 存储：空闲时整理可重建缓存
-        SettingSpec("storage.idle_cleanup", True, _bool, "storage"),
         # 命令行 / agent（阶段 A，所有者 2026-10-24）：撤销不了的命令也不弹确认框，直接执行。只有界面能改（HUMAN_ONLY）
         SettingSpec("agent.skip_confirm", False, _bool, "agent"),
     ]

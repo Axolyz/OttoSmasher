@@ -17,6 +17,6 @@ Files go to Library/Exports in the workspace. Choose the object with target.kind
 
 Use dragOut true only for drag-out with `audio.export`, `exports.samples`, `voiceLibrary.exportWav` or `exports.render`. Omit directory. Files go to Library/DragOut. Use key and content with `exports.render` to copy an audition. The desktop uses `playback.retainRender` to protect the last render until replaced or released with null.
 
-`storage.cleanDragOut` deletes registered drag-out WAVs independently of regular cleanup. Collect referenced media into all DAW projects and save them first. Check `storage.report` for the file count and size. The app cannot check external project references.
+`storage.cleanDragOut` deletes registered drag-out WAVs independently of regular cleanup. Collect referenced media into all DAW projects and save them first. Check `storage.report` for the file count and size. The app cannot check external project references. Files go to system Trash by default.
 
 Use `storage.outputFolder {"area":"exports"}` or area reaper to create the directory on demand and return its path. Conflicting files are preserved.

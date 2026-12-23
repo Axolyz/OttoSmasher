@@ -57,7 +57,7 @@ def test_every_emitted_event_is_registered():
     assert dangerous == {"assets.delete": "always",
         "translations.import": "conditional", "translations.clear": "always",
         "storage.cleanBackups": "always", "storage.cleanDragOut": "always",
-        "storage.cleanJobHistory": "always",
+        "storage.cleanJobHistory": "always", "storage.cleanResiduals": "always", "storage.compact": "always",
         "sources.delete": "always", "samples.delete": "always", "works.rename": "always",
                          "storage.clean": "always", "samples.independ": "conditional"}
 

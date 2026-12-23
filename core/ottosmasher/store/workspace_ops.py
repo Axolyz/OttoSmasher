@@ -9,6 +9,7 @@ import sys
 import tempfile
 from contextlib import closing
 from pathlib import Path
+from zipfile import BadZipFile
 
 from ..core.errors import CoreError
 from ..core.sources import path_key
@@ -110,18 +111,36 @@ def _copy(src: Path, stage: Path, dest: Path) -> None:
         # Copy only into private staging. External sources remain external by design.
         shutil.copytree(src, stage, ignore=ignore, dirs_exist_ok=True)
         with closing(db.connect(ws.db_path, readonly=True)) as conn:
+            if (db.current_version(conn) >= 31
+                    and conn.execute("SELECT 1 FROM removal_guard LIMIT 1").fetchone()):
+                raise InvalidWorkspace("invalid")
             db.backup_to(conn, Workspace(stage).db_path)
     finally:
         lock.release()
     target = Workspace(stage)
-    for file in (target.db_path, *target.backups.glob("*.sqlite3")):
+    _relocate(target.db_path, src, dest)
+    for file in target.backups.glob("*.sqlite3"):
+        if not file.is_file() or any(Path(str(file) + ext).exists() for ext in ("-wal", "-shm", "-journal")):
+            continue
+        try:
+            with closing(sqlite3.connect(file.resolve().as_uri() + "?immutable=1", uri=True)) as c:
+                version = db.current_version(c)
+            if not version:
+                continue
+            backups.verify_db(file, version)
+        except (sqlite3.DatabaseError, ValueError):
+            continue
         _relocate(file, src, dest)
     for file in target.backups.glob("library-v*.sqlite3.zip"):
         if not backups.NAME.fullmatch(file.name):
             continue
         with tempfile.TemporaryDirectory(dir=stage) as td:
             plain = Path(td) / backups.MEMBER
-            backups.read_archive(file, plain)
+            try:
+                backups.read_archive(file, plain)
+                backups.verify_db(plain, backups.identity(file)[0])
+            except (ValueError, sqlite3.DatabaseError, BadZipFile):
+                continue
             _relocate(plain, src, dest)
             backups.archive(plain, file, replacing_copy=True)
     for file in target.jobs.glob("*/input.json"):

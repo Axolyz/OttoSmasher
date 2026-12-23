@@ -153,6 +153,8 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "video-export-failed": (("detail",), "Video clip export failed."),
     "independ-invalid": (("id", "reason"), "Samples cannot be made independent as requested."),
     "asset-not-deletable": (("id", "reason"), "This track cannot be deleted: the original stream, a track with samples on it, or a track a running job uses."),
+    "storage-remove": (("path",), "Removal failed. No fallback to permanent deletion."),
+    "storage-dependency": ((), "A retained retry depends on this job."),
     "storage-selection": ((), "Review and select verified items before deleting."),
     "upgrade-space": (("mib",), "Insufficient free disk space to safely upgrade."),
     "storage-busy": (("jobs",), "Cleanup is refused while jobs are queued or running."),

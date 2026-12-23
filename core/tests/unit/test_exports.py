@@ -214,18 +214,18 @@ def test_drag_cache_is_explicit_and_separate(env, db, ws):
     assert export(drag)["reused"] and export(env)["reused"]
     other = path.with_name("external.wav")
     other.write_bytes(b"other")
-    cache.clean()
+    cache.clean(permanent=True)
     assert path.exists()
     size = path.stat().st_size
     assert next(c for c in cache.report()["categories"] if c["key"] == "dragOut")["bytes"] == size
-    assert cache.clean_drag_out() == {"files": 1, "bytes": size, "skipped": 0}
+    assert cache.clean_drag_out(permanent=True) == {"files": 1, "bytes": size, "skipped": 0}
     assert not path.exists() and other.exists() and formal.exists()
     assert not export(drag)["reused"] and export(env)["reused"]
     import os
     stat = path.stat()
     path.write_bytes(b"x" * stat.st_size)
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-    assert cache.clean_drag_out()["skipped"] == 1
+    assert cache.clean_drag_out(permanent=True)["skipped"] == 1
     assert path.exists()
 
 
@@ -236,7 +236,7 @@ def test_drag_render_exact_copy_and_retention(env, ws, db):
 
     cache = StorageService(db, ws, None)
     original = Path(export(env)["path"])
-    source = ws.data / "Cache" / "rhythm" / "preview.wav"
+    source = ws.data / "Cache" / "rhythm" / ("a"*40 + ".wav")
     source.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(original, source)
     os.utime(source, (1, 1))
@@ -244,10 +244,10 @@ def test_drag_render_exact_copy_and_retention(env, ws, db):
     svc = ExportService(db, ws, drag_out=True)
     result = svc.export_render("preview", source, "mix")
     assert svc.export_render("preview", source, "mix")["reused"]
-    cache.clean()
+    cache.clean(permanent=True)
     assert source.exists()
     cache.retain_render(None)
-    cache.clean()
+    cache.clean(permanent=True)
     assert not source.exists()
     assert Path(result["path"]).read_bytes() == original.read_bytes()
 
