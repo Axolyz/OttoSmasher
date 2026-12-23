@@ -38,9 +38,14 @@ To try one episode, download the [YuruYuri sample subtitles](../../../subtitle-s
 
 **Find subtitles.** Check the video for a Japanese text track you can export as SRT. Otherwise, search [Jimaku](https://jimaku.cc/) by Japanese title (e.g. ゆるゆり). Match the season, episode and release, such as Blu-ray.
 
-**For browsing**, open the video and subtitles in Aegisub. Check a distinctive line near the start, another after the opening theme and one near the end. If all three subtitles appear two seconds early, shift everything two seconds later. If the offset starts after the opening, shift only the lines from there on. For growing drift, find a matching release or use two widely spaced lines to rescale the timing.
+**Rough sync for browsing.** If releases differ, shift the subtitles in Aegisub or Subtitle Edit. Adjust sections separately if an ad break or opening changes the offset. You can also give the soundtrack and subtitles to a language model that accepts audio directly and ask it to sync the lines to the dialogue and export an SRT.
 
-**For precise cuts**, complete steps 1–5, then open subtitle inspection in the transcript. Listen to the start and end of flagged lines on the vocal track. Compare each edit with the original, keeping quiet sounds without catching the next line. Select all lines for a [full listening pass](../how-to.md#精校与连续听审) (in Chinese). Edits stay in the library and leave the SRT unchanged.
+**Precise timing for sampling.** First complete steps 1–5 to import the subtitles, separate the vocals and set the default vocal track. Then choose either method.
+
+- **By hand.** Open **Check timing** in the transcript, select a line and click **Fine-tune**. Compare the original and edited clips. Keep quiet beginnings and endings without catching the next line. Select all lines for a [full listening pass](../how-to.md#精校与连续听审) (in Chinese).
+- **With the built-in skill.** In **Settings → Command line & agent**, click **Copy opening message for agent**. Paste it into an agent that can run commands and listen to audio, such as Codex. Append this request, substituting your series and episode, and send both together.
+
+  > Use the built-in `preparing-subtitles` skill for a detailed timing review of YuruYuri season 1, episode 1 in my library. Confirm you can hear a short clip first. Listen to flagged starts, endings and speaker transitions. Preview and apply fixes you’re confident about. List uncertain cases for me to review. Only edit timing in the library. Keep the text and external SRT unchanged.
 
 ## 1. Organize your files
 
