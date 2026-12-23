@@ -1,4 +1,6 @@
 {
+  "lookup.embedded": "WAV 内嵌来源",
+  "lookup.fullRange": "完整采样",
   "delivery.conflict": "目标文件已存在",
   "delivery.batchConflict": "目标文件已存在。所选操作将应用到本批的所有同名文件。",
   "delivery.skip": "跳过",

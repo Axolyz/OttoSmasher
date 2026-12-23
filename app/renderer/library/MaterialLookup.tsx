@@ -60,6 +60,10 @@ export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (
           { id: "sample", label: t("lookup.sample"), render: ({ origin }) => origin?.sampleId ?
             <Button variant="flat" size="sm" onPress={() => { onClose(); void navigate({ page: "library", id: origin.sampleId! }); }}>
               <span data-user-data="" title={origin.sampleId}>{origin.name || origin.sampleId.slice(0, 8)}</span>
+            </Button> : origin?.online && origin.sampleRange ?
+            <Button variant="flat" size="sm" onPress={() => { onClose(); void navigate({ page: "sources", sourceId: origin.sourceId,
+              a: origin.sampleRange![0]!, b: origin.sampleRange![1]! }); }}>
+              <span data-user-data="" title={origin.originalSampleId ?? undefined}>{origin.originalName || t("lookup.fullRange")}</span>
             </Button> : origin?.name },
           { id: "source", label: t("lookup.source"), width: "200px", render: ({ origin, segment }) => origin && segment && (origin.online ?
             <Button variant="flat" size="sm" onPress={() => { onClose(); void navigate({ page: "sources", sourceId: origin.sourceId, a: segment.start, b: segment.end }); }}>

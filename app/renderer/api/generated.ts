@@ -1097,16 +1097,22 @@ export interface MatchItem {
 
 export interface MaterialMatch {
   candidates: MaterialOrigin[];
-  evidence: "broad" | "conflict" | "digest" | "filename" | "interval" | "key" | "legacy" | "manifest" | "partial" | "unknown";
+  evidence: "broad" | "conflict" | "digest" | "embedded" | "filename" | "interval" | "key" | "legacy" | "manifest" | "partial" | "unknown";
   input: string;
   uses: MaterialUse[];
 }
 
 export interface MaterialOrigin {
   end: number;
+  exportId?: string | null;
   name: string;
   online: boolean;
+  originalAssetId?: string;
+  originalName?: string | null;
+  originalSampleId?: string | null;
   sampleId: string | null;
+  sampleRange?: number[] | null;
+  segmentId?: string | null;
   segments: MaterialSegment[];
   sourceId: string;
   start: number;

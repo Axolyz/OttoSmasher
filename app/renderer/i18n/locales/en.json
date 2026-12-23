@@ -1,4 +1,6 @@
 {
+  "lookup.embedded": "Embedded WAV origin",
+  "lookup.fullRange": "Full sample",
   "delivery.conflict": "This file already exists",
   "delivery.batchConflict": "Apply this choice to all file conflicts in this batch.",
   "delivery.skip": "Skip",

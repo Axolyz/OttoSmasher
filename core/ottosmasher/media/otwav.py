@@ -108,6 +108,14 @@ def read(path):
             value = fields.get(key)
             if (value is not None or key in ("sourceId", "assetId")) and not re.fullmatch("[0-9a-f]{32}", value or ""):
                 raise ValueError("bad identity")
+        if fields.get("sampleRange") is not None:
+            bounds = fields["sampleRange"]
+            if (not isinstance(bounds, list) or len(bounds) != 2 or not all(type(v) in (float, int) for v in bounds)
+                    or not 0 <= bounds[0] < bounds[1] < float("inf")):
+                raise ValueError("bad sample range")
+        if (not isinstance(fields["mapping"], list) or not all(isinstance(p, list) and len(p) == 2
+                and all(type(v) in (float, int) for v in p) for p in fields["mapping"])):
+            raise ValueError("bad OT1 mapping")
         mapping = Mapping.of(fields["mapping"])
         if abs(mapping.duration*rate-fields["frames"]) > 1.001:
             raise ValueError("bad OT1 duration")

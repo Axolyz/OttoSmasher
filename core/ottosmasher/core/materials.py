@@ -15,6 +15,7 @@ import msgspec
 
 from ..domain.mapping import Mapping
 from ..domain.filename import short_key, parse_ot1
+from ..media import otwav
 from . import assets
 from .errors import CoreError
 
@@ -283,6 +284,7 @@ class Lookup:
         name = ref.split("/")[-1].casefold()
         key = short_key(name) or (m[0] if (m := _KEY.search(name)) else None)
         digest = None
+        ot = parse_ot1(name)
         if file:
             try:
                 size = file.stat().st_size
@@ -296,8 +298,16 @@ class Lookup:
 
         def put(*args, origin=None):
             if hit := self.locate(*args):
+                if origin:
+                    hit.update(originalSampleId=origin["sample_id"] or None, originalAssetId=origin["asset_id"],
+                               originalName=origin["sample_name"], segmentId=origin["segment_id"],
+                               sampleRange=[origin["sample_start"], origin["sample_end"]] if origin["sample_start"] is not None else None,
+                               exportId=origin["export_id"])
+                    if not hit["sampleId"] and hit["originalName"]:
+                        hit["name"] = hit["originalName"]
                 hit["segments"] = self.segments(hit, origin, uses)
-                hits[(hit["sampleId"], hit["sourceId"], hit["start"], hit["end"])] = hit
+                hits[(hit["sampleId"], hit["sourceId"], hit["start"], hit["end"], hit.get("originalSampleId"),
+                      hit.get("originalAssetId"), hit.get("exportId"))] = hit
 
         def collect(rows):
             for r in rows:
@@ -306,23 +316,66 @@ class Lookup:
         def result(method):
             return dict(input=ref, uses=list(uses), evidence=method, candidates=list(hits.values()))
 
+        def consistent(row):
+            return (not ot or (row["source_id"].startswith(ot["source"])
+                    and (not ot["sample"] or row["sample_id"].startswith(ot["sample"]))
+                    and (row["export_id"] or "").startswith(ot["version"])
+                    and (ot["local"] or (round(row["src_start"]*1000) == round(ot["start"]*1000)
+                                         and round(row["src_end"]*1000) == round(ot["end"]*1000)))))
+
         if digest:
-            collect(self.conn.execute("SELECT * FROM export_origin WHERE sha256=?", (digest,)))
-            if hits:
-                return result("digest")
-        exact = self.origins(name=ref.split("/")[-1])
-        if exact:
-            if digest:
-                return result("conflict")
-            collect(exact)
-            return result("filename")
-        if key:
-            rows = self.origins(key=key)
-            if rows:
-                if digest:
+            known = self.conn.execute("SELECT * FROM export_origin WHERE sha256=?", (digest,)).fetchall()
+            if known:
+                named = [r for r in known if normal(r["filename"]).casefold() == name]
+                collect(named or known)
+                return result("digest" if any(map(consistent, known)) else "conflict")
+            if file.suffix.lower() in (".wav", ".wave"):
+                try:
+                    if ot:
+                        with file.open("rb") as stream:
+                            if stream.read(4) != b"RIFF":
+                                return result("conflict")
+                    embedded = otwav.read(file)
+                except (OSError, ValueError, TypeError, IndexError, KeyError, OverflowError, RecursionError, CoreError):
                     return result("conflict")
-                collect(rows)
-                return result("key")
+                if embedded:
+                    points = embedded["mapping"]
+                    sample_range = embedded.get("sampleRange") or [None, None]
+                    origin = dict(sample_id=embedded.get("sampleId") or "", source_id=embedded["sourceId"],
+                                  asset_id=embedded["assetId"], segment_id=embedded.get("segmentId"),
+                                  src_start=points[0][1], src_end=points[-1][1], file_mapping=json.dumps(points),
+                                  sample_name=None, sample_start=sample_range[0], sample_end=sample_range[1],
+                                  export_id=embedded["exportId"])
+                    if origin["sample_id"]:
+                        identity = self.conn.execute("SELECT s.asset_id,a.source_id FROM active_sample s "
+                                                     "JOIN sound_asset a ON a.id=s.asset_id WHERE s.id=?",
+                                                     (origin["sample_id"],)).fetchone()
+                        if identity and tuple(identity) != (origin["asset_id"], origin["source_id"]):
+                            return result("conflict")
+                    collect([origin])
+                    return result("embedded" if consistent(origin) else "conflict")
+        exact = self.origins(name=ref.split("/")[-1])
+        rows = exact or (self.origins(key=key) if key else [])
+        if rows:
+            valid = [r for r in rows if consistent(r)]
+            if not valid or (digest and not ot):
+                return result("conflict")
+            if digest:
+                # Metadata stripped or transcoded. Never apply a historical map to an unverified file.
+                for r in valid:
+                    put(r["sample_id"], r["source_id"], r["src_start"], r["src_end"])
+                return result("interval")
+            collect(valid)
+            return result("filename" if exact else "key")
+        if ot:
+            if not ot["local"]:
+                for src in self.conn.execute("SELECT id,duration FROM source WHERE id LIKE ?", (ot["source"]+"%",)):
+                    if ot["end"] <= src[1]+.001:
+                        ids = self.conn.execute("SELECT s.id FROM active_sample s JOIN sound_asset a ON s.asset_id=a.id "
+                                                "WHERE a.source_id=? AND s.id LIKE ?", (src[0], ot["sample"]+"%")).fetchall() if ot["sample"] else []
+                        for sid in ids or [(None,)]:
+                            put(sid[0], src[0], ot["start"], ot["end"])
+            return result("interval" if hits else "unknown")
         # Before 0032 the reusable file table already stored digests and full names.
         if digest:
             old = self.conn.execute("SELECT path FROM export_file WHERE sha256=?", (digest,)).fetchall()
@@ -346,15 +399,6 @@ class Lookup:
                         put(sid)
         if hits:
             return result("manifest")
-        if ot := parse_ot1(name):
-            if not ot["local"]:
-                for src in self.conn.execute("SELECT id,duration FROM source WHERE id LIKE ?", (ot["source"]+"%",)):
-                    if ot["end"] <= src[1]+.001:
-                        ids = self.conn.execute("SELECT s.id FROM active_sample s JOIN sound_asset a ON s.asset_id=a.id "
-                                                "WHERE a.source_id=? AND s.id LIKE ?", (src[0], ot["sample"]+"%")).fetchall() if ot["sample"] else []
-                        for sid in ids or [(None,)]:
-                            put(sid[0], src[0], ot["start"], ot["end"])
-            return result("interval" if hits else "unknown")
         if span := _SPAN.search(name):
             start, end = seconds(*span.groups()[1:4]), seconds(*span.groups()[4:])
             for src in self.conn.execute("SELECT id, duration FROM source WHERE id LIKE ?", (span[1]+"%",)):

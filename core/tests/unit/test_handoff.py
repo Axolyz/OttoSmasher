@@ -133,7 +133,7 @@ def test_reaper_handoff_original_file_markers_and_batch(core):  # noqa: F811
     lines = h["clipboard"].rstrip("\0").split("\0")
     assert lines[0] == "<ITEM" and h["clipboard"].endswith("\0\0")
     f = h["files"][0]
-    assert "REAPER" in Path(f).parts and Path(f).name.startswith("a__原混音__")
+    assert "REAPER" in Path(f).parts and Path(f).name.startswith("a__") and "__原混音__OT1-S" in Path(f).name
     # 原声没有烘焙：等于采样范围的原始样本
     _rate, _ch, _bits, frames = wavfile.info(f)
     assert frames == round(3.6 * SR)

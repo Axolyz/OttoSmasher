@@ -139,3 +139,44 @@ def test_many_takes_across_track_and_clip_rates(core, tmp_path):
     x, = lookup(core, paths=[str(path)])["rows"][0]["candidates"][0]["segments"]
     assert x["end"] == pytest.approx(2.5)
     assert len({(u["item"], u["take"]) for u in x["uses"]}) == 80
+
+
+def test_ot1_rename_clear_and_crop(core, tmp_path):
+    from ottosmasher.media import wavfile
+    sid = sample(core)
+    wav = core.handoff.export_original(sid, {}, core.drag_exports)
+    file = Path(wav["path"])
+    renamed = tmp_path / "collected.wav"
+    renamed.write_bytes(file.read_bytes())
+    pcm, sr = wavfile.load_wav24(file)
+    wavfile.save_wav24(file, pcm, sr)
+    stripped = lookup(core, paths=[str(file)])["rows"][0]
+    assert stripped["evidence"] == "interval" and stripped["candidates"][0]["sampleId"] == sid
+    core._clear_origins({})
+    project = tmp_path / "demo.rpp"
+    project.write_text('<REAPER_PROJECT\n<TRACK\n<ITEM\nLENGTH 0.3\nSOFFS 0.5\n<SOURCE WAVE\nFILE "collected.wav"\n>\n>\n>\n>')
+    row, = lookup(core, paths=[str(project)])["rows"]
+    assert row["evidence"] == "embedded"
+    found, = row["candidates"]
+    assert found["sampleRange"] == [2,5.6] and found["exportId"] == wav["key"]
+    hit, = found["segments"]
+    assert hit["precision"] == "exact" and hit["localStart"] == 2.5 and hit["localEnd"] == 2.8
+    core.samples.delete([sid])
+    found, = lookup(core, paths=[str(renamed)])["rows"][0]["candidates"]
+    assert not found["sampleId"] and found["originalSampleId"] == sid
+    data = renamed.read_bytes()
+    renamed.write_bytes(data[:64] + bytes([data[64]^1]) + data[65:])
+    assert lookup(core, paths=[str(renamed)])["rows"][0]["evidence"] == "conflict"
+
+
+def test_ot1_reaper_uses_unstretched_master(core):
+    from test_rhythm_service import align
+    from ottosmasher.media.otwav import read
+    sid = sample(core)
+    align(core, sid)
+    core.rhythm.set_bpm(120)
+    file = Path(core.handoff.reaper_handoff([sid], {}, kind="fitted")["files"][0])
+    assert not core.conn.execute("SELECT * FROM sample_usage").fetchall()
+    ordinary = Path(core.handoff.export_original(sid, {}, core.drag_exports)["path"])
+    assert file.name == ordinary.name and file.read_bytes() == ordinary.read_bytes()
+    assert read(file)["mapping"] == [[0, 2],[pytest.approx(3.6),5.6]]

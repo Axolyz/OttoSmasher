@@ -10032,6 +10032,7 @@
       "broad",
       "conflict",
       "digest",
+      "embedded",
       "filename",
       "interval",
       "key",
@@ -10065,13 +10066,69 @@
     "end": {
      "type": "number"
     },
+    "exportId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "name": {
      "type": "string"
     },
     "online": {
      "type": "boolean"
     },
+    "originalAssetId": {
+     "type": "string"
+    },
+    "originalName": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "originalSampleId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "sampleId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sampleRange": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "segmentId": {
      "anyOf": [
       {
        "type": "string"

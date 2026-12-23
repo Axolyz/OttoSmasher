@@ -33,7 +33,7 @@ from . import settings as settings_mod
 from .clock import new_id, now_iso
 from .edits import dumps
 from .errors import CoreError
-from . import provenance
+from copy import copy
 from .exports import ExportService, bpm_text, processing_label, track_label
 
 
@@ -185,30 +185,21 @@ class HandoffService:
     def _reaper_dir(self) -> Path:
         return ensure_output(self.ws.library / "REAPER" / datetime.now().strftime("%Y-%m-%d"))
 
-    def _reaper_file(self, row: sqlite3.Row, pcm: np.ndarray, sr: int, media: dict[str, Any] | None, version: str, *, sid, asset, start, end) -> Path:
-        """交接用的 WAV（PCM 24-bit）→ REAPER 目录 ``<名称>__<版本>__<内容哈希>.wav``；同名同内容复用，同名不同内容报错。"""
-        self.ws.staging.mkdir(parents=True, exist_ok=True)
-        staged = self.ws.staging / f"{new_id()}.wav"
+    def _reaper_file(self, row, pcm, sr, media, words, *, sid, asset, start, end) -> Path:
+        """The take owns the stretch. Its underlying WAV always uses the original clock."""
+        assets_mod.check_media(media)
+        dest = copy(self.exports)
+        dest.persistent = True
+        dest.directory = str(self._reaper_dir())
+        points = Mapping.of(asset["mapping"]).crop(start, end).to_list()
         try:
-            wavfile.save_wav24(staged, pcm, sr)
-            if media is not None:
-                assets_mod.check_media(media)
-            h = hashlib.sha256(staged.read_bytes()).hexdigest()
-            name = f"{fname.truncate_utf8(fname.portable(row['name']), 120).strip(' .')}__{fname.portable(version)}__{h[:12]}.wav"
-            d = self._reaper_dir()
-            target = d / name
-            if target.exists():
-                if hashlib.sha256(target.read_bytes()).hexdigest() != h:
-                    raise CoreError("reaper-file-conflict", path=str(target))
-            else:
-                self.exports._publish(staged, target)
-        finally:
-            staged.unlink(missing_ok=True)
-        mapping = Mapping.of(asset["mapping"])
-        provenance.remember(self.conn, str(target), h, sid, asset["source_id"], asset["id"],
-                            mapping.to_source(start), mapping.to_source(end),
-                            mapping.compose(Mapping.of([(0, start), (len(pcm) / sr, end)])).to_list())
-        return target
+            out = dest.deliver_audio(asset, sid, pcm, sr, points, row["name"], processing_label(asset, words),
+                                     track_label(asset, words), pending=True)
+        except CoreError as exc:
+            if exc.code in ("export-modified", "export-exists"):
+                raise CoreError("reaper-file-conflict", path=exc.args_["path"]) from exc
+            raise
+        return Path(out["path"])
 
     def _items(self, ids: list[str], words: dict[str, str], plan: str, mora: bool, long_vowel: bool, kind: str) -> tuple[list[reaper.Item], list[dict[str, Any]]]:
         """``original``：原声 + 音头处的 1 倍速标记；``fitted``：同一份原声 + 卡拍拉伸标记（每个起音都有，保护核心的锚点）。"""
@@ -217,11 +208,10 @@ class HandoffService:
         for sid in dict.fromkeys(ids):
             row = self._sample(sid)
             asset = assets_mod.get(self.conn, row["asset_id"])
-            label = "_".join(x for x in (track_label(asset, words), processing_label(asset, words)) if x)
             resolved = self._scheme(sid, plan, mora, long_vowel)
             an, s, cells = resolved.analysis, resolved.scheme, list(resolved.cells)
             pcm, sr, media = self.rhythm._audio(row["asset_id"], float(row["start"]), float(row["end"]))
-            path = self._reaper_file(row, pcm, sr, media, label, sid=sid, asset=asset, start=row["start"], end=row["end"])
+            path = self._reaper_file(row, pcm, sr, media, words, sid=sid, asset=asset, start=row["start"], end=row["end"])
             m = s.map
             onsets = [(f, int(round((c.src - an.window[0]) * sr))) for c, f in zip(m.cps, m.onsets) if c.kind == "onset"]
             if kind == "original":
@@ -248,7 +238,6 @@ class HandoffService:
         for ref in refs:
             r = self.hits.resolve(ref["resultId"], int(ref["rank"]), int(ref["index"]))
             asset = assets_mod.get(self.conn, r["assetId"])
-            label = "_".join(x for x in (track_label(asset, words), processing_label(asset, words)) if x)
             row = {"name": (r["name"] or "") + words.get("fragment", "")}
             plan = self.hits.sound_plan(r, bool(ref.get("wholePlan")))
             an, s, name = plan.analysis, plan.scheme, plan.name
@@ -257,7 +246,7 @@ class HandoffService:
                 if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
                     row["name"] = r["name"] or ""
             pcm, sr, media = self.rhythm._audio(r["assetId"], r["start"], r["end"])
-            path = self._reaper_file(row, pcm, sr, media, label, sid=r["sampleId"], asset=asset, start=r["start"], end=r["end"])
+            path = self._reaper_file(row, pcm, sr, media, words, sid=r["sampleId"], asset=asset, start=r["start"], end=r["end"])
             a, b = plan.cut
             off = int(round((r["start"] - plan.window[0]) * sr))
             pairs = [(f - a, int(round((c.src - plan.window[0]) * sr)) - off) for c, f in zip(s.map.cps, s.map.onsets) if c.kind == "onset" and a <= f < b]

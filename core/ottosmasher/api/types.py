@@ -4331,6 +4331,12 @@ class MaterialSegment(TypedDict):
 
 
 class MaterialOrigin(TypedDict):
+    originalSampleId: NotRequired[str | None]
+    originalAssetId: NotRequired[str]
+    originalName: NotRequired[str | None]
+    segmentId: NotRequired[str | None]
+    sampleRange: NotRequired[list[float] | None]
+    exportId: NotRequired[str | None]
     segments: list[MaterialSegment]
     sampleId: str | None
     name: str
@@ -4343,7 +4349,7 @@ class MaterialOrigin(TypedDict):
 class MaterialMatch(TypedDict):
     uses: list[MaterialUse]
     input: str
-    evidence: Literal["digest", "legacy", "filename", "key", "manifest", "interval", "partial", "unknown", "conflict", "broad"]
+    evidence: Literal["digest", "embedded", "legacy", "filename", "key", "manifest", "interval", "partial", "unknown", "conflict", "broad"]
     candidates: list[MaterialOrigin]
 
 
