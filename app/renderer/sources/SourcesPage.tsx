@@ -4,7 +4,7 @@ import { openSource, useSourceChecked } from "../state/navigation";
 // 原片页（UI_PLAN §4）：左边按作品分组的原片列表（可收起），右边查看器（画面、台本、时间线、动作条）。
 // 界面状态（当前原片、展开的作品组、列表是否收起）记在 ui_state 里，重启恢复（规格 03 §3.1）。
 import { Clapperboard, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../api/core";
 import type { SourceRoot, SourceRow, WorkFolder } from "../api/types";
 import { Button } from "../components/Button";
@@ -426,10 +426,11 @@ export function SourcesPage() {
   });
 
   const toggleLabel = t(listHidden ? "sources.showList" : "sources.hideList");
-  const main =
-    currentRow?.media_state === "released" ? (
-      <ReleasedViewer row={currentRow} />
-    ) : currentRow ? (
+  // 左侧勾选、折叠分组时，右侧台本和时间线不需要跟着重绘。
+  const viewer = useMemo(() => {
+    if (!currentRow) return null;
+    if (currentRow.media_state === "released") return <ReleasedViewer row={currentRow} />;
+    return (
       <SourceViewer
         row={currentRow}
         onImportSubtitles={() => setImportFor(currentRow)}
@@ -437,18 +438,20 @@ export function SourcesPage() {
         stageSplit={stageSplit}
         onStageSplit={setStageSplit}
       />
-    ) : (
-      <EmptyState
-        icon={<Clapperboard />}
-        title={rows && rows.length ? t("sources.pick.title") : t("sources.empty.title")}
-        body={rows && rows.length ? t("sources.pick.body") : t("sources.empty.body")}
-        actions={
-          <Button variant="primary" icon={<Plus />} onPress={() => void pickAndAdd()} data-testid="sources-add-empty">
-            {t("import.title")}
-          </Button>
-        }
-      />
     );
+  }, [currentRow, setSepInput, stageSplit]);
+  const main = viewer ?? (
+    <EmptyState
+      icon={<Clapperboard />}
+      title={rows && rows.length ? t("sources.pick.title") : t("sources.empty.title")}
+      body={rows && rows.length ? t("sources.pick.body") : t("sources.empty.body")}
+      actions={
+        <Button variant="primary" icon={<Plus />} onPress={() => void pickAndAdd()} data-testid="sources-add-empty">
+          {t("import.title")}
+        </Button>
+      }
+    />
+  );
 
   return (
     <div

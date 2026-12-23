@@ -30,6 +30,8 @@
 .grow { flex: 1; }
 .stageRow { display: flex; min-height: 0; min-width: 0; }
 .stageRow .video, .stageRow .transcript { flex: 1; }
+/* 左侧虚拟列表逐行测量高度时，避免浏览器反复对整份台本做布局。 */
+.stageRow .transcript { contain: layout; }
 .video { position: relative; background: #000; border-radius: var(--r-lg); overflow: hidden; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .video canvas { width: 100%; height: 100%; display: block; }
 .video[data-audio-only] { background: var(--s2); }
