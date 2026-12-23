@@ -1636,7 +1636,7 @@
   "workSettings.undoSettings": "撤销设置修改",
   "settings.group.flatten": "拉平",
   "settings.flatten.detail_range.label": "采样详情：处理范围",
-  "settings.flatten.detail_range.hint": "从详情区的动作条或 ⋯ 打开拉平台时预选的处理范围",
+  "settings.flatten.detail_range.hint": "从详情区的动作条打开拉平台时预选的处理范围",
   "settings.flatten.detail_target.label": "采样详情：目标音高",
   "settings.flatten.detail_target.hint": "从详情区打开时预选的定音方式（交界自动默认左侧）",
   "settings.flatten.single_range.label": "其他单个入口：处理范围",

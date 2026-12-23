@@ -1636,7 +1636,7 @@
   "workSettings.undoSettings": "Undo settings change",
   "settings.group.flatten": "Flatten",
   "settings.flatten.detail_range.label": "Sample details: range",
-  "settings.flatten.detail_range.hint": "Range preselected when opening the Flatten bench from the details panel's action bar or ⋯",
+  "settings.flatten.detail_range.hint": "Range preselected when opening the Flatten bench from the details panel's action bar",
   "settings.flatten.detail_target.label": "Sample details: target pitch",
   "settings.flatten.detail_target.hint": "Target method preselected when opening from the details panel (edge auto defaults to left)",
   "settings.flatten.single_range.label": "Other single entries: range",

@@ -443,7 +443,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
       return call("exports.samples", { ...params, versions, ...tempoParams, dragOut });
     };
   };
-  /** ``entry``：舞台的 ⋯ 是“采样详情”入口（拉平默认首元音起 + 交界左），列表右键是其他单个入口（11 §11.2） */
+  /** ``entry``：命令面板沿用采样详情的拉平默认值，列表右键用其他单个入口的默认值（11 §11.2）。详情 ⋯ 用 compact，拉平在波形下方。 */
   const sampleMenu = (r: SampleRow, ids: string[], multi: boolean, entry: "detail" | "single" = "single", compact = false): MenuSpec =>
     multi
       ? { head: t("menu.checkedN", { n: ids.length }), items: groupItems(ids) }
@@ -467,9 +467,9 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
             ...(compact ? [] : [
               { id: "back", label: t("library.backToSource"), disabled: r.source_start == null || r.media_state === "released", run: () => backToSource(r) },
               { id: "speech", label: t("speech.menu"), run: () => requestSpeech({ entry: "samples", ids: [r.id] }) },
+              { id: "flatten", label: t("flatten.menu"), run: () => requestFlatten({ kind: "single", assetId: r.asset_id, start: r.start, end: r.end, entry, sampleId: r.id }) },
+              "-" as const,
             ]),
-            { id: "flatten", label: t("flatten.menu"), run: () => requestFlatten({ kind: "single", assetId: r.asset_id, start: r.start, end: r.end, entry, sampleId: r.id }) },
-            "-",
             ...(compact ? [{ id: "handoff", label: t("handoff.menu"), items: handoffItems(r, stageOpts(r.id)) }] : handoffItems(r)),
             ...(entry === "detail" && r.media_state === "available" && r.source_id ? [
               { id: "replace-media", label: t("sources.replaceMedia"), run: () => void pickReplacement(r.source_id, setReplaceFor) },

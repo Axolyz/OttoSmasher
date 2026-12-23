@@ -201,7 +201,7 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格�
   await expect(page.getByTestId("speech-dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByTestId("stage-more").click();
-  for (const item of ["speech", "tags-add", "tags-remove"]) await expect(page.getByTestId(`menu-${item}`)).toHaveCount(0);
+  for (const item of ["speech", "tags-add", "tags-remove", "flatten"]) await expect(page.getByTestId(`menu-${item}`)).toHaveCount(0);
   await page.getByTestId("menu-handoff").click();
   await page.getByRole("menuitem", { name: "导出卡拍 WAV" }).click();
   await expect(page.getByText(/卡拍-180BPM/).first()).toBeVisible();
