@@ -384,33 +384,6 @@ def bump_version(*, bump_minor: bool = False, target: str | None = None) -> str:
     return new
 
 
-def changes_since(version: str) -> str:
-    """这一版相对上一个版本的提交（第一行）。上一个版本：标签 v<上一版>；没有标签（例如别人拿到的源码不带标签）就找上一个“版本 …”提交。"""
-    prev = None
-    tags = [t for t in git("tag", "--list", "v*", "--sort=-v:refname").splitlines() if t != f"v{version}"]
-    if tags:
-        prev = tags[0]
-    else:
-        bumps = git("log", "--format=%H", "--grep=^版本 ", "-n", "2").splitlines()
-        prev = bumps[1] if len(bumps) > 1 else None
-    rng = f"{prev}..HEAD" if prev else "HEAD"
-    lines = [x for x in git("log", "--format=%s", "--no-merges", rng).splitlines() if not x.startswith("版本 ")]
-    if not prev:
-        return "- 第一个版本"
-    if not lines:
-        return "- 没有功能改动（重新构建）"
-    return "\n".join(f"- {x if len(x) <= 160 else x[:159] + '…'}" for x in lines)
-
-
-def write_notes(version: str, z: Path | None) -> None:
-    sha = (OUT / f"{z.name}.sha256").read_text(encoding="utf-8").split()[0] if z else "（没有打 ZIP）"
-    text = (ROOT / "tools" / "release_notes.md").read_text(encoding="utf-8").split("-->\n", 1)[1]
-    for k, v in {"{version}": version, "{zip}": z.name if z else "", "{windows_zip}": f"OttoSmasher-{version}-windows-x64.zip", "{sha256}": sha, "{changes}": changes_since(version)}.items():
-        text = text.replace(k, v)
-    (OUT / "RELEASE_NOTES.md").write_text(text, encoding="utf-8")
-    print(OUT / "RELEASE_NOTES.md")
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-build", action="store_true")
@@ -454,12 +427,11 @@ def main() -> None:
     check_min_macos(app)
     total = sum(p.stat().st_size for p in app.rglob("*") if p.is_file() and not p.is_symlink())
     print(f"{app}  {total / 1e6:.0f} MB")
-    z = None
     if not a.no_zip:
         step("ZIP")
-        z = make_zip(app, version)
+        make_zip(app, version)
     step("发布说明")
-    write_notes(version, z)
+    shutil.copyfile(ROOT / "tools" / "release_notes.md", OUT / "RELEASE_NOTES.md")
 
 
 if __name__ == "__main__":

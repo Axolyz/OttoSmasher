@@ -106,20 +106,20 @@ GitHub 已于 2026-11-02 停用 macOS 14 runner，现用 macOS 15。打包仍检
 
 **版本号**（所有者 2026-10-31）：默认递增修订号，`--bump-minor` 递增次版本号并将修订号归零（`package.json`、`package-lock.json`、`pyproject.toml`、`core/ottosmasher/__init__.py`、`uv.lock` 一起改），
 提交“版本 x.y.z（构建）”并打**本地**标签 `vx.y.z`；要求没有未提交的修改（包对应一个提交）。`--no-bump` 按当前版本重新构建。
-`RELEASE_NOTES.md` 由 `tools/release_notes.md` 模板生成，“这一版的改动”列出相对上一个版本的提交（上一个标签；没有标签时找上一个“版本 …”提交），发布前可以手改。
+两端首次创建草稿时使用 `tools/release_notes.md`，后续只上传附件，保留人工编辑的正文。Mac 打包也将模板复制到 `out/release/RELEASE_NOTES.md` 供本地编辑。
 
 **发布助手**（macOS 开发机，需已登录 gh）。运行 `tools/release -i`。Lazygit 可用 `cp -n tools/lazygit.yml "$(git rev-parse --git-path lazygit.yml)"` 配置 F8，已有仓库配置时手动合并 customCommands。按 p 仅预览默认修订版，s 查询，r 继续推送或等待。其他选择显示目标版本并在执行前确认。命令行直接执行，无二次确认。
 
 - `tools/release minor --dry-run` 预览。支持 major/1、minor/2、patch/3（默认）或 `--version 0.5.2`。可用 `--commit "说明"` 在测试前提交全部未忽略改动，测试失败会保留该提交。
-- `tools/release 3 --local-retries 2 --cloud-retries 3 --open` 先构建前端并跑全量 Playwright，再升版，一次原子推送 main 和本版标签。按标签和提交跟踪双平台工作流，检查草稿包含两份非空 ZIP、对应校验文件及非占位说明。文件内容和发布文案仍需按下方第 3 步审核。
+- `tools/release 3 --local-retries 2 --cloud-retries 3 --open` 先构建前端并跑全量 Playwright，再升版，一次原子推送 main 和本版标签。按标签和提交跟踪双平台工作流，检查草稿包含两份非空 ZIP、对应校验文件及草稿正文，正文仍是模板时提示补写更新。文件内容和发布文案仍需按下方第 3 步审核。
 - macOS 标签构建未分配到托管构建机时，默认分支的 `retry-macos.yml` 在 Linux 上自动串行重排原构建，最多共 21 次尝试（含首次和手动重跑）。推送成功后即可关机，F8 不重复申请。此规则独立于本地重试选项。要停止，请先取消云端「macOS 构建机重试」，再取消排队的 macOS 作业。旧构建可在该工作流手动输入 run ID 接管。
 - 默认本地每个失败用例、云端每个平台各额外重试两次。可用 `--retries N`、`--no-retry` 或 `--retry-until-pass`（本地失败重跑全套，云端重跑失败任务，可能持续消耗 CI 额度）。F8 等待构建或读取草稿时若断网，会在 5、10、20、40 秒后重连，之后每 60 秒尝试一次。保持终端打开即可，恢复后继续同步原标签和提交。断网等待不计入构建重试次数和等待时限。云端默认等待 180 分钟，`--timeout 0` 不限时。取消的任务需人工处理。
 - `--no-wait` 推送即退出，退出后没有自动重试。用 `tools/release --status` 只读查看，或在升版提交上用 `tools/release --resume` 继续，重试预算重新计算。升版前失败重新运行原命令，已提交的不要再加 `--commit`。助手不会正式发布。测试助手用 `tools/uv run --no-sync python -m pytest tools/test_release.py`。
 
 **手动发到 GitHub**（所有者 2026-10-31：只在所有者明确说要发布时才做）：
 1. 获得发布授权且全量 e2e 通过后，0.2.2 → 0.3.0 用 `tools/uv run python tools/package_mac.py --bump-only --bump-minor` 升版本、提交并打本地标签。常规修订去掉 `--bump-minor`。
-2. 推 `main`，再**只推这一版的标签**：`git push origin vx.y.z`（不用 `--tags`）。标签会触发 `macos.yml` 和 `windows.yml`，打包和发布包冒烟都通过后，ZIP、`.sha256` 和自动生成的发布说明会进这个标签的 Release 草稿。已经发布的 Release 不会被覆盖。
-3. 发布说明里“这一版的改动”是按提交说明自动列的，改成用户看得懂的几条，填上 Windows 的 SHA-256，**发之前给所有者过目**。模板过时就改 `tools/release_notes.md`。
+2. 推 `main`，再**只推这一版的标签**：`git push origin vx.y.z`（不用 `--tags`）。标签会触发 `macos.yml` 和 `windows.yml`，打包和发布包冒烟都通过后，ZIP 和 `.sha256`会进这个标签的 Release 草稿。已经发布的 Release 不会被覆盖。
+3. 在 GitHub 草稿的下载说明上方，按本版与上一版标签之间的实际变化写几条用户能感知的更新，必要时提示升级风险。写法见 DECISIONS §14。**发之前给所有者过目**。
 4. 所有者过目后发布：`gh release edit vx.y.z --draft=false --latest`。
 
 需要核对用户实际下载的版本时，使用 Release 里的 macOS ZIP。

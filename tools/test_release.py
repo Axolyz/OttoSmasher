@@ -176,3 +176,28 @@ def test_macos_capacity(monkeypatch):
     assert not r.runner_unavailable(query, 99, 2)
     job["runner_id"] = 123
     assert not r.runner_unavailable(query, 99, 2)
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_release_upload_preserves_notes(tmp_path, monkeypatch, existing):
+    tools = Path(__file__).resolve().parent
+    gh = tmp_path / "gh"
+    gh.write_text("""#!/bin/sh
+set -eu
+case "$2" in
+  view) test -f body || exit 1; echo true ;;
+  create) test ! -f body; while [ "$1" != "--notes-file" ]; do shift; done; cp "$2" body ;;
+  upload) touch uploaded ;;
+  *) exit 1 ;;
+esac
+""")
+    gh.chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    body = tmp_path / "body"
+    if existing:
+        body.write_text("人工更新")
+    (tmp_path / "RELEASE_NOTES.md").write_text("后到的构建")
+    subprocess.run(["sh", tools / "release_upload.sh", "v1", "."], check=True)
+    assert (tmp_path / "uploaded").exists()
+    assert body.read_text() == ("人工更新" if existing else (tools / "release_notes.md").read_text())

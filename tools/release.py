@@ -147,7 +147,11 @@ def draft(tag, status, launch, query=None):
                     for os in ("macos-arm64", "windows-x64") for ext in ("", ".sha256")}
         require(expected <= files, f"缺少产物 {expected - files}")
         require(data["body"] and data["body"].strip() not in ("", "发布说明待补"), "缺少发布说明")
-        print("双平台工作流通过，草稿文件和说明齐全")
+        template = Path(__file__).with_name("release_notes.md").read_text(encoding="utf-8")
+        if data["body"].strip() == template.strip():
+            print("双平台文件齐全，发布前请在下载说明上方补充本版更新。")
+        else:
+            print("双平台文件齐全，发布前请审核草稿。")
     if launch:
         webbrowser.open(data["url"])
 
