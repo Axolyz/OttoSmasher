@@ -78,3 +78,20 @@ def test_retirement_keeps_frozen_job_reference_until_completion(db, env):
     db.execute("UPDATE job SET status='succeeded' WHERE id='job'")
     collect(db)
     assert not db.execute("SELECT 1 FROM sample WHERE id=?", (candidate,)).fetchone()
+
+
+def test_origin_outlives_candidate_without_promoting(db, env):
+    from ottosmasher.core.provenance import remember
+    sid, edits, _ = env
+    vocal = asset(db, sid, origin="separation", stem="vocals", snapshot="v", roles=["vocal"])
+    set_default(db, edits, sid, "vocal", vocal)
+    change(db, edits, "source", "source", sid, subtitle_candidates=True)
+    samples = SampleService(db)
+    clip = samples.list(sourceId=sid)["rows"][0]
+    remember(db, "clip.wav", "hash", clip["id"], sid, vocal, 1, 1.1, version="a"*64)
+    assert samples.get(clip["id"])["subtitle_candidate"]
+    change(db, edits, "source", "source", sid, subtitle_candidates=False)
+    assert not samples.ids(sourceId=sid)
+    row = db.execute("SELECT * FROM export_origin").fetchone()
+    assert row["segment_id"] and row["sample_name"] == clip["name"]
+    assert [row["sample_start"], row["sample_end"]] == [clip["start"], clip["end"]]

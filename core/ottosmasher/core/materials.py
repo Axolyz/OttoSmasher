@@ -143,13 +143,18 @@ class Lookup:
         self.errors = []
         self.budget = 256 * 1024**2
         self.legacy = None
-        self.by_name = defaultdict(list)
-        self.by_key = defaultdict(list)
-        for row in conn.execute("SELECT * FROM export_origin"):
-            filename = normal(row["filename"]).casefold()
-            self.by_name[filename].append(row)
-            if key := _KEY.search(filename):
-                self.by_key[key[0]].append(row)
+
+    def origins(self, name=None, key=None):
+        if name is not None:
+            rows = self.conn.execute("SELECT * FROM export_origin WHERE lower(filename)=lower(?)", (name,)).fetchall()
+            if not rows and not name.isascii():
+                # SQLite lower is ASCII only. Stream unusual legacy Unicode spellings.
+                rows = [r for r in self.conn.execute("SELECT * FROM export_origin WHERE protocol IS NULL")
+                        if normal(r["filename"]).casefold() == name.casefold()]
+            return rows
+        return self.conn.execute(
+            "SELECT * FROM export_origin WHERE substr(export_id,1,12)=? OR lower(substr(filename,-16,12))=?",
+            (key, key)).fetchall()
 
     def add(self, ref, file=None, use=None):
         ref = normal(ref)
@@ -301,14 +306,14 @@ class Lookup:
             collect(self.conn.execute("SELECT * FROM export_origin WHERE sha256=?", (digest,)))
             if hits:
                 return result("digest")
-        exact = self.by_name.get(name)
+        exact = self.origins(name=ref.split("/")[-1])
         if exact:
             if digest:
                 return result("conflict")
             collect(exact)
             return result("filename")
         if key:
-            rows = self.by_key.get(key[0])
+            rows = self.origins(key=key[0])
             if rows:
                 if digest:
                     return result("conflict")

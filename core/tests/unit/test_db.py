@@ -187,6 +187,6 @@ def test_origin_mapping_upgrade_preserves_legacy_rows(ws):
         conn.execute("INSERT INTO export_origin VALUES(?,?,?,?,?,?,?)", old)
         report = migrate(conn, ws.backups)
         assert report.backup and report.backup.exists()
-        assert tuple(conn.execute("SELECT * FROM export_origin").fetchone()) == (*old, None)
+        assert tuple(conn.execute("SELECT * FROM export_origin").fetchone()) == (*old, *([None] * 7))
     finally:
         conn.close()
