@@ -14,6 +14,7 @@ from pathlib import Path
 import msgspec
 
 from ..domain.mapping import Mapping
+from ..domain.filename import short_key
 from . import assets
 from .errors import CoreError
 
@@ -122,6 +123,9 @@ def pasted(text):
     for line in text.splitlines():
         line = line.strip(" \t\"'`")
         if not line:
+            continue
+        if short_key(line) and line.lower().endswith(tuple(_AUDIO)) and sum(line.lower().count(x) for x in _AUDIO) == 1:
+            yield line
             continue
         keys = list(_KEY.finditer(line))
         if len(keys) > 1:
@@ -277,7 +281,7 @@ class Lookup:
 
     def match(self, ref, file, uses=()):
         name = ref.split("/")[-1].casefold()
-        key = _KEY.search(name)
+        key = short_key(name) or (m[0] if (m := _KEY.search(name)) else None)
         digest = None
         if file:
             try:
@@ -313,7 +317,7 @@ class Lookup:
             collect(exact)
             return result("filename")
         if key:
-            rows = self.origins(key=key[0])
+            rows = self.origins(key=key)
             if rows:
                 if digest:
                     return result("conflict")
@@ -337,7 +341,7 @@ class Lookup:
             put(sid)
         if not hits and key:
             for filename, ids in self.legacy.items():
-                if key[0] in filename:
+                if key in filename:
                     for sid in sorted(ids):
                         put(sid)
         if hits:

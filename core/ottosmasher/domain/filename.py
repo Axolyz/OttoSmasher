@@ -131,3 +131,47 @@ def export_filename(p: ExportNameParts) -> str:
     if utf8_len(name) > MAX_NAME_BYTES:
         raise CoreError("filename-too-long", name=name)
     return name
+
+
+# OT1 is anchored at the end. Never search arbitrary semantic text for identity.
+_OT1 = re.compile(
+    r"(?:^|__)OT1-(?:S(?P<sample>[a-f0-9]{8})-)?R(?P<source>[a-f0-9]{8})_"
+    r"(?P<local>L?)(?P<start>[0-9]{1,16})-(?P<end>[0-9]{1,16})_E(?P<version>[a-f0-9]{12})(?:\.wav)?$",
+    re.I | re.ASCII,
+)
+_SHORT = re.compile(r"(?:^|__|_E)([a-f0-9]{12})(?:\.[A-Za-z0-9]{1,6})?$", re.I | re.ASCII)
+
+
+def parse_ot1(name: str) -> dict | None:
+    match = _OT1.search(name.casefold())
+    if not match:
+        return None
+    fields = match.groupdict()
+    fields.update(start=int(fields["start"]) / 1000, end=int(fields["end"]) / 1000,
+                  local=bool(fields["local"]))
+    return fields if fields["start"] <= fields["end"] else None
+
+
+def short_key(name: str) -> str | None:
+    match = _SHORT.search(name)
+    return match[1].lower() if match else None
+
+
+def ot1_filename(p: ExportNameParts, sample_id: str | None, person: str = "", number: int | None = None) -> str:
+    sid = f"S{sample_id[:8]}-" if sample_id else ""
+    local = "L" if p.local_prefix is not None else ""
+    suffix = (f"__OT1-{sid}R{p.source_id[:8]}_{local}{round(p.start*1000)}-{round(p.end*1000)}"
+              f"_E{p.export_key[:12]}.wav")
+    if not parse_ot1(suffix):
+        raise CoreError("export-key-invalid", key=p.export_key)
+    serial = f" ({number})" if number else ""
+    remaining = MAX_NAME_BYTES - utf8_len(suffix + serial)
+    labels = []
+    for value, cap in ((p.content, 100), (p.processing, 48), (person, 32), (p.source_name, 40), (p.track, 28)):
+        if not value or remaining <= 3:
+            continue
+        label = _fit(value, min(cap, remaining - (2 if labels else 0)))
+        if label and label not in labels:
+            remaining -= utf8_len(label) + (2 if labels else 0)
+            labels.append(label)
+    return (SEP.join(labels) or "audio") + serial + suffix

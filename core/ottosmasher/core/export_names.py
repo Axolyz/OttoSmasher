@@ -1,0 +1,46 @@
+"""Display fields never participate in OT1 identity."""
+
+from ..domain import filename, naming
+from . import units
+from .edits import loads
+from .samples import source_display_name
+
+
+def seconds(value):
+    return f"{value:.3f}".rstrip("0").rstrip(".") or "0"
+
+
+def selection(name, start, end, full, fragment):
+    if not full or (abs(start-full[0]) < 0.0001 and abs(end-full[1]) < 0.0001):
+        return name
+    if fragment:
+        return fragment if fragment == name else fragment + "__" + name
+    return f"{name}_{seconds(start-full[0])}-{seconds(end-full[0])}s"
+
+
+def describe(conn, asset, context, start, end, content, processing, track, version, sid, local=None):
+    src = asset["source_id"]
+    row = conn.execute("SELECT work,episode,path FROM source WHERE id=?", (src,)).fetchone()
+    source = source_display_name(*row) if row else ""
+    segments = conn.execute(
+        'SELECT id, start, "end", text, speakers, speakers_withheld, speaker_edited FROM text_segment '
+        'WHERE source_id=? AND deleted=0 AND start<? AND "end">? ORDER BY start', (src, end, start)).fetchall()
+    people = {person for s in segments if not s["speakers_withheld"] or s["speaker_edited"]
+              for person in loads(s["speakers"]) if person}
+    person = next(iter(people)) if len(people) == 1 else ""
+    if context.get("name"):
+        fragment = ""
+        if len(segments) == 1 and units.voiced(asset):
+            seg = segments[0]
+            uid = units.linked_id(conn, seg["id"], units.base_of(asset))
+            run = units.usable_run(conn, uid, seg)
+            if run:
+                data = loads(run["result"]) or {}
+                selected = naming.partial_fragment(data.get("phones") or [], data.get("words") or [],
+                                                   data.get("morae") or [], start, end)
+                if selected:
+                    fragment = seg["text"] if selected[1] else selected[0]
+        content = selection(context["name"], start, end, context.get("sampleRange"), fragment)
+    if processing.startswith(track + "-"):
+        track = ""
+    return filename.ExportNameParts(content, track, source, src, start, end, version, processing, local), person
