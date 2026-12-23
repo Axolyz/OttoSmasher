@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import type { JobSummary, SourceRow } from "../app/renderer/api/generated";
 import { launch, refreshLists } from "./helpers";
 
 // 删除原素材（含独立化）（规格 04 §4.5、§4.8、16 S12；原型 delSrcModal）：勾一个采样独立化 → 任务 → 原素材“媒体已释放”留在组里；
@@ -37,7 +38,18 @@ test("删除原素材：先独立化要保留的采样", async () => {
   await expect(dlg.getByTestId("delete-release")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/06-delete-independ.png` });
   await dlg.getByTestId("confirm-ok").click();
-  await expect.poll(async () => page.evaluate(async () => ((await window.otto.core.request("sources.list", {})) as { r: Array<{ media_state: string }> }).r[0]?.media_state), { timeout: 60000 }).toBe("released");
+  // L67：Windows 偶发没有释放媒体，保留任务结果，区分未提交、执行失败和成功后未释放。
+  await expect.poll(() => page.evaluate(async () => {
+    const jobs = await window.otto.core.request<JobSummary[]>("jobs.list");
+    if (!jobs.ok) throw new Error(JSON.stringify(jobs.e));
+    const job = jobs.r.find((j) => j.kind === "samples.independ");
+    if (job && ["failed", "cancelled", "interrupted"].includes(job.status)) {
+      throw new Error(JSON.stringify(job));
+    }
+    const sources = await window.otto.core.request<SourceRow[]>("sources.list");
+    if (!sources.ok) throw new Error(JSON.stringify(sources.e));
+    return { job: job ?? null, media: sources.r[0]?.media_state };
+  }), { timeout: 60000 }).toMatchObject({ job: { status: "succeeded" }, media: "released" });
   await refreshLists(page);
   await expect(page.getByTestId("source-released")).toContainText("媒体已释放 · 1 个独立化采样");
   await page.getByTestId("source-row").first().click();

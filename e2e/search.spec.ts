@@ -115,7 +115,9 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(page.getByTestId("result-tab")).toHaveCount(1);
   await expect(page.getByTestId("result-status")).toBeHidden();
   await page.getByTestId("result-tab").first().click();
-  await row.getByTestId("hit").first().click({ button: "right" });
+  // 相邻命中重叠，第一条的中心可能落在第二条上。两次右键都点第一条露出的左侧。
+  const hitPosition = { x: 4, y: 4 };
+  await row.getByTestId("hit").first().click({ button: "right", position: hitPosition });
   await expect(page.getByTestId("hit-menu")).toContainText("导出卡拍 WAV");
   await page.keyboard.press("Escape");
 
@@ -149,7 +151,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(page.getByTestId("batch-menu")).toHaveCount(0);
   await page.getByTestId("batch-clear").click();
   // 命中导出视频片段：和采样同一个对话框，语音命中可选卡拍版（L36）；这个采样没有画面 → 就地报错并给「画面绑定…」
-  await r2.getByTestId("hit").first().click({ button: "right" });
+  await r2.getByTestId("hit").first().click({ button: "right", position: hitPosition });
   await page.getByTestId("menu-video").click();
   const vd = page.getByTestId("video-dialog");
   await expect(vd).toContainText("的命中");

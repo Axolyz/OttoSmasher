@@ -81,7 +81,8 @@ def archive(db: Path, path: Path, *, replacing_copy: bool = False) -> None:
                                     "size": db.stat().st_size, "sha256": digest}).encode()
         if read_archive(tmp)["sha256"] != digest:
             raise ValueError("archive verification failed")
-        with tmp.open("rb") as f:
+        # Windows requires a writable handle for fsync. Never truncate the verified ZIP.
+        with tmp.open("r+b") as f:
             os.fsync(f.fileno())
         if replacing_copy:
             os.replace(tmp, path)
