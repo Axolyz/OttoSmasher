@@ -100,7 +100,7 @@ class Core:
         r = api.add
         # ---- 应用、设置、界面状态
         r("desktop.context", "read", T.NoParams, T.DesktopContext, "Read live selection, focus, current result and auditions in the desktop window.", self._desktop_unavailable)
-        r("desktop.action", "write", T.DesktopAction, T.DesktopContext, "Explicitly navigate, filter, present candidates or control playback in the desktop window.", self._desktop_unavailable)
+        r("desktop.action", "write", T.DesktopAction, T.DesktopContext, "Explicitly navigate, filter, present candidates, open a lookup, select a segment or control playback in the desktop window.", self._desktop_unavailable)
         r("desktop.reply", "ui", T.DesktopReply, None, "Complete a pending desktop request.", self._desktop_reply)
         r("core.hello", "read", T.NoParams, T.Hello, "Core version, workspace and schema version.", self._hello)
         r("agent.sessions", "read", T.NoParams, list[T.AgentSession], "Command-line (agent / script) connections currently attached to this app.",

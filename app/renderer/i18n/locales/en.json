@@ -1,4 +1,11 @@
 {
+  "lookup.count": "{n} cuts",
+  "lookup.exact": "Project cut",
+  "lookup.export": "Export range",
+  "lookup.sourceOnly": "Open source",
+  "lookup.times": "{n} uses",
+  "lookup.select": "Select range",
+  "lookup.unknownRange": "Source only",
   "video.released": "Video preparation continues. Drag from the dock when ready.",
   "video.interrupted": "Video job did not finish",
   "video.groupDone": "Videos ready · {n} · Skipped · {skipped}",

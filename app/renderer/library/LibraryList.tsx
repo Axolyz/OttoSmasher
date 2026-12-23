@@ -87,7 +87,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
         <Button size="sm" variant="flat" icon={<SearchCheck />} isDisabled={!results.restored} onPress={() => setLookup(true)} title={t("lookup.title")} aria-label={t("lookup.title")} data-testid="lookup-open">
           <span className={s.toolbarLabel}>{t("lookup.short")}</span>
         </Button>
-        {lookup && <MaterialLookup onClose={() => setLookup(false)} show={ids => openTemporary("lookup", ids)} />}
+        {lookup && <MaterialLookup onClose={() => setLookup(false)} show={(ids, groups) => openTemporary("lookup", ids, groups)} />}
         <Button size="sm" variant="flat" icon={<Plus />} onPress={() => void pickImport()} title={t("import.button")} data-testid="library-import">
           <span className={s.toolbarLabel}>{t("import.button")}</span>
         </Button>
@@ -275,6 +275,9 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
                     {r.people.join(t("settings.subtitle.speakerSep"))}
                   </span>
                 ) : null}
+                {!!results.activeTemporary?.groups?.[r.id]?.length && <span className={s.badge}>
+                  {t("lookup.count", { n: results.activeTemporary.groups[r.id]!.length })}
+                </span>}
                 <RowExtra r={r} g={glyphs[r.id]} />
                 {r.independent && <span className={s.badge}>{t("indep.badge")}</span>}
                 <span className={s.src} data-user-data="">

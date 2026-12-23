@@ -1,4 +1,11 @@
 {
+  "lookup.count": "{n} 段",
+  "lookup.exact": "工程区间",
+  "lookup.export": "导出范围",
+  "lookup.sourceOnly": "查看原片",
+  "lookup.times": "引用 {n} 次",
+  "lookup.select": "定位选区",
+  "lookup.unknownRange": "仅定位来源",
   "video.released": "视频仍在准备，完成后可从底栏拖出",
   "video.interrupted": "视频任务未完成",
   "video.groupDone": "视频已就绪 {n} 个，跳过 {skipped} 个",

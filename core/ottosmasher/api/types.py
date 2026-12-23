@@ -4224,7 +4224,9 @@ class VoiceLibraryChanged(TypedDict):
 
 
 class DesktopAction(TypedDict):
-    action: Literal["sample", "source", "candidates", "filter", "result", "play", "stop", "seek"]
+    action: Literal["sample", "source", "candidates", "filter", "result", "play", "stop", "seek", "lookup", "segment"]
+    paths: NotRequired[list[str]]
+    index: NotRequired[int]
     id: NotRequired[str]
     ids: NotRequired[list[str]]
     assetId: NotRequired[str]

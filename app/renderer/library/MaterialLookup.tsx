@@ -1,3 +1,4 @@
+import { lookupGroups, type LookupGroups } from "./lookupSegments";
 import { useState } from "react";
 import { call, showFailure } from "../api/core";
 import type { MaterialOrigin, MaterialReport } from "../api/types";
@@ -11,7 +12,7 @@ import { t } from "../i18n";
 import { navigate } from "../state/navigation";
 import s from "./Library.module.css";
 
-export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (ids: string[]) => void }) {
+export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (ids: string[], groups: LookupGroups) => void }) {
   const [text, setText] = useState("");
   const [report, setReport] = useState<MaterialReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,7 +35,7 @@ export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (
     footer={<>
       <Button variant="flat" isDisabled={busy} onPress={() => void window.otto.files.pick("lookup").then(run, showFailure)}>{t("lookup.pick")}</Button>
       <Button variant="secondary" isDisabled={busy || !text.trim()} onPress={() => void run()} data-testid="lookup-run">{t("lookup.run")}</Button>
-      <Button variant="primary" isDisabled={!ids.length} onPress={() => { show(ids); onClose(); }} data-testid="lookup-show">{t("lookup.show", { n: ids.length })}</Button>
+      <Button variant="primary" isDisabled={!ids.length} onPress={() => { if (report) show(ids, lookupGroups(report)); onClose(); }} data-testid="lookup-show">{t("lookup.show", { n: ids.length })}</Button>
     </>}>
     <div className={s.lookup} onDragOver={e => { e.preventDefault(); e.stopPropagation(); }}
       onDrop={e => {

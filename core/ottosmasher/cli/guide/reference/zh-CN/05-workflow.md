@@ -37,3 +37,4 @@
 修订后复查重叠和覆盖，刷新受影响的分析。编排变化时一起更新相关时间行，或注明哪些行仍对应旧版本。遇到必要工具或外部条件暂时不可用，保存进度，说明继续工作需要什么。
 
 `desktop.context` 即时读取工作区窗口。currentProject、projectTag 和 bpm 对应当前创作项目。checked 和 checkedSources 分别列出勾选的采样和原片，offset、sort、direction 说明采样列表的显示顺序，`position` 的 `clock` 为 asset（采样资产局部秒）或 source（原片秒）。`audition` 包含当前和最近试听。`desktop.action` 传 action，`sample` / `source` 传 id 和可选 start、end；`play` 传采样 id 和可选 version、plan、mora、longVowel、sound，或原声区间。`stop` 停止，`seek` 传当前时钟的 cursor。`candidates` 传 ids，每次按给定顺序新开一页，重复 ID 只保留第一次出现的位置。各组可独立关闭，重启后恢复未关闭的页。长期整理用本地标签。`result` 传 id 打开固定结果，`filter` 用 text 和 tag 替换浏览条件。返回窗口快照。用户接手或窗口忙时先重读，勿盲目重试。
+用 action `lookup` 加 paths 或 text 新开反查页。scope.lookupCuts 是当前采样的区间列表，action `segment` 加采样 id 和从 0 开始的 index 在当前反查页定位选区。编辑前检查 hit.available 和 position.range。

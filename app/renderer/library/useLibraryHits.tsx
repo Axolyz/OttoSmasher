@@ -1,3 +1,4 @@
+import { cutRange } from "./lookupSegments";
 import { showFailure } from "../api/core";
 import { exportSound, renderSound } from "../state/sound";
 import { navigate, type Position } from "../state/navigation";
@@ -132,9 +133,12 @@ export function useLibraryHits(collection: ReturnType<typeof useLibraryBrowse>, 
   const hitIndex = selectedHit?.index ?? (resPage?.result.kind === "pronunciation" ? 0 : -1);
   const stageHit = focusedResult?.hits[hitIndex];
   const cutIndex = selectedHit?.cut ?? 0;
+  const cuts = focusRow ? results.activeTemporary?.groups?.[focusRow.id] ?? [] : [];
+  const cut = cuts[hitIndex];
+  const range = focusRow ? cutRange(focusRow, cut) : null;
   const stageRange = stageHit?.pronunciation?.cuts[cutIndex] ?? stageHit;
   return {
     clipTick, hitMenu, hitRef, locate, playHit, prepareHit, planFile, openHitMenu, focusItem, focusedResult,
-    hitIndex, stageHit, cutIndex, stageRange,
+    hitIndex, stageHit, cutIndex, stageRange, cuts, cut, range,
   };
 }

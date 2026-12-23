@@ -9,6 +9,7 @@ import { blockWaveSwitch } from "../state/waveEdit";
 import { EMPTY_FIND } from "./FindBar";
 import type { LibraryView } from "./LibraryPage";
 import { newMetricsDraft } from "./search/MetricsComposer";
+import { lookupGroups, cutRange } from "./lookupSegments";
 import { BROWSE } from "./search/useResults";
 
 function snapshot({ collection: c, hits }: LibraryView): DesktopContext {
@@ -23,8 +24,8 @@ function snapshot({ collection: c, hits }: LibraryView): DesktopContext {
     page, position: position && !("pageOnly" in position) ? { ...position } : null,
     clock: !position || "pageOnly" in position ? null : page === "sources" ? "source" : "asset",
     focus: c.focus, checked: [...c.checked], checkedSources: checkedSources(), resultId: c.inResult ? c.results.active : null,
-    hit: hits.stageHit ? { ...hits.stageHit, rank: hits.focusedResult?.rank, index: hits.hitIndex } : c.focusHit,
-    scope: { ...c.query }, visible: c.items.map(row => row.id), bpm, rhythm: { ...stageRhythm },
+    hit: hits.cut ? { ...hits.cut, index: hits.hitIndex, available: !!hits.range } : hits.stageHit ? { ...hits.stageHit, rank: hits.focusedResult?.rank, index: hits.hitIndex } : c.results.activeTemporary ? null : c.focusHit,
+    scope: { ...c.query, lookupCuts: c.results.activeTemporary?.groups?.[c.focus ?? ""] }, visible: c.items.map(row => row.id), bpm, rhythm: { ...stageRhythm },
     audition: { current: sourceStart == null ? playing : last, last, auditionSeconds: auditionPosition(),
       sourceSeconds: page === "sources" ? window.otto.player.position("source") : null },
   };
@@ -41,6 +42,24 @@ async function perform(view: LibraryView, p: DesktopAction, live: () => boolean)
   check();
   if (!c.browseRestored) invalid("loading");
   const library = () => { check(); useApp.getState().setPage("library"); };
+  if (p.action === "lookup") {
+    const report = await call("materials.lookup", p.paths ? { paths: p.paths } : { text: p.text ?? "" });
+    const groups = lookupGroups(report);
+    const ids = Object.keys(groups);
+    if (!ids.length) invalid("no matched samples");
+    library();
+    return c.openTemporary("lookup", ids, groups);
+  }
+  if (p.action === "segment") {
+    const id = p.id ?? invalid("id required");
+    const index = p.index ?? invalid("index required");
+    const part = c.results.activeTemporary?.groups?.[id]?.[index];
+    if (!part || !cutRange(await call("samples.get", { id }), part)) invalid("segment unavailable");
+    library();
+    c.setFocus(id);
+    c.setFocusHit({ id, index });
+    return;
+  }
   if (p.action === "candidates") {
     const ids = [...new Set(p.ids)];
     if (!ids.length) invalid("ids required");
@@ -146,6 +165,8 @@ export function useDesktop(view: LibraryView) {
           if (action.action === "source" && snapshot(latest.current).position?.sourceId !== action.id) continue;
           if (action.action === "result" && c.resPage?.result.id !== action.id) continue;
           if (action.action === "filter" && (!c.browseLoaded || c.inResult || c.candidates)) continue;
+          if (action.action === "segment" && (c.focusRow?.id !== action.id || latest.current.hits.hitIndex !== action.index)) continue;
+          if (action.action === "lookup" && (c.results.active !== openedTab || !c.temporaryPage)) continue;
           if (action.action === "candidates" && (c.results.active !== openedTab || !c.temporaryPage || c.items[0]?.id !== action.ids?.[0])) continue;
           break;
         }

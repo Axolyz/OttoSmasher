@@ -31,7 +31,7 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
     backToSource, natureItems, projectButton, stageOpts, sampleFile, sampleMenu,
   } = actions;
   const {
-    clipTick, hitRef, locate, focusItem, focusedResult, hitIndex, stageHit, cutIndex, stageRange,
+    cuts, cut, range, clipTick, hitRef, locate, focusItem, focusedResult, hitIndex, stageHit, cutIndex, stageRange,
   } = hits;
   return (
     <section className={s.stage} data-testid="stage">
@@ -158,6 +158,19 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
           </div>
           </div>
           </div>
+          {!!cuts.length && <div className={s.stageActions} style={{ maxHeight: "9rem", overflowY: "auto" }} data-testid="lookup-cuts">
+            {cuts.map((part, i) => <Button key={i} size="sm" variant={i === hitIndex ? "primary" : "flat"}
+              data-testid="lookup-cut" onPress={() => setFocusHit({ id: focusRow.id, index: i })}>
+              {t(part.precision === "exact" ? "lookup.exact" : part.precision === "export" ? "lookup.export" : "lookup.unknownRange")}
+              {" "}{clock(part.start)} – {clock(part.end)}
+              {!!part.uses.length && " · " + t("lookup.times", { n: part.uses.length })}
+            </Button>)}
+            {cut && <Button size="sm" variant="flat" onPress={() => void navigate({ page: "sources", sourceId: cut.sourceId, a: cut.start, b: cut.end })}>
+              {t("lookup.sourceOnly")}
+            </Button>}
+            {range && <AudioButton file={audioFile(focusRow.name, () => range)}
+              onPress={() => void playRange(focusRow, range.start, range.end, false)}>{t("voices.listen")}</AudioButton>}
+          </div>}
           {focusedResult && stageHit?.pronunciation && (
             <PronunciationDetail hit={stageHit.pronunciation} fixed={hitRef(focusedResult, hitIndex)}
               index={cutIndex} onSelect={(cut) => setFocusHit({ id: focusRow.id, index: hitIndex, cut })} />
@@ -181,7 +194,7 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
             stretchedFile={audioFile(focusRow.name, prepareSample(focusRow, "stretched", stageOpts(focusRow.id)))}
             onStretched={isSingle(focusRow.nature) ? undefined : () => void audition(focusRow, "stretched", stageOpts(focusRow.id))}
             stretchedPlaying={playing === focusRow.id && playingVer === "stretched:voice"}
-            hit={stageHit && stageRange ? { a: stageRange.start, b: stageRange.end, approx: !!stageHit.evidence && !stageHit.evidence.strict, key: `${results.active}:${focusRow.id}:${hitIndex}:${cutIndex}` } : null}
+            hit={range ? { a: range.start, b: range.end, approx: cut?.precision !== "exact", key: results.active + focusRow.id + ":" + hitIndex } : stageHit && stageRange ? { a: stageRange.start, b: stageRange.end, approx: !!stageHit.evidence && !stageHit.evidence.strict, key: `${results.active}:${focusRow.id}:${hitIndex}:${cutIndex}` } : null}
             clipTick={clipTick}
           />
           {isSingle(focusRow.nature) || focusRow.nature === "music" ? null : (

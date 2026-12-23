@@ -222,7 +222,7 @@
    "name": "desktop.action",
    "effect": "write",
    "layer": "library",
-   "summary": "Explicitly navigate, filter, present candidates or control playback in the desktop window.",
+   "summary": "Explicitly navigate, filter, present candidates, open a lookup, select a segment or control playback in the desktop window.",
    "params": {
     "$ref": "#/$defs/DesktopAction"
    },
@@ -6833,10 +6833,12 @@
      "enum": [
       "candidates",
       "filter",
+      "lookup",
       "play",
       "result",
       "sample",
       "seek",
+      "segment",
       "source",
       "stop"
      ]
@@ -6859,11 +6861,20 @@
       "type": "string"
      }
     },
+    "index": {
+     "type": "integer"
+    },
     "longVowel": {
      "type": "boolean"
     },
     "mora": {
      "type": "boolean"
+    },
+    "paths": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     },
     "plan": {
      "enum": [

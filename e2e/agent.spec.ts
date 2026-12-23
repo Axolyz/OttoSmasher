@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { writeFileSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -239,6 +239,8 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     await expect(page.getByTestId("lookup-tab")).toContainText("反查结果 1");
     await expect.poll(visible).toEqual([id]);
     expect((await context()).scope.orderedIds).toEqual([id]);
+    await page.getByTestId("lookup-cut").click();
+    await expect.poll(async () => (await context()).hit?.precision).toBe("export");
     const second = [id, ids[4], ids[2]];
     expect((await show(second)).visible).toEqual(second);
     await expect(page.getByTestId("agent-tab")).toHaveCount(2);
@@ -253,6 +255,10 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     await checkBrowse();
     await page.getByTestId("lookup-tab").click();
     await expect.poll(visible).toEqual([id]);
+    await page.getByTestId("sample-row").getByText("my tone", { exact: true }).click();
+    await expect(page.getByTestId("lookup-cut")).toBeVisible();
+    const selected = await call("desktop.action", { action: "segment", id, index: 0 });
+    expect(selected.hit.localStart).toBeCloseTo(.2);
     await page.getByTestId("agent-tab").first().getByTestId("tab-close").click();
     await expect(page.getByTestId("lookup-tab")).toHaveAttribute("data-on", "true");
     await page.getByTestId("agent-tab").click();
@@ -268,6 +274,24 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     const filtered = await call("desktop.action", { action: "filter", text: "my tone" });
     expect(filtered.visible).toEqual([id]);
     expect(filtered.offset).toBe(0);
+    const project = join(workspace, "cuts.rpp");
+    writeFileSync(project, `<REAPER_PROJECT
+<TRACK
+<ITEM
+POSITION 10
+LENGTH 0.15
+SOFFS 0.1
+PLAYRATE 2
+<SOURCE WAVE
+FILE "${path}"
+>
+>
+>
+>`);
+    await call("desktop.action", { action: "lookup", paths: [project] });
+    await page.getByTestId("lookup-cut").click();
+    await expect.poll(async () => (await context()).position?.range?.a).toBeCloseTo(.3);
+    expect((await context()).hit.uses[0].duration).toBe(.15);
     await expect(page.getByTestId("agent-tab")).toHaveCount(1);
   } finally { await app.close(); }
 });

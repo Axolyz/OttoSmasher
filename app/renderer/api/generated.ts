@@ -409,14 +409,16 @@ export interface DerivedSample {
 }
 
 export interface DesktopAction {
-  action: "candidates" | "filter" | "play" | "result" | "sample" | "seek" | "source" | "stop";
+  action: "candidates" | "filter" | "lookup" | "play" | "result" | "sample" | "seek" | "segment" | "source" | "stop";
   assetId?: string;
   cursor?: number;
   end?: number;
   id?: string;
   ids?: string[];
+  index?: number;
   longVowel?: boolean;
   mora?: boolean;
+  paths?: string[];
   plan?: "double" | "near_fast" | "near_slow";
   sound?: "click" | "voice" | "voice+click";
   start?: number;
@@ -4238,7 +4240,7 @@ export interface Commands {
   "audio.render": { params: AudioRenderParams; result: RhythmRendered; effect: "write" };
   /** Core version, workspace and schema version. */
   "core.hello": { params: NoParams; result: Hello; effect: "read" };
-  /** Explicitly navigate, filter, present candidates or control playback in the desktop window. */
+  /** Explicitly navigate, filter, present candidates, open a lookup, select a segment or control playback in the desktop window. */
   "desktop.action": { params: DesktopAction; result: DesktopContext; effect: "write" };
   /** Read live selection, focus, current result and auditions in the desktop window. */
   "desktop.context": { params: NoParams; result: DesktopContext; effect: "read" };

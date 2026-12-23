@@ -9,7 +9,7 @@ import { useApp } from "../../state/store";
 
 export const BROWSE = "browse";
 
-// DECISIONS §13. These tabs own only an ordered selection, never search hits or media.
+import type { LookupGroups } from "../lookupSegments";
 interface TemporaryTab {
   id: string;
   kind: "agent" | "lookup";
@@ -17,6 +17,7 @@ interface TemporaryTab {
   createdAt: string;
   ids: string[];
   anchor: number;
+  groups?: LookupGroups;
 }
 
 function isTemporaryTab(tab: unknown): tab is TemporaryTab {
@@ -79,13 +80,13 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     void call("ui.set", { page: "library", key: "activeResult", value: id }).catch(showFailure);
   }, []);
 
-  const openTemporary = (kind: TemporaryTab["kind"], ids: string[]) => {
+  const openTemporary = (kind: TemporaryTab["kind"], ids: string[], groups?: LookupGroups) => {
     const id = "temporary:" + crypto.randomUUID();
     const createdAt = new Date().toISOString();
     setTemporary(current => {
       if (!current) return current;
       const number = current.reduce((n, t) => t.kind === kind ? Math.max(n, t.number) : n, 0) + 1;
-      return [...current, { id, kind, ids, number, createdAt, anchor: 0 }];
+      return [...current, { id, kind, ids, groups, number, createdAt, anchor: 0 }];
     });
     setActive(id);
     return id;
