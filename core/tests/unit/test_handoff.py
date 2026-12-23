@@ -106,6 +106,8 @@ def test_stretched_export_and_manifest(core):  # noqa: F811
     assert man["scheme"]["bpm"] == 120 and man["mapping"][0] == [0.0, pytest.approx(2.0)]
     assert man["mapping"][-1][1] == pytest.approx(5.6) and man["mapping"][-1][0] == pytest.approx(frames / rate)
     # 同一请求复用；拖出跟随版本
+    stored = json.loads(core.conn.execute("SELECT file_mapping FROM export_origin WHERE sample_id=?", (man["sample"],)).fetchone()[0])
+    assert stored == man["mapping"]
     assert r["mapping"] == man["mapping"] and r["frames"] == frames and r["sampleRate"] == rate  # 返回里就有合成映射
     again = core.handoff.export_stretched(s, WORDS)
     assert again["reused"] is True and again["mapping"] == man["mapping"] and again["frames"] == frames

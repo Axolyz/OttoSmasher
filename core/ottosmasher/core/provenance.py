@@ -1,6 +1,7 @@
 """Material locators survive DragOut cleanup. Only record use on delivery (DECISIONS §10)."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -16,9 +17,9 @@ def used(conn: sqlite3.Connection, ids) -> None:
 
 
 def remember(conn: sqlite3.Connection, path: str, digest: str, sample: str | None,
-             source: str, asset: str, start: float, end: float) -> None:
+             source: str, asset: str, start: float, end: float, points=None) -> None:
     # A single rendered file may come from multiple different samples.
     conn.execute(
-        "INSERT OR IGNORE INTO export_origin VALUES(?,?,?,?,?,?,?)",
-        (Path(path).name, digest, sample or "", source, asset, start, end),
+        "INSERT INTO export_origin VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET file_mapping=COALESCE(excluded.file_mapping, file_mapping)",
+        (Path(path).name, digest, sample or "", source, asset, start, end, json.dumps(points) if points else None),
     )

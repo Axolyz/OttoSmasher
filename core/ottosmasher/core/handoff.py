@@ -204,7 +204,8 @@ class HandoffService:
             staged.unlink(missing_ok=True)
         mapping = Mapping.of(asset["mapping"])
         provenance.remember(self.conn, str(target), h, sid, asset["source_id"], asset["id"],
-                            mapping.to_source(start), mapping.to_source(end))
+                            mapping.to_source(start), mapping.to_source(end),
+                            mapping.compose(Mapping.of([(0, start), (len(pcm) / sr, end)])).to_list())
         return target
 
     def _items(self, ids: list[str], words: dict[str, str], plan: str, mora: bool, long_vowel: bool, kind: str) -> tuple[list[reaper.Item], list[dict[str, Any]]]:

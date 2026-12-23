@@ -58,7 +58,7 @@ class ExportService:
         # Only the OS drag / verified clipboard write counts as use, not preparation.
         self.deliveries: dict[str, tuple[str, ...]] = {}
 
-    def prepared(self, path: str, ids, *, pending: bool = False) -> None:
+    def prepared(self, path: str, ids, *, points=None, pending: bool = False) -> None:
         samples = tuple(s for s in ids if s)
         self.deliveries.pop(path, None)
         self.deliveries[path] = samples
@@ -67,12 +67,12 @@ class ExportService:
         if not pending and not self.drag_out:
             provenance.used(self.conn, samples)
 
-    def trace(self, path: str, key: str, asset_id: str, start: float, end: float, sample_id: str | None, *, pending: bool = False) -> None:
+    def trace(self, path: str, key: str, asset_id: str, start: float, end: float, sample_id: str | None, *, points=None, pending: bool = False) -> None:
         asset = assets_mod.get(self.conn, asset_id)
         mapping = Mapping.of(asset["mapping"])
         digest = self.conn.execute("SELECT sha256 FROM export_file WHERE stable_key=?", (key,)).fetchone()[0]
         provenance.remember(self.conn, path, digest, sample_id, asset["source_id"], asset_id,
-                            mapping.to_source(start), mapping.to_source(end))
+                            mapping.to_source(start), mapping.to_source(end), points)
         self.prepared(path, [sample_id], pending=pending)
 
     def target_dir(self) -> Path:
@@ -170,7 +170,7 @@ class ExportService:
             if manifest is not None:  # 读生成时写下的清单（复用时生成函数没跑，不能再算一遍）
                 f = self.ws.data / "Manifests" / f"{key[:24]}.json"
                 m = loads(f.read_text(encoding="utf-8"))["mapping"] if f.is_file() else manifest(path, key)["mapping"]
-            self.trace(path, key, asset_id, lo, hi, sample_id)
+            self.trace(path, key, asset_id, lo, hi, sample_id, points=m)
             return {"sourceId": asset["source_id"], "assetId": asset_id, "range": [round(lo, 6), round(hi, 6)],
                     "sampleRate": rate, "frames": frames, "mapping": m}
 

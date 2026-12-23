@@ -67,7 +67,7 @@ export function PronunciationDetail({ hit, fixed, index, onSelect: select }: {
   const resolve = async () => {
     // Recheck the frozen binding before using any of its asset-local cuts.
     const { assetId } = await call("hits.resolve", fixed);
-    return { assetId, start: cut.start, end: cut.end };
+    return { assetId, sampleId: hit.sampleId, start: cut.start, end: cut.end };
   };
   const play = () => void startAudition({ target: { kind: "hit", ref: fixed, location: { page: "library", id: hit.sampleId, range: { a: cut.start, b: cut.end } } }, name: hit.name }, async () => {
     const { assetId, start, end } = await resolve();

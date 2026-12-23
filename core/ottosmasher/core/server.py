@@ -1112,6 +1112,16 @@ class Core:
         else:
             row = self.samples.get(target.id)
             origin = row["asset_id"], row["start"], row["end"], target.id
+        from ..domain.mapping import Mapping
+        aid, start, end, sid = origin
+        if isinstance(target, T.HitSound) and target.version == "stretched":
+            inner = self.hits.sound_plan(hit).inner()
+        elif isinstance(target, T.SampleSound) and target.version == "stretched":
+            inner = self.rhythm.sound_plan(sid, target.plan, target.mora, target.longVowel).inner()
+        else:
+            inner = Mapping.of([(0, start), (result["duration"], end)])
+        points = Mapping.of(assets_mod.get(self.conn, aid)["mapping"]).compose(inner).to_list()
+        origin = (aid, inner.source_start, inner.source_end, sid, points)
         self.render_origins.pop(result["key"], None)
         self.render_origins[result["key"]] = origin
         if len(self.render_origins) > 2048:
@@ -1122,7 +1132,7 @@ class Core:
         dest = self._destination(p)
         out = dest.export_render(p["key"], Path(self.rhythm.resolve_render(p["key"])["path"]), p["content"])
         if origin := self.render_origins.get(p["key"]):
-            dest.trace(out["path"], out["key"], *origin)
+            dest.trace(out["path"], out["key"], *origin[:4], points=origin[4])
         return out
 
     def _export_audio(self, p: T.AudioExportParams):
