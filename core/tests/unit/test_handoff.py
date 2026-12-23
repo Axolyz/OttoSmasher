@@ -303,3 +303,30 @@ def test_usage_sort_and_index_are_independent(core):
     core._clear_origins({})
     assert not core.conn.execute("SELECT * FROM export_origin").fetchall()
     assert order("used", "asc") == [first, second]
+
+
+def test_video_only_cancel_exclusive_drag(core, tmp_path):
+    import subprocess
+    from ottosmasher.core import visuals
+    s = sample(core)
+    png = tmp_path / "pic.png"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x36:d=0.1", "-frames:v", "1", str(png)], check=True)
+    vb = visuals.prepare(core.conn, "sample", s, str(png))
+    core.edits.apply({"ops": [{"entity": "sample", "id": s, "version": core.samples.get(s)["version"], "fields": {"visual_binding_id": vb}}]})
+    svc = core.video_export
+    job = svc.sample(s, delivery="drag")["job"]["id"]
+    assert svc.cancel_drag(job)
+    assert core.jobs.summary(job)["status"] == "cancelled"
+    second = svc.sample(s, delivery="drag")["job"]["id"]
+    shared = svc.sample(s, delivery="group")
+    assert shared["shared"] and shared["job"]["id"] == second
+    assert not svc.cancel_drag(second)
+    core.jobs.cancel(second)
+
+
+def test_range_export_preserves_sample_link(core):
+    sid = sample(core)
+    response = core.dispatch({"m": "audio.export", "p": {"target": {
+        "kind": "range", "assetId": core.aid, "sampleId": sid, "start": 2.2, "end": 2.8}}})
+    assert response["ok"], response
+    assert tuple(core.conn.execute("SELECT sample_id, src_start, src_end FROM export_origin").fetchone()) == (sid, 2.2, 2.8)

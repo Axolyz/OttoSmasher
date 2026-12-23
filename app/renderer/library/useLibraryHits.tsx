@@ -60,7 +60,7 @@ export function useLibraryHits(collection: ReturnType<typeof useLibraryBrowse>, 
     if (version === "original") {
       const p = pad && info.kind === "speech" ? 0.3 : 0;
       const dur = p ? (await call("assets.get", { id: info.assetId })).duration : info.end;
-      return { assetId: info.assetId, start: Math.max(0, info.start - p), end: Math.min(dur, info.end + p) };
+      return { assetId: info.assetId, sampleId: info.sampleId, start: Math.max(0, info.start - p), end: Math.min(dur, info.end + p) };
     }
     if (!info.stretch) throw new CoreFailure({ code: "hit-no-stretch", args: {} });
     return renderSound({ kind: "hit", ...hit, version });

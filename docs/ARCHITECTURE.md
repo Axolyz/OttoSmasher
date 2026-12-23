@@ -561,6 +561,8 @@ class LanguageProfile:
 
 ## 10. 播放与媒体
 
+桌面拖出和批量视频通过 video.export 的 delivery 标记调用既有编码器。相同稳定键合用在途任务，video.cancelDrag 只取消未共享的拖出任务。桌面按请求顺序收集成品路径，等整组任务结束再交给播放条。
+
 ### 10.1 libmpv 与“画面进页面”
 
 - **mpv 渲染桥**（`app/native/mpv-bridge`，C++/node-addon-api）：在 preload 中加载，管理每个窗口的两个 libmpv 实例——

@@ -67,13 +67,13 @@ class ExportService:
         if not pending and not self.drag_out:
             provenance.used(self.conn, samples)
 
-    def trace(self, path: str, key: str, asset_id: str, start: float, end: float, sample_id: str | None) -> None:
+    def trace(self, path: str, key: str, asset_id: str, start: float, end: float, sample_id: str | None, *, pending: bool = False) -> None:
         asset = assets_mod.get(self.conn, asset_id)
         mapping = Mapping.of(asset["mapping"])
         digest = self.conn.execute("SELECT sha256 FROM export_file WHERE stable_key=?", (key,)).fetchone()[0]
         provenance.remember(self.conn, path, digest, sample_id, asset["source_id"], asset_id,
                             mapping.to_source(start), mapping.to_source(end))
-        self.prepared(path, [sample_id])
+        self.prepared(path, [sample_id], pending=pending)
 
     def target_dir(self) -> Path:
         if self.drag_out:
@@ -320,11 +320,13 @@ def processing_label(asset: dict[str, Any], words: dict[str, str]) -> str:
     return ""
 
 
-def export_range(svc: ExportService, suggest: Any, asset_id: str, start: float, end: float, words: dict[str, str], content: str | None = None) -> dict[str, Any]:
+def export_range(svc: ExportService, suggest: Any, asset_id: str, start: float, end: float, words: dict[str, str], content: str | None = None, sample_id: str | None = None) -> dict[str, Any]:
     """导出资产的一段（舞台选区等，12 §12.1）：内容 = 建议名（04 §4.7）+「 · 片段」；音轨与处理信息按资产。时间：资产局部秒。"""
     asset = assets_mod.get(svc.conn, asset_id)
+    if sample_id and not svc.conn.execute("SELECT 1 FROM active_sample WHERE id=? AND asset_id=?", (sample_id, asset_id)).fetchone():
+        raise CoreError("sample-not-found", id=sample_id)
     if content is None:
         content = suggest(asset_id, start, end, local_marker=words.get("local", ""))["name"] + words.get("fragment", "")
     return svc.export_wav(
-        asset_id, start, end, content=content, track=track_label(asset, words), processing=processing_label(asset, words)
+        asset_id, start, end, sample_id=sample_id, content=content, track=track_label(asset, words), processing=processing_label(asset, words)
     )

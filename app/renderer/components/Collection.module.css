@@ -43,6 +43,7 @@
 .thumb { position: relative; flex: none; overflow: hidden; border-radius: 7px; background: var(--s3); color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .thumb[data-size="md"] { width: 88px; height: 50px; }
 .thumb[data-size="sm"] { width: 56px; height: 32px; border-radius: 5px; }
+[data-file-drag] > .thumb { cursor: grab; }
 .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .thumb > svg { width: 15px; height: 15px; }
 @container (max-width: 370px) {

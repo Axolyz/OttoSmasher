@@ -1,4 +1,9 @@
 {
+  "video.released": "视频仍在准备，完成后可从底栏拖出",
+  "video.interrupted": "视频任务未完成",
+  "video.groupDone": "视频已就绪 {n} 个，跳过 {skipped} 个",
+  "video.dragOriginal": "拖出原速视频 · 提前松手后可从底栏拖出",
+  "video.dragBoth": "左拖原速视频 · 右拖卡拍同步视频 · 提前松手后可从底栏拖出",
   "lookup.legacy": "旧文件记录",
   "lookup.multiple": "多解 · {n}",
   "lookup.broad": "请缩小范围",

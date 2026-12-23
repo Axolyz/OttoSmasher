@@ -1,4 +1,5 @@
-import { exportSound, exportVideoClip, renderSound, rhythmOptions, sampleSound } from "../state/sound";
+import { exportVideos } from "./videoFiles";
+import { exportSound, renderSound, rhythmOptions, sampleSound } from "../state/sound";
 import { usePageChanges } from "../api/pageRead";
 import { navigate } from "../state/navigation";
 import { type AudioFile } from "../components/AudioButton";
@@ -79,7 +80,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
 
   const prepareSample = (r: SampleRow, version: AuditionVersion, opts: AuditionOpts) => async () => {
     const sound = opts.sound ?? "voice";
-    if (version === "original" && sound === "voice") return { assetId: r.asset_id, start: r.start, end: r.end, content: r.name };
+    if (version === "original" && sound === "voice") return { assetId: r.asset_id, sampleId: r.id, start: r.start, end: r.end, content: r.name };
     if (version === "stretched" && r.nature === "music") return renderSound({ kind: "music", id: r.id, ...tempoParams });
     const audio = await renderSound(sampleSound(r.id, version, opts), sound);
     return { ...audio, assetStart: version === "original" ? r.start : undefined };
@@ -123,19 +124,6 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
       setLastExport(done);
       toast({ text: t("library.exportedN", { n: done.length }), action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(done[0]!) } });
     }
-  };
-  /** 批量导出视频片段：原声版，每个一个任务；没有画面的列出来（Q8） */
-  const exportVideos = async (ids: string[]) => {
-    let queued = 0;
-    for (const id of ids) {
-      try {
-        const r = await exportVideoClip(sampleSound(id, "original"));
-        if (r.job) queued++;
-      } catch (e) {
-        fail(e);
-      }
-    }
-    if (queued) toast({ text: t("video.queuedN", { n: queued }) });
   };
   /** ``kind``：original = 原声 + 音头处的 1 倍速标记；fitted = 原声 + 卡拍拉伸标记（12 §12.3）；不给 = 按设置（⌘C） */
   const copyReaper = async (ids: string[], opts: AuditionOpts = {}, kind?: "original" | "fitted") => {

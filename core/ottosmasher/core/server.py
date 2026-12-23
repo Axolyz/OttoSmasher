@@ -574,6 +574,8 @@ class Core:
           lambda p: self.search.status(p["searchId"]))
         r("hits.resolve", "read", T.HitRefParams, T.HitInfo, "Check that a hit is still valid and return its range and evidence scheme.",
           lambda p: self.hits.wire(p["resultId"], int(p["rank"]), int(p["index"])))
+        r("video.cancelDrag", "ui", T.IdParams, bool, "Cancel a video prepared exclusively for a drag gesture.",
+          lambda p: self.video_export.cancel_drag(p["id"]))
         r("video.export", "write", T.VideoExportParams, T.VideoExportStarted,
           "Publish a sample, hit or asset range as video with synced or original-speed picture.", self._export_video)
         r("reimport.preview", "read", T.ReimportParams, T.ReimportPreview, "Reimport preview: file duration and the end it would land on (start fixed, end by file length).",
@@ -1129,7 +1131,7 @@ class Core:
             return dest.export_wav(target.assetId, target.start, target.end, content=target.content, track=target.track,
                                    local_prefix=target.localPrefix, processing=target.processing, directory=target.directory)
         if isinstance(target, T.RangeWav):
-            return export_range(dest, self.samples.suggest, target.assetId, target.start, target.end, words, target.content)
+            return export_range(dest, self.samples.suggest, target.assetId, target.start, target.end, words, target.content, target.sampleId)
         if isinstance(target, T.HitWav):
             return self.hits.export(target.resultId, target.rank, target.index, target.version, words,
                                     whole_plan=target.scope == "plan", exports=dest)
@@ -1144,7 +1146,9 @@ class Core:
         picture, audio = p.get("picture", "synced"), p.get("audio", True)
         if isinstance(target, T.SampleSound):
             return self.video_export.sample(target.id, version=target.version, picture=picture, audio=audio, words=words,
-                                            plan=target.plan, mora=target.mora, long_vowel=target.longVowel)
+                                            plan=target.plan, mora=target.mora, long_vowel=target.longVowel, delivery=p.get("delivery", "export"))
+        if p.get("delivery", "export") != "export":
+            raise CoreError("video-export-invalid", reason="delivery-needs-sample")
         if isinstance(target, T.RangeSound):
             name = self.samples.suggest(target.assetId, target.start, target.end, local_marker=words.get("local", ""))["name"]
             return self.video_export.range(target.assetId, target.start, target.end, name + words.get("fragment", ""), audio=audio, words=words)

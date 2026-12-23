@@ -60,7 +60,6 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
         ? { kind: "hit", resultId: hit.resultId, rank: hit.rank, index: hit.index, version }
         : sampleSound(r.id, version, props.req ?? {}), { picture, audio });
       if (res.reused && res.path) {
-        useApp.getState().setLastExport([res.path]);
         toast({ text: t("video.reused"), action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(res.path!) } });
       } else toast({ text: t("video.queued", { name: hit ? hit.label : r.name }) });
       props.onClose();

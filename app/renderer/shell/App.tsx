@@ -1,3 +1,4 @@
+import { forgetVideo, videoCompleted } from "../state/sound";
 import { forgetDestination } from "../state/navigation";
 // 全局外壳（UI_PLAN §1）：三页常驻（切页只隐藏不卸载）、左侧导航、顶栏、全局播放条、任务抽屉、设置工作台。
 import { useEffect, useRef } from "react";
@@ -120,10 +121,14 @@ export function App() {
   useEffect(
     () =>
       window.otto.core.onEvent((ev) => {
+        if (ev.e === "job.updated") {
+          const job = ev.d as { id: string; finished_at: string | null };
+          if (job.finished_at) forgetVideo(job.id);
+        }
         if (ev.e !== "exports.videoDone") return;
-        const d = ev.d as { path: string; black: number };
+        const d = ev.d as { jobId: string; path: string; black: number };
+        if (videoCompleted(d.jobId, d.path) && !d.black) return;
         const name = d.path.split(/[\\/]/).pop() ?? d.path;
-        st.setLastExport([d.path]);
         st.toast({
           text: d.black ? t("video.doneBlack", { name, n: d.black }) : t("video.done", { name }),
           action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(d.path) },

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, symlinkSync, readFileSync } from "n
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { captureFileDrags } from "./fileDrag";
 import { launch, refreshLists } from "./helpers";
 
 // 节奏与卡拍（规格 09 §9.3–§9.5、12 §12.1、§12.3、UI_PLAN §1、§3）：顶栏 BPM → 舞台「节奏与卡拍」面板（方案、映射图、试听：不卡拍/卡拍 ×
@@ -11,7 +12,7 @@ import { launch, refreshLists } from "./helpers";
 const MODELS = resolve("dev-workspace/Models");
 const ONSETS = [1.0, 1.25, 1.5, 1.75, 2.5, 2.75];
 
-test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格、交接", async () => {
+async function rhythmFixture() {
   test.skip(!existsSync(join(MODELS, "pydomino", "phoneme_transition_model.onnx")), "dev models missing");
   test.setTimeout(180_000);
   const base = mkdtempSync(join(tmpdir(), "otto-rhythm-"));
@@ -61,6 +62,43 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格�
   await expect(rows).toHaveCount(2);
   await rows.filter({ hasText: "かかかかかか" }).click();
 
+  return { app, page, sid, base, rows };
+}
+
+test("右拖缩略图和舞台画面导出同步卡拍视频", async () => {
+  const { app, page, sid, base, rows } = await rhythmFixture();
+  try {
+    const path = join(base, "picture.png");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=red:s=160x90:d=0.1", "-frames:v", "1", path]);
+    await page.evaluate(async ({ id, path }) => {
+      const r = await window.otto.core.request("visuals.bind", { ownerType: "sample", ownerId: id, path });
+      if (!r.ok) throw new Error(JSON.stringify(r.e));
+    }, { id: sid, path });
+    const picture = page.getByTestId("stage-picture").locator("img");
+    await expect(picture).toBeVisible({ timeout: 15000 });
+    await page.getByTestId("bpm").fill("180");
+    await page.getByTestId("bpm").press("Enter");
+    await page.getByTestId("rhythm-plan-near_slow").click();
+    const { drag } = await captureFileDrags(app, page);
+    const [stretched] = await drag(picture, "right");
+    expect(stretched).toContain("卡拍-180BPM");
+    const [defaultPlan] = await drag(rows.filter({ hasText: "かかかかかか" }).getByTestId("sample-thumb"), "right");
+    expect(defaultPlan).toContain("卡拍-180BPM");
+    expect(defaultPlan).not.toBe(stretched);
+    const box = (await picture.boundingBox())!;
+    await picture.hover();
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 14, box.y + box.height / 2);
+    await page.mouse.up();
+    await expect(page.getByTestId("dock-export")).not.toContainText("卡拍", { timeout: 15000 });
+    const [original] = await drag(page.getByTestId("dock-reveal"));
+    expect(original).not.toContain("卡拍");
+    expect(original).toMatch(/\.mp4$/);
+  } finally { await app.close(); }
+});
+
+test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格、交接", async () => {
+  const { app, page, rows } = await rhythmFixture();
   // ---- 面板：没填 BPM = 原速卡拍；三个方案；映射图
   const panel = page.getByTestId("rhythm-panel");
   await expect(panel).toBeVisible();

@@ -2539,6 +2539,18 @@
    }
   },
   {
+   "name": "video.cancelDrag",
+   "effect": "ui",
+   "layer": "library",
+   "summary": "Cancel a video prepared exclusively for a drag gesture.",
+   "params": {
+    "$ref": "#/$defs/IdParams"
+   },
+   "result": {
+    "type": "boolean"
+   }
+  },
+  {
    "name": "video.export",
    "effect": "write",
    "layer": "library",
@@ -12218,6 +12230,17 @@
     "end": {
      "type": "number"
     },
+    "sampleId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "content": {
      "anyOf": [
       {
@@ -21598,6 +21621,13 @@
     "audio": {
      "type": "boolean"
     },
+    "delivery": {
+     "enum": [
+      "drag",
+      "export",
+      "group"
+     ]
+    },
     "picture": {
      "enum": [
       "original",
@@ -21662,6 +21692,9 @@
      ]
     },
     "reused": {
+     "type": "boolean"
+    },
+    "shared": {
      "type": "boolean"
     },
     "stretchedWav": {

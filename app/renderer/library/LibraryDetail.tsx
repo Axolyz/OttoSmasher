@@ -73,6 +73,8 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
           <div className={s.stageTop} data-wide={picWide || undefined}>
           <StagePicture
             sampleId={focusRow.id}
+            row={focusRow}
+            opts={stageOpts(focusRow.id)}
             wide={picWide}
             onWide={setPicWide}
             onToggle={() => void audition(focusRow)}

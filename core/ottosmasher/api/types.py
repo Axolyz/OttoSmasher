@@ -3182,6 +3182,7 @@ class RangeSound(TaggedInput, tag="range"):
 
 
 class RangeWav(RangeSound, tag="range"):
+    sampleId: str | None = None
     content: str | None = None
 
 
@@ -3205,6 +3206,7 @@ class AudioExportParams(TypedDict):
 
 
 class VideoExportParams(TypedDict):
+    delivery: NotRequired[Literal["export", "drag", "group"]]
     target: SampleSound | HitSound | RangeSound
     picture: NotRequired[Literal["synced", "original"]]
     audio: NotRequired[bool]
@@ -3218,6 +3220,7 @@ class VideoExportStarted(TypedDict):
     path: str | None
     job: JobSummary | None
     stretchedWav: NotRequired[str]
+    shared: NotRequired[bool]
 
 
 class ReimportParams(TypedDict):

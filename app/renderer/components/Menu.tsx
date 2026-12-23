@@ -54,13 +54,19 @@ function find(items: MenuItems, id: string): MenuEntry | undefined {
 }
 
 /** 菜单体（不含触发器）：给 Menu、ContextMenu、子菜单共用。 */
-function MenuBody(props: MenuSpec & { onClose?: () => void; testId?: string }) {
+function MenuBody(props: MenuSpec & { onClose?: () => void; closeRoot?: () => void; testId?: string }) {
   const disabled = props.items.flatMap((x) => (x !== "-" && x.disabled ? [x.id] : []));
   return (
     <RacMenu
       className={s.menu}
       disabledKeys={disabled}
-      onAction={(key) => find(props.items, String(key))?.run?.()}
+      onAction={(key) => {
+        const entry = find(props.items, String(key));
+        if (entry && !entry.items) {
+          props.closeRoot?.();
+          entry.run?.();
+        }
+      }}
       onClose={props.onClose}
       data-testid={props.testId}
     >
@@ -80,7 +86,7 @@ function MenuBody(props: MenuSpec & { onClose?: () => void; testId?: string }) {
                   <ChevronRight size={13} className={s.subArrow} />
                 </MenuItem>
                 <Popover className={s.popover} offset={-4}>
-                  <MenuBody items={it.items} />
+                  <MenuBody items={it.items} closeRoot={props.closeRoot ?? props.onClose} />
                 </Popover>
               </SubmenuTrigger>
             ) : (

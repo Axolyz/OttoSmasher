@@ -32,6 +32,7 @@ export interface RowState {
   checked: boolean;
   /** 右键菜单正作用于这一行 */
   inMenu: boolean;
+  openMenu: (at: { clientX: number; clientY: number }) => void;
 }
 
 const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
@@ -292,7 +293,7 @@ export function CollectionList<T extends CollectionRow>(props: {
                 </GridListItem>
               );
             }
-            const st: RowState = { focused: item.id === props.focus, checked: props.checked.has(item.id), inMenu: menuFor.has(item.id) };
+            const st: RowState = { focused: item.id === props.focus, checked: props.checked.has(item.id), inMenu: menuFor.has(item.id), openMenu: at => openMenu(at, item) };
             return (
               <GridListItem
                 id={item.id}

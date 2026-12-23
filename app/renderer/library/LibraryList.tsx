@@ -3,6 +3,7 @@ import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
 import { Beta } from "../components/Beta";
 import { SearchCheck, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Crosshair, Plus, SquareStack, Star } from "lucide-react";
+import { VideoDrag } from "./videoFiles";
 import { MaterialLookup } from "./MaterialLookup";
 import { useThumb } from "../api/thumbs";
 import { RhythmGlyph, Sparkline } from "../components/Glyphs";
@@ -212,7 +213,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             />
           ) : null
         }
-        renderItem={(r) =>
+        renderItem={(r, state) =>
           r.other ? (
             <div className={ss.assetRow}>
               <span className={s.name} data-user-data="">
@@ -232,7 +233,10 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             </div>
           ) : (
           <>
-            <SampleThumb id={r.id} />
+            <VideoDrag row={r} onMenu={state.openMenu} disabled={r.dead}
+              onBind={() => actions.setVisualFor({ ownerType: "sample", id: r.id, name: r.name })}>
+              <SampleThumb id={r.id} />
+            </VideoDrag>
             <AudioButton round file={sampleFile([r.id], "list")} playing={playing === r.id}
               onPress={() => void audition(r)}
               secondary={isSingle(r.nature) ? undefined : () => void audition(r, "stretched")}

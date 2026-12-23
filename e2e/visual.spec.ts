@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { captureFileDrags } from "./fileDrag";
 import { launch, refreshLists } from "./helpers";
 
 // 画面绑定与舞台画面（规格 12 §12.4、16 S7.3；UI_PLAN §3）：原素材自带视频 → 舞台同步视频；采样绑定图片 → 静态图片；撤销回到原素材的画面。
@@ -46,7 +47,7 @@ test("舞台画面：同步视频、绑定图片、撤销", async () => {
       return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3), (v) => v > 180);
     }, shot.toString("base64"));
   };
-  await row(sid).click();
+  await row(sid).getByTestId("sample-thumb").click();
   await expect(page.getByTestId("stage-picture")).toHaveAttribute("data-mode", "sync");
   await expect.poll(frameColor).toEqual([false, true, false]);
   await row(nextId).click();
@@ -91,6 +92,27 @@ test("舞台画面：同步视频、绑定图片、撤销", async () => {
   await page.screenshot({ path: `${SHOTS}/04-video-dialog.png` });
   await page.getByTestId("video-go").click();
   await expect(page.getByTestId("dock-export")).toContainText(".mp4", { timeout: 60000 });
+
+  const { drag, drags } = await captureFileDrags(app, page);
+  const thumb = row(sid).getByTestId("sample-thumb");
+  await thumb.click({ button: "right" });
+  await expect(page.getByTestId("context-menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const [original] = await drag(thumb);
+  expect(original).toMatch(/\.mp4$/);
+  expect(await drag(video)).toEqual([original]);
+  await row(sid).locator("label").first().click();
+  await row(nextId).locator("label").first().click();
+  await thumb.click({ button: "right" });
+  await page.getByTestId("menu-export").click();
+  await page.getByTestId("menu-video").click();
+  await expect(page.getByTestId("dock-export")).toContainText("已导出 2 个文件", { timeout: 30000 });
+  await expect(page.getByTestId("context-menu")).toHaveCount(0);
+  const group = await drag(page.getByTestId("dock-reveal"));
+  expect(group).toHaveLength(2);
+  expect(group).toContain(original);
+  expect(group.every(path => path.endsWith(".mp4"))).toBeTruthy();
+  expect(await drags()).toHaveLength(3);
 
   // 回导（S8）：动作条「回导」→ 弹窗写明起点 = 选区起点（选文件是系统对话框，Core 的流程见 test_reimport）
   await page.getByTestId("stage-reimport").click();

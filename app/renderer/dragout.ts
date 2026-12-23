@@ -95,12 +95,14 @@ export function beginDragOut(
   generate: (signal: AbortSignal) => Promise<string[]>,
   handle = false,
   onRelease?: (click: boolean) => void,
+  releaseHint?: string,
 ): boolean {
   const controller = new AbortController();
   const { toast, dismiss } = useApp.getState();
   let hint = 0;
-  const cleanup = (click = false) => {
-    controller.abort();
+  let escaped = false;
+  const cleanup = (click = false, reason = "release") => {
+    controller.abort(reason);
     onRelease?.(click);
     window.removeEventListener("pointermove", onMove, true);
     window.removeEventListener("pointerup", onUp, true);
@@ -119,8 +121,9 @@ export function beginDragOut(
     if (ev.key === "Escape" && shared.active) {
       ev.preventDefault();
       ev.stopPropagation();
+      escaped = true;
       shared.cancel();
-      cleanup();
+      cleanup(false, "escape");
     }
   };
   const took = shared.press(e, {
@@ -133,7 +136,7 @@ export function beginDragOut(
         cleanup();
         const err = info?.error;
         showFailure(err);
-      } else if (phase === "cancelled") toast({ text: t("dragout.cancelled") });
+      } else if (phase === "cancelled") toast({ text: !escaped && releaseHint ? releaseHint : t("dragout.cancelled") });
     },
   }, handle);
   if (!took) return false;

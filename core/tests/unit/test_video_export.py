@@ -152,3 +152,15 @@ def test_loop_binding_takes_local_time_mod_duration(env, db, tmp_path) -> None:
     # 输出 10 fps：第 14 帧（本地 1.4 秒）→ 1.4 mod 0.6 = 0.2 → 第 2 格（灰度 60）；1.45 秒本身落在两帧之间，按规则见 test_visuals
     assert frame(out["target"], 1.4).mean() == pytest.approx(full(60), abs=4)
     assert frame(out["target"], 0.5).mean() == pytest.approx(full(150), abs=4)
+
+
+def test_drag_reuse_counts_only_when_delivered(env, db):
+    svc, jobs, aid, samples, _ = env
+    sid = samples.create(aid, 1, 2, name="video")["id"]
+    out = run(svc, jobs, svc.sample(sid, delivery="drag"))
+    assert svc.sample(sid, delivery="drag")["path"] == out["path"]
+    assert not db.execute("SELECT * FROM sample_usage").fetchall()
+    assert svc.exports.deliveries[out["path"]] == (sid,)
+    assert svc.sample(sid, delivery="group")["reused"]
+    assert db.execute("SELECT sample_id FROM sample_usage").fetchone()[0] == sid
+    assert db.execute("SELECT count(*) FROM export_origin").fetchone()[0] == 1

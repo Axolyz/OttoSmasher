@@ -161,7 +161,6 @@ export function useSourcePlayback(row: SourceRow, timeline: ReturnType<typeof us
     try {
       const r = await exportVideoClip({ kind: "range", assetId: asset.id, start: selLocal.a, end: selLocal.b });
       if (r.reused && r.path) {
-        useApp.getState().setLastExport([r.path]);
         toast({ text: t("video.reused"), action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(r.path!) } });
       } else toast({ text: t("video.queuedN", { n: 1 }) });
     } catch (e) {

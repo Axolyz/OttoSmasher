@@ -25,7 +25,7 @@ interface AuditionRequest {
 }
 
 export type AuditionAudio =
-  | { assetId: string; start: number; end: number; loop?: boolean; content?: string; track?: string } // 资产局部秒
+  | { assetId: string; sampleId?: string | null; start: number; end: number; loop?: boolean; content?: string; track?: string } // 资产局部秒
   | (Pick<RhythmRendered, "key" | "duration" | "plan" | "bpm" | "originalSpeed"> & { assetStart?: number; loop?: boolean });
 
 export type AuditionDetails = Pick<RhythmRendered, "duration" | "plan" | "bpm" | "originalSpeed"> & {
@@ -66,7 +66,7 @@ export function audioFile(name: string, prepare: () => AuditionAudio | Promise<A
     if ("key" in audio) return [(await call("exports.render", { key: audio.key, content: name, dragOut })).path];
     const { assetId, start, end, track, content } = audio;
     if (track != null) return [(await exportSound({ kind: "named", assetId, start, end, content: content ?? name, track }, dragOut)).path];
-    return [(await exportSound({ kind: "range", assetId, start, end, content: content ?? null }, dragOut)).path];
+    return [(await exportSound({ kind: "range", assetId, sampleId: audio.sampleId ?? null, start, end, content: content ?? null }, dragOut)).path];
   };
 }
 

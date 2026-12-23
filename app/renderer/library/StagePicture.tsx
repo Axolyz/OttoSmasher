@@ -6,12 +6,14 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call } from "../api/core";
 import { useThumb } from "../api/thumbs";
-import type { SamplePicture } from "../api/types";
+import { VideoDrag } from "./videoFiles";
+import type { AuditionOpts } from "./libraryModel";
+import type { SamplePicture, SampleRow } from "../api/types";
 import { Button } from "../components/Button";
 import { t } from "../i18n";
 import s from "./Library.module.css";
 
-export function StagePicture(props: { sampleId: string; wide: boolean; onWide: (v: boolean) => void; onToggle: () => void; onBind: () => void }) {
+export function StagePicture(props: { sampleId: string; row: SampleRow; opts: AuditionOpts; wide: boolean; onWide: (v: boolean) => void; onToggle: () => void; onBind: () => void }) {
   const [pic, setPic] = useState<SamplePicture | null>(null);
   const [tick, setTick] = useState(0);
   const thumb = useThumb("sample", props.sampleId, "poster");
@@ -40,6 +42,7 @@ export function StagePicture(props: { sampleId: string; wide: boolean; onWide: (
 
   return (
     <div className={s.stagePic} data-wide={props.wide || undefined} data-testid="stage-picture" data-mode={b?.mode ?? "none"}>
+      <VideoDrag row={props.row} opts={props.opts} disabled={!b || b.state !== "ok"} onBind={props.onBind}>
       {video ? (
         <canvas data-otto-stage-video="" className={s.stagePicMedia} onClick={props.onToggle} />
       ) : b && b.state === "ok" ? (
@@ -52,6 +55,7 @@ export function StagePicture(props: { sampleId: string; wide: boolean; onWide: (
           </Button>
         </div>
       )}
+      </VideoDrag>
       {b ? <span className={s.stagePicTag}>{t(`visual.mode.${b.mode}`)}</span> : null}
       <span className={s.stagePicWide}>
         <Button

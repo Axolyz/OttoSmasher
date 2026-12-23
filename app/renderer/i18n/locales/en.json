@@ -1,4 +1,9 @@
 {
+  "video.released": "Video preparation continues. Drag from the dock when ready.",
+  "video.interrupted": "Video job did not finish",
+  "video.groupDone": "Videos ready · {n} · Skipped · {skipped}",
+  "video.dragOriginal": "Drag for original video · Release early to drag from the dock later",
+  "video.dragBoth": "Drag for original video · Right-drag for synced stretch · Release early to drag from the dock later",
   "lookup.legacy": "Old file record",
   "lookup.multiple": "Ambiguous · {n}",
   "lookup.broad": "Narrow your query",

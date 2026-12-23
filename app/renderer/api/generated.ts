@@ -1585,6 +1585,7 @@ export interface RangeWav {
   assetId: string;
   start: number;
   end: number;
+  sampleId?: string | null;
   content?: string | null;
 }
 
@@ -3540,6 +3541,7 @@ export interface VideoDone {
 
 export interface VideoExportParams {
   audio?: boolean;
+  delivery?: "drag" | "export" | "group";
   picture?: "original" | "synced";
   target: SampleSound | HitSound | RangeSound;
   words?: Record<string, string>;
@@ -3550,6 +3552,7 @@ export interface VideoExportStarted {
   job: JobSummary | null;
   path: string | null;
   reused: boolean;
+  shared?: boolean;
   stretchedWav?: string;
 }
 
@@ -4570,6 +4573,8 @@ export interface Commands {
   "ui.get": { params: UiGetParams; result: Record<string, unknown>; effect: "ui" };
   /** Save one UI state value (not user data, no undo). */
   "ui.set": { params: UiSetParams; result: null; effect: "ui" };
+  /** Cancel a video prepared exclusively for a drag gesture. */
+  "video.cancelDrag": { params: IdParams; result: boolean; effect: "ui" };
   /** Publish a sample, hit or asset range as video with synced or original-speed picture. */
   "video.export": { params: VideoExportParams; result: VideoExportStarted; effect: "write" };
   /** Bind a picture file (video / animation / image; mode by file kind unless given) to a sample or source, or unbind with null; one undoable edit. */

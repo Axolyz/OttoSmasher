@@ -48,6 +48,17 @@ class VideoExportService:
         self.jobs = jobs
         self.emit = emit
         jobs.adopters[JOB_KIND] = self._adopt
+        self.shared: dict[str, list[tuple[str | None, str]]] = {}
+        if hasattr(jobs, "finish_hooks"):
+            jobs.finish_hooks.append(lambda jid, kind, status: self.shared.pop(jid, None))
+
+    def cancel_drag(self, jid: str) -> bool:
+        row = self.conn.execute("SELECT params FROM job WHERE id=? AND kind=? AND status IN ('queued','running')",
+                                (jid, JOB_KIND)).fetchone()
+        if not row or jid in self.shared or loads(row[0]).get("delivery") != "drag":
+            return False
+        self.jobs.cancel(jid)
+        return True
 
     # ------------------------------------------------------------ 计划
 
@@ -66,7 +77,7 @@ class VideoExportService:
         return pic, fps, (info.width, info.height)
 
     def sample(self, sample_id: str, *, version: str = "original", picture: str = "synced", audio: bool = True, words: dict[str, str] | None = None,
-               plan: str = "near_fast", mora: bool = False, long_vowel: bool = False) -> dict[str, Any]:
+               plan: str = "near_fast", mora: bool = False, long_vowel: bool = False, delivery: str = "export") -> dict[str, Any]:
         """整个采样导出视频片段：返回 ``{reused: true, path}``（同样的请求已导出过）或排队的任务摘要 ``{job}``。"""
         words = words or {}
         if version not in VERSIONS or picture not in PICTURES:
@@ -88,7 +99,7 @@ class VideoExportService:
                 "wav": lambda: self.handoff.export_stretched(sample_id, words, plan, mora, long_vowel)["path"],
             }
         return self._plan(row["asset_id"], float(row["start"]), float(row["end"]), b, content=row["name"], version=version, picture=picture,
-                          audio=audio, words=words, sample_id=sample_id, stretched=stretched)
+                          audio=audio, words=words, sample_id=sample_id, stretched=stretched, delivery=delivery)
 
     def range(self, asset_id: str, start: float, end: float, content: str, *, audio: bool = True, words: dict[str, str] | None = None,
               sample_id: str | None = None, version: str = "original", picture: str = "synced", stretched: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -104,7 +115,7 @@ class VideoExportService:
                           range_sample=sample_id, stretched=stretched)
 
     def _plan(self, asset_id: str, start: float, end: float, b: dict[str, Any], *, content: str, version: str, picture: str, audio: bool,
-              words: dict[str, str], sample_id: str | None = None, range_sample: str | None = None, stretched: dict[str, Any] | None = None) -> dict[str, Any]:
+              words: dict[str, str], sample_id: str | None = None, range_sample: str | None = None, delivery: str = "export", stretched: dict[str, Any] | None = None) -> dict[str, Any]:
         """``stretched``（卡拍版）：``pcm``/``sr`` 卡拍音频、``inner`` 输出秒 → 资产局部秒的映射、``bpm``、``key`` 稳定键里的方案部分、
         ``wav()`` 另存卡拍 WAV（原速画面用）。"""
         asset = assets_mod.get(self.conn, asset_id)
@@ -156,9 +167,15 @@ class VideoExportService:
         ], content, suffix=(ext,))
         reuse = self.exports.find_reusable(keys)
         if reuse is not None:
-            self.exports.prepared(reuse[1], [sample_id])
+            self.exports.trace(reuse[1], reuse[0], asset_id, start, end, sample_id or range_sample, pending=delivery == "drag")
             return {"reused": True, "path": reuse[1], "job": None, **extra}
         key = keys[0]
+        owner = sample_id or range_sample
+        # Join an identical encode, including jobs started from another window or the CLI.
+        for jid, raw in self.conn.execute("SELECT id,params FROM job WHERE kind=? AND status IN ('queued','running')", (JOB_KIND,)):
+            if loads(raw)["key"] in keys:
+                self.shared.setdefault(jid, []).append((owner, delivery))
+                return {"reused": False, "path": None, "job": self.jobs.summary(jid), "shared": True, **extra}
         src_row = self.conn.execute("SELECT id, path FROM source WHERE id = ?", (asset["source_id"],)).fetchone()
         name = fname.export_filename(fname.ExportNameParts(
             content=content, track=track_label(asset, words), source_name=Path(src_row[1]).stem, source_id=src_row[0],
@@ -182,11 +199,10 @@ class VideoExportService:
         params = {
             "out": str(self.ws.staging / f"{new_id()}.{ext}"), "target": str(target), "key": key, "frames": frames, "fps": fps, "size": list(size),
             "picture": pic, "times": [None if not math.isfinite(x) else round(x, 6) for x in times], "audio": str(audio_path) if audio_path else None,
-            "codec": codec, "duration": duration, "content": content,
+            "codec": codec, "duration": duration, "content": content, "delivery": delivery,
             "manifest": {"kind": "video", "asset": asset_id, "range": [start, end], "version": version, "picture": picture, "binding": {k: b[k] for k in ("origin", "mode", "path", "offset")},
-                         "fps": fps, "frames": frames, "sample": sample_id},
+                         "fps": fps, "frames": frames, "sample": owner},
         }
-        owner = sample_id or range_sample
         job = self.jobs.submit(JOB_KIND, params, {"sample": [owner] if owner else [], "source": [asset["source_id"]]})
         return {"reused": False, "path": None, "job": job, **extra}
 
@@ -214,7 +230,11 @@ class VideoExportService:
         (d / f"{params['key'][:24]}.json").write_text(dumps({**params["manifest"], "file": str(target), "black": result.get("black", 0),
                                                              "createdAt": now_iso()}), encoding="utf-8")
         done = {"jobId": job["id"], "path": str(target), "black": int(result.get("black", 0)), "fps": params["fps"], "content": params["content"]}
-        self.exports.prepared(str(target), [params["manifest"].get("sample")])
+        manifest = params["manifest"]
+        requests = [(manifest.get("sample"), params.get("delivery", "export")), *self.shared.pop(job["id"], [])]
+        for sid, mode in requests:
+            self.exports.trace(str(target), params["key"], manifest["asset"], *manifest["range"], sid, pending=mode == "drag")
+        self.exports.prepared(str(target), [sid for sid, _ in requests], pending=True)
         result.update({k: v for k, v in done.items() if k != "jobId"})  # 成品路径也记进任务结果：事后按任务查得到（不靠事件、不重发导出）
         if self.emit:
             self.emit("exports.videoDone", done)

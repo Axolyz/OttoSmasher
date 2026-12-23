@@ -363,7 +363,7 @@ export function StageSpeech(props: {
     return { a: from, b: endFrom(from) };
   };
   const rangeFile = (part: { a: number; b: number }) => audioFile(smp.name, () => ({
-    assetId: smp.asset_id, start: part.a, end: part.b,
+    assetId: smp.asset_id, sampleId: smp.id, start: part.a, end: part.b,
     content: part.a === smp.start && part.b === smp.end ? smp.name : undefined,
   }));
   const play = () => {
@@ -435,7 +435,7 @@ export function StageSpeech(props: {
   const exportRange = async () => {
     setExporting(true);
     try {
-      const r = await exportSound({ kind: "range", assetId: smp.asset_id, start: range.a, end: range.b });
+      const r = await exportSound({ kind: "range", sampleId: smp.id, assetId: smp.asset_id, start: range.a, end: range.b });
       const name = r.path.split(/[\\/]/).pop() ?? r.path;
       useApp.getState().setLastExport([r.path]);
       toast({

@@ -260,7 +260,7 @@ export function useLibraryBrowse() {
 
   /** 在舞台波形上播放资产的一段（光标处、选区、循环） */
   const playRange = (r: SampleRow, a: number, b: number, loop = false) =>
-    startAudition({ target: { kind: "sample", sampleId: r.id, location: { page: "library", id: r.id, range: { a, b } } }, name: r.name }, () => ({ assetId: r.asset_id, start: a, end: b, loop, content: a === r.start && b === r.end ? r.name : undefined }));
+    startAudition({ target: { kind: "sample", sampleId: r.id, location: { page: "library", id: r.id, range: { a, b } } }, name: r.name }, () => ({ assetId: r.asset_id, sampleId: r.id, start: a, end: b, loop, content: a === r.start && b === r.end ? r.name : undefined }));
 
   // 固定结果（04 §4.2.10）：恢复不重搜；翻页只读；检索完成 → 新标签并激活、收起浮层
   const [resultPositions, setResultPositions] = useState<Record<string, number>>({});

@@ -33,9 +33,10 @@ type Target = {
   file?: AudioFile;
   freeze?: () => AudioFile;
   secondary?: (at: Point) => void;
+  releaseHint?: string;
 };
 
-export function useFileDrag({ file, freeze, secondary }: Target) {
+export function useFileDrag({ file, freeze, secondary, releaseHint }: Target) {
   const moved = useRef(false);
   const pressing = useRef(false);
   const rightPress = useRef(false);
@@ -58,7 +59,7 @@ export function useFileDrag({ file, freeze, secondary }: Target) {
         moved.current = !click;
         // contextmenu can arrive at either press or release, depending on OS.
         if (click && right) secondary?.({ clientX, clientY });
-      });
+      }, releaseHint);
     },
     onContextMenuCapture(e: MouseEvent) {
       if (!owns(e) || !secondary || !rightPress.current || e.button !== 2) return;
@@ -79,10 +80,10 @@ export function DragMark({ corner = false }: { corner?: boolean }) {
   return <GripVertical aria-hidden size={13} className={corner ? s.grip : s.mark} />;
 }
 
-export function FileDrag({ file, freeze, secondary, children, title, testId, inline }: Target & {
+export function FileDrag({ file, freeze, secondary, releaseHint, children, title, testId, inline }: Target & {
   children: ReactNode; title?: string; testId?: string; inline?: boolean;
 }) {
-  const { bind } = useFileDrag({ file, freeze, secondary });
+  const { bind } = useFileDrag({ file, freeze, secondary, releaseHint });
   return <span {...bind} className={inline ? s.dragLabel : s.dragWrap} title={title} data-testid={testId}>
     {children}{inline && <DragMark />}
   </span>;

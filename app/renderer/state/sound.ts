@@ -1,3 +1,4 @@
+import { useApp } from "./store";
 import { call } from "../api/core";
 import type { AudioExportParams, AudioRenderParams, RhythmSound, SampleSound, VideoExportParams } from "../api/types";
 import { exportWords } from "../exportWords";
@@ -19,6 +20,32 @@ export function exportSound(target: AudioExportParams["target"], dragOut = false
   return call("audio.export", { target, dragOut, words: exportWords() });
 }
 
-export function exportVideoClip(target: VideoExportParams["target"], options: Omit<VideoExportParams, "target" | "words"> = {}) {
-  return call("video.export", { target, words: exportWords(), ...options });
+// Guard the dock against late completions, including intervening WAV exports.
+let sequence = 0;
+const pending = new Map<string, { publish: (paths: string[]) => void; managed: boolean }>();
+export function reserveVideo() {
+  const ticket = ++sequence;
+  const before = useApp.getState().lastExport;
+  return (paths: string[]) => {
+    const app = useApp.getState();
+    if (ticket === sequence && app.lastExport === before && paths.length) app.setLastExport(paths);
+  };
+}
+
+export function forgetVideo(id: string) { pending.delete(id); }
+
+export function videoCompleted(id: string, path: string) {
+  const request = pending.get(id);
+  pending.delete(id);
+  if (!request) useApp.getState().setLastExport([path]);
+  else if (!request.managed) request.publish([path]);
+  return !!request?.managed;
+}
+
+export async function exportVideoClip(target: VideoExportParams["target"], options: Omit<VideoExportParams, "target" | "words"> = {}, publish = reserveVideo()) {
+  const result = await call("video.export", { target, words: exportWords(), ...options });
+  const managed = options.delivery === "group" || options.delivery === "drag";
+  if (result.job) pending.set(result.job.id, { publish, managed });
+  if (!managed && result.path) publish([result.path]);
+  return result;
 }
