@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -119,6 +120,69 @@ test("复制中途失败时重新连接原库，保留原来的界面数据", as
     expect(await page.evaluate(() => window.otto.core.request("ui.get", { page: "test" }))).toEqual({ ok: true, r: { before: 17 } });
     expect(readdirSync(dest)).toEqual([]);
     expect(JSON.parse(readFileSync(join(registry, readdirSync(registry)[0]!), "utf8")).workspace).toBe(workspace);
+  } finally {
+    await app.close();
+  }
+});
+
+test("首次启动先确认位置，拒绝重叠目录，新建后登记原素材，另一次首次启动可直接打开原库", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "otto-welcome-")));
+  const target = join(root, "新工作区");
+  const sources = folder(root, "原素材");
+  const work = folder(sources, "作品 A");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=1", join(work, "01.wav")]);
+  const subtitle = join(work, "01.srt");
+  writeFileSync(subtitle, "1\n00:00:00,000 --> 00:00:00,500\nhello\n");
+  const { app, page } = await launch({ workspace: target, welcome: true });
+  try {
+    expect(existsSync(target)).toBe(false);
+    await expect(page.getByText(target)).toBeVisible();
+    await pick(app, root);
+    await page.getByTestId("welcome-source").click();
+    await page.getByTestId("welcome-start").click();
+    await expect(page.getByRole("alert")).toContainText("互相包含");
+    expect(existsSync(target)).toBe(false);
+    await pick(app, sources);
+    await page.getByTestId("welcome-source").click();
+    await page.getByTestId("welcome-start").click();
+    await check(page, target);
+    await expect.poll(() => page.evaluate(() => window.otto.core.request("sources.list")), { timeout: 15000 })
+      .toMatchObject({ ok: true, r: [{ work: "作品 A", subtitle_path: subtitle }] });
+  } finally {
+    await app.close();
+  }
+
+  const other = await launch({ welcome: true, locale: "en" });
+  try {
+    await expect(other.page.getByText("Welcome to OttoSmasher")).toBeVisible();
+    await pick(other.app, root);
+    await other.page.getByTestId("welcome-source").click();
+    await pick(other.app, target);
+    await other.page.getByTestId("welcome-open").click();
+    await check(other.page, target);
+    expect(await other.page.evaluate(() => window.otto.core.request("roots.list"))).toMatchObject({ ok: true, r: [{ path: sources }] });
+    expect(existsSync(other.workspace)).toBe(false);
+  } finally {
+    await other.app.close();
+  }
+});
+
+test("欢迎页可改位置、清空原素材选择，关闭不创建默认工作区", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "otto-welcome-")));
+  const target = folder(root, "空目录");
+  const first = await launch({ welcome: true });
+  await first.app.close();
+  expect(existsSync(first.workspace)).toBe(false);
+  const { app, page, workspace } = await launch({ welcome: true });
+  try {
+    await pick(app, target);
+    await page.getByTestId("welcome-target").click();
+    await page.getByTestId("welcome-source").click();
+    await page.getByRole("button", { name: "取消选择原素材文件夹" }).click();
+    await page.getByTestId("welcome-start").click();
+    await check(page, target);
+    expect(await page.evaluate(() => window.otto.core.request("roots.list"))).toEqual({ ok: true, r: [] });
+    expect(existsSync(workspace)).toBe(false);
   } finally {
     await app.close();
   }

@@ -74,8 +74,13 @@ function makeCore(workspace: string) {
   return new CoreClient({ python: paths.python, workspace, supportDir: paths.supportDir, dev: isDev, cwd: paths.resources });
 }
 let core: CoreClient;
+let welcoming = false;
+ipcMain.on("workspace:welcome", (event) => {
+  event.returnValue = welcoming ? defaultWorkspace : null;
+});
 
 function logDesktopEvent(kind: string, detail: Record<string, unknown>): void {
+  if (welcoming) return; // Do not create a workspace just to log a welcome page failure.
   // 规格 13 §13.5：桌面端事件（渲染进程崩溃、无响应）写进工作区日志
   try {
     const dir = join(paths.workspace, "Data", "Logs");
@@ -408,8 +413,8 @@ function connectCore(client: CoreClient) {
   client.on("unexpected-exit", (code) => logDesktopEvent("core-exited", { code }));
 }
 
-async function checkFolder(action: "first" | "empty" | "open" | "new" | "copy", target: string) {
-  const result = await workspaceOperation(paths, action, target);
+async function checkFolder(action: "first" | "empty" | "open" | "new" | "copy", target: string, source?: string) {
+  const result = await workspaceOperation(paths, action, target, source);
   if (result.error) {
     const message = result.error === "workspace-locked" ? t("error.workspace-locked", { path: target }) : t(`workspace.${result.error}`);
     throw new Error([message, result.detail].filter(Boolean).join("\n"));
@@ -455,16 +460,7 @@ async function switchWorkspace(win: BrowserWindow, action: WorkspaceAction, targ
   try {
     if (action === "copy") await checkFolder("copy", target);
     next = makeCore(target);
-    const status = await startCandidate(next);
-    if (status.state !== "ready") {
-      const error = status.error;
-      throw new Error(error ? t(`error.${error.code}`, error.args as Record<string, string | number>) : t("core.exited"));
-    }
-    paths.workspace = target;
-    core = next;
-    connectCore(core);
-    rememberWorkspace();
-    registerInstance();
+    await activateWorkspace(next, target);
   } catch (error) {
     await next?.stop(true);
     core = makeCore(original);
@@ -510,7 +506,7 @@ ipcMain.handle("workspace:switch", async (event, action: WorkspaceAction, recent
 });
 
 app.on("before-quit", (e) => {
-  if (quitting || !core) return;
+  if (quitting || (!core && !switching)) return;
   e.preventDefault();
   if (switching) return;
   void (async () => {
@@ -537,34 +533,47 @@ app.on("before-quit", (e) => {
   })();
 });
 
-async function firstWorkspace(): Promise<string | null> {
-  let target = defaultWorkspace;
-  for (;;) {
-    const { response } = await dialog.showMessageBox({
-      message: t("workspace.welcome"),
-      detail: t("workspace.intro") + "\n\n" + target,
-      buttons: [t("workspace.start"), t("workspace.chooseFolder"), t("workspace.open"), t("workspace.quit")],
-      defaultId: 0, cancelId: 3,
-    });
-    if (response === 3) return null;
-    try {
-      if (response === 0) {
-        await checkFolder("first", target);
-        return target;
-      }
-      const picked = await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"] });
-      const folder = picked.filePaths[0];
-      if (picked.canceled || !folder) continue;
-      if (response === 2) {
-        await checkFolder("open", folder);
-        return folder;
-      }
-      target = folder;
-    } catch (error) {
-      dialog.showErrorBox(t("workspace.failed"), error instanceof Error ? error.message : String(error));
-    }
+async function activateWorkspace(next: CoreClient, target: string) {
+  const status = await startCandidate(next);
+  if (status.state !== "ready") {
+    const error = status.error;
+    throw new Error(error ? t(`error.${error.code}`, error.args as Record<string, string | number>) : t("core.exited"));
   }
+  paths.workspace = target;
+  core = next;
+  connectCore(core);
+  rememberWorkspace();
+  registerInstance();
 }
+
+ipcMain.handle("workspace:begin", async (event, action: "first" | "open", path: string, source?: string) => {
+  if (!welcoming || switching || quitting || (action !== "first" && action !== "open") || !path) {
+    return { error: t("workspace.failed") };
+  }
+  switching = true;
+  let next: CoreClient | undefined;
+  try {
+    const target = workspacePath(path);
+    const root = action === "first" && source ? workspacePath(source) : undefined;
+    await checkFolder(action, target, root);
+    next = makeCore(target);
+    await activateWorkspace(next, target);
+    welcoming = false;
+    autoInstallOtto();
+    if (root) {
+      const added = await core.request("roots.add", { path: root }, event.sender.id);
+      if (!added.ok) return { sourceError: t(`error.${added.e.code}`, added.e.args as Record<string, string | number>) };
+    }
+    return {};
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!welcoming) return { sourceError: message };
+    await next?.stop(true);
+    return { error: message };
+  } finally {
+    switching = false;
+  }
+});
 
 app.whenReady().then(async () => {
   // Windows 上 Electron 默认在窗口顶部放一条 File / Edit / View 菜单；应用的操作都在界面里，不要它（macOS 的菜单在系统栏，保留）
@@ -600,16 +609,16 @@ app.whenReady().then(async () => {
         }
       }
     }
-  } else if (!paths.repo && !process.env.OTTO_WORKSPACE) {
-    const selected = await firstWorkspace();
-    if (!selected) return app.quit();
-    paths.workspace = selected;
+  } else {
+    welcoming = paths.repo ? isDev && process.env.OTTO_TEST_WELCOME === "1" : !process.env.OTTO_WORKSPACE;
   }
-  paths.workspace = resolve(paths.workspace);
-  autoInstallOtto();
-  core = makeCore(paths.workspace);
-  connectCore(core);
-  core.start();
+  if (!welcoming) {
+    paths.workspace = resolve(paths.workspace);
+    autoInstallOtto();
+    core = makeCore(paths.workspace);
+    connectCore(core);
+    core.start();
+  }
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

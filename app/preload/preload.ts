@@ -29,6 +29,8 @@ const player: PlayerApi = {
 
 const api: OttoApi = {
   workspace: {
+    welcomePath: ipcRenderer.sendSync("workspace:welcome"),
+    begin: (action, path, source) => ipcRenderer.invoke("workspace:begin", action, path, source),
     list: () => ipcRenderer.invoke("workspace:list"),
     switch: (action, recent) => ipcRenderer.invoke("workspace:switch", action, recent),
   },

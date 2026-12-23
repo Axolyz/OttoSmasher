@@ -27,6 +27,7 @@ export async function launch(
     dev?: boolean;
     workspace?: string;
     restoreWorkspace?: boolean;
+    welcome?: boolean;
     /** 界面缓存文件夹（语言选择存在这里）：不碰开发版自己的 */
     userData?: string;
     /** 这条测试就是要让界面报错 */
@@ -40,6 +41,7 @@ export async function launch(
   if (opts.locale === null) delete env.OTTO_LOCALE;
   else env.OTTO_LOCALE = opts.locale ?? "zh-CN";
   env.OTTO_USER_DATA = opts.userData ?? mkdtempSync(join(tmpdir(), "otto-profile-"));
+  if (opts.welcome) env.OTTO_TEST_WELCOME = "1";
   if (opts.restoreWorkspace) delete env.OTTO_WORKSPACE;
   // 测试实例不登记到真正的位置，不然这台电脑上的 otto 会看到它（cli/instances.py）
   const registry = mkdtempSync(join(tmpdir(), "otto-registry-"));
@@ -73,6 +75,10 @@ export async function launch(
   watch(page);
   lastPage = page;
   await page.waitForLoadState("domcontentloaded");
+  if (opts.welcome) {
+    await expect(page.getByTestId("welcome-start")).toBeVisible();
+    return { app, page, workspace, registry };
+  }
   await expect(page.getByTestId("nav-library")).toBeVisible();
   // 等 Core 就绪（横幅消失）
   await expect(page.locator('[role="alert"]')).toHaveCount(0);

@@ -176,10 +176,17 @@ def create(src: Path, dest: Path, *, copy: bool) -> None:
             raise
 
 
-def main(action: str, current: str, selected: str) -> None:
+def main(action: str, current: str, selected: str, source: str | None = None) -> None:
     if action == "first":
         # No active workspace yet. Core initializes the empty folder on startup.
-        check_empty(None, Path(selected).resolve())
+        target = Path(selected).resolve()
+        if source:
+            root = Path(source).resolve()
+            if not root.is_dir():
+                raise InvalidWorkspace("missingSource")
+            if root.is_relative_to(target) or target.is_relative_to(root):
+                raise InvalidWorkspace("sourceOverlap")
+        check_empty(None, target)
         return
     src, dest = Path(current).resolve(), Path(selected).resolve(strict=True)
     if action == "open":

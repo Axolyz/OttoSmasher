@@ -38,8 +38,8 @@ export class WorkspaceHistory {
 }
 
 const execute = promisify(execFile);
-export async function workspaceOperation(paths: Paths, action: "first" | "empty" | "open" | "new" | "copy", target: string) {
-  const { stdout } = await execute(paths.python, ["-m", "ottosmasher.store.workspace_ops", action, paths.workspace, target], {
+export async function workspaceOperation(paths: Paths, action: "first" | "empty" | "open" | "new" | "copy", target: string, source?: string) {
+  const { stdout } = await execute(paths.python, ["-m", "ottosmasher.store.workspace_ops", action, paths.workspace, target, ...(source ? [source] : [])], {
     cwd: paths.resources, env: { ...process.env, PYTHONUTF8: "1" }, windowsHide: true,
   });
   return JSON.parse(stdout) as { error?: string; detail?: string };

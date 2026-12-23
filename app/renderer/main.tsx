@@ -1,5 +1,6 @@
 import { installCompositionGuard } from "./components/composition";
-import { StrictMode } from "react";
+import { Welcome } from "./shell/Welcome";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./shell/App";
 import { WorkspaceTransition } from "./shell/WorkspaceTag";
@@ -11,10 +12,16 @@ if (window.otto.app.build === "source") document.title = "OttoSmasher Dev";
 
 installCompositionGuard();
 const transition = new URLSearchParams(window.location.search).get("workspaceTransition");
+function Startup() {
+  const [path, setPath] = useState(window.otto.workspace.welcomePath);
+  if (path) return <Welcome initialPath={path} onReady={() => setPath(null)} />;
+  return <App />;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
-      {transition ? <WorkspaceTransition copying={transition === "copy"} /> : <App />}
+      {transition ? <WorkspaceTransition copying={transition === "copy"} /> : <Startup />}
     </ErrorBoundary>
   </StrictMode>,
 );

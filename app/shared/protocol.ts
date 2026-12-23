@@ -78,6 +78,8 @@ export type WorkspaceAction = "open" | "new" | "copy" | "recent";
 
 export interface OttoApi {
   workspace: {
+    welcomePath: string | null;
+    begin(action: "first" | "open", path: string, source?: string): Promise<{ error?: string; sourceError?: string }>;
     list(): Promise<{ current: string; recent: string[] }>;
     switch(action: WorkspaceAction, recent?: string): Promise<void>;
   };

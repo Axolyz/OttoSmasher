@@ -1,0 +1,21 @@
+.page { height: 100%; overflow: auto; display: flex; padding: var(--sp-5); }
+.content { width: min(100%, 640px); margin: auto; }
+.header, .row, .footer, .note { display: flex; align-items: center; gap: var(--sp-3); }
+.header { margin-bottom: var(--sp-6); }
+.header h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; }
+.content h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+.content p { color: var(--sub); margin: var(--sp-1) 0 0; }
+.content section + section {
+  margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--line);
+}
+.row { margin: var(--sp-3) 0; gap: var(--sp-2); }
+.path {
+  flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; background: var(--s1);
+  border: 1px solid var(--line); padding: 6px var(--sp-3); border-radius: var(--r-md);
+}
+.path[title=""] { color: var(--muted); }
+.note { align-items: flex-start; gap: var(--sp-2); }
+.note svg { flex: none; margin-top: 2px; color: var(--warn); }
+.example { white-space: pre-line; font-family: var(--font-mono); font-size: var(--fs-sm); }
+.content .error { color: var(--bad); overflow-wrap: anywhere; margin-top: var(--sp-4); user-select: text; }
+.footer { justify-content: flex-end; margin-top: var(--sp-6); }

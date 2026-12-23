@@ -130,3 +130,19 @@ def test_first_workspace(tmp_path, original):
         main("first", str(default), str(nested))
     assert not nested.exists()
     main("open", str(default), str(original.root))
+
+
+def test_first_source_before_creation(tmp_path):
+    source = tmp_path / "sources"
+    source.mkdir()
+    child = source / "workspace"
+    for target in (source, child, tmp_path):
+        with pytest.raises(InvalidWorkspace, match="sourceOverlap"):
+            main("first", str(child), str(target), str(source))
+    assert not child.exists()
+    target = tmp_path / "workspace"
+    with pytest.raises(InvalidWorkspace, match="missingSource"):
+        main("first", str(target), str(target), str(child))
+    assert not target.exists()
+    main("first", str(target), str(target), str(source))
+    assert list(target.iterdir()) == []
