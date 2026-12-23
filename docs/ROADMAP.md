@@ -5,7 +5,7 @@
 
 ## 1. 当前版本
 
-最新发布版为 [**0.4.3**](https://github.com/Axolyz/OttoSmasher/releases/tag/v0.4.3)。开发版包括日语界面、主采样库 [OT1 交接](protocols/ot1.md)、[反向搜索采样（Beta）](user/how-to.md#反向搜索采样)、检索范围修复和[采样标签页独立筛选](user/how-to.md#检索)，尚未发布。
+最新发布版为 [**0.4.4**](https://github.com/Axolyz/OttoSmasher/releases/tag/v0.4.4)，包括日语界面、主采样库 [OT1 交接](protocols/ot1.md)、[反向搜索采样（Beta）](user/how-to.md#反向搜索采样)、检索范围修复和[采样标签页独立筛选](user/how-to.md#检索)。
 
 ## 2. 接下来
 
@@ -74,9 +74,7 @@
 | L88 | UTAU 导入与试听 | 活字声库导出已用合成拼合和开发克隆 14 条原声验证编号、WAV 与 OTO 时间。待在接收端加载，确认 `ka`、`ka2`、`i ka` 可独立选用并试听拼合，未验证 UTAU、OpenUtau 实机。 |
 | L89 | 部分 AAC 文件从中途解码与整段解码的波形不逐样本相同 | 2026-12-19，macOS，`test_decode.py::test_range_equals_full_decode[m4a-indexed]`。用 FFmpeg 9.1 编码测试斜坡，13.0001 秒起半秒内，9.1 和随包 9.0.1 解码的最大幅值差均约 0.0000232（满幅为 1）。长度一致，左右平移 1–2 个样本都让误差变大。9.1 编码时关掉感知噪声替代（`-aac_pns 0`）或用随包 9.0.1 编码，差异消失。后续分开验证定位与噪声重建，未改生产解码和原测试断言。 |
 | L90 | YY1-01 校正版字幕与分离人声抽测 26 条，3 条在两处音素交叠，无法卡拍。KF08 字幕错位，停用。 | [复现记录](history/acceptance-0.3.2.md)。先听原片 4.1、45.8 秒，再评估对齐和判定范围。 |
-| L91 | 导出目录同名文件及写入失败 | 开发版按需建目录。macOS 合成冲突与模拟拒写测试通过。待 Windows 实机复核启动、定位和处理后重试。 |
-| L92 | Windows 原素材页波形编辑失焦后 Esc | 已统一两处波形编辑的 Esc 与切换保护。macOS 桌面回归已覆盖主动失焦，待 Windows 实机确认。 |
+| L91 | 导出目录同名文件及写入失败 | 开发版按需建目录。macOS 合成冲突与模拟拒写测试通过。[Windows 实机](history/acceptance-0.4.4.md)已验同名阻挡时启动、错误路径和重试。待验拒写及界面定位。 |
 | L93 | 已分发组件的源码和许可补档 | 核 v0.3.3、third-party-1 和历史二进制对应源码、OpenVPI 声明、第三方许可及换库验证。另核 Windows DirectML 及运行库、OpenH264 专利和两端动态库替换。 |
-| L94 | 新媒体引擎双平台验收 | [DECISIONS §6、§10](DECISIONS.md#6-节奏卡拍与交接) 已用 Signalsmith 和 LGPL FFmpeg。0.4.0 双端发布包冒烟通过。Windows 标签任务的三项桌面测试失败，修正测试准备步骤后[同一应用代码云端通过](https://github.com/Axolyz/OttoSmasher/actions/runs/51082232923)。待 Windows 实机及 YY1-01 真实素材复核。 |
-| L96 | Windows 存储与升级实机验收 | 验证 0018 及后续升级、解包、回收站不可用时拒绝、永久删除、文件占用和中断恢复。macOS 验证见 DEVELOPMENT。 |
+| L96 | Windows 存储与升级实机验收 | [实机记录](history/acceptance-0.4.4.md)。0028 已验，0.4.4 缺 exFAT 备份修复。待新包复验、0018 等旧库升级、exFAT 清理硬链接限制、回收站不可用时拒绝、永久删除、文件占用和中断恢复。macOS 验证见 DEVELOPMENT。 |
 | L98 | Windows 字幕规则试算两次读到旧结果后找不到节点，同提交也有通过。 | [失败位置](history/intermittent-tests-2026-12.md)。桌面测试已输出 `subtitle-trial` 序号、请求、响应、错误码和挂载记录，待复现定位。 |

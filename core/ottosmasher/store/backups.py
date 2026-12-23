@@ -86,6 +86,9 @@ def archive(db: Path, path: Path, *, replacing_copy: bool = False) -> None:
             os.fsync(f.fileno())
         if replacing_copy:
             os.replace(tmp, path)
+        elif os.name == "nt":
+            # Windows rename refuses existing targets and works on exFAT without hard links.
+            os.rename(tmp, path)
         else:
             # Do not overwrite even a same-millisecond snapshot or a broken link.
             os.link(tmp, path)

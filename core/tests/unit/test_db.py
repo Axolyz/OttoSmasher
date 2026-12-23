@@ -163,6 +163,24 @@ def test_upgrade_staged_roundtrip_and_copy(ws, version, tmp_path):
     c.close()
 
 
+def test_archive_never_overwrites_and_windows_needs_no_hard_links(ws, monkeypatch):
+    import os
+    from ottosmasher.store import backups, db
+
+    c = connect(ws.db_path)
+    migrate(c, ws.backups, bundled_migrations()[:28])
+    c.close()
+    if os.name == "nt":
+        monkeypatch.setattr(os, "link", lambda *a, **kw: pytest.fail("exFAT has no hard links"))
+    target = db.archive_path(ws.backups, 28)
+    backups.archive(ws.db_path, target)
+    assert backups.read_archive(target)["schema"] == 28
+    target.write_bytes(b"occupied")
+    with pytest.raises(FileExistsError):
+        backups.archive(ws.db_path, target)
+    assert target.read_bytes() == b"occupied"
+
+
 def test_upgrade_failure_keeps_original(ws, monkeypatch):
     from ottosmasher.store import upgrade
     c = connect(ws.db_path)
