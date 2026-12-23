@@ -16,6 +16,15 @@
 .path[title=""] { color: var(--muted); }
 .note { align-items: flex-start; gap: var(--sp-2); }
 .note svg { flex: none; margin-top: 2px; color: var(--warn); }
-.example { white-space: pre-line; font-family: var(--font-mono); font-size: var(--fs-sm); }
+.example { white-space: pre-wrap; tab-size: 46; overflow-wrap: anywhere; user-select: text; font-family: var(--font-mono); font-size: var(--fs-sm); }
 .content .error { color: var(--bad); overflow-wrap: anywhere; margin-top: var(--sp-4); user-select: text; }
 .footer { justify-content: flex-end; margin-top: var(--sp-6); }
+@media (max-height: 720px) {
+  .page { padding-block: var(--sp-3); }
+  .header { margin-bottom: var(--sp-3); }
+  .header img { width: 36px; height: 36px; }
+  .row { margin-block: var(--sp-2); }
+  .content section + section { margin-top: var(--sp-3); padding-top: var(--sp-3); }
+  .example { line-height: 1.35; }
+  .footer { margin-top: var(--sp-3); }
+}
