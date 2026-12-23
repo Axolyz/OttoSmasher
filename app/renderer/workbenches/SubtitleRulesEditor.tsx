@@ -33,6 +33,7 @@ export function SubtitleRulesEditor(props: { settings: Record<string, SettingEnt
   const [result, setResult] = useState<Classified | null>(null);
   const [error, setError] = useState<{ text: string; key: string | null } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const trialSequence = useRef(0);
   const savedJson = JSON.stringify(saved);
   const dirty = JSON.stringify(draft) !== savedJson;
   const isDefault = JSON.stringify(draft) === JSON.stringify(defaults);
@@ -42,14 +43,23 @@ export function SubtitleRulesEditor(props: { settings: Record<string, SettingEnt
 
   useEffect(() => {
     let live = true;
+    // ROADMAP L98：测试只记录顺序和错误码，不传字幕、规则或试算内容。
+    const sequence = ++trialSequence.current;
+    const trace = (phase: string, code?: string) => {
+      window.dispatchEvent(new CustomEvent("otto:subtitle-trial", { detail: { sequence, phase, live, code } }));
+    };
+    trace("scheduled");
     const timer = setTimeout(() => {
+      trace("request");
       call("subtitles.ruleTest", { text: sample, rules: draft })
         .then((r) => {
+          trace("response");
           if (!live) return;
           setResult(r);
           setError(null);
         })
         .catch((e) => {
+          trace("error", e instanceof CoreFailure ? e.wire.code : "unknown");
           if (!live) return;
           setResult(null);
           setError(
@@ -60,6 +70,7 @@ export function SubtitleRulesEditor(props: { settings: Record<string, SettingEnt
     return () => {
       live = false;
       clearTimeout(timer);
+      trace("cleanup");
     };
   }, [sample, draft]);
 

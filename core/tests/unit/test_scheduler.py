@@ -102,6 +102,24 @@ def test_job_is_persisted_before_it_runs(h, ws):
     assert h.s.summary(job["id"])["result"]["slept"] == 0.2
 
 
+def test_jobs_waiting_for_background_work_do_not_block_the_channel(h, ws):
+    h.set("jobs.concurrency_light", 1)
+    first = h.s.submit("selftest.sleep", {"seconds": 0.1}, background=True)
+    second = h.s.submit("selftest.sleep", {"seconds": 5}, background=True)
+    deps = (first["id"], second["id"])
+    waiting = h.s.submit("selftest.sleep", {"seconds": 0.1}, wait_for=deps)
+    cancelled = h.s.submit("selftest.sleep", {"seconds": 0.1}, wait_for=deps)
+    h.s.cancel(cancelled["id"])
+    h.s.promote(waiting["id"])
+    h.wait_status(first["id"], "running")
+    assert h.status(waiting["id"]) == "queued"
+    h.s.cancel(second["id"])
+    h.wait_status(waiting["id"], "succeeded")
+    assert h.status(first["id"]) == "succeeded"
+    assert not (ws.jobs / cancelled["id"]).exists()
+    assert not h.s._waiting
+
+
 def test_cancel_queued_job_never_starts(h, ws):
     h.set("jobs.concurrency_light", 1)
     a = h.s.submit("selftest.sleep", {"seconds": 5})

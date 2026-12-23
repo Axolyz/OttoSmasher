@@ -110,6 +110,7 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
 - 默认人声 / 音效轨必须盖住整个原素材，局部声部不能当默认轨。但需要指定音轨的地方都能直接给它：
   `speech.preview` / `speech.submit` 加 `"assetId"` 就用那条轨分析（只分析落在它范围里的段），`samples.create`、`audio.export`、原始能力也都收 `assetId`。
 - 音素按组保存。音频流和回导成品分别分析。每个版本归 `measuredOn` 的测量轨。`assets.deletePreview` 和 `assets.unused` 提供 `activeGroups` 和 `manualVersions`。`assets.delete` 会同时删除该轨的音素版本，其他轨的历史版本仍需显式采用。删除音轨、原素材或独立化后删除原素材时，库内文件默认移到系统废纸篓。外部原片保留。只有明确要求永久删除才传 `permanent:true`。
+- 用 `samples.independ` 同时指定要保留的采样 `ids` 和原素材 `deleteSource` 时，任务会等同素材已有的自动准备结束。遇到 `source-has-active-jobs` 时先核对占用任务，结束后重新确认。切片登记和媒体释放一起生效。
 - 质检改轴用上面的 `subtitleQuality.preview` 和 `subtitleQuality.apply`。单独改文字等常规编辑先用 `edits.preview`。`alignmentImpacts` 给出 `runId`、`manual` 和改后的 `review`。编辑不会切换或停用音素。提交 `edits.apply` 时将 `alignmentVersions` 原样带回同一条操作，同时保留段的 `version`。冲突时重新读取再判断。外部字幕文件不改。
 - 一个文件有多条流时，查看 `assets.tracks`，按实际配音选择测量轨。
 

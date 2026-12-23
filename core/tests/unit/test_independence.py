@@ -14,7 +14,7 @@ from ottosmasher.core import assets as assets_mod
 from ottosmasher.core import visuals
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.independence import IndependenceService, run_job
-from ottosmasher.media import decode as dec
+from ottosmasher.media import decode as dec, wavfile
 from test_rhythm_service import align, core, sample  # noqa: F401 — 同一组合成素材
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
@@ -25,7 +25,7 @@ class FakeJobs:
         self.adopters: dict = {}
         self.submitted: list = []
 
-    def submit(self, kind, params, affects=None):
+    def submit(self, kind, params, affects=None, *, wait_for=()):
         self.submitted.append(params)
         return {"id": f"job{len(self.submitted)}"}
 
@@ -111,3 +111,86 @@ def test_picture_clip_materialized_for_video_sources(core, tmp_path):  # noqa: F
     # 声音切片是 24 位整数 WAV（FLAC 源 = 无损）
     mf = core.conn.execute("SELECT m.path FROM asset_storage s JOIN media_file m ON m.id=s.media_file_id WHERE s.asset_id=?", (aid,)).fetchone()[0]
     assert mf.endswith(".wav")
+
+
+def release_plan(core):
+    keep = sample(core, name="keep")
+    other = sample(core, 7.0, 8.0, name="other")
+    src = core.conn.execute("SELECT source_id FROM sound_asset WHERE id=?", (core.aid,)).fetchone()[0]
+    return src, keep, other
+
+
+def test_release_defers_only_its_source_until_cancelled(core, tmp_path):
+    src, keep, _ = release_plan(core)
+    align(core, keep)
+    second = tmp_path / "second.wav"
+    wavfile.save_wav24(second, np.zeros((16000, 1), dtype=np.float32), 16000)
+    aid = core.sources.add([str(second)])[0]["assets"][0]["assetId"]
+    job = core.independence.submit([keep], src)
+    core.auto.run()
+    jobs = core.jobs.list()
+    assert [j["affects"]["asset"] for j in jobs if j["kind"] == "f0.measure"] == [[aid]]
+    assert not any(j["kind"] == "search.index" for j in jobs)
+    core.jobs.cancel(job["id"])
+    core.auto.run()
+    jobs = core.jobs.list()
+    assert any(j["kind"] == "f0.measure" and core.aid in j["affects"]["asset"] for j in jobs)
+    assert any(j["kind"] == "search.index" and keep in j["affects"]["sample"] for j in jobs)
+
+
+def test_release_waits_for_existing_background_job(core, monkeypatch):
+    src, keep, _ = release_plan(core)
+    core.auto.run()
+    bg = next(j for j in core.jobs.list() if j["kind"] == "f0.measure")
+    release = core.independence.submit([keep], src)
+    started = []
+
+    def start(row):
+        started.append(row["id"])
+        core.conn.execute("UPDATE job SET status='running' WHERE id=?", (row["id"],))
+
+    monkeypatch.setattr(core.jobs, "_start", start)
+    core.jobs.pump()
+    assert started == [bg["id"]]
+    core.jobs._finish(bg["id"], "succeeded")
+    core.jobs.pump()
+    assert started == [bg["id"], release["id"]]
+
+
+def test_release_rechecks_user_jobs_before_adoption(core):
+    src, keep, other = release_plan(core)
+    user = core.jobs.submit("search.index", {}, {"sample": [other]})
+    with pytest.raises(CoreError, match="source-has-active-jobs"):
+        core.independence.submit([keep], src)
+    core.jobs.cancel(user["id"])
+    job = core.independence.submit([keep], src)
+    row = dict(core.jobs._row(job["id"]))
+    result = run_job(json.loads(row["params"]), Ctx())
+    user = core.jobs.submit("f0.measure", {}, {"asset": [core.aid]})
+    with pytest.raises(CoreError, match="source-has-active-jobs"):
+        core.independence._adopt(row, result)
+    assert core.sources.get(src)["media_state"] == "available"
+    assert not core.samples.get(keep)["detail"]["independent"]
+    assert core.samples.get(other)
+    assert not list(core.ws.library.rglob("*.wav"))
+    assert core.jobs.summary(user["id"])["status"] == "queued"
+
+
+def test_release_failure_rolls_back_slices(core, monkeypatch):
+    src, keep, other = release_plan(core)
+
+    def fail(*args):
+        raise CoreError("storage-remove", path="busy")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(core.sources, "_collect_unreferenced", fail)
+        with pytest.raises(CoreError, match="storage-remove"):
+            independ(core, [keep], src)
+    assert core.sources.get(src)["media_state"] == "available"
+    assert not core.samples.get(keep)["detail"]["independent"]
+    assert core.samples.get(other)
+    assert not list(core.ws.library.rglob("*.wav"))
+    assert not core.conn.execute("SELECT 1 FROM asset_storage WHERE kind='materialized_slice'").fetchone()
+    independ(core, [keep], src)
+    assert core.sources.get(src)["media_state"] == "released"
+    assert len(list(core.ws.library.rglob("*.wav"))) == 1

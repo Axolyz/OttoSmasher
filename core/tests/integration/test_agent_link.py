@@ -47,9 +47,10 @@ def test_endpoint_file_and_hello(app):
         assert oct(os.stat(Workspace(root).data / "agent-endpoint.json").st_mode & 0o777) == "0o600"
     with LinkClient(root, session="s-1") as a:
         assert a.hello["workspace"] == str(root) and a.hello["peer"]
+        # 握手先于登记，等本连接的登记事件再从界面通道查会话。
+        _wait_ui_event(c, lambda e: e["e"] == "agent.sessions" and any(s["id"] == a.hello["peer"] for s in e["d"]))
         sess = c.call("agent.sessions")["r"]
-        assert [(s["kind"], s["session"]) for s in sess] == [("agent", "s-1")]
-        _wait_ui_event(c, lambda e: e["e"] == "agent.sessions" and len(e["d"]) == 1)
+        assert [(s["id"], s["kind"], s["session"]) for s in sess] == [(a.hello["peer"], "agent", "s-1")]
     _wait_ui_event(c, lambda e: e["e"] == "agent.sessions" and e["d"] == [])
 
 

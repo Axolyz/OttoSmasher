@@ -7,7 +7,7 @@
 - 画面：有效画面是原片自带的视频流时，按同步规则生成这段的视频片段（每帧取最近的源帧），作为采样的画面绑定（``materialized_clip``，偏移 = −片段起点的原片秒）。
   绑定的是外部图片 / 动画 / 视频文件时不复制（那些文件不随原片删除）。
 - 位置：``Library/Independent/<作品 集数> [id8]/``。耗时（解码、编码视频）→ 轻量通道的任务「采样独立化」；登记在 Core 主线程、一个事务。
-- 删除原片时可勾选要独立化的采样：任务完成后接着删除原片，原片记录保留为“媒体已释放”（``SourceService.delete(release=True)``）。
+- 删除原片时可勾选要独立化的采样：登记切片和释放原片共用一个删除事务（DECISIONS §10）。
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from ..media import probe as probe_mod
 from ..media import video as video_mod
 from ..media import wavfile
 from ..store.db import transaction
+from ..store.removal import removal
 from ..store.workspace import Workspace
 from . import assets as assets_mod
 from . import libdirs, visuals
@@ -81,11 +82,11 @@ class IndependenceService:
                 raise CoreError("subtitle-candidate-save-first")
             if r is None:
                 raise CoreError("sample-not-found", id=sid)
-            if r["independent"]:
-                continue
             asset = assets_mod.get(self.conn, r["asset_id"])
             if delete_source and asset["source_id"] != delete_source:
                 raise CoreError("independ-invalid", reason="other-source", id=sid)
+            if r["independent"]:
+                continue
             start, end = float(r["start"]), float(r["end"])
             ref, win, media = assets_mod.locate(self.conn, self.ws.root, asset, start, end)
             assets_mod.check_media(media)
@@ -116,11 +117,13 @@ class IndependenceService:
                                  "picture": {"kind": "video", "path": b["path"], "ordinal": int(b["ordinal"]), "start": info.start, "end": info.end},
                                  "times": times, "s0": s0, "duration": end - start}
             items.append(item)
-        if not items and not delete_source:
+        if not items and (not delete_source or not ids):
             raise CoreError("independ-invalid", reason="nothing")
+        wait_for = self.sources.release_blockers(delete_source) if delete_source else ()
         self.ws.staging.mkdir(parents=True, exist_ok=True)
         affects = {"sample": [i["sample"] for i in items], "source": sorted({i["source"] for i in items} | ({delete_source} if delete_source else set()))}
-        return self.jobs.submit(JOB_KIND, {"items": items, "deleteSource": delete_source, "permanent": permanent, "cache": str(self.ws.data / "Cache")}, affects)
+        return self.jobs.submit(JOB_KIND, {"items": items, "deleteSource": delete_source, "permanent": permanent,
+                                           "cache": str(self.ws.data / "Cache")}, affects, wait_for=wait_for)
 
     # ------------------------------------------------------------ 登记
 
@@ -128,11 +131,17 @@ class IndependenceService:
         params = loads(job["params"])
         made: list[Path] = []
         cs = ChangeSet()
+        source = params.get("deleteSource")
+        if source:
+            self.sources.release_blockers(source, adopting=job["id"])
         try:
-            with transaction(self.conn):
+            scope = removal(self.conn, self.ws.root, params.get("permanent") is True) if source else transaction(self.conn)
+            with scope as remove:
                 for it in params["items"]:
                     cur = self.conn.execute('SELECT asset_id, independent FROM sample WHERE id = ?', (it["sample"],)).fetchone()
                     if cur is None or cur["independent"] or cur["asset_id"] != it["asset"]:
+                        if source:
+                            raise CoreError("independ-invalid", reason="sample-changed", id=it["sample"])
                         continue  # 期间被删或已独立化：不登记
                     d = libdirs.independent_dir(self.ws, self.conn, it["source"])
                     stem = fname.truncate_utf8(fname.portable(it["name"]), 100).strip(" .") or "sample"
@@ -163,14 +172,14 @@ class IndependenceService:
                     )
                     cs.add("sample", it["sample"])
                     cs.add("asset", it["asset"])
+                if source:
+                    self.sources.release_slices(source, remove, cs)
         except Exception:
             for p in made:
                 p.unlink(missing_ok=True)
             raise
         if self.on_change and cs.entities:
             self.on_change(cs)
-        if params.get("deleteSource"):
-            self.sources.delete(params["deleteSource"], release=True, permanent=params.get("permanent") is True, skip_jobs=(job["id"],))  # 这个任务自己还算“运行中”
 
 
 def _bits(conn: sqlite3.Connection, asset: dict[str, Any]) -> int | None:

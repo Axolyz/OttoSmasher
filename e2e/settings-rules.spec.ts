@@ -50,6 +50,22 @@ test("推断规则：试算、校验、保存与撤销", async () => {
 // 字幕规则（规格 06 §6.2、16 R4.4–R4.6、S11.2）：试算、拆分/清理、无效规则标红不能保存、五条一起保存一次撤销
 test("字幕规则：试算、可选规则、校验、保存与撤销", async () => {
   const { app, page } = await launch();
+  // L98：逐条写进 Actions 日志，窗口退出或测试超时也能看到最后一步。
+  page.on("console", (msg) => {
+    if (msg.text().startsWith("subtitle-trial ")) console.log(msg.text());
+  });
+  await page.evaluate(() => {
+    const log = (detail: unknown) => console.debug("subtitle-trial " + JSON.stringify({ ms: Math.round(performance.now()), detail }));
+    window.addEventListener("otto:subtitle-trial", (event) => log((event as CustomEvent).detail));
+    let editor: Element | null = null;
+    new MutationObserver(() => {
+      const next = document.querySelector('[data-testid="subtitle-rules"]');
+      if (next === editor) return;
+      if (editor) log("unmounted");
+      if (next) log("mounted");
+      editor = next;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await page.keyboard.press("ControlOrMeta+,");
   await page.getByTestId("settings-group-subtitle").click();
   const ed = page.getByTestId("subtitle-rules");

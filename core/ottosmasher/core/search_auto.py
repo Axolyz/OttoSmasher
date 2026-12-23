@@ -51,6 +51,7 @@ class AutoPrepare:
         self._lock = threading.Lock()
         self.pending_index: dict[str, set[str]] = {}
         self.pending_f0: dict[str, set[tuple[str, str, int]]] = {}
+        self._deferred: dict[str, tuple[str, set[str]]] = {}
         jobs.finish_hooks.append(self._finished)
 
     # ------------------------------------------------------------ 触发
@@ -92,6 +93,14 @@ class AutoPrepare:
         self.pending_index.pop(jid, None)
         self.pending_f0.pop(jid, None)
         self.pending_units.pop(jid, None)
+        if deferred := self._deferred.pop(jid, None):
+            # 成功后只补保留下来的采样，取消或失败也要恢复准备。
+            source, segments = deferred
+            self.on_change({"sample": self._source_samples(source), "source": {source}, "segment_content": segments})
+
+    def _source_samples(self, source: str) -> set[str]:
+        return {r[0] for r in self.conn.execute(
+            "SELECT s.id FROM active_sample s JOIN sound_asset a ON a.id=s.asset_id WHERE a.source_id=?", (source,))}
 
     # ------------------------------------------------------------ 补
 
@@ -107,6 +116,19 @@ class AutoPrepare:
             except Exception:
                 log.exception("subtitle quality scheduling failed")
         values = settings_mod.values(self.conn)
+        # L67：预览后新排的任务也会占用原素材。只推迟正在独立化并释放的素材。
+        releasing = self.conn.execute(
+            "SELECT id,json_extract(otto_text(params),'$.deleteSource') FROM job "
+            "WHERE kind='samples.independ' AND status IN ('queued','running')")
+        blocked = {source: jid for jid, source in releasing if source}
+        held_samples: set[str] = set()
+        for source, jid in blocked.items():
+            _, segments = self._deferred.setdefault(jid, (source, set()))
+            held_samples.update(self._source_samples(source))
+            if rerun:
+                held = rerun.intersection(r[0] for r in self.conn.execute("SELECT id FROM text_segment WHERE source_id=?", (source,)))
+                segments.update(held)
+                rerun -= held
         if rerun and values["analysis.auto_rerun_segments"]:
             try:
                 self._rerun_segments(rerun)
@@ -115,10 +137,10 @@ class AutoPrepare:
         if not values["analysis.auto_prepare"]:
             return
         try:
-            all_ids = [r[0] for r in self.conn.execute("SELECT id FROM active_sample")] if (full or full_speech) else []
-            ids = all_ids if full else [r[0] for r in self._existing(samples)]
+            all_ids = [r[0] for r in self.conn.execute("SELECT id FROM active_sample") if r[0] not in held_samples] if (full or full_speech) else []
+            ids = all_ids if full else [r[0] for r in self._existing(samples - held_samples)]
             by_src: list[str] = []
-            for sid in src_speech:
+            for sid in src_speech - blocked.keys():
                 by_src += [r[0] for r in self.conn.execute("SELECT s.id FROM active_sample s JOIN sound_asset a ON a.id = s.asset_id WHERE a.source_id = ?", (sid,))]
             self._speech(all_ids if (full or full_speech) else list(dict.fromkeys(ids + by_src)))
             self._sample_f0(ids)
@@ -126,7 +148,7 @@ class AutoPrepare:
             if not full:
                 src += [r[0] for r in self.conn.execute(
                     f"SELECT DISTINCT a.source_id FROM sample s JOIN sound_asset a ON a.id = s.asset_id WHERE s.id IN ({','.join('?' * len(ids))})", ids)] if ids else []
-            self._track_f0(sorted(set(src)))
+            self._track_f0(sorted(set(src) - blocked.keys()))
         except Exception:  # noqa: BLE001 — 自动准备出错不影响别的；下次变化再试
             log.exception("auto prepare failed")
 

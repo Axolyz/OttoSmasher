@@ -83,6 +83,9 @@ class Scheduler:
         # 任务结束（任何结局）后的回调：(任务 ID, 种类, 结局)。自动准备用它清掉“正在准备”的记账
         self.finish_hooks: list[Callable[[str, str, str], None]] = []
         self._running: dict[str, _Running] = {}
+        # 只等待提交时已存在的任务。重启时所有未完成的任务都会标为中断。
+        self._waiting: dict[str, set[str]] = {}
+        self.finish_hooks.append(self._unblock)
         self._pump_scheduled = False
 
     # ---------- 生命周期
@@ -112,7 +115,7 @@ class Scheduler:
     # ---------- 提交、取消、重试
 
     def submit(self, kind: str, params: dict[str, Any], affects: dict[str, list[str]] | None = None, *, retry_of: str | None = None,
-               background: bool = False) -> dict[str, Any]:
+               background: bool = False, wait_for: tuple[str, ...] = ()) -> dict[str, Any]:
         """``background``：自动准备之类的后台任务，同一通道里排在用户提交的任务后面。"""
         channel = channel_of(kind, dev=self.dev)
         if channel is None:
@@ -124,6 +127,8 @@ class Scheduler:
                 " VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)",
                 (jid, kind, channel, dumps(params), dumps(self.device_snapshot()), dumps(affects or {}), retry_of, now_iso(), int(background)),
             )
+        if wait_for:
+            self._waiting[jid] = set(wait_for)
         summary = self.summary(jid)
         self.emit("job.updated", summary)
         self._schedule_pump()
@@ -227,6 +232,14 @@ class Scheduler:
 
     # ---------- 启动
 
+    def _unblock(self, jid: str, kind: str, status: str) -> None:
+        self._waiting.pop(jid, None)
+        for waiting, blockers in list(self._waiting.items()):
+            blockers.discard(jid)
+            if not blockers:
+                del self._waiting[waiting]
+                self._schedule_pump()
+
     def _schedule_pump(self) -> None:
         if not self._pump_scheduled:
             self._pump_scheduled = True
@@ -237,8 +250,11 @@ class Scheduler:
         for channel, key in (("model", "jobs.concurrency_model"), ("light", "jobs.concurrency_light")):
             limit = int(self.get_setting(key))
             while self.running_count(channel) < limit:
+                # 等待中的任务不占通道，也不能挡住它依赖的同通道后台任务。
+                skip = f" AND id NOT IN ({','.join('?' for _ in self._waiting)})" if self._waiting else ""
                 row = self.conn.execute(
-                    "SELECT * FROM job WHERE status='queued' AND channel=? ORDER BY promote_seq IS NULL, promote_seq DESC, background, created_at, rowid LIMIT 1", (channel,)
+                    f"SELECT * FROM job WHERE status='queued' AND channel=?{skip} ORDER BY promote_seq IS NULL, promote_seq DESC, background, created_at, rowid LIMIT 1",
+                    (channel, *self._waiting),
                 ).fetchone()
                 if row is None:
                     break

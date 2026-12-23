@@ -548,24 +548,41 @@ class SourceService:
             "activeJobs": self._active_jobs(source_id, owned),
         }
 
-    def delete(self, source_id: str, *, release: bool = False, permanent: bool = False, skip_jobs: tuple[str, ...] = ()) -> dict[str, Any]:
+    def release_blockers(self, source_id: str, *, adopting: str | None = None) -> tuple[str, ...]:
+        """独立化提交时等已有的自动准备，登记前只豁免本任务。"""
+        if self.get(source_id)["media_state"] != "available":
+            raise CoreError("independ-invalid", reason="media-released", id=source_id)
+        active = self._active_jobs(source_id, self._owned(source_id))
+        if adopting is not None:
+            active = [jid for jid in active if jid != adopting]
+        if not active:
+            return ()
+        if adopting is None:
+            background = {r[0] for r in self.conn.execute(
+                "SELECT id FROM job WHERE status IN ('queued','running') AND background=1")}
+            if all(jid in background for jid in active):
+                return tuple(active)
+        raise CoreError("source-has-active-jobs", id=source_id, jobs=",".join(active))
+
+    def delete(self, source_id: str, *, release: bool = False, permanent: bool = False) -> dict[str, Any]:
         """删除原片（规格 04 §4.5）。有独立化采样且 ``release``：这些采样、它们的资产（只留独立化切片）、文本层的段、音效提示、区段标签、
         OP/ED、角色与测量都留下，原片记录变成“媒体已释放”（04 §4.8、ARCHITECTURE §4.9）；其余照常删除。
         没有 ``release`` 而有独立化采样 → 拒绝（不静默删掉独立化的采样）；媒体已释放的原片再删除 = 全部删除（确认框写明）。"""
         preview = self.delete_preview(source_id)
-        active = [j for j in preview["activeJobs"] if j not in skip_jobs]
+        active = preview["activeJobs"]
         if active:
             raise CoreError("source-has-active-jobs", id=source_id, jobs=",".join(active))
         src_state = self.conn.execute("SELECT media_state FROM source WHERE id=?", (source_id,)).fetchone()[0]
-        owned = self._owned(source_id)
-        keep_samples: list[str] = []
         if preview["independentSamples"] and src_state == "available":
             if not release:
                 raise CoreError("source-has-independent-samples", id=source_id, n=preview["independentSamples"])
-            keep_samples = [r[0] for r in self.conn.execute(
-                f"SELECT id FROM sample WHERE independent=1 AND id IN ({','.join('?' * len(owned['sample']))})", owned["sample"])]
-        if keep_samples:
-            return self._release(source_id, owned, keep_samples, preview, permanent)
+            cs = ChangeSet()
+            with removal(self.conn, self.workspace_root, permanent) as remove:
+                self.release_slices(source_id, remove, cs)
+            if self.on_change:
+                self.on_change(cs)
+            return {**preview, "released": True, "keptSamples": preview["independentSamples"]}
+        owned = self._owned(source_id)
         assets, samples = owned["asset"], owned["sample"]
         am, sm = ",".join("?" * len(assets)), ",".join("?" * len(samples))
         library_files: list[str] = []
@@ -591,42 +608,42 @@ class SourceService:
             self.on_change(cs)
         return preview
 
-    def _release(self, source_id: str, owned: dict[str, list[str]], keep_samples: list[str], preview: dict[str, Any], permanent: bool) -> dict[str, Any]:
+    def release_slices(self, source_id: str, remove: Callable, cs: ChangeSet) -> None:
         """“媒体已释放”：留下独立化采样与它们的资产（只留切片）、文本层与音素（测音素用的音轨只留记录）、标签、OP/ED、测量；删其余采样与资产、库内整轨；原片文件不碰。"""
         x = self.conn.execute
-        keep_assets = {r[0] for r in x(f"SELECT asset_id FROM sample WHERE id IN ({','.join('?' * len(keep_samples))})", keep_samples)}
+        # 由调用方在同一个 removal 事务内登记切片、释放媒体，提交后再通知。
+        owned = self._owned(source_id)
+        keep_samples = dict(x(
+            "SELECT s.id,s.asset_id FROM sample s JOIN sound_asset a ON a.id=s.asset_id WHERE s.independent=1 AND a.source_id=?", (source_id,)))
+        if not keep_samples:
+            raise CoreError("independ-invalid", reason="nothing", id=source_id)
+        keep_assets = set(keep_samples.values())
         # 音素属于原素材时间线、和文本层一起留下（所有者 2026-10-12）：测它们用的音轨只留一条记录（和其他留下的一样去掉原存储）
         if owned["asset"]:
             keep_assets |= {r[0] for r in x(
                 f"SELECT DISTINCT asset_id FROM measure_run WHERE owner_type='asset_text' AND asset_id IN ({','.join('?' * len(owned['asset']))})", owned["asset"])}
+        drop_samples = [s for s in owned["sample"] if s not in keep_samples]
+        drop_assets = [a for a in owned["asset"] if a not in keep_assets]
         keep_assets = sorted(keep_assets)
-        drop_samples = [s for s in owned["sample"] if s not in set(keep_samples)]
-        drop_assets = [a for a in owned["asset"] if a not in set(keep_assets)]
         library_files: list[str] = []
-        with removal(self.conn, self.workspace_root, permanent) as remove:
-            if drop_samples:
-                sm = ",".join("?" * len(drop_samples))
-                x(f"DELETE FROM visual_binding WHERE owner_type='sample' AND owner_id IN ({sm}) AND id NOT IN (SELECT visual_binding_id FROM sample WHERE visual_binding_id IS NOT NULL AND id NOT IN ({sm}))", drop_samples + drop_samples)
-                x(f"DELETE FROM sample WHERE id IN ({sm})", drop_samples)
-            media: set[str] = set()
-            km = ",".join("?" * len(keep_assets))
-            # 留下的资产：去掉原存储（原片文件 / 库内整轨），只留独立化切片
-            media |= {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE asset_id IN ({km}) AND kind='primary'", keep_assets)}
-            x(f"DELETE FROM asset_storage WHERE asset_id IN ({km}) AND kind='primary'", keep_assets)
-            x(f"UPDATE sound_asset SET media_file_id=NULL WHERE id IN ({km})", keep_assets)
-            if drop_assets:
-                am = ",".join("?" * len(drop_assets))
-                self._drop_assets(drop_assets, media, deleting_source=False)
-            x("UPDATE source SET media_state='released', updated_at=? WHERE id=?", (now_iso(), source_id))
-            self._collect_unreferenced(media, library_files)
-            remove(self._library_paths(library_files))
-        cs = ChangeSet()
+        if drop_samples:
+            sm = ",".join("?" * len(drop_samples))
+            x(f"DELETE FROM visual_binding WHERE owner_type='sample' AND owner_id IN ({sm}) AND id NOT IN (SELECT visual_binding_id FROM sample WHERE visual_binding_id IS NOT NULL AND id NOT IN ({sm}))", drop_samples + drop_samples)
+            x(f"DELETE FROM sample WHERE id IN ({sm})", drop_samples)
+        media: set[str] = set()
+        km = ",".join("?" * len(keep_assets))
+        # 留下的资产：去掉原存储（原片文件 / 库内整轨），只留独立化切片
+        media |= {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE asset_id IN ({km}) AND kind='primary'", keep_assets)}
+        x(f"DELETE FROM asset_storage WHERE asset_id IN ({km}) AND kind='primary'", keep_assets)
+        x(f"UPDATE sound_asset SET media_file_id=NULL WHERE id IN ({km})", keep_assets)
+        if drop_assets:
+            self._drop_assets(drop_assets, media, deleting_source=False)
+        x("UPDATE source SET media_state='released', updated_at=? WHERE id=?", (now_iso(), source_id))
+        self._collect_unreferenced(media, library_files)
+        remove(self._library_paths(library_files))
         cs.add("source", source_id)
         for s in owned["sample"]:
             cs.add("sample", s)
-        if self.on_change:
-            self.on_change(cs)
-        return {**preview, "released": True, "keptSamples": len(keep_samples)}
 
     # ---------- 删除单条音轨（所有者 2026-11-03：有采样在用的不让删，原混音不能删）
 
