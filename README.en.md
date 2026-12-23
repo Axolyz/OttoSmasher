@@ -21,7 +21,7 @@ OttoSmasher takes the repetitive work out of preparing and organizing samples. Y
 
 Download: [Releases](https://github.com/Axolyz/OttoSmasher/releases) (macOS on Apple silicon, Windows 10 / 11 x64). See [Installation](#installation) for the steps.
 
-The full user guide is in Chinese. The [Japanese tutorial](docs/user/ja/tutorial.md) covers the development version.
+The tutorial is available in [English](docs/user/en/tutorial.md), [Chinese](docs/user/tutorial.md), and [Japanese](docs/user/ja/tutorial.md). The Japanese tutorial covers the development version. The full user guide is in Chinese.
 
 <table>
   <tr>
@@ -32,7 +32,7 @@ The full user guide is in Chinese. The [Japanese tutorial](docs/user/ja/tutorial
 
 ## Getting started
 
-Start with the [tutorial](docs/user/tutorial.md). It walks you through the recommended workflow for anime and other videos with dialogue. See the [user guide](docs/user/README.md) for the full documentation.
+Start with the [tutorial](docs/user/en/tutorial.md). It walks you through the recommended workflow for anime and other videos with dialogue. See the [user guide](docs/user/README.md) for the full documentation.
 
 ## Features
 
@@ -59,7 +59,7 @@ Keep samples in one library and see the synchronized picture where available. No
 
 ### Reference translations
 
-To search Japanese lines in your own language, put a separate translated SRT or ASS with the same base name in `Translations/` beside the media. Right-click a source or work group and choose **Reference translations…** to import it. Display and search have separate switches under Settings → Subtitles. [Reference translations](docs/user/how-to.md#参考译文) stay off the source timeline and cannot generate samples. See [subtitles and translations](docs/user/tutorial.md#关于字幕和译文).
+To search Japanese lines in your own language, put a separate translated SRT or ASS with the same base name in `Translations/` beside the media. Right-click a source or work group and choose **Reference translations…** to import it. Display and search have separate switches under Settings → Subtitles. [Reference translations](docs/user/how-to.md#参考译文) stay off the source timeline and cannot generate samples. See [subtitles and translations](docs/user/en/tutorial.md#subtitles-and-reference-translations).
 
 ### Subtitle samples
 
@@ -223,7 +223,7 @@ But many advanced features depend on clean vocals and phoneme alignment, and the
 | Situation | What is affected |
 |---|---|
 | No separated vocals | Speech analysis can run on the original mix, but with background music or effects the phoneme alignment error rate rises sharply. Beat-fit, rhythm search and REAPER stretch markers are built on the alignment, so they go wrong with it. Pitch measurement is also easily disturbed by accompaniment, which affects pitch search and automatic target pitch. Agent retiming, splitting multi-speaker subtitles and voiceprint grouping need clean vocals too. Material that is already dry, such as game voices, does not need separating. |
-| No subtitles | You can add individual lines or annotate Japanese speech directly in a selection. For larger batches, see [working without subtitles](docs/user/how-to.md#处理没有字幕的视频) (in Chinese). See [subtitles and translations](docs/user/tutorial.md#关于字幕和译文). |
+| No subtitles | You can add individual lines or annotate Japanese speech directly in a selection. For larger batches, see [working without subtitles](docs/user/how-to.md#处理没有字幕的视频) (in Chinese). See [subtitles and translations](docs/user/en/tutorial.md#subtitles-and-reference-translations). |
 | Not in Japanese | Subtitles can be imported, searched by text and shown as subtitle candidates. Speech analysis currently supports Japanese only, so pronunciation search, beat-fit, rhythm search, REAPER stretch markers and flattening only the vowels are not available. Agents cannot use the app's alignment and reading analysis either. |
 
 ## Known issues
