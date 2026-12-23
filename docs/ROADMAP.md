@@ -78,4 +78,3 @@
 | L93 | 已分发组件的源码和许可补档 | 核 v0.3.3、third-party-1 和历史二进制对应源码、OpenVPI 声明、第三方许可及换库验证。另核 Windows DirectML 及运行库、OpenH264 专利和两端动态库替换。 |
 | L96 | Windows 存储与升级实机验收 | [实机记录](history/acceptance-0.4.4.md)。0028 已验，0.4.4 缺 exFAT 备份修复。待新包复验、0018 等旧库升级、exFAT 清理硬链接限制、回收站不可用时拒绝、永久删除、文件占用和中断恢复。macOS 验证见 DEVELOPMENT。 |
 | L98 | Windows 字幕规则试算两次读到旧结果后找不到节点，同提交也有通过。 | [失败位置](history/intermittent-tests-2026-12.md)。桌面测试已输出 `subtitle-trial` 序号、请求、响应、错误码和挂载记录，待复现定位。 |
-| L99 | Windows 0.4.4 启动时窗口进程崩溃一次，退出码 -1073740791。 | [实机记录](history/acceptance-0.4.4.md)。未复现，若再遇到核对 desktop-events.log、启动阶段和崩溃转储。 |

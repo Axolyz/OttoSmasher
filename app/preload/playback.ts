@@ -306,12 +306,16 @@ class Engine {
   }
 
   destroy(): void {
+    // Core 的解析结果可能在画布换掉或页面卸载后才回来。
+    this.loadSeq++;
+    this.gen++;
     if (this.pushTimer) clearTimeout(this.pushTimer);
     this.mpv.destroy();
   }
 }
 
 export class Playback {
+  private destroyed = false;
   private sourceEng: Engine | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private auditionEng: Engine | null = null;
@@ -337,6 +341,8 @@ export class Playback {
 
   /** 原片播放器绑定到页面里的 canvas[data-otto-video]（画面是普通 DOM 元素）。 */
   attachVideo(): boolean {
+    // 语言重载时，旧页的原片恢复可能晚于 beforeunload，不能再创建原生播放器。
+    if (this.destroyed) return false;
     const canvas = document.querySelector<HTMLCanvasElement>("canvas[data-otto-video]");
     if (this.sourceEng && canvas === this.canvas && canvas?.isConnected) return true;
     if (!canvas) return false;
@@ -349,6 +355,7 @@ export class Playback {
   }
 
   private auditionEngine(): Engine {
+    if (this.destroyed) throw { code: "player-not-attached", args: {} } as CoreErrorWire;
     if (!this.auditionEng) this.auditionEng = new Engine("audition", new AudioPlayer(AO), this.emit, this.exclusive);
     return this.auditionEng;
   }
@@ -460,8 +467,10 @@ export class Playback {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.sourceEng?.destroy();
     this.auditionEng?.destroy();
+    this.sourceEng = this.auditionEng = null;
     this.picture.destroy();
   }
 }

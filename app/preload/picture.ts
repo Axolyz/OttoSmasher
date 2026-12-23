@@ -43,6 +43,7 @@ function mapTo(knots: number[][] | null, t: number): number | null {
 }
 
 export class StagePicture {
+  private destroyed = false;
   private player: CanvasPlayer | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private plan: Plan | null = null;
@@ -86,6 +87,7 @@ export class StagePicture {
 
   /** 舞台换了采样：取它的有效画面；没有画面 / 图片 / 文件有问题 → 不用 mpv */
   async show(sampleId: string | null): Promise<void> {
+    if (this.destroyed) return;
     const seq = ++this.showSeq;
     this.stopFollowing();
     this.pendingSeek = null;
@@ -179,6 +181,7 @@ export class StagePicture {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.showSeq += 1;
     this.player?.destroy();
     this.player = null;
