@@ -673,7 +673,9 @@ def test_0023_preserves_adoption_history_and_splits_dubs(tmp_path, direct_upgrad
     assert not x("PRAGMA foreign_key_check").fetchall()
     if direct_upgrade:
         assert report.from_version == 20 and report.backup is not None
-        backup = connect(report.backup, readonly=True)
+        from ottosmasher.store.backups import read_archive
+        read_archive(report.backup, tmp_path / "restore")
+        backup = connect(tmp_path / "restore", readonly=True)
         try:
             assert current_version(backup) == 20
             assert backup.execute("SELECT count(*) FROM measure_run WHERE manual=1").fetchone()[0] == 6

@@ -20,6 +20,7 @@ export type CoreState = "starting" | "ready" | "exited" | "fatal";
 
 export interface CoreStatus {
   state: CoreState;
+  upgrade?: number;
   error?: CoreErrorWire;
   exitCode?: number | null;
 }

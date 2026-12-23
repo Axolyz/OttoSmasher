@@ -154,6 +154,7 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "independ-invalid": (("id", "reason"), "Samples cannot be made independent as requested."),
     "asset-not-deletable": (("id", "reason"), "This track cannot be deleted: the original stream, a track with samples on it, or a track a running job uses."),
     "storage-selection": ((), "Review and select verified items before deleting."),
+    "upgrade-space": (("mib",), "Insufficient free disk space to safely upgrade."),
     "storage-busy": (("jobs",), "Cleanup is refused while jobs are queued or running."),
     "media-released": (("end", "id", "start"), "The source media was released; only the independent slices can be read."),
     "reimport-invalid": (("path", "reason"), "The file cannot be reimported."),

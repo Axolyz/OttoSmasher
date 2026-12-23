@@ -4543,6 +4543,8 @@ export interface Events {
   "core.fatal": ErrorWire;
   /** Core opened the workspace and accepts requests. */
   "core.ready": Hello;
+  /** Progress through five verified database upgrade stages. */
+  "core.upgrading": Record<string, number>;
   /** Changed ids by entity. segment_source scopes segment_scoped ids. sample_metadata skips timeline reload unless sample_timeline also lists the id. Unknown changes require refresh. */
   "data.changed": Record<string, string[]>;
   /** A queued video clip export finished; path is the file. */
@@ -4780,6 +4782,7 @@ export type ErrorCode =
   | "translation-empty"
   | "undo-nothing-safe"
   | "unknown-method"
+  | "upgrade-space"
   | "video-export-failed"
   | "video-export-invalid"
   | "video-probe-failed"

@@ -95,6 +95,7 @@ export class CoreClient extends EventEmitter {
       const ev: CoreEvent = { e: msg.e as string, d: msg.d };
       // 由某个请求引起的资料变化：记下发请求的窗口（只有那个窗口算“自己的操作”，P8）
       if (typeof msg.req === "number") ev.origin = this.pending.get(msg.req)?.origin;
+      if (ev.e === "core.upgrading") this.setStatus({ state: "starting", upgrade: (ev.d as { step: number }).step });
       if (ev.e === "core.ready") this.setStatus({ state: "ready" });
       if (ev.e === "core.fatal") this.setStatus({ state: "fatal", error: ev.d as CoreErrorWire });
       this.emit("event", ev);

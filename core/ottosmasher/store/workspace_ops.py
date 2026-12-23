@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ..core.errors import CoreError
 from ..core.sources import path_key
-from . import db
+from . import db, backups
 from .workspace import Workspace, WorkspaceLock
 
 
@@ -116,6 +116,14 @@ def _copy(src: Path, stage: Path, dest: Path) -> None:
     target = Workspace(stage)
     for file in (target.db_path, *target.backups.glob("*.sqlite3")):
         _relocate(file, src, dest)
+    for file in target.backups.glob("library-v*.sqlite3.zip"):
+        if not backups.NAME.fullmatch(file.name):
+            continue
+        with tempfile.TemporaryDirectory(dir=stage) as td:
+            plain = Path(td) / backups.MEMBER
+            backups.read_archive(file, plain)
+            _relocate(plain, src, dest)
+            backups.archive(plain, file, replacing_copy=True)
     for file in target.jobs.glob("*/input.json"):
         value = json.loads(file.read_text(encoding="utf-8"))
         updated = _rewrite(value, src, dest)

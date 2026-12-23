@@ -110,6 +110,8 @@ def cleanup_intermediates(jobs_dir: Path, jid: str, kind: str, f0_root: Path, pl
     if job is None:
         return
     try:
+        if kind == "speech.analyze":
+            archive_alignment(job)
         for p, _size, _mtime, formal in intermediate_files(job, kind, f0_root, plan):
             remove_intermediate(p, formal)
     except OSError:

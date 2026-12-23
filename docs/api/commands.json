@@ -3021,6 +3021,16 @@
    }
   },
   {
+   "name": "core.upgrading",
+   "summary": "Progress through five verified database upgrade stages.",
+   "payload": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "integer"
+    }
+   }
+  },
+  {
    "name": "data.changed",
    "summary": "Changed ids by entity. segment_source scopes segment_scoped ids. sample_metadata skips timeline reload unless sample_timeline also lists the id. Unknown changes require refresh.",
    "payload": {
@@ -4655,6 +4665,13 @@
     "method"
    ],
    "summary": "No such command."
+  },
+  {
+   "code": "upgrade-space",
+   "args": [
+    "mib"
+   ],
+   "summary": "Insufficient free disk space to safely upgrade."
   },
   {
    "code": "video-export-failed",

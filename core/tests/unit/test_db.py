@@ -35,7 +35,9 @@ def test_migration_of_existing_db_writes_consistent_backup(ws: Workspace, db: sq
     extra = Migration(len(base) + 1, f"{len(base) + 1:04d}_extra.sql", "CREATE TABLE extra_t (a INTEGER)")
     rep = migrate(db, ws.backups, base + [extra])
     assert rep.backup is not None and rep.backup.exists()
-    bk = sqlite3.connect(rep.backup)
+    from ottosmasher.store.backups import read_archive
+    read_archive(rep.backup, ws.data / "restore")
+    bk = sqlite3.connect(ws.data / "restore")
     assert bk.execute("SELECT value FROM setting WHERE key='x'").fetchone()[0] == "1"
     assert current_version(bk) == len(base)
 
@@ -126,3 +128,52 @@ def test_core_starts_with_blocked_exports_and_can_retry_in_place(tmp_path):
         assert blocked.is_dir()
     finally:
         core.close()
+
+
+@pytest.mark.parametrize("version", [18, 20, 26, 28, 29])
+def test_upgrade_staged_roundtrip_and_copy(ws, version, tmp_path):
+    import json
+    from ottosmasher.store import upgrade, backups, workspace_ops
+    payload = json.dumps({"path": str(ws.root / "inside"), "data": "z" * 2000})
+    c = connect(ws.db_path)
+    migrate(c, ws.backups, bundled_migrations()[:version])
+    c.execute("INSERT INTO job(id,kind,channel,status,params,device,created_at) VALUES ('j','separate','light','failed',?,'{}','t')", (payload,))
+    c.close()
+    steps = []
+    c, report = upgrade.open_library(ws, steps.append)
+    assert steps == [1, 2, 3, 4, 5]
+    assert report.backup.suffix == ".zip"
+    restored = tmp_path / "plain"
+    backups.read_archive(report.backup, restored)
+    backups.verify_db(restored, version)
+    assert tuple(c.execute("SELECT typeof(params), params FROM job").fetchone()) == ("blob", payload)
+    c.execute("UPDATE job SET result=?", (payload,))
+    assert tuple(c.execute("SELECT typeof(result),result FROM job").fetchone()) == ("blob", payload)
+    c.close()
+    target = Workspace(tmp_path / "copy")
+    target.root.mkdir()
+    workspace_ops.create(ws.root, target.root, copy=True)
+    backups.read_archive(target.backups / report.backup.name, tmp_path / "oldcopy")
+    for file in (target.db_path, tmp_path / "oldcopy"):
+        c = connect(file)
+        assert json.loads(c.execute("SELECT params FROM job").fetchone()[0])["path"] == str(target.root / "inside")
+        c.close()
+    c, report = upgrade.open_library(ws)
+    assert report.backup is None
+    c.close()
+
+
+def test_upgrade_failure_keeps_original(ws, monkeypatch):
+    from ottosmasher.store import upgrade
+    c = connect(ws.db_path)
+    migrate(c, ws.backups, bundled_migrations()[:18])
+    c.close()
+    def failed(_):
+        raise OSError("no space")
+    monkeypatch.setattr(upgrade, "compact", failed)
+    with pytest.raises(CoreError, match="schema-migration-failed"):
+        upgrade.open_library(ws)
+    c = connect(ws.db_path)
+    assert current_version(c) == 18
+    assert len(list(ws.backups.glob("*.zip"))) == 1
+    c.close()

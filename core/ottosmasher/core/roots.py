@@ -213,7 +213,7 @@ class RootService:
             r[0]
             for r in self.conn.execute(
                 "SELECT DISTINCT c.entity_id FROM edit_change c JOIN edit e ON e.id=c.edit_id"
-                " WHERE c.entity='source' AND e.undo_of IS NULL AND e.undone_by IS NULL AND json_type(c.after, '$.subtitle_path') IS NOT NULL"
+                " WHERE c.entity='source' AND e.undo_of IS NULL AND e.undone_by IS NULL AND json_type(otto_text(c.after), '$.subtitle_path') IS NOT NULL"
             )
         }
         linked = [

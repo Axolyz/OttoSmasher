@@ -38,7 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, handlers=[handler, logging.StreamHandler(sys.stderr)],
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
-        core.open()
+        writer = FrameWriter(out)
+        core.open(lambda step: writer.event("core.upgrading", {"step": step}))
     except CoreError as exc:
         # 打不开工作区：发一个错误事件再退出（主进程据此提示）
         FrameWriter(out).event("core.fatal", exc.to_wire())

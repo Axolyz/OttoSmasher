@@ -195,9 +195,9 @@ class VoiceLibrary:
 
     def _job_rows(self, role_id):
         return self.conn.execute(
-            """SELECT id,status,json_extract(params,'$.mode') AS mode,json_extract(params,'$.keys') AS keys,
-                       json_extract(params,'$.options') AS options,json_extract(params,'$.scope') AS scope,
-                       json_extract(params,'$.groups') AS groups_,json_extract(params,'$.unified') AS unified
+            """SELECT id,status,json_extract(otto_text(params),'$.mode') AS mode,json_extract(otto_text(params),'$.keys') AS keys,
+                       json_extract(otto_text(params),'$.options') AS options,json_extract(otto_text(params),'$.scope') AS scope,
+                       json_extract(otto_text(params),'$.groups') AS groups_,json_extract(otto_text(params),'$.unified') AS unified
                 FROM job WHERE kind=? AND json_extract(affects,'$.voiceLibrary[0]')=?
                   ORDER BY rowid DESC""",
             (KIND, role_id),

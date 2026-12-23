@@ -22,7 +22,7 @@ from ..api import types as T
 from ..api.registry import CommandSet, extra_keys
 from ..domain import naming, subtitle_rules
 from ..models import registry
-from ..store.db import connect, current_version, migrate, transaction
+from ..store.db import current_version, transaction
 from ..store.workspace import Workspace, WorkspaceLock
 from . import settings as settings_mod
 from .clock import new_id, now_iso
@@ -619,11 +619,11 @@ class Core:
 
     # ---------- 打开与关闭
 
-    def open(self) -> None:
+    def open(self, progress=None) -> None:
+        from ..store.upgrade import open_library
         self.ws.ensure()
         self._lock.acquire()
-        self.conn = connect(self.ws.db_path)
-        report = migrate(self.conn, self.ws.backups)
+        self.conn, report = open_library(self.ws, progress)
         actor_mod.install(self.conn)
         self._upgrade_steps()
         if report.backup:

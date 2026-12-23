@@ -338,7 +338,7 @@ class SpeechService:
             return False
         return self.conn.execute(
             "SELECT 1 FROM measure_run WHERE owner_type=? AND owner_id=? AND kind=? AND status='ok' AND manual=0"
-            " AND json_extract(inputs,'$.fingerprint')=? LIMIT 1",
+            " AND json_extract(otto_text(inputs),'$.fingerprint')=? LIMIT 1",
             (OWNER, it["owner"], KIND, it["fingerprint"])).fetchone() is not None
 
     def plan(self, entry: str, ids: list[str], rerun_fresh: bool, asset_id: str | None = None, reader_asset_id: str | None = None) -> dict[str, Any]:

@@ -1,7 +1,7 @@
 """SQLite 连接与结构迁移（规格 13 §13.3.5）。
 
 - WAL，Core 单写连接；检索 worker 另开只读连接。
-- 迁移按编号顺序执行，每个迁移一个事务；失败整体回滚。
+- 启动时在私有副本上逐级迁移，验收后发布（store.upgrade）。
 - 对已有数据的库做迁移之前，先用 SQLite 在线备份 API 做一份一致性备份到 ``Data/Backups/``。
 """
 
@@ -18,6 +18,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from . import packed, backups
+import tempfile
 from ..core.clock import now_iso
 from ..core.errors import CoreError
 
@@ -53,7 +55,7 @@ def connect(path: Path, *, readonly: bool = False) -> sqlite3.Connection:
     else:
         conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         conn.execute("PRAGMA journal_mode=WAL")
-    conn.row_factory = sqlite3.Row
+    packed.install(conn)
     conn.create_function("unicode_nfc", 1, lambda value: unicodedata.normalize("NFC", value) if value is not None else None, deterministic=True)
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=5000")
@@ -103,7 +105,12 @@ class MigrationReport:
     backup: Path | None
 
 
-def migrate(conn: sqlite3.Connection, backups_dir: Path, migrations: list[Migration] | None = None) -> MigrationReport:
+def archive_path(folder: Path, version: int) -> Path:
+    stamp = now_iso().replace(":", "").replace("-", "").replace(".", "")
+    return folder / f"library-v{version}-{stamp}.sqlite3.zip"
+
+
+def migrate(conn: sqlite3.Connection, backups_dir: Path, migrations: list[Migration] | None = None, *, saved: Path | None = None) -> MigrationReport:
     migs = bundled_migrations() if migrations is None else migrations
     start = current_version(conn)
     latest = migs[-1].version if migs else 0
@@ -113,11 +120,12 @@ def migrate(conn: sqlite3.Connection, backups_dir: Path, migrations: list[Migrat
     if not pending:
         return MigrationReport(start, start, None)
 
-    backup: Path | None = None
-    if start > 0:
-        stamp = now_iso().replace(":", "").replace("-", "").replace(".", "")
-        backup = backup_to(conn, backups_dir / f"library-v{start}-{stamp}.sqlite3")
-        log.info("migration backup written: %s", backup)
+    backup = saved
+    if start and backup is None:
+        backups_dir.mkdir(parents=True, exist_ok=True)
+        backup = archive_path(backups_dir, start)
+        with tempfile.TemporaryDirectory(dir=backups_dir) as temp:
+            backups.archive(backup_to(conn, Path(temp) / "snapshot"), backup)
 
     for mig in pending:
         rebuild = mig.sql.startswith("-- rebuild tables with foreign keys\n")
@@ -129,8 +137,13 @@ def migrate(conn: sqlite3.Connection, backups_dir: Path, migrations: list[Migrat
                     "CREATE TABLE IF NOT EXISTS schema_migrations ("
                     " version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)"
                 )
+                if mig.name == "0030_packed_json.sql":
+                    from .upgrade import logical_digest
+                    before = logical_digest(conn)
                 for stmt in _split_sql(mig.sql):
                     conn.execute(stmt)
+                if mig.name == "0030_packed_json.sql" and before != logical_digest(conn):
+                    raise sqlite3.IntegrityError("lossless conversion mismatch")
                 if rebuild and conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
                     raise sqlite3.IntegrityError("foreign keys failed after rebuilding tables")
                 conn.execute(
