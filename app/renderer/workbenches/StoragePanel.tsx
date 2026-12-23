@@ -71,18 +71,6 @@ export function StoragePanel() {
       load();
     }
   };
-  const cleanBackups = async () => {
-    setBusy(true);
-    try {
-      const r = await call("storage.cleanBackups", {});
-      toast({ text: t("storage.backupsCleaned", { n: r.files, size: fileSize(r.bytes) }) });
-    } catch (e) {
-      showFailure(e);
-    } finally {
-      setBusy(false);
-      load();
-    }
-  };
   const cleanHistory = async () => {
     setBusy(true);
     try {
@@ -99,7 +87,6 @@ export function StoragePanel() {
   if (!rep) return null;
   const selectedRows = unused.filter((u) => checked.has(u.assetId));
   const drag = rep.categories.find((c) => c.key === "dragOut");
-  const backups = rep.categories.find((c) => c.key === "backups");
   return (
     <div className={s.itemWide} data-testid="storage-panel">
       <div className={s.label}>{t("storage.title")}</div>
@@ -126,9 +113,6 @@ export function StoragePanel() {
       <div className={s.storageActions}>
         <Button variant="secondary" onPress={() => setConfirmingHistory(true)} isDisabled={busy || rep.jobHistory.count === 0} data-testid="storage-clean-job-history">
           {t("storage.cleanJobHistory", { days: rep.jobHistory.days, count: rep.jobHistory.count })}
-        </Button>
-        <Button variant="secondary" onPress={() => void cleanBackups()} isDisabled={busy || (backups?.files ?? 0) < 2} data-testid="storage-clean-backups">
-          {t("storage.cleanBackups")}
         </Button>
         <Button variant="flat" onPress={() => void revealOutput("exports")} data-testid="storage-open-exports">
           {t("storage.openExports")}

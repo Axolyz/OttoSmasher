@@ -158,3 +158,13 @@ def test_old_alignment_results_are_packed_and_can_still_be_paged(db, ws):
     assert (job / RESULTS_ARCHIVE).is_file() and not list((job / "items").iterdir())
     assert alignment_items(job, [31, 32, 33]) == {31: b"x" * 400, 32: b"x" * 400}
     assert svc.clean() == {"files": 0, "bytes": 0, "rows": 0}
+
+
+def test_unscoped_backup_cleanup_never_deletes(db, ws):
+    paths = [make(ws.backups / name) for name in (
+        "my.sqlite3", "nested/test.txt", "library-v18-20261115T131005448Z.sqlite3",
+        "my.sqlite3-wal", "my.sqlite3-shm")]
+    svc = StorageService(db, ws, Jobs())
+    with pytest.raises(CoreError, match="storage-selection"):
+        svc.clean_backups()
+    assert all(p.exists() for p in paths)

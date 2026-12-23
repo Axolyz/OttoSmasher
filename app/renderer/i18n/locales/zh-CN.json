@@ -1279,6 +1279,7 @@
   "error.reimport-invalid": "这个文件不能回导：{reason}",
   "error.media-released": "原素材媒体已释放：只能读独立化时保存的那一段（{start}–{end} 秒不在里面）",
   "error.asset-not-deletable": "这条音轨不能删除：原混音、有采样在用，或正有任务在用",
+  "error.storage-selection": "请先重新核对并勾选要删除的项目",
   "error.storage-busy": "有任务在排队或运行，先等它们结束再清理",
   "error.independ-invalid": "不能这样独立化：{reason}",
   "reason.nothing": "所选采样都已经独立化了",

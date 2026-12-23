@@ -1908,7 +1908,7 @@
    "name": "storage.cleanBackups",
    "effect": "write",
    "layer": "library",
-   "summary": "Delete old pre-upgrade database backups, keeping the newest one.",
+   "summary": "Reject legacy unscoped backup deletion.",
    "params": {
     "$ref": "#/$defs/NoParams"
    },
@@ -4447,6 +4447,11 @@
     "jobs"
    ],
    "summary": "Cleanup is refused while jobs are queued or running."
+  },
+  {
+   "code": "storage-selection",
+   "args": [],
+   "summary": "Review and select verified items before deleting."
   },
   {
    "code": "stream-not-found",

@@ -4357,7 +4357,7 @@ export interface Commands {
   "speech.switchHead": { params: SpeechSwitchParams; result: SpeechHeadRef; effect: "write" };
   /** Clean rebuildable caches and adopted job intermediates, archive old alignment results, and optionally clear the derived search index. */
   "storage.clean": { params: StorageCleanParams; result: StorageCleaned; effect: "write" };
-  /** Delete old pre-upgrade database backups, keeping the newest one. */
+  /** Reject legacy unscoped backup deletion. */
   "storage.cleanBackups": { params: NoParams; result: StorageCleaned; effect: "write" };
   /** Delete registered drag-out WAVs only. Collect media in all DAW projects first. */
   "storage.cleanDragOut": { params: NoParams; result: DragOutCleaned; effect: "write" };
@@ -4751,6 +4751,7 @@ export type ErrorCode =
   | "speech-nothing-to-do"
   | "speech-query-invalid"
   | "storage-busy"
+  | "storage-selection"
   | "stream-not-found"
   | "stretch-render-failed"
   | "studio-cli-missing"

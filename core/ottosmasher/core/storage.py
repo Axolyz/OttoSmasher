@@ -173,7 +173,7 @@ class StorageService:
             {"key": "jobs", "bytes": sum(s for _p, s, _m in job_contents), "cleanable": sum(s for _p, s, m, _formal in job_files if now - m >= RECENT),
              "files": len(job_contents), "recent": sum(1 for _p, _s, m, _formal in job_files if now - m < RECENT)},
             {"key": "database", "bytes": db, "cleanable": 0, "files": 1, "recent": 0},
-            {"key": "backups", "bytes": sum(s for _p, s, _m in backups), "cleanable": sum(s for _p, s, _m in backups[:-1]), "files": len(backups), "recent": 0},
+            {"key": "backups", "bytes": sum(s for _p, s, _m in backups), "cleanable": 0, "files": len(backups), "recent": 0},
         ]
         # 按原片：库内持久音轨（分离、拉平、回导）与独立化切片的占用（引用来自数据库，不靠路径字符串）
         per: dict[str, dict[str, Any]] = {}
@@ -198,16 +198,8 @@ class StorageService:
         return sorted(_walk(self.ws.data / "Backups"), key=lambda x: x[2])
 
     def clean_backups(self) -> dict[str, Any]:
-        """删掉旧备份，留最新一份（换回上一版时要用）。"""
-        old = self._backups()[:-1]
-        freed = 0
-        for p, s, _m in old:
-            try:
-                p.unlink()
-                freed += s
-            except OSError:
-                pass
-        return {"files": len(old), "bytes": freed, "rows": 0}
+        # L95: a directory listing is never authorization to delete.
+        raise CoreError("storage-selection")
 
     # ------------------------------------------------------------ 清理
 

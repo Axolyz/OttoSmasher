@@ -579,7 +579,7 @@ class Core:
         r("storage.cleanDragOut", "write", T.NoParams, T.DragOutCleaned,
           "Delete registered drag-out WAVs only. Collect media in all DAW projects first.",
           lambda p: self.storage.clean_drag_out(), danger=True, layer="library")
-        r("storage.cleanBackups", "write", T.NoParams, T.StorageCleaned, "Delete old pre-upgrade database backups, keeping the newest one.",
+        r("storage.cleanBackups", "write", T.NoParams, T.StorageCleaned, "Reject legacy unscoped backup deletion.",
           lambda p: self.storage.clean_backups(), danger=True)
         r("storage.cleanJobHistory", "write", T.NoParams, T.StorageCleaned,
           "Delete terminal jobs and their private files older than the jobHistory cutoff in storage.report.",

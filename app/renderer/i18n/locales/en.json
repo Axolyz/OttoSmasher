@@ -1279,6 +1279,7 @@
   "error.reimport-invalid": "This file can't be re-imported: {reason}",
   "error.media-released": "Source media released: only the part saved when made independent can be read ({start}–{end} s isn't in it)",
   "error.asset-not-deletable": "This track can't be deleted: it's the original mix, used by samples, or in use by a job",
+  "error.storage-selection": "Review and select verified items before deleting.",
   "error.storage-busy": "Jobs are queued or running. Wait for them to end before cleaning up",
   "error.independ-invalid": "Can't make independent this way: {reason}",
   "reason.nothing": "All selected samples are already independent",
