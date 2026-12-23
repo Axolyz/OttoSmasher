@@ -16,7 +16,7 @@
 .scopeLabel { font-size: var(--fs-xs); color: var(--muted); }
 .scopePlus { display: inline-flex; min-width: 70px; flex: 1 1 70px; }
 .scopeModified { display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-xs); color: var(--warn); }
-.resultHead { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); align-items: center; gap: 6px; padding: 6px 12px 6px 14px; color: var(--muted); font-size: var(--fs-sm); border-bottom: 1px solid var(--line2); }
+.resultHead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 6px 12px 6px 14px; color: var(--muted); font-size: var(--fs-sm); border-bottom: 1px solid var(--line2); }
 .fixedSummary {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center;
   padding: 7px 12px 7px 14px; font-size: var(--fs-sm); border-bottom: 1px solid var(--line2);
@@ -145,8 +145,7 @@
   .toolbarLabel { display: none; }
 }
 @container (max-width: 370px) {
-  .resultHead { grid-template-columns: auto auto 1fr; padding-inline: 8px; }
-  .resultTabs { grid-column: 1 / -1; }
+  .resultHead { padding-inline: 8px; }
   .status { padding-inline: 8px; }
   .pager { gap: 0; }
   .pager > span { min-width: 6ch; }
@@ -196,9 +195,12 @@
 .pitchCents { text-align: right; }
 .pitchTarget { grid-column: 1 / -1; color: #d4d8df; font-size: var(--fs-xs); }
 
-/* Reserve the two navigation buttons without clipping the rightmost purposes. */
+/* Keep import visible beside the browse-only purpose picker. */
 .purposeNarrow { display: none; }
-@container topSlot (width < 470px) {
+@container topSlot (width < 230px) {
+  .importLabel { display: none; }
+}
+@container topSlot (width < 570px) {
   .purposeWide { display: none; }
   .purposeNarrow { display: flex; }
 }

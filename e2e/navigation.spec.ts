@@ -87,6 +87,8 @@ test("试听定位与前进后退只改变查看位置，保留筛选与勾选",
     await expect(title).toHaveText("Bravo");
     await expect(search).toHaveValue("Bravo");
     await page.setViewportSize({ width: 850, height: 600 });
+    await expect(page.getByTestId("top-library").getByTestId("library-import")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("purpose-menu")).toBeInViewport({ ratio: 1 });
     await page.getByTestId("purpose-menu").click();
     await expect(page.getByTestId("menu-purpose-unclassified")).toBeVisible();
     await page.keyboard.press("Escape");

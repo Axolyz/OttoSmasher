@@ -2,8 +2,8 @@ import { describeQuery, describeScope } from "./search/resultScope";
 import { useState, type CSSProperties } from "react";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
-import { Beta, featureLabel } from "../components/Beta";
-import { SearchCheck, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Crosshair, Plus, SquareStack, Star } from "lucide-react";
+import { Beta } from "../components/Beta";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Crosshair, SquareStack, Star } from "lucide-react";
 import { VideoDrag } from "./videoFiles";
 import { MaterialLookup } from "./MaterialLookup";
 import { useThumb } from "../api/thumbs";
@@ -39,7 +39,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
     loadFacets, results, hitPlaying, inResult, resPage, fit, items,
   } = collection;
   const {
-    pickImport, setFilterDialog, setDeleteIds, audition, edit, checkAllMatching, total, filtered,
+    setFilterDialog, setDeleteIds, audition, edit, checkAllMatching, total, filtered,
     updatePreset, pages, pageNo, goto, again, resultTitle, members, projectButton, groupItems, sampleFile,
     sampleMenu, onKey,
   } = actions;
@@ -69,13 +69,6 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             ]}
           />
         </div>
-        <Button size="sm" variant="flat" icon={<SearchCheck />} isDisabled={!results.restored} onPress={() => setLookup(true)} title={featureLabel("lookup", t("lookup.title"))} data-testid="lookup-open">
-          <span className={s.toolbarLabel}>{t("lookup.short")}</span><Beta feature="lookup" />
-        </Button>
-        {lookup && <MaterialLookup onClose={() => setLookup(false)} show={(ids, snapshot) => openTemporary("lookup", ids, snapshot)} />}
-        <Button size="sm" variant="flat" icon={<Plus />} onPress={() => void pickImport()} title={t("import.button")} data-testid="library-import">
-          <span className={s.toolbarLabel}>{t("import.button")}</span>
-        </Button>
         <span className={ss.hunt}>
           {huntPurpose !== "music" ? (
           <Button
@@ -91,12 +84,20 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
           ) : null}
           <Menu
             head={t("search.kindMenu")}
-            items={(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({ id: k, label: t(`search.kind.${k}`), mark: <Beta feature={k} />, run: () => setComposer(k) }))}
+            items={[
+              ...(["speech", "pronunciation", "pitch", "timbre", "transient"] as const).map((k) => ({
+                id: k, label: t(`search.kind.${k}`), mark: <Beta feature={k} />, run: () => setComposer(k),
+              })),
+              "-",
+              { id: "lookup", label: t("lookup.title"), mark: <Beta feature="lookup" />, disabled: !results.restored,
+                run: () => { setComposer(null); setLookup(true); } },
+            ]}
             placement="bottom end"
             trigger={<Button size="sm" variant={composer ? "primary" : "secondary"} icon={<ChevronDown />} aria-label={t("search.kindMenu")} data-testid="hunt" />}
           />
         </span>
       </div>
+      {lookup && <MaterialLookup onClose={() => setLookup(false)} show={(ids, snapshot) => openTemporary("lookup", ids, snapshot)} />}
       {results.active === BROWSE && <><FindBar find={find} setFind={setFind} project={currentTag ? {
         active: projectOnly,
         toggle: () => setProjectOnly((only) => !only),

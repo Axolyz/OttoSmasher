@@ -52,7 +52,7 @@ Keep samples in one library and see the synchronized picture where available. No
 - Filter by the current project to focus on the material it needs. One sample can belong to more than one project.
 - Most samples store only a time range linked to the original audio and video. Processing steps such as separation, flattening and reimport save new media as needed.
 - A new search from a results tab uses the original scope. After analyzing more samples, choose **Repeat original search** to compare the new results in a separate tab.
-- [Material lookup (Beta)](docs/user/how-to.md#反查素材) traces WAV files and REAPER or HiFiShifter projects back to samples. Check the match evidence before reusing a cut.
+- [Reverse sample search (Beta)](docs/user/how-to.md#反向搜索采样) traces WAV files and REAPER or HiFiShifter projects back to samples. Check the match evidence before reusing a cut.
 - You can export the matching video clip for any sample with picture.
 - Want to clear out a whole episode but keep a few samples? [Make them independent](docs/user/how-to.md#省磁盘) by saving only the lossless audio slices and video clips you need. After moving the original out of the library, you can still audition and export those samples, but you can't jump back to the original scene.
 - To save space while keeping the whole episode, encode a lower-bitrate copy with the same timing and use **Replace source file** to keep your samples linked.

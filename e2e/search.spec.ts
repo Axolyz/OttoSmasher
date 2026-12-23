@@ -80,6 +80,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(composer).toHaveCount(0);
   await expect(page.getByTestId("result-query")).toContainText("节奏检索");
   await expect(page.getByTestId("purpose-speech")).toHaveCount(0);
+  await expect(page.getByTestId("top-library").getByTestId("library-import")).toBeVisible();
   await expect(page.getByTestId("result-status")).toContainText(/固定结果 · \d+ 个采样 · \d+ 处命中/);
   const row = page.getByTestId("sample-row").filter({ hasText: "かかかかかか" });
   await expect(row.getByTestId("hit")).toHaveCount(4);
@@ -251,13 +252,21 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect.poll(fits).toBe(true);
   await page.screenshot({ path: `${SHOTS}/06-results-fit.png` });
   await expect.poll(() => page.getByTestId("stage").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-  const narrowCount = await rows.count();
+  const narrowWidth = await grid.evaluate(el => el.clientWidth);
   await page.getByTestId("splitter").press("Home");
+  await expect.poll(() => grid.evaluate(el => el.clientWidth)).toBeLessThan(narrowWidth);
   await expect(page.getByTestId("tab-browse")).toBeVisible();
+  await expect(page.getByTestId("hunt")).toBeInViewport({ ratio: 1 });
   await expect.poll(() => page.getByTestId("library-pager").evaluate(el =>
     el.getBoundingClientRect().right <= el.closest("section")!.getBoundingClientRect().right,
   )).toBe(true);
-  await expect.poll(() => rows.count()).toBeLessThan(narrowCount);
+  // 页签和检索按钮保持一行，缩窄后可能仍能放下同样多的采样。
+  // 展开一行命中后，余量应放不下另一行采样。
+  await expect.poll(() => rows.evaluateAll(items => {
+    const last = items.at(-1);
+    const grid = last?.closest('[role="grid"]');
+    return !!grid && grid.getBoundingClientRect().bottom - last!.getBoundingClientRect().bottom < last!.getBoundingClientRect().height;
+  })).toBe(true);
   await expect.poll(fits).toBe(true);
   await page.screenshot({ path: `${SHOTS}/07-results-min.png` });
   const first = await rows.first().getAttribute("data-id");

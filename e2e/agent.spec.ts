@@ -232,9 +232,12 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     expect((await show(ordered)).visible).toEqual(ordered.slice(0, 20));
     await next();
     await expect.poll(visible).toEqual(ordered.slice(20));
-    await expect(page.getByTestId("lookup-open")).toContainText("Beta");
-    await page.getByTestId("lookup-open").click();
-    await expect(page.getByTestId("lookup-panel")).toContainText("反查素材 Beta");
+    await expect(page.getByTestId("top-library").getByTestId("library-import")).toBeVisible();
+    await page.getByTestId("hunt").click();
+    await expect(page.getByTestId("menu-lookup")).toContainText("反向搜索采样");
+    await expect(page.getByTestId("menu-lookup")).toContainText("Beta");
+    await page.getByTestId("menu-lookup").click();
+    await expect(page.getByTestId("lookup-panel")).toContainText("反向搜索采样 Beta");
     await page.getByTestId("lookup-text").fill(path.split(/[\\/]/).pop());
     await page.getByTestId("lookup-run").click();
     await expect(page.getByTestId("lookup-rows")).toContainText("同名候选");

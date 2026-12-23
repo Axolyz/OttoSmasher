@@ -99,7 +99,8 @@ test("右拖缩略图和舞台画面导出同步卡拍视频", async () => {
       if (!response.ok) throw new Error(JSON.stringify(response.e));
       return (response.r as string[])[0]!;
     }, sid);
-    await page.getByTestId("lookup-open").click();
+    await page.getByTestId("hunt").click();
+    await page.getByTestId("menu-lookup").click();
     await page.getByTestId("lookup-text").fill(wav);
     await page.getByTestId("lookup-run").click();
     await page.getByTestId("lookup-show").click();

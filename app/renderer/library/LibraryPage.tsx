@@ -1,6 +1,6 @@
 import { openSample as showSample } from "../state/navigation";
 import { navigate } from "../state/navigation";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { Button } from "../components/Button";
 import { Segmented } from "../components/Controls";
 import { Menu } from "../components/Menu";
@@ -52,7 +52,7 @@ export function LibraryPage() {
     split, setSplit, scope, reloadBrowse, loadFilters, reloadFocus, results,
   } = collection;
   const {
-    importPaths, setImportPaths, promoteFor, setPromoteFor, drop, setDrop, filterDialog, setFilterDialog,
+    pickImport, importPaths, setImportPaths, promoteFor, setPromoteFor, drop, setDrop, filterDialog, setFilterDialog,
     batch, setBatch, visualFor, setVisualFor, replaceFor, setReplaceFor, sourceSettings, setSourceSettings,
     videoFor, setVideoFor, independFor, setIndependFor, deleteIds, setDeleteIds, corpusIds, closeCorpus,
     tagMenu, runSearch, removeConfirmed,
@@ -83,32 +83,37 @@ export function LibraryPage() {
         if (paths.length) setImportPaths(paths);
       }}
     >
-      {results.active === BROWSE && <TopSlot page="library">
-        <div className={s.purposeWide}>
-          <Segmented<Purpose>
-            variant="lens"
-            value={purpose}
-            onChange={setPurpose}
-            label={t("library.purpose")}
-            options={PURPOSES.map((p) => ({
-              id: p,
-              label: p === "all" ? t("library.all") : t(`nature.${p}`),
-              mark: p !== "all" ? <NatureDot nature={p} /> : undefined,
-              data: { "data-testid": `purpose-${p}` },
-            }))}
-          />
-        </div>
-        <div className={s.purposeNarrow}>
-          <Menu head={t("library.purpose")} items={PURPOSES.map((id) => ({
-            id: "purpose-" + id, label: id === "all" ? t("library.all") : t(`nature.${id}`),
-            mark: id === "all" ? undefined : <NatureDot nature={id} />, run: () => setPurpose(id),
-          }))} trigger={
-            <Button size="sm" data-testid="purpose-menu" title={t("library.purpose")}>
-              {purpose === "all" ? t("library.all") : t(`nature.${purpose}`)} <ChevronDown size={12} />
-            </Button>
-          } />
-        </div>
-      </TopSlot>}
+      <TopSlot page="library">
+        <Button size="sm" icon={<Plus />} onPress={() => void pickImport()} title={t("import.button")} data-testid="library-import">
+          <span className={s.importLabel}>{t("import.button")}</span>
+        </Button>
+        {results.active === BROWSE && <>
+          <div className={s.purposeWide}>
+            <Segmented<Purpose>
+              variant="lens"
+              value={purpose}
+              onChange={setPurpose}
+              label={t("library.purpose")}
+              options={PURPOSES.map((p) => ({
+                id: p,
+                label: p === "all" ? t("library.all") : t(`nature.${p}`),
+                mark: p !== "all" ? <NatureDot nature={p} /> : undefined,
+                data: { "data-testid": `purpose-${p}` },
+              }))}
+            />
+          </div>
+          <div className={s.purposeNarrow}>
+            <Menu head={t("library.purpose")} items={PURPOSES.map((id) => ({
+              id: "purpose-" + id, label: id === "all" ? t("library.all") : t(`nature.${id}`),
+              mark: id === "all" ? undefined : <NatureDot nature={id} />, run: () => setPurpose(id),
+            }))} trigger={
+              <Button size="sm" data-testid="purpose-menu" title={t("library.purpose")}>
+                {purpose === "all" ? t("library.all") : t(`nature.${purpose}`)} <ChevronDown size={12} />
+              </Button>
+            } />
+          </div>
+        </>}
+      </TopSlot>
       <VisualDialog target={visualFor} onClose={() => setVisualFor(null)} />
       <InputSettingsDialog sourceId={sourceSettings} onClose={() => setSourceSettings(null)} onSaved={reloadFocus} />
       <ReplaceMediaDialog request={replaceFor} onClose={() => setReplaceFor(null)} />

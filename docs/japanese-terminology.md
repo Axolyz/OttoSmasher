@@ -57,7 +57,7 @@
 |---|---|---|---|
 | 发音、节奏、音高检索 | 発音検索、リズム検索、ピッチ検索 | 分别按音素序列、节奏型、目标音高找素材。命中称「ヒット」。 | `search.kind.pronunciation`、`search.kind.speech`、`search.kind.pitch` |
 | 稳定段优先、F0 稳定优先 | 安定区間を優先、F0 の安定性を優先 | 前者重视有声区间内音量平稳的持续时间，后者看音高的波动，见[调整候选和排序](user/how-to.md#调整候选和排序)。 | `voices.voicedFirst`、`voices.stableFirst` |
-| 反查素材 | 素材の逆引き | 从已经使用的文件、文件名或工程追溯来源。 | `lookup.title` |
+| 反向搜索采样 | サンプルの逆引き | 从已经使用的文件、文件名或工程追溯来源。 | `lookup.title` |
 | 拖出、导出、回导 | ドラッグで取り出す、書き出し、再読み込み | 拖出可使用缓存，正式导出要选目录，回导把外部加工后的文件带回原时间位置。 | `dragout.hint`、`handoff.export`、`reimport.action` |
 | 交接、复制 REAPER 交接 | 受け渡し、REAPER 用にコピー | 操作按钮明确复制给哪个软件。REAPER 时间线上的条目用「アイテム」。 | `handoff.menu`、`handoff.reaperMenu`、`handoff.rtt` |
 | 音头、拉伸标记 | 立ち上がり、ストレッチマーカー | 音头可能晚于条目开头。REAPER 的标记可放在音头上调整局部速度。[捻挫的教程](https://note.com/truenenza/n/naed17410e382)也提到部分日语版界面写「伸縮マーカー」。 | `settings.export.reaper_snap.hint`、`handoff.reaperOriginal` |
