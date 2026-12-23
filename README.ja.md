@@ -23,7 +23,7 @@ OttoSmasher は作り手の意図を尊重し、制作手法や作業の順序�
 
 **まだ開発初期のため、不安定なところやバグがあります。開発者の普段の環境は macOS です。特に Windows では、まだ不具合が残っているかもしれません。**
 
-この README と[入門チュートリアル](docs/user/ja/tutorial.md)は開発版の内容です。**日本語表示に対応したバージョンはまだリリースされていません。** 現在ダウンロードできる配布版の表示言語は簡体字中国語と英語です。
+OttoSmasher はバージョン 0.4.4 から日本語表示に対応しています。
 
 [ダウンロード](https://github.com/Axolyz/OttoSmasher/releases)（Apple シリコン搭載 Mac、Windows 10 / 11 x64）・[インストール方法](#インストール)・[入門チュートリアル](docs/user/ja/tutorial.md)
 
