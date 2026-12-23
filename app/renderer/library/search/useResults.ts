@@ -1,5 +1,5 @@
 import { useJobFinished } from "../../state/jobs";
-// 固定结果的标签（规格 04 §4.2.10、03 §3.4.4、UI_PLAN §2.1）：「浏览」+ 每次检索一个，可关闭、重启恢复（不重新检索）；
+// 采样库标签页（DECISIONS §13）：浏览、固定检索结果、临时候选和反查结果。
 // 检索完成后加新标签；等待期间用户已继续浏览时，留在当前位置。
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFailure, CoreFailure, call, useCoreEvent } from "../../api/core";
@@ -8,6 +8,25 @@ import { errorText, t } from "../../i18n";
 import { useApp } from "../../state/store";
 
 export const BROWSE = "browse";
+
+// DECISIONS §13. These tabs own only an ordered selection, never search hits or media.
+interface TemporaryTab {
+  id: string;
+  kind: "agent" | "lookup";
+  number: number;
+  createdAt: string;
+  ids: string[];
+  anchor: number;
+}
+
+function isTemporaryTab(tab: unknown): tab is TemporaryTab {
+  if (!tab || typeof tab !== "object") return false;
+  const t = tab as Partial<TemporaryTab>;
+  return typeof t.id === "string" && t.id.startsWith("temporary:") &&
+    (t.kind === "agent" || t.kind === "lookup") && typeof t.createdAt === "string" &&
+    Number.isSafeInteger(t.number) && typeof t.anchor === "number" && Number.isSafeInteger(t.anchor) && t.anchor >= 0 &&
+    Array.isArray(t.ids) && t.ids.length > 0 && t.ids.every(id => typeof id === "string");
+}
 
 export interface Running {
   searchId: string;
@@ -18,13 +37,16 @@ export interface Running {
 export function useResults(ready: boolean, navigationKey: string, onFinished: (r: ResultHeader, activated: boolean) => void) {
   const toast = useApp((st) => st.toast);
   const [tabs, setTabs] = useState<ResultHeader[]>([]);
+  const [temporary, setTemporary] = useState<TemporaryTab[] | null>(null);
   const [active, setActiveRaw] = useState<string>(BROWSE);
+  const activeTemporary = temporary?.find(tab => tab.id === active);
   const [running, setRunning] = useState<Running | null>(null);
   const restored = useRef(false);
+  const savedTabs = useRef<TemporaryTab[] | null>(null);
   const tabChosen = useRef(false);
   const runningRef = useRef<Running | null>(null);
   runningRef.current = running;
-  const position = JSON.stringify([active, navigationKey]);
+  const position = JSON.stringify([active, activeTemporary?.anchor, navigationKey]);
   const activeRef = useRef(active);
   activeRef.current = active;
   const currentPosition = useRef(position);
@@ -36,17 +58,41 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     if (!ready || restored.current) return;
     restored.current = true;
     void Promise.all([call("results.list"), call("ui.get", { page: "library" })]).then(([list, ui]) => {
+      const saved = Array.isArray(ui.temporaryTabs) ? ui.temporaryTabs.filter(isTemporaryTab) : [];
+      savedTabs.current = saved;
+      setTemporary(saved);
       setTabs(list);
       const a = typeof ui.activeResult === "string" ? ui.activeResult : BROWSE;
-      if (!tabChosen.current) setActiveRaw(list.some((h) => h.id === a) ? a : BROWSE);
-    });
+      if (!tabChosen.current) setActiveRaw([...list, ...saved].some((h) => h.id === a) ? a : BROWSE);
+    }, showFailure);
   }, [ready]);
+
+  useEffect(() => {
+    if (!temporary || temporary === savedTabs.current) return;
+    savedTabs.current = temporary;
+    void call("ui.set", { page: "library", key: "temporaryTabs", value: temporary }).catch(showFailure);
+  }, [temporary]);
 
   const setActive = useCallback((id: string) => {
     tabChosen.current = true;
     setActiveRaw(id);
-    void call("ui.set", { page: "library", key: "activeResult", value: id });
+    void call("ui.set", { page: "library", key: "activeResult", value: id }).catch(showFailure);
   }, []);
+
+  const openTemporary = (kind: TemporaryTab["kind"], ids: string[]) => {
+    const id = "temporary:" + crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    setTemporary(current => {
+      if (!current) return current;
+      const number = current.reduce((n, t) => t.kind === kind ? Math.max(n, t.number) : n, 0) + 1;
+      return [...current, { id, kind, ids, number, createdAt, anchor: 0 }];
+    });
+    setActive(id);
+    return id;
+  };
+  const moveTemporary = (anchor: number) => {
+    setTemporary(current => current && current.map(tab => tab.id === active ? { ...tab, anchor } : tab));
+  };
 
   const finish = (id: string, resultId?: string, error?: ErrorWire | null) => {
     const current = runningRef.current;
@@ -115,6 +161,11 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
 
   const close = useCallback(
     async (id: string) => {
+      if (id.startsWith("temporary:")) {
+        setTemporary(ts => ts && ts.filter(t => t.id !== id));
+        if (activeRef.current === id) setActive(BROWSE);
+        return;
+      }
       await call("results.close", { id });
       setTabs((ts) => ts.filter((x) => x.id !== id));
       if (activeRef.current === id) setActive(BROWSE);
@@ -122,5 +173,7 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     [setActive],
   );
 
-  return { tabs, setTabs, active, setActive, running, start, pronounce, cancel, close };
+  const allTabs = [...tabs, ...(temporary ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return { tabs: allTabs, setTabs, active, setActive, running, start, pronounce, cancel, close,
+    restored: temporary !== null, activeTemporary, openTemporary, moveTemporary };
 }

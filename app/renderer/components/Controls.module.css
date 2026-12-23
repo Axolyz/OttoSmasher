@@ -125,7 +125,10 @@
 .disclosurePanel { padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
 
 /* 可关闭的标签条 */
-.tabs { display: flex; gap: 4px; min-width: 160px; overflow-x: auto; flex: 1 1 160px; }
+.tabs { display: flex; align-items: flex-start; gap: 4px; min-width: 160px; flex: 1 1 160px; }
+/* Keep the scrollbar below the click targets, inside the toolbar’s bottom padding. */
+.tabScroll { display: flex; gap: 4px; overflow-x: auto; margin-bottom: -6px; }
+.tabScroll::-webkit-scrollbar { height: 6px; }
 .tabItem { display: inline-flex; align-items: center; border: 1px solid transparent; border-radius: var(--r-md); color: var(--sub); white-space: nowrap; }
 .tabItem[data-on] { background: var(--s3); color: var(--text); border-color: var(--line); }
 .tabBtn { border: none; background: transparent; color: inherit; font-size: var(--fs-sm); padding: 3px 8px; display: inline-flex; gap: 6px; cursor: default; outline: none; }

@@ -243,6 +243,9 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   const narrowCount = await rows.count();
   await page.getByTestId("splitter").press("Home");
   await expect(page.getByTestId("tab-browse")).toBeVisible();
+  await expect.poll(() => page.getByTestId("library-pager").evaluate(el =>
+    el.getBoundingClientRect().right <= el.closest("section")!.getBoundingClientRect().right,
+  )).toBe(true);
   await expect.poll(() => rows.count()).toBeLessThan(narrowCount);
   await expect.poll(fits).toBe(true);
   await page.screenshot({ path: `${SHOTS}/07-results-min.png` });
@@ -252,5 +255,21 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await rows.last().getByTestId("sample-thumb").click();
   await expect(rows.last().getByTestId("hit-chips")).toBeVisible();
   await expect.poll(fits).toBe(true);
+
+  // 最窄分栏下新开候选，仍能回到固定结果原来的一页，关闭候选不影响命中。
+  const position = await rows.first().getAttribute("data-id");
+  const py = resolve(process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python");
+  execFileSync(py, ["-m", "ottosmasher.cli", "call", "desktop.action", JSON.stringify({ action: "candidates", ids: [sid] })],
+    { env: { ...process.env, OTTO_WORKSPACE: workspace } });
+  await expect(page.getByTestId("agent-tab")).toBeInViewport();
+  await expect(page.getByTestId("tab-browse")).toBeInViewport();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute("data-id", sid);
+  await expect(page.getByTestId("result-tab")).toHaveCount(6);
+  await page.getByTestId("result-tab").last().getByRole("button").first().click();
+  await expect(rows.first()).toHaveAttribute("data-id", position!);
+  await page.getByTestId("agent-tab").getByTestId("tab-close").click();
+  await expect(page.getByTestId("agent-tab")).toHaveCount(0);
+  await expect(rows.first().getByTestId("hit").first()).toBeVisible();
   await app.close();
 });

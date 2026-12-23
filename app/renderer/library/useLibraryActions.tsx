@@ -254,7 +254,11 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
     });
   };
   const checkAllMatching = async () => {
-    if (!inResult) return setChecked(new Set(await call("samples.ids", query)));
+    if (!inResult) {
+      const available = new Set(await call("samples.ids", query));
+      setChecked(query.orderedIds ? new Set(query.orderedIds.filter(id => available.has(id))) : available);
+      return;
+    }
     // 固定结果：全部成员（跨页），失效的不勾
     const ids: string[] = [];
     for (let off = 0; ; off += PAGE) {
@@ -286,6 +290,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
   const pageNo = Math.floor(curOffset / limit) + 1;
   const goto = (p: number) => {
     const off = (Math.max(1, Math.min(pages, p)) - 1) * limit;
+    if (results.activeTemporary) return results.moveTemporary(off);
     if (inResult) {
       setResultPositions((positions) => ({ ...positions, [results.active]: off }));
       return;

@@ -708,7 +708,7 @@ Windows：`tools/package_win.py` 由云端构建，免安装文件夹 + ZIP，�
 
 ## 15. 命令行与 agent 接入（2026-10-24 所有者【基线变更】；DECISIONS §12）
 
-desktop.context 和 desktop.action 由现有本机连接请求。Core 只向所属窗口发 desktop.request，通过仅限界面的 desktop.reply 异步回送，断开或超时释放请求。界面复用导航和试听状态，orderedIds 限制候选范围并规定 samples.list 的顺序。
+desktop.context 和 desktop.action 由现有本机连接请求。Core 只向所属窗口发 desktop.request，通过仅限界面的 desktop.reply 异步回送，断开或超时释放请求。界面复用导航和试听状态，orderedIds 限制候选范围并规定 samples.list 的顺序。采样库 useResults 把 Agent 候选、反查结果和固定检索结果合并到同一标签栏。工作区 ui_state 的 library.temporaryTabs 记录每页的来源、编号、创建时间、有序采样 ID 和位置，activeResult 指向当前页。浏览位置随 library.find 保存。临时页按 ID 读取仍可用的采样，不写 result_set，关闭只移除对应的界面状态。
 
 所有者 2026-10-24：让 LLM agent 把应用的能力与数据库、自己的推理和别的工具组合起来完成复杂任务（history/QUESTIONS「命令行与 agent 接入」）。
 定：**只在应用开着时**可用；撤销不了的操作要所有者在应用里确认；只做命令行、不做 MCP；说明书中英双语。

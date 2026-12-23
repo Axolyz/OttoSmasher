@@ -1,7 +1,7 @@
 // 小控件（UI_PLAN §5–§6，原型样式按 React Aria 的状态属性实现）：复选框（含半选）、分段选择、条件块、进度条、分段进度、空状态。
 import { Check, ChevronRight, Minus, X } from "lucide-react";
 import { t } from "../i18n";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   Button as RacButton,
   Checkbox as RacCheckbox,
@@ -329,21 +329,47 @@ export interface TabItem {
 
 /** 可关闭的标签条（采样库结果标签：「浏览」+ 每次检索一个，UI_PLAN §2.1）：单击切换，× 关闭；窄时横向滚动。 */
 export function ClosableTabs(props: { items: TabItem[]; value: string; onChange: (id: string) => void; onClose?: (id: string) => void; label: string; closeLabel?: string }) {
+  const active = useRef<HTMLSpanElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = strip.current;
+    const tab = active.current;
+    if (!bar || !tab) return;
+    // Only move the horizontal strip. Scrolling an ancestor also moves the workbench.
+    if (!bar.contains(tab)) {
+      bar.scrollLeft = 0;
+      return;
+    }
+    const reveal = () => {
+      const rect = tab.getBoundingClientRect();
+      const bounds = bar.getBoundingClientRect();
+      if (rect.left < bounds.left) bar.scrollLeft += rect.left - bounds.left;
+      else if (rect.right > bounds.right) bar.scrollLeft += rect.right - bounds.right;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [props.value]);
+  const renderTab = (it: TabItem) => (
+    <span key={it.id} ref={props.value === it.id ? active : null} className={s.tabItem} data-on={props.value === it.id || undefined} data-testid={it.testId}>
+      <RacButton className={s.tabBtn} onPress={() => props.onChange(it.id)} aria-pressed={props.value === it.id}>
+        {it.label}
+        {it.count != null ? <span className={`${s.tabCount} num`}>{it.count}</span> : null}
+      </RacButton>
+      {it.closable && props.onClose ? (
+        <RacButton className={s.tabClose} onPress={() => props.onClose?.(it.id)} aria-label={props.closeLabel} data-testid="tab-close">
+          <span title={props.closeLabel}><X size={12} /></span>
+        </RacButton>
+      ) : null}
+    </span>
+  );
+  const first = props.items[0];
+  const pinned = first && !first.closable;
   return (
     <div className={s.tabs} role="tablist" aria-label={props.label}>
-      {props.items.map((it) => (
-        <span key={it.id} className={s.tabItem} data-on={props.value === it.id || undefined} data-testid={it.testId}>
-          <RacButton className={s.tabBtn} onPress={() => props.onChange(it.id)} aria-pressed={props.value === it.id}>
-            {it.label}
-            {it.count != null ? <span className={`${s.tabCount} num`}>{it.count}</span> : null}
-          </RacButton>
-          {it.closable && props.onClose ? (
-            <RacButton className={s.tabClose} onPress={() => props.onClose?.(it.id)} aria-label={props.closeLabel} data-testid="tab-close">
-              <span title={props.closeLabel}><X size={12} /></span>
-            </RacButton>
-          ) : null}
-        </span>
-      ))}
+      {pinned && renderTab(first)}
+      <div className={s.tabScroll} ref={strip}>{props.items.slice(pinned ? 1 : 0).map(renderTab)}</div>
     </div>
   );
 }

@@ -32,7 +32,7 @@ import type { LibraryView } from "./LibraryPage";
 export function LibraryList({ collection, actions, hits }: LibraryView) {
   const [lookup, setLookup] = useState(false);
   const {
-    candidates, setCandidates, toast, purpose, bpm, composer, setComposer, metricsDraft, setMetricsDraft, pad, setPad, find, setFind,
+    candidates, openTemporary, toast, purpose, bpm, composer, setComposer, metricsDraft, setMetricsDraft, pad, setPad, find, setFind,
     currentTag, projectOnly, setProjectOnly, sort, setSort, direction, setDirection, pageSize, setPageSize, filters, facets, plusRef,
     sampleGrid, data, glyphs, focus, setFocus, checked, setChecked, playing, playingVer, stageRhythm, metrics,
     loadFacets, results, setResultTab, hitPlaying, inResult, resPage, fit, items,
@@ -47,10 +47,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
   } = hits;
   return (
     <section className={s.left}>
-      {candidates ? <div className={s.status}>
-        <span>{t("library.candidates", { n: candidates.length })}</span>
-        <Button size="sm" variant="flat" data-testid="close-candidates" onPress={() => setCandidates(null)}>{t("library.restoreBrowse")}</Button>
-      </div> : <><FindBar find={find} setFind={setFind} project={currentTag ? {
+      {!candidates && <><FindBar find={find} setFind={setFind} project={currentTag ? {
         active: projectOnly,
         toggle: () => {
           setProjectOnly((only) => !only);
@@ -79,18 +76,18 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             onChange={results.setActive}
             onClose={(id) => void results.close(id)}
             items={[
-              { id: BROWSE, label: t(candidates ? "library.temporary" : "library.browse"), count: inResult ? undefined : total, testId: "tab-browse" },
-              ...results.tabs.map((h) => ({ id: h.id, label: resultTitle(h), closable: true, testId: "result-tab" })),
+              { id: BROWSE, label: t("library.browse"), count: results.active === BROWSE ? total : undefined, testId: "tab-browse" },
+              ...results.tabs.map((h) => "ids" in h ? {
+                id: h.id, label: t(h.kind === "agent" ? "library.temporary" : "library.lookupResults", { n: h.number }),
+                closable: true, testId: h.kind + "-tab",
+              } : { id: h.id, label: resultTitle(h), closable: true, testId: "result-tab" }),
             ]}
           />
         </div>
-        <Button size="sm" variant="flat" icon={<SearchCheck />} onPress={() => setLookup(true)} title={t("lookup.title")} aria-label={t("lookup.title")} data-testid="lookup-open" />
-        {lookup && <MaterialLookup onClose={() => setLookup(false)} show={ids => {
-          setCandidates(ids);
-          setResultTab(BROWSE);
-          setFocus(ids[0]!);
-          collection.setFocusHit(null);
-        }} />}
+        <Button size="sm" variant="flat" icon={<SearchCheck />} isDisabled={!results.restored} onPress={() => setLookup(true)} title={t("lookup.title")} aria-label={t("lookup.title")} data-testid="lookup-open">
+          <span className={s.toolbarLabel}>{t("lookup.short")}</span>
+        </Button>
+        {lookup && <MaterialLookup onClose={() => setLookup(false)} show={ids => openTemporary("lookup", ids)} />}
         <Button size="sm" variant="flat" icon={<Plus />} onPress={() => void pickImport()} title={t("import.button")} data-testid="library-import">
           <span className={s.toolbarLabel}>{t("import.button")}</span>
         </Button>
@@ -114,13 +111,6 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             trigger={<Button size="sm" variant={composer ? "primary" : "secondary"} icon={<ChevronDown />} aria-label={t("search.kindMenu")} data-testid="hunt" />}
           />
         </span>
-        <div className={s.pager} data-testid="library-pager">
-          <Button size="sm" variant="flat" icon={<ChevronLeft />} isDisabled={pageNo <= 1} onPress={() => goto(pageNo - 1)} aria-label={t("pager.prev")} />
-          <span className="num">
-            {pageNo} / {pages}
-          </span>
-          <Button size="sm" variant="flat" icon={<ChevronRight />} isDisabled={pageNo >= pages} onPress={() => goto(pageNo + 1)} aria-label={t("pager.next")} />
-        </div>
       </div>
       <div className={s.status}>
         {inResult && resPage ? (
@@ -130,7 +120,6 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             </span>
             {resPage.result.stats.stale ? <span className={ss.approx}>· {t(resPage.result.kind === "pronunciation" ? "search.statusChanged" : "search.statusStale", { n: resPage.result.stats.stale })}</span> : null}
             {resPage.result.kind === "speech" && resPage.result.stats.bpm != null ? <span>· {t("search.statusBpm", { bpm: resPage.result.stats.bpm })}</span> : null}
-            <span className={s.grow} />
             <Button size="sm" variant="flat" onPress={() => void again()} isDisabled={!!results.running} data-testid="search-again">
               {t("search.again")}
             </Button>
@@ -139,7 +128,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
           <>
             <span data-testid="library-total">{t("library.total", { n: total })}</span>
             <span>·</span>
-            {!candidates && <Menu
+            {candidates ? <span title={t("library.candidates")}>{t(results.activeTemporary?.kind === "agent" ? "library.recommendedOrder" : "library.lookupOrder")}</span> : <Menu
               head={t("library.sortHead")}
               items={[
                 ...SORTS.map((k) => ({ id: `sort-${k}`, label: `${sort === k ? "✓ " : ""}${t(`library.sort.${k}`)}`, run: () => setSort(k) })),
@@ -165,6 +154,13 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             ) : null}
           </>
         )}
+        <div className={s.pager} data-testid="library-pager">
+          <Button size="sm" variant="flat" icon={<ChevronLeft />} isDisabled={pageNo <= 1} onPress={() => goto(pageNo - 1)} aria-label={t("pager.prev")} />
+          <span className="num">
+            {pageNo} / {pages}
+          </span>
+          <Button size="sm" variant="flat" icon={<ChevronRight />} isDisabled={pageNo >= pages} onPress={() => goto(pageNo + 1)} aria-label={t("pager.next")} />
+        </div>
       </div>
       <div className={s.listBox} data-fit={fit || undefined} data-results={inResult || undefined}
         style={{ "--hit-chips-height": `${HIT_CHIPS_HEIGHT}px` } as CSSProperties}>
@@ -191,7 +187,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
         fixedRowHeight={fit ? FIT_ROW_HEIGHT : undefined}
         rowTestId="sample-row"
         // 行里的试听按钮跟着这些状态变（所有者 2026-10-30：播完按钮停在“停止”，因为行被缓存、没重画）
-        renderDeps={[playing, playingVer, hitPlaying, bpm, pad, stageRhythm, currentTag, members]}
+        renderDeps={[candidates, playing, playingVer, hitPlaying, bpm, pad, stageRhythm, currentTag, members]}
         rowData={(r): Record<string, string> => (r.other ? { "data-top": "" } : r._res ? { "data-nature": r.nature, "data-top": "" } : { "data-nature": r.nature })}
         onRowPointerDown={(e, r) => {
           if (!e.altKey || e.button !== 0 || r.dead || r.other) return;
@@ -203,8 +199,8 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
           beginDragOut(e, () => file(true, e));
         }}
         empty={
-          inResult ? (
-            resPage && <EmptyState icon={<SquareStack />} title={t("search.emptyResult")} />
+          inResult || candidates ? (
+            (inResult ? resPage : data) && <EmptyState icon={<SquareStack />} title={t(inResult ? "search.emptyResult" : "library.candidatesEmpty")} />
           ) : data ? (
             <EmptyState
               icon={<SquareStack />}
@@ -268,7 +264,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
                 </div>
               ) : null}
               <div className={s.meta}>
-                {purpose !== "all" && r.nature !== purpose && !r._res ? (
+                {purpose !== "all" && r.nature !== purpose && !candidates && !r._res ? (
                   // 用途视图里一步归类后：就地写“已归类为…”，不立即消失（R8.10），刷新或翻页后移出
                   <span className={s.reclass} data-testid="row-reclassified">
                     {t("library.reclassified", { nature: t(`nature.${r.nature}`) })}

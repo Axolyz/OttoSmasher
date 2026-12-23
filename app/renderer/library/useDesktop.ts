@@ -47,17 +47,12 @@ async function perform(view: LibraryView, p: DesktopAction, live: () => boolean)
     const list = await call("samples.list", { orderedIds: ids, limit: 1 });
     if (list.total !== ids.length) invalid("some samples are unavailable");
     library();
-    c.setCandidates(ids);
-    c.setResultTab(BROWSE);
-    c.setFocus(ids[0]!);
-    c.setFocusHit(null);
-    return;
+    return c.openTemporary("agent", ids);
   }
   if (p.action === "filter") {
     const tags = p.tag ? { facets: [{ facet: "other" as const, values: [p.tag] }], expr: "" } : EMPTY_FIND.tags;
     await call("samples.list", { text: p.text ?? "", tags, limit: 1 });
     library();
-    c.setCandidates(null);
     c.setPurpose("all");
     c.setProjectOnly(false);
     c.setMetricsDraft(newMetricsDraft("transient"));
@@ -142,7 +137,7 @@ export function useDesktop(view: LibraryView) {
     try {
       if (action) {
         if (!live()) invalid("expired");
-        await perform(view, action, live);
+        const openedTab = await perform(view, action, live);
         // React commits the selection and the dependent page read separately.
         while (live()) {
           await new Promise(resolve => setTimeout(resolve, 12));
@@ -151,7 +146,7 @@ export function useDesktop(view: LibraryView) {
           if (action.action === "source" && snapshot(latest.current).position?.sourceId !== action.id) continue;
           if (action.action === "result" && c.resPage?.result.id !== action.id) continue;
           if (action.action === "filter" && (!c.browseLoaded || c.inResult || c.candidates)) continue;
-          if (action.action === "candidates" && (!c.browseLoaded || c.items[0]?.id !== action.ids?.[0])) continue;
+          if (action.action === "candidates" && (c.results.active !== openedTab || !c.temporaryPage || c.items[0]?.id !== action.ids?.[0])) continue;
           break;
         }
         if (!live()) invalid("superseded");

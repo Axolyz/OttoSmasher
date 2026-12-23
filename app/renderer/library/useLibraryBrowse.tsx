@@ -89,8 +89,7 @@ export function useLibraryBrowse() {
     [purpose, find.starred, projectFilter, find.text, find.legacyExpr, find.tags, find.source],
   );
   const metrics = useMemo(() => metricFilter(metricsDraft), [metricsDraft]);
-  const [candidates, setCandidates] = useState<string[] | null>(null);
-  const query = useMemo<SampleFilter>(() => candidates ? { orderedIds: candidates } : { ...scope, metrics }, [scope, metrics, candidates]);
+  const query = useMemo<SampleFilter>(() => ({ ...scope, metrics }), [scope, metrics]);
   const queryKey = JSON.stringify(query);
   const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
 
@@ -135,7 +134,7 @@ export function useLibraryBrowse() {
     if (!ready || browseRestored) return;
     void call("ui.get", { page: "library" }).then(async (v) => {
       if (typeof v.split === "number") setSplit(v.split);
-      const f = v.find as Partial<FindState> & { purpose?: Purpose; sort?: Sort; direction?: Direction; pageSize?: PageSize; metricsDraft?: unknown; projectOnly?: boolean; expr?: string } | undefined;
+      const f = v.find as Partial<FindState> & { purpose?: Purpose; sort?: Sort; direction?: Direction; anchor?: number; pageSize?: PageSize; metricsDraft?: unknown; projectOnly?: boolean; expr?: string } | undefined;
       if (f && typeof f === "object") {
         const tags = normScope(f.tags);
         let legacyExpr = f.legacyExpr ?? f.expr?.trim();
@@ -155,6 +154,7 @@ export function useLibraryBrowse() {
           chooseSort(f.sort);
           setDirection(f.direction === "asc" || f.direction === "desc" ? f.direction : defaultDirection(f.sort));
         }
+        if (typeof f.anchor === "number" && Number.isSafeInteger(f.anchor) && f.anchor >= 0) setAnchor(f.anchor);
         if (f.pageSize && PAGE_SIZES.includes(f.pageSize)) setPageSize(f.pageSize);
         const savedMetrics = restoreMetricsDraft(f.metricsDraft);
         if (savedMetrics) setMetricsDraft(savedMetrics);
@@ -171,27 +171,23 @@ export function useLibraryBrowse() {
   useEffect(() => {
     if (!ready || !browseRestored || !browseStateRead.current) return;
     const { source: _s, legacyExpr, ...keep } = find;
-    void call("ui.set", { page: "library", key: "find", value: { ...keep, ...(legacyExpr ? { legacyExpr } : {}), purpose, sort, direction, pageSize, metricsDraft, projectOnly } });
-  }, [find, purpose, sort, direction, pageSize, metricsDraft, projectOnly, ready, browseRestored]);
+    void call("ui.set", { page: "library", key: "find", value: { ...keep, ...(legacyExpr ? { legacyExpr } : {}), purpose, sort, direction, pageSize, metricsDraft, projectOnly, anchor: find.source ? 0 : anchor } });
+  }, [find, purpose, sort, direction, pageSize, metricsDraft, projectOnly, anchor, ready, browseRestored]);
 
   const refreshTick = useApp((st) => st.refreshTick);
   const libraryVisible = page === "library";
   // 只在真正更换筛选或排序时回第一页。尺寸变化、回到采样库、手动刷新都读当前位置。
-  const beforeCandidates = useRef<{ key: string; anchor: number } | null>(null);
-  const paging = useRef<{ key: string; temporary: boolean; sort: Sort; direction: Direction; limit: number; refreshTick: number } | null>(null);
+  const paging = useRef<{ key: string; sort: Sort; direction: Direction; limit: number; refreshTick: number } | null>(null);
   useEffect(() => {
     if (!ready || !browseRestored || !libraryVisible) return;
     const prev = paging.current;
-    const temporary = !!candidates;
-    if (prev && !prev.temporary && temporary) beforeCandidates.current = { key: prev.key, anchor };
-    const restore = prev?.temporary && !temporary && beforeCandidates.current?.key === queryKey
-      ? beforeCandidates.current.anchor : 0;
-    if (!temporary) beforeCandidates.current = null;
-    paging.current = { key: queryKey, temporary, sort, direction, limit, refreshTick };
+    paging.current = { key: queryKey, sort, direction, limit, refreshTick };
     const changed = !!prev && prev.key !== queryKey;
-    if (!prev || changed || prev.sort !== sort || prev.direction !== direction) {
-      setAnchor(restore);
-      void load(Math.floor(restore / limit) * limit);
+    if (!prev) {
+      void load(offset);
+    } else if (changed || prev.sort !== sort || prev.direction !== direction) {
+      setAnchor(0);
+      void load(0);
     } else if (prev.limit !== limit || prev.refreshTick !== refreshTick) {
       reloadBrowse();
     }
@@ -283,15 +279,23 @@ export function useLibraryBrowse() {
   // 只加临时原片条件。保留用户自己的筛选，并切回浏览以显示新范围。
   useEffect(() => {
     if (!libraryScope || !browseRestored) return;
-    setCandidates(null);
     setFind((f) => ({ ...f, source: libraryScope }));
     setResultTab(BROWSE);
     setLibraryScope(null);
   }, [libraryScope, browseRestored, setLibraryScope, setResultTab]);
-  const inResult = results.active !== BROWSE;
+  const temporary = results.activeTemporary;
+  const candidates = temporary?.ids;
+  const inResult = results.active !== BROWSE && !temporary;
+  const openTemporary = (kind: "agent" | "lookup", ids: string[]) => {
+    setFocus(ids[0]!);
+    setFocusHit(null);
+    return results.openTemporary(kind, ids);
+  };
   const resPage = loadedResult?.result.id === results.active ? loadedResult : null;
   const fit = pageSize === "fit";
   const resultLimit = pageSize === "fit" ? resultRows : pageSize;
+  const [temporaryRows, setTemporaryRows] = useState(20);
+  const temporaryLimit = pageSize === "fit" ? temporaryRows : pageSize;
   useEffect(() => {
     const grid = sampleGrid.current;
     if (!fit || !grid) return;
@@ -300,6 +304,7 @@ export function useLibraryBrowse() {
         const height = grid.clientHeight - (inResult ? HIT_CHIPS_HEIGHT : 0);
         const count = Math.max(1, Math.min(500, Math.floor(height / FIT_ROW_HEIGHT)));
         if (inResult) setResultRows(count);
+        else if (candidates) setTemporaryRows(count);
         else setFitRows(count);
       }
     };
@@ -314,7 +319,22 @@ export function useLibraryBrowse() {
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [fit, inResult]);
+  }, [fit, inResult, candidates]);
+
+  // 临时页只重读当前可用的采样。浏览页的数据和位置独立保留，切页不触发重新排序。
+  const temporaryOffset = Math.floor((temporary?.anchor ?? 0) / temporaryLimit) * temporaryLimit;
+  const temporaryKey = temporary ? JSON.stringify([temporary.id, temporaryOffset, temporaryLimit, refreshTick]) : null;
+  const [loadedTemporary, setLoadedTemporary] = useState<{ key: string; data: SamplePage } | null>(null);
+  const temporaryPage = loadedTemporary?.key === temporaryKey ? loadedTemporary.data : null;
+  const reloadTemporary = usePageRead("library", temporaryKey,
+    () => call("samples.list", { orderedIds: candidates, offset: temporaryOffset, limit: temporaryLimit }),
+    page => {
+      const last = Math.max(0, Math.ceil(page.total / temporaryLimit) - 1) * temporaryLimit;
+      if (temporaryOffset > last) results.moveTemporary(last);
+      else setLoadedTemporary({ key: temporaryKey!, data: page });
+    });
+  const activeQuery = candidates ? { orderedIds: candidates } : query;
+
   const resAnchor = resultPositions[results.active] ?? 0;
   const resOffset = Math.floor(resAnchor / resultLimit) * resultLimit;
   const resultRequest = useRef(0);
@@ -327,15 +347,17 @@ export function useLibraryBrowse() {
       if (request === resultRequest.current) setResPage(null);
     }
   }, [resultLimit]);
-  const currentResult = useRef({ id: results.active, offset: resOffset, load: loadResult });
-  currentResult.current = { id: results.active, offset: resOffset, load: loadResult };
+  const current = { id: results.active, offset: resOffset, load: loadResult, temporary };
+  const currentResult = useRef(current);
+  currentResult.current = current;
   const reloadActiveResult = () => {
-    const { id, offset, load } = currentResult.current;
-    if (id !== BROWSE) void load(id, offset);
+    const { id, offset, load, temporary } = currentResult.current;
+    if (temporary) reloadTemporary();
+    else if (id !== BROWSE) void load(id, offset);
   };
   useEffect(() => {
     ++resultRequest.current;
-    if (!inResult) return setResPage(null);
+    if (!inResult) setResPage(null);
     setFocusHit(null);
     setChecked((c) => {
       if (c.size) toast({ text: t("library.checkCleared", { n: c.size }) });
@@ -348,6 +370,7 @@ export function useLibraryBrowse() {
   }, [inResult, loadResult, results.active, resOffset]);
   usePageChanges("library", (event) => {
     const changes = event;
+    if (temporary && (changes.sample || changes.measure || changes.source || changes.asset || changes.range_tag)) reloadTemporary();
     if (changes.translation || changes.setting?.some((key) => key.startsWith("subtitle.translation_"))) {
       reloadBrowse();
       reloadActiveResult();
@@ -365,7 +388,8 @@ export function useLibraryBrowse() {
       updateFocus((id) => id && retired.has(id) ? null : id);
     }
   });
-  const items: Item[] = inResult ? (resPage?.rows ?? []).map(toItem) : (data?.rows ?? []);
+  const samplePage = temporary ? temporaryPage : data;
+  const items: Item[] = inResult ? (resPage?.rows ?? []).map(toItem) : (samplePage?.rows ?? []);
   const rows = items.filter((r): r is SampleItem => !r.other);
   const glyphKey = items.map((x) => x.id).join(",");
   useEffect(() => {
@@ -379,12 +403,14 @@ export function useLibraryBrowse() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [glyphKey, ready, refreshTick]);
   return {
-    candidates, setCandidates, browseRestored, browseLoaded: loadedQuery === queryKey, ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
+    candidates, openTemporary, temporaryPage, browseRestored: browseRestored && results.restored, browseLoaded: loadedQuery === queryKey,
+    ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
     setSpeechDraft, pitchDraft, setPitchDraft, metricsDraft, setMetricsDraft, focusHit, setFocusHit, pad,
     setPad, find, setFind, currentTag, projectOnly, setProjectOnly, projectFilter, sort, setSort, direction, setDirection, pageSize,
-    setPageSize, filters, facets, plusRef, sampleGrid, limit: inResult ? resultLimit : limit, setAnchor, offset, data, setData, glyphs, focus,
+    setPageSize, filters, facets, plusRef, sampleGrid, limit: inResult ? resultLimit : temporary ? temporaryLimit : limit,
+    setAnchor, offset: temporary ? temporaryOffset : offset, data: samplePage, setData, glyphs, focus,
     setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, setFocusRow, focusRow,
-    split, setSplit, scope: candidates ? query : scope, metrics: candidates ? null : metrics, query, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
+    split, setSplit, scope: candidates ? activeQuery : scope, metrics: candidates ? null : metrics, query: activeQuery, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
     reloadFocus, playRange, setResultPositions, results, setResultTab, hitPlaying, inResult, resPage,
     fit, resOffset, reloadActiveResult, items, rows,
   };

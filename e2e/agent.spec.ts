@@ -32,8 +32,9 @@ test("命令行：资料已更新、会话标记与撤回、危险命令等确�
     .catch(e => { throw new Error(e.stdout || String(e)); });
   const shown = await desktop({ action: "candidates", ids: [sample, sample] });
   expect(shown.visible).toEqual([sample]);
-  await expect(page.getByTestId("close-candidates")).toBeVisible();
-  await page.getByTestId("close-candidates").click();
+  await expect(page.getByTestId("agent-tab")).toContainText("临时候选 1");
+  await page.getByTestId("agent-tab").getByTestId("tab-close").click();
+  await expect(page.getByTestId("tab-browse")).toHaveAttribute("data-on", "true");
   await desktop({ action: "sample", id: sample, start: 0.65, end: 1.25 });
   await expect.poll(async () => (await otto("call", "desktop.context")).position?.range).toEqual({ a: 0.65, b: 1.25 });
   const live = await otto("call", "desktop.context");
@@ -189,8 +190,8 @@ test("otto 找到正在运行的应用：登记、不用指定工作区、otto o
   expect(files()).toEqual([]);
 });
 
-test("反查面板与命令行定位相同 WAV，恢复原浏览", async () => {
-  const { app, page, workspace } = await launch();
+test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及浏览位置，关闭只移除一页", async () => {
+  let { app, page, workspace } = await launch();
   try {
     const wav = join(workspace, "tone.wav");
     execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=f=440:duration=2", wav]);
@@ -203,24 +204,70 @@ test("反查面板与命令行定位相同 WAV，恢复原浏览", async () => {
     const { rows } = await call("materials.lookup", { paths: [path] });
     expect(rows[0].evidence).toBe("digest");
     expect(rows[0].candidates[0].sampleId).toBe(id);
+    const ids: string[] = [];
     for (let i = 0; i < 22; i++) {
-      await call("samples.create", { assetId: track.id, start: 0.2, end: 1.4, name: "other-" + i });
+      const sample = await call("samples.create", { assetId: track.id, start: 0.2, end: 1.4, name: "other-" + i });
+      ids.push(sample.id);
     }
+    const context = () => call("desktop.context", {});
+    const show = (ids: string[]) => call("desktop.action", { action: "candidates", ids });
+    const next = () => page.getByTestId("library-pager").getByRole("button", { name: "下一页" }).click();
+    const visible = () => page.getByTestId("sample-row").evaluateAll(rows => rows.map(row => row.getAttribute("data-id")));
+    const checkBrowse = async () => {
+      await page.getByTestId("tab-browse").click();
+      await expect(page.getByTestId("library-search")).toHaveValue("other-");
+      await expect.poll(context).toMatchObject({ offset: 20, sort: "created", direction: "asc", visible: ids.slice(20) });
+    };
+    await page.getByTestId("library-search").fill("other-");
     await page.getByTestId("library-sort").click();
     await page.getByTestId("menu-size-20").click();
-    await page.getByTestId("library-pager").getByRole("button", { name: "下一页" }).click();
-    await expect.poll(async () => (await call("desktop.context", {})).offset).toBe(20);
+    await page.getByTestId("library-sort").click();
+    await page.getByTestId("menu-asc").click();
+    await expect.poll(visible).toEqual(ids.slice(0, 20));
+    await next();
+    await expect.poll(visible).toEqual(ids.slice(20));
+
+    const ordered = [id, ...ids.toReversed()];
+    expect((await show(ordered)).visible).toEqual(ordered.slice(0, 20));
+    await next();
+    await expect.poll(visible).toEqual(ordered.slice(20));
     await page.getByTestId("lookup-open").click();
     await page.getByTestId("lookup-text").fill(path.split(/[\\/]/).pop());
     await page.getByTestId("lookup-run").click();
     await expect(page.getByTestId("lookup-rows")).toContainText("同名候选");
     await page.getByTestId("lookup-show").click();
-    await expect(page.getByTestId("close-candidates")).toBeVisible();
-    expect((await call("desktop.context", {})).scope.orderedIds).toEqual([id]);
-    await page.getByTestId("close-candidates").click();
-    await expect.poll(async () => (await call("desktop.context", {})).offset).toBe(20);
+    await expect(page.getByTestId("lookup-tab")).toContainText("反查结果 1");
+    await expect.poll(visible).toEqual([id]);
+    expect((await context()).scope.orderedIds).toEqual([id]);
+    const second = [id, ids[4], ids[2]];
+    expect((await show(second)).visible).toEqual(second);
+    await expect(page.getByTestId("agent-tab")).toHaveCount(2);
+    await checkBrowse();
+    await page.getByTestId("agent-tab").first().click();
+    await expect.poll(visible).toEqual(ordered.slice(20));
+
+    await app.close();
+    ({ app, page } = await launch({ workspace }));
+    await expect(page.getByTestId("agent-tab")).toHaveCount(2);
+    await expect.poll(visible).toEqual(ordered.slice(20));
+    await checkBrowse();
+    await page.getByTestId("lookup-tab").click();
+    await expect.poll(visible).toEqual([id]);
+    await page.getByTestId("agent-tab").first().getByTestId("tab-close").click();
+    await expect(page.getByTestId("lookup-tab")).toHaveAttribute("data-on", "true");
+    await page.getByTestId("agent-tab").click();
+    await expect.poll(visible).toEqual(second);
+    await page.getByTestId("lookup-tab").getByTestId("tab-close").click();
+    await expect(page.getByTestId("lookup-tab")).toHaveCount(0);
+    await app.close();
+    ({ app, page } = await launch({ workspace }));
+    await expect.poll(visible).toEqual(second);
+    await expect(page.getByTestId("lookup-tab")).toHaveCount(0);
+    await expect(page.getByTestId("agent-tab")).toHaveCount(1);
+    await expect(page.getByTestId("agent-tab")).toContainText("临时候选 2");
     const filtered = await call("desktop.action", { action: "filter", text: "my tone" });
     expect(filtered.visible).toEqual([id]);
     expect(filtered.offset).toBe(0);
+    await expect(page.getByTestId("agent-tab")).toHaveCount(1);
   } finally { await app.close(); }
 });
