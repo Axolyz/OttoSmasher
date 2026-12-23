@@ -203,3 +203,26 @@ def test_lookup_budget_changes_evidence_not_time_mapping(core, tmp_path):
     assert row["evidence"] == "filename"
     cut, = row["candidates"][0]["segments"]
     assert cut["precision"] == "exact" and cut["localStart"] == pytest.approx(2.5)
+
+
+def test_project_directory_alias(tmp_path):
+    from ottosmasher.core.materials import Lookup
+
+    root = tmp_path / "project"
+    root.mkdir()
+    alias = tmp_path / "alias"
+    outside = tmp_path / "outside.wav"
+    outside.touch()
+    (root / "inside.wav").touch()
+    try:
+        alias.symlink_to(root, target_is_directory=True)
+        (root / "link.wav").symlink_to(outside)
+    except OSError as exc:
+        pytest.skip(f"symlinks unavailable: {exc}")
+    project = alias / "cuts.rpp"
+    paths = [alias / "inside.wav", alias / "link.wav", outside]
+    items = "".join(f'<ITEM\nLENGTH 1\n<SOURCE WAVE\nFILE "{p}"\n>\n>\n' for p in paths)
+    project.write_text(f"<REAPER_PROJECT\n<TRACK\n{items}>\n>", encoding="utf-8")
+    scan = Lookup(None, None)
+    scan.project(project)
+    assert [file for _, file in scan.inputs.values()] == [root.resolve() / "inside.wav", None, None]

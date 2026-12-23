@@ -174,10 +174,15 @@ class Lookup:
     def project(self, path):
         # Project files are untrusted. Do not follow arbitrary external or network
         # paths. Only hash regular media below the project root, or explicit inputs.
-        root = path.resolve().parent
-        if path.resolve() in self.projects:
+        resolved = path.resolve()
+        root = resolved.parent
+        # Only translate the supplied directory alias, never resolve untrusted media paths.
+        alias = path.absolute().parent
+        if alias != root and alias.resolve() != root:
+            alias = root
+        if resolved in self.projects:
             return
-        self.projects.add(path.resolve())
+        self.projects.add(resolved)
         for raw, relative, use in project_references(path):
             name = normal(raw)
             if not name or Path(name).suffix.lower() not in _AUDIO:
@@ -188,7 +193,14 @@ class Lookup:
             ref = name if name.startswith("/") or re.match("^[a-zA-Z]:/", name) else str(root / name)
             for candidate in (ref, str(root / normal(relative)) if relative else ref):
                 local = Path(os.path.normpath(candidate))
-                if local.is_relative_to(root) and not any(x.is_symlink() for x in (local, *local.parents) if x != root and x.is_relative_to(root)) and local.is_file():
+                if alias != root and local.is_relative_to(alias):
+                    local = root / local.relative_to(alias)
+                if not local.is_relative_to(root):
+                    continue
+                children = (x for x in reversed(local.parents) if x != root and x.is_relative_to(root))
+                if any(x.is_symlink() or x.is_junction() for x in children):
+                    continue
+                if not local.is_symlink() and local.is_file():
                     self.add(str(local), local, use)
                     break
             else:
