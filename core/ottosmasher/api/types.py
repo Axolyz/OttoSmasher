@@ -1327,6 +1327,11 @@ class SavedFilter(TypedDict):
     version: int
 
 
+class FacetParams(TypedDict):
+    resultId: NotRequired[str]
+    orderedIds: NotRequired[list[str]]
+
+
 class FacetValue(TypedDict):
     value: str
     count: int
@@ -3079,6 +3084,7 @@ class ResultPageParams(TypedDict):
     id: str
     offset: NotRequired[int]
     limit: NotRequired[int]
+    filters: NotRequired[SampleFilter]
 
 
 class ResultPage(TypedDict):

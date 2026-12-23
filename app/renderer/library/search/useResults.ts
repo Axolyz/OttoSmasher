@@ -1,7 +1,8 @@
 import { useJobFinished } from "../../state/jobs";
 // 采样库标签页（DECISIONS §13）：浏览、固定检索结果、临时候选和反查结果。
 // 检索完成后加新标签；等待期间用户已继续浏览时，留在当前位置。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { restoreView, type SampleView } from "../sampleView";
 import { showFailure, CoreFailure, call, useCoreEvent } from "../../api/core";
 import type { ErrorWire, JobSummary, PronunciationParams, ResultHeader, SearchFinished } from "../../api/types";
 import { errorText, t } from "../../i18n";
@@ -18,6 +19,11 @@ interface TemporaryTab extends Partial<LookupSnapshot> {
   createdAt: string;
   ids: string[];
   anchor: number;
+  filters?: Omit<SampleView, "anchor">;
+}
+
+function fixedView(tab: ResultHeader) {
+  return restoreView((tab.uiState as { listView?: unknown } | null)?.listView);
 }
 
 function isTemporaryTab(tab: unknown): tab is TemporaryTab {
@@ -43,6 +49,8 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
   const [active, setActiveRaw] = useState<string>(BROWSE);
   const activeTemporary = temporary?.find(tab => tab.id === active);
   const activeResult = tabs.find(tab => tab.id === active);
+  const view = useMemo(() => activeResult ? fixedView(activeResult)
+    : restoreView(activeTemporary?.filters, activeTemporary?.anchor), [activeTemporary, activeResult]);
   const origin: ScopeOrigin | undefined = activeTemporary ? { kind: activeTemporary.kind, number: activeTemporary.number }
     : activeResult ? (activeResult.uiState as { scopeOrigin?: ScopeOrigin } | null)?.scopeOrigin
     : sourceName ? { kind: "source", name: sourceName } : undefined;
@@ -52,7 +60,7 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
   const tabChosen = useRef(false);
   const runningRef = useRef<Running | null>(null);
   runningRef.current = running;
-  const position = JSON.stringify([active, activeTemporary?.anchor, navigationKey]);
+  const position = JSON.stringify([active, view, navigationKey]);
   const activeRef = useRef(active);
   activeRef.current = active;
   const currentPosition = useRef(position);
@@ -79,6 +87,17 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
     void call("ui.set", { page: "library", key: "temporaryTabs", value: temporary }).catch(showFailure);
   }, [temporary]);
 
+  // Keep the original query, scope and hits immutable. Only save the changed tab's UI.
+  const previous = useRef(new Map<string, unknown>());
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = new Map(tabs.map(t => [t.id, t.uiState]));
+    for (const { id, uiState } of tabs) {
+      if (before.has(id) && before.get(id) !== uiState)
+        void call("results.setUi", { id, uiState }).catch(showFailure);
+    }
+  }, [tabs]);
+
   const setActive = useCallback((id: string) => {
     tabChosen.current = true;
     setActiveRaw(id);
@@ -96,8 +115,24 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
     setActive(id);
     return id;
   };
-  const moveTemporary = (anchor: number) => {
-    setTemporary(current => current && current.map(tab => tab.id === active ? { ...tab, anchor } : tab));
+  const updateView = (change: (current: SampleView) => SampleView) => {
+    if (activeTemporary) {
+      setTemporary(current => current && current.map(tab => {
+        if (tab.id !== active) return tab;
+        const old = restoreView(tab.filters, tab.anchor);
+        const next = change(old);
+        if (old === next) return tab;
+        const { anchor, ...filters } = next;
+        return { ...tab, anchor, filters };
+      }));
+    } else if (activeResult) {
+      setTabs(current => current.map(tab => {
+        if (tab.id !== active) return tab;
+        const old = fixedView(tab);
+        const listView = change(old);
+        return old === listView ? tab : { ...tab, uiState: { ...(tab.uiState as object), listView } };
+      }));
+    }
   };
 
   const finish = (id: string, resultId?: string, error?: ErrorWire | null) => {
@@ -187,5 +222,5 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
 
   const allTabs = [...tabs, ...(temporary ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return { tabs: allTabs, activeResult, origin, setTabs, active, setActive, running, start, pronounce, cancel, close,
-    restored: temporary !== null, activeTemporary, openTemporary, moveTemporary };
+    restored: temporary !== null, activeTemporary, openTemporary, view, updateView };
 }

@@ -232,6 +232,14 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     expect((await show(ordered)).visible).toEqual(ordered.slice(0, 20));
     await next();
     await expect.poll(visible).toEqual(ordered.slice(20));
+    await page.getByTestId("library-search").fill("other-");
+    await expect(page.getByTestId("tab-filter-count")).toContainText("22 / 23");
+    await expect.poll(visible).toEqual(ids.toReversed().slice(0, 20));
+    await page.getByTestId("sample-row").first().focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect.poll(async () => (await context()).checked).toEqual(ids.toReversed());
+    await next();
+    await expect.poll(visible).toEqual(ids.toReversed().slice(20));
     await expect(page.getByTestId("top-library").getByTestId("library-import")).toBeVisible();
     await page.getByTestId("hunt").click();
     await expect(page.getByTestId("menu-lookup")).toContainText("反向搜索采样");
@@ -245,6 +253,10 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     await expect(page.getByTestId("lookup-tab")).toContainText("反查结果 1");
     await expect.poll(visible).toEqual([id]);
     expect((await context()).scope.orderedIds).toEqual([id]);
+    await page.getByTestId("library-starred").click();
+    await expect(page.getByTestId("tab-filter-count")).toContainText("0 / 1");
+    await page.getByTestId("library-starred").click();
+    await expect.poll(visible).toEqual([id]);
     await page.getByTestId("lookup-cut").click();
     await expect.poll(async () => (await context()).hit?.precision).toBe("export");
     const second = [id, ids[4], ids[2]];
@@ -252,12 +264,14 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     await expect(page.getByTestId("agent-tab")).toHaveCount(2);
     await checkBrowse();
     await page.getByTestId("agent-tab").first().click();
-    await expect.poll(visible).toEqual(ordered.slice(20));
+    await expect(page.getByTestId("library-search")).toHaveValue("other-");
+    await expect.poll(visible).toEqual(ids.toReversed().slice(20));
 
     await app.close();
     ({ app, page } = await launch({ workspace }));
     await expect(page.getByTestId("agent-tab")).toHaveCount(2);
-    await expect.poll(visible).toEqual(ordered.slice(20));
+    await expect(page.getByTestId("library-search")).toHaveValue("other-");
+    await expect.poll(visible).toEqual(ids.toReversed().slice(20));
     await checkBrowse();
     await page.getByTestId("lookup-tab").click();
     await expect.poll(visible).toEqual([id]);

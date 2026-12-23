@@ -1048,7 +1048,7 @@
    "name": "results.page",
    "effect": "read",
    "layer": "library",
-   "summary": "One page (at most 100) of a fixed result; only checks members for invalidation, never recomputes or reorders.",
+   "summary": "Page through a fixed result (up to 100 rows), optionally filtering samples before paging. Original ranks and hits are preserved.",
    "params": {
     "$ref": "#/$defs/ResultPageParams"
    },
@@ -2285,9 +2285,9 @@
    "name": "tags.facets",
    "effect": "read",
    "layer": "library",
-   "summary": "Existing values of each tag facet with sample counts (scope row).",
+   "summary": "Tag values and sample counts for the library, a fixed sample result or a group of sample IDs.",
    "params": {
-    "$ref": "#/$defs/NoParams"
+    "$ref": "#/$defs/FacetParams"
    },
    "result": {
     "$ref": "#/$defs/FacetValues"
@@ -8120,6 +8120,22 @@
     "values"
    ]
   },
+  "FacetParams": {
+   "title": "FacetParams",
+   "type": "object",
+   "properties": {
+    "orderedIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "resultId": {
+     "type": "string"
+    }
+   },
+   "required": []
+  },
   "FacetValue": {
    "title": "FacetValue",
    "type": "object",
@@ -13431,6 +13447,9 @@
    "title": "ResultPageParams",
    "type": "object",
    "properties": {
+    "filters": {
+     "$ref": "#/$defs/SampleFilter"
+    },
     "id": {
      "type": "string"
     },

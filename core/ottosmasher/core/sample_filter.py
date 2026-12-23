@@ -165,11 +165,21 @@ def _text_clause(conn: sqlite3.Connection, reader: text_search.Reader | None, te
 # ---------------------------------------------------------------- 分面的值与计数（范围行「＋」）
 
 
-def facet_values(conn: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
+def facet_values(conn: sqlite3.Connection, *, result_id: str | None = None, ordered_ids: list[str] | None = None) -> dict[str, list[dict[str, Any]]]:
     """每个分面现有的值与采样数（按采样计，同一采样多条继承路径只算一次，R8.6）。人物：名字（character: 与 participants: 合并）+ 单人数。"""
     out: dict[str, list[dict[str, Any]]] = {k: [] for k in FACETS}
+    # Count all members of this tab, before the user's local filters and pagination.
+    scope = ""
+    args = []
+    if result_id is not None:
+        scope += " AND sample_id IN (SELECT sample_id FROM result_member WHERE result_id=? AND sample_id IS NOT NULL)"
+        args.append(result_id)
+    if ordered_ids is not None:
+        scope += " AND sample_id IN (SELECT value FROM json_each(?))"
+        args.append(json.dumps(ordered_ids))
     for facet, tag, n in conn.execute(
-        "SELECT facet, tag, COUNT(DISTINCT sample_id) FROM sample_effective_tag WHERE facet != 'person' GROUP BY facet, tag ORDER BY facet, tag"
+        "SELECT facet, tag, COUNT(DISTINCT sample_id) FROM sample_effective_tag WHERE facet != 'person'"
+        + scope + " GROUP BY facet, tag ORDER BY facet, tag", args
     ):
         value = tag if facet == "other" else tag.split(":", 1)[1]
         out.setdefault(facet, []).append({"value": value, "count": n})
@@ -177,7 +187,7 @@ def facet_values(conn: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
     for name, n, single in conn.execute(
         "SELECT substr(tag, instr(tag, ':') + 1) AS name, COUNT(DISTINCT sample_id),"
         " COUNT(DISTINCT CASE WHEN tag LIKE 'character:%' THEN sample_id END)"
-        " FROM sample_effective_tag WHERE facet = 'person' GROUP BY name ORDER BY name"
+        " FROM sample_effective_tag WHERE facet = 'person'" + scope + " GROUP BY name ORDER BY name", args
     ):
         people[name] = {"value": name, "count": n, "single": single}
     out["person"] = list(people.values())

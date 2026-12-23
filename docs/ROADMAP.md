@@ -5,7 +5,7 @@
 
 ## 1. 当前版本
 
-最新发布版为 [**0.4.3**](https://github.com/Axolyz/OttoSmasher/releases/tag/v0.4.3)。开发版包括日语界面、主采样库 [OT1 交接](protocols/ot1.md)、[反向搜索采样（Beta）](user/how-to.md#反向搜索采样)和检索范围修复，尚未发布。
+最新发布版为 [**0.4.3**](https://github.com/Axolyz/OttoSmasher/releases/tag/v0.4.3)。开发版包括日语界面、主采样库 [OT1 交接](protocols/ot1.md)、[反向搜索采样（Beta）](user/how-to.md#反向搜索采样)、检索范围修复和[采样标签页独立筛选](user/how-to.md#检索)，尚未发布。
 
 ## 2. 接下来
 

@@ -274,8 +274,9 @@ class Core:
           ))
         r("samples.ids", "read", T.SampleFilter, list[str], "IDs of all samples matching the filter (select all across pages).",
           lambda p: self.samples.ids(**p))
-        r("tags.facets", "read", T.NoParams, T.FacetValues, "Existing values of each tag facet with sample counts (scope row).",
-          lambda p: sample_filter.facet_values(self.conn))
+        r("tags.facets", "read", T.FacetParams, T.FacetValues,
+          "Tag values and sample counts for the library, a fixed sample result or a group of sample IDs.",
+          lambda p: sample_filter.facet_values(self.conn, result_id=p.get("resultId"), ordered_ids=p.get("orderedIds")))
         r("tags.checkExpr", "read", T.ExprParams, T.ExprCheck, "Parse a tag expression; on error give the reason and the 1-based character position.",
           lambda p: sample_filter.check_expr(str(p["expr"])))
         r("samples.batchEdit", "read", T.BatchEditParams, T.BatchEditPlan,
@@ -612,8 +613,8 @@ class Core:
         r("results.list", "read", T.NoParams, list[T.ResultHeader], "Open fixed results (restored without searching again).",
           lambda p: self.search.results())
         r("results.page", "read", T.ResultPageParams, T.ResultPage,
-          "One page (at most 100) of a fixed result; only checks members for invalidation, never recomputes or reorders.",
-          lambda p: self.search.page(p["id"], int(p.get("offset", 0)), int(p.get("limit", 100))))
+          "Page through a fixed result (up to 100 rows), optionally filtering samples before paging. Original ranks and hits are preserved.",
+          lambda p: self.search.page(p["id"], int(p.get("offset", 0)), int(p.get("limit", 100)), filters=p.get("filters")))
         r("results.close", "write", T.IdParams, T.IdParams, "Close a fixed result (deletes the result set only, never samples).",
           lambda p: self.search.close(p["id"]))
         r("results.setUi", "ui", T.ResultUiParams, None, "Remember a fixed result's UI state (active, page, selection, scroll).",

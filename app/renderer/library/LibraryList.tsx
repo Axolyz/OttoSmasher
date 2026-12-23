@@ -1,5 +1,5 @@
 import { describeQuery, describeScope } from "./search/resultScope";
-import { useState, type CSSProperties } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
 import { Beta } from "../components/Beta";
@@ -8,7 +8,7 @@ import { VideoDrag } from "./videoFiles";
 import { MaterialLookup } from "./MaterialLookup";
 import { useThumb } from "../api/thumbs";
 import { RhythmGlyph, Sparkline } from "../components/Glyphs";
-import type { ResultHit, SampleGlyph, SampleRow, SearchPitchParams } from "../api/types";
+import type { ResultHit, SampleGlyph, SampleRow } from "../api/types";
 import { BatchBar } from "../components/BatchBar";
 import { Button } from "../components/Button";
 import { CollectionList } from "../components/CollectionList";
@@ -47,7 +47,8 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
     hitRef, locate, playHit, prepareHit, planFile, openHitMenu, hitIndex, stageHit,
   } = hits;
   const fixed = results.activeResult;
-  const rangeText = fixed && describeScope(collection.scope, fixed.kind === "pitch" && (fixed.query as SearchPitchParams).mode === "sources", results.origin);
+  const originalCount = candidates?.length ?? fixed?.stats.samples;
+  const rangeText = fixed && describeScope(collection.scope, collection.tracks, results.origin);
   const queryText = fixed && describeQuery(fixed);
   const huntPurpose = collection.scope.natures?.length === 1 ? collection.scope.natures[0]! : "all";
   return (
@@ -98,23 +99,26 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
         </span>
       </div>
       {lookup && <MaterialLookup onClose={() => setLookup(false)} show={(ids, snapshot) => openTemporary("lookup", ids, snapshot)} />}
-      {results.active === BROWSE && <><FindBar find={find} setFind={setFind} project={currentTag ? {
-        active: projectOnly,
-        toggle: () => setProjectOnly((only) => !only),
-      } : undefined} />
-      <ScopeRow
-        find={find}
-        setFind={setFind}
-        filters={filters}
-        facets={facets}
-        loadFacets={loadFacets}
-        onSaveAs={() => setFilterDialog("save")}
-        onUpdate={() => void updatePreset()}
-        onManage={() => setFilterDialog("manage")}
-        onEditExpr={() => setFilterDialog("expr")}
-        plusRef={plusRef}
-      />
-      </>}
+      {!collection.tracks && (
+        <Fragment key={results.active}>
+          <FindBar local={results.active !== BROWSE} find={find} setFind={setFind} project={currentTag ? {
+            active: projectOnly,
+            toggle: () => setProjectOnly(!projectOnly),
+          } : undefined} />
+          <ScopeRow
+            find={find}
+            setFind={setFind}
+            filters={filters}
+            facets={facets}
+            loadFacets={loadFacets}
+            onSaveAs={() => setFilterDialog("save")}
+            onUpdate={() => void updatePreset()}
+            onManage={() => setFilterDialog("manage")}
+            onEditExpr={() => setFilterDialog("expr")}
+            plusRef={plusRef}
+          />
+        </Fragment>
+      )}
       {fixed && <div className={s.fixedSummary}>
         <span data-testid="result-scope" title={rangeText}>{rangeText}</span>
         <span data-testid="result-query" title={queryText}>{queryText}</span>
@@ -124,6 +128,9 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
         </Button>
       </div>}
       <div className={s.status}>
+        {filtered && originalCount != null && (inResult ? resPage : data) && <span data-testid="tab-filter-count">
+          {t("library.filteredCount", { n: total, m: originalCount })}
+        </span>}
         {inResult ? resPage && (
           <>
             <span data-testid="result-status">
@@ -134,7 +141,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
           </>
         ) : (
           <>
-            <span data-testid="library-total">{t("library.total", { n: total })}</span>
+            {(!candidates || !filtered) && <span data-testid="library-total">{t("library.total", { n: total })}</span>}
             <span>·</span>
             {candidates ? <span title={t("library.candidates")}>{t(results.activeTemporary?.kind === "agent" ? "library.recommendedOrder" : "library.lookupOrder")}</span> : <Menu
               head={t("library.sortHead")}
@@ -152,16 +159,14 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
                 </Button>
               }
             />}
-            {metrics ? (
-              <>
-                <span data-testid="metrics-active">· {t("search.metrics.active", { kind: t(`search.kind.${metrics.mode}`), n: metrics.conditions.length })}</span>
-                <Button size="sm" variant="flat" onPress={() => setMetricsDraft(newMetricsDraft(metricsDraft.mode))}>
-                  {t("search.metrics.clear")}
-                </Button>
-              </>
-            ) : null}
           </>
         )}
+        {metrics && <>
+          <span data-testid="metrics-active">· {t("search.metrics.active", { kind: t(`search.kind.${metrics.mode}`), n: metrics.conditions.length })}</span>
+          <Button size="sm" variant="flat" onPress={() => setMetricsDraft(newMetricsDraft(metricsDraft.mode))}>
+            {t("search.metrics.clear")}
+          </Button>
+        </>}
         <div className={s.pager} data-testid="library-pager">
           <Button size="sm" variant="flat" icon={<ChevronLeft />} isDisabled={pageNo <= 1} onPress={() => goto(pageNo - 1)} aria-label={t("pager.prev")} />
           <span className="num">
@@ -208,7 +213,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
         }}
         empty={
           inResult || candidates ? (
-            (inResult ? resPage : data) && <EmptyState icon={<SquareStack />} title={t(inResult ? "search.emptyResult" : "library.candidatesEmpty")} />
+            (inResult ? resPage : data) && <EmptyState icon={<SquareStack />} title={t(filtered ? "library.noMatch" : inResult ? "search.emptyResult" : "library.candidatesEmpty")} />
           ) : data ? (
             <EmptyState
               icon={<SquareStack />}

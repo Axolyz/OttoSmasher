@@ -534,17 +534,29 @@ class SearchService:
     def results(self) -> list[dict[str, Any]]:
         return [self._header(r) for r in self.conn.execute("SELECT * FROM result_set WHERE closed = 0 ORDER BY created_at, rowid")]
 
-    def page(self, result_id: str, offset: int = 0, limit: int = PAGE_MAX) -> dict[str, Any]:
+    def page(self, result_id: str, offset: int = 0, limit: int = PAGE_MAX, *, filters: dict[str, Any] | None = None) -> dict[str, Any]:
         """一页成员（≤ 100）。只核对失效，不重算、不重排：已删除 / 绑定变化（音源已变化）/ 分析或测量变了（命中已失效）。"""
         r = self.conn.execute("SELECT * FROM result_set WHERE id = ?", (result_id,)).fetchone()
         if r is None:
             raise CoreError("result-not-found", id=result_id)
         limit = max(1, min(int(limit), PAGE_MAX))
         offset = max(0, int(offset))
-        total = self.conn.execute("SELECT COUNT(*) FROM result_member WHERE result_id = ?", (result_id,)).fetchone()[0]
+        header = self._header(r)
+        members = " FROM result_member m"
+        args: list[Any] = []
+        if filters:
+            if header["kind"] == "pitch" and header["query"]["mode"] == "sources":
+                raise CoreError("search-invalid", field="filters")
+            sql, args = self.samples.matching_ids_sql(filters)
+            members += f" JOIN ({sql}) picked ON picked.id = m.sample_id"
+        members += " WHERE m.result_id = ?"
+        args.append(result_id)
+        total = self.conn.execute("SELECT COUNT(*)" + members, args).fetchone()[0]
+        # Filtered ranks can have gaps. Keep the direct rank lookup for unfiltered hit resolution.
+        paging = " ORDER BY m.rank LIMIT ? OFFSET ?" if filters else " AND m.rank >= ? ORDER BY m.rank LIMIT ?"
         rows = self.conn.execute(
-            "SELECT rank, sample_id, asset_id, binding_snapshot, hits FROM result_member WHERE result_id = ? AND rank >= ? ORDER BY rank LIMIT ?",
-            (result_id, offset, limit),
+            "SELECT m.rank, m.sample_id, m.asset_id, m.binding_snapshot, m.hits" + members + paging,
+            [*args, limit, offset] if filters else [*args, offset, limit],
         ).fetchall()
         sids = [m["sample_id"] for m in rows if m["sample_id"]]
         cur = self.samples.rows_by_id(sids)
@@ -582,7 +594,7 @@ class SearchService:
             out.append({"kind": "sample" if sample else "asset" if asset else "unavailable",
                         "rank": m["rank"], "sampleId": m["sample_id"], "assetId": m["asset_id"], "sample": sample, "asset": asset, "state": state,
                         "hits": loads(m["hits"])})
-        return {"result": self._header(r), "total": total, "offset": offset, "rows": out}
+        return {"result": header, "total": total, "offset": offset, "rows": out}
 
     def close(self, result_id: str) -> dict[str, Any]:
         """关闭固定结果：只删结果集合（不删采样）。"""

@@ -47,6 +47,8 @@ otto call search.pitch '{"blocks": [{"seconds": 0.3, "low": "C4"}, {"seconds": 0
 ```sh
 otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 ```
+采样结果可传 `filters`，例如 `{"id":"<resultId>","filters":{"starred":true}}`。按当前采样资料筛选固定成员后再分页，`total` 是筛选后的采样数，`result.stats` 仍是原统计。取用命中时传行里的原 `rank`，不能用筛选后的行号。省略 `filters` 读取完整结果。整轨结果不接受采样筛选。
+
 每行有 `sampleId`（原素材模式是 `assetId`）、`state`（ok / deleted / changed / stale）和带区间的 `hits[]`。
 命中可以渲染或导出：`audio.export`、`video.export`、`audio.render`（用它的证据所选的卡拍方案），也可以用
 `samples.create`（`via: "hit"`）存成采样。不再需要的结果：`results.close`。

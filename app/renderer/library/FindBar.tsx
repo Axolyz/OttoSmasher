@@ -70,12 +70,14 @@ export function scopeExpression(tags: Scope, extra?: string): string {
   return base ? `(${base}) AND (${second})` : second;
 }
 
-export function FindBar(props: { find: FindState; setFind: (f: (x: FindState) => FindState) => void; textRef?: Ref<HTMLInputElement>; project?: { active: boolean; toggle: () => void } }) {
+export function FindBar(props: { local?: boolean; find: FindState; setFind: (f: (x: FindState) => FindState) => void; textRef?: Ref<HTMLInputElement>; project?: { active: boolean; toggle: () => void } }) {
   const { find, setFind } = props;
   const [text, setText] = useState(find.text);
   useEffect(() => setText(find.text), [find.text]);
   // Switching tabs unmounts the field. Commit before the debounce expires on blur.
-  const commitText = () => setFind(f => f.text === text ? f : { ...f, text });
+  const commitText = () => {
+    if (text !== find.text) setFind(f => f.text === text ? f : { ...f, text });
+  };
   useDebounced(text, 250, commitText);
   return (
     <div className={s.findWrap}>
@@ -90,7 +92,7 @@ export function FindBar(props: { find: FindState; setFind: (f: (x: FindState) =>
             </span>
           ) : null}
           <div className={s.findText} onBlur={commitText}>
-            <TextField value={text} onChange={setText} label={t("library.search")} placeholder={t("library.searchPlaceholder")} testId="library-search" />
+            <TextField value={text} onChange={setText} label={t(props.local ? "library.filterTab" : "library.search")} placeholder={t(props.local ? "library.filterTab" : "library.searchPlaceholder")} testId="library-search" />
           </div>
         </div>
         <Button

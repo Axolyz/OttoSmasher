@@ -31,6 +31,7 @@ export function Composer(props: {
   setSpeech: (d: SpeechDraft) => void;
   pitch: PitchDraft;
   setPitch: (d: PitchDraft) => void;
+  trackResult: boolean;
   metrics: MetricsDraft;
   setMetrics: (d: MetricsDraft) => void;
   scope: PitchSourceScope;
@@ -160,7 +161,7 @@ export function Composer(props: {
         {props.running && <Button size="sm" onPress={props.onCancel} data-testid="search-cancel">{t("search.cancel")}</Button>}
       </div>}
       {!rolesOnly && (mode === "timbre" || mode === "transient") ? (
-        <MetricsBody d={{ ...props.metrics, mode }} set={(d) => props.setMetrics({ ...d, mode })} scope={props.scope} />
+        props.trackResult ? <span className={s.err}>{t("library.tracksOnly")}</span> : <MetricsBody d={{ ...props.metrics, mode }} set={(d) => props.setMetrics({ ...d, mode })} scope={props.scope} />
       ) : null}
     </div>
   );

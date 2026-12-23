@@ -1,22 +1,23 @@
+import { EMPTY_VIEW, listFilters, restoreView, sampleFilters, type SampleView } from "./sampleView";
 import { resultScope } from "./search/resultScope";
 import { blockWaveSwitch } from "../state/waveEdit";
 import { usePageChanges, usePageRead } from "../api/pageRead";
 import { takeSample } from "../state/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { showFailure, call } from "../api/core";
-import type { FacetValues, SampleGlyph, ResultPage, SampleFilter, SamplePage, SampleRow, SavedFilter, ResultHeader } from "../api/types";
+import type { FacetValues, SampleGlyph, ResultPage, SearchPitchParams, SamplePage, SampleRow, SavedFilter, ResultHeader } from "../api/types";
 import { t } from "../i18n";
 import { projectTag } from "../state/project";
 import { startAudition, useAudition } from "../state/audition";
 import { useApp } from "../state/store";
-import { EMPTY_FIND, type FindState, normScope, scopeExpression, scopeSize } from "./FindBar";
+import { type FindState, scopeExpression } from "./FindBar";
 import { type ComposerMode } from "./search/Composer";
 import { newPronunciationDraft } from "./search/Pronunciation";
-import { metricFilter, newMetricsDraft, restoreMetricsDraft } from "./search/MetricsComposer";
+import type { MetricsDraft } from "./search/MetricsComposer";
 import { newPitchDraft } from "./search/PitchComposer";
 import { newSpeechDraft } from "./search/SpeechComposer";
 import { BROWSE, useResults } from "./search/useResults";
-import { PageSize, PAGE_SIZES, Sort, SORTS, Direction, defaultDirection, FIT_ROW_HEIGHT, HIT_CHIPS_HEIGHT, Purpose, PURPOSES, SampleItem, Item, toItem } from "./libraryModel";
+import { PageSize, PAGE_SIZES, Sort, SORTS, Direction, defaultDirection, FIT_ROW_HEIGHT, HIT_CHIPS_HEIGHT, Purpose, SampleItem, Item, toItem } from "./libraryModel";
 
 export function useLibraryBrowse() {
   const ready = useApp((st) => st.core.state === "ready");
@@ -24,23 +25,19 @@ export function useLibraryBrowse() {
   const toast = useApp((st) => st.toast);
   const openSample = useApp((st) => st.openSample);
   const setOpenSample = useApp((st) => st.setOpenSample);
-  const [purpose, setPurpose] = useState<Purpose>("all");
+  const [browseView, updateBrowse] = useState(EMPTY_VIEW);
   // 检索浮层与固定结果（UI_PLAN §2.1、§2.4）
   const bpm = useApp((st) => st.bpm);
   const [composer, setComposer] = useState<ComposerMode | null>(null);
   const [pronDraft, setPronDraft] = useState(newPronunciationDraft);
   const [speechDraft, setSpeechDraft] = useState(newSpeechDraft);
   const [pitchDraft, setPitchDraft] = useState(newPitchDraft);
-  const [metricsDraft, setMetricsDraft] = useState(() => newMetricsDraft("transient"));
-  const [loadedResult, setResPage] = useState<ResultPage | null>(null);
   const [focusHit, setFocusHit] = useState<{ id: string; index: number; cut?: number; selection?: number } | null>(null);
   const [pad, setPad] = useState(false);
   // 查找栏 + 范围行（UI_PLAN §2.3）、排序、分页；重启恢复（勾选不恢复）
-  const [find, updateFind] = useState<FindState>(EMPTY_FIND);
+  const { anchor } = browseView;
   const currentProject = useApp((st) => st.currentProject);
   const currentTag = projectTag(currentProject);
-  const [projectOnly, setProjectOnly] = useState(false);
-  const projectFilter = projectOnly ? currentTag : undefined;
   const [sort, chooseSort] = useState<Sort>("created");
   const [direction, setDirection] = useState<Direction>("desc");
   function setSort(key: Sort) {
@@ -50,13 +47,13 @@ export function useLibraryBrowse() {
   const [fitRows, setFitRows] = useState(20);
   const [resultRows, setResultRows] = useState(20);
   const [filters, setFilters] = useState<SavedFilter[]>([]);
-  const [facets, setFacets] = useState<FacetValues | null>(null);
+  const [facetList, setFacetList] = useState<{ tab: string; values: FacetValues } | null>(null);
   const plusRef = useRef<HTMLInputElement>(null);
   const sampleGrid = useRef<HTMLDivElement>(null);
   const libraryScope = useApp((st) => st.libraryScope);
   const setLibraryScope = useApp((st) => st.setLibraryScope);
   const limit = pageSize === "fit" ? fitRows : pageSize;
-  const [anchor, setAnchor] = useState(0);
+  const setAnchor = (anchor: number) => updateBrowse(v => ({ ...v, anchor }));
   const offset = Math.floor(anchor / limit) * limit;
   const [data, setData] = useState<SamplePage | null>(null);
   /** 列表行的副信息（用途视图）：每次换页 / 刷新后按本页的采样取一次 */
@@ -76,21 +73,7 @@ export function useLibraryBrowse() {
   const [browseRestored, setBrowseRestored] = useState(false);
   const browseStateRead = useRef(false);
 
-  /** 浏览标签的检索范围（用途 + 查找栏 + 范围行 + 临时原片块）；单音指标是浏览里的即时筛选，另外加在列表查询上 */
-  const scope = useMemo<SampleFilter>(
-    () => ({
-      natures: purpose === "all" ? undefined : [purpose],
-      starred: find.starred,
-      ...(projectFilter ? { projectTag: projectFilter } : {}),
-      text: find.text.trim(),
-      ...(find.legacyExpr ? { expr: find.legacyExpr } : {}),
-      tags: scopeSize(find.tags) ? find.tags : undefined,
-      sourceId: find.source?.sourceId,
-    }),
-    [purpose, find.starred, projectFilter, find.text, find.legacyExpr, find.tags, find.source],
-  );
-  const metrics = useMemo(() => metricFilter(metricsDraft), [metricsDraft]);
-  const query = useMemo<SampleFilter>(() => ({ ...scope, metrics }), [scope, metrics]);
+  const query = useMemo(() => listFilters(browseView, currentTag), [browseView, currentTag]);
   const queryKey = JSON.stringify(query);
   const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
 
@@ -122,7 +105,6 @@ export function useLibraryBrowse() {
 
   // 保存筛选器与分面的值（范围行「＋」聚焦时刷新计数）
   const loadFilters = useCallback(() => void call("filters.list", {}).then(setFilters, () => {}), []);
-  const loadFacets = useCallback(() => void call("tags.facets", {}).then(setFacets, () => {}), []);
   useEffect(() => {
     if (ready) loadFilters();
   }, [ready, loadFilters]);
@@ -137,7 +119,8 @@ export function useLibraryBrowse() {
       if (typeof v.split === "number") setSplit(v.split);
       const f = v.find as Partial<FindState> & { purpose?: Purpose; sort?: Sort; direction?: Direction; anchor?: number; pageSize?: PageSize; metricsDraft?: unknown; projectOnly?: boolean; expr?: string } | undefined;
       if (f && typeof f === "object") {
-        const tags = normScope(f.tags);
+        const saved = restoreView({ ...f, find: f });
+        const { tags } = saved.find;
         let legacyExpr = f.legacyExpr ?? f.expr?.trim();
         if (legacyExpr) {
           const expr = scopeExpression(tags, legacyExpr);
@@ -148,17 +131,14 @@ export function useLibraryBrowse() {
             legacyExpr = undefined;
           }
         }
-        updateFind((current) => ({ ...EMPTY_FIND, source: current.source, text: f.text ?? "", starred: !!f.starred, tags, legacyExpr, preset: f.preset ?? null }));
-        setProjectOnly(f.projectOnly === true);
-        if (f.purpose && PURPOSES.includes(f.purpose)) setPurpose(f.purpose);
+        updateBrowse(current => ({
+          ...saved, find: { ...saved.find, source: current.find.source, legacyExpr },
+        }));
         if (f.sort && SORTS.includes(f.sort)) {
           chooseSort(f.sort);
           setDirection(f.direction === "asc" || f.direction === "desc" ? f.direction : defaultDirection(f.sort));
         }
-        if (typeof f.anchor === "number" && Number.isSafeInteger(f.anchor) && f.anchor >= 0) setAnchor(f.anchor);
         if (f.pageSize && PAGE_SIZES.includes(f.pageSize)) setPageSize(f.pageSize);
-        const savedMetrics = restoreMetricsDraft(f.metricsDraft);
-        if (savedMetrics) setMetricsDraft(savedMetrics);
       }
       browseStateRead.current = true;
       setBrowseRestored(true);
@@ -171,9 +151,10 @@ export function useLibraryBrowse() {
   }, [split, browseRestored]);
   useEffect(() => {
     if (!ready || !browseRestored || !browseStateRead.current) return;
+    const { find, purpose, metricsDraft, projectOnly } = browseView;
     const { source: _s, legacyExpr, ...keep } = find;
     void call("ui.set", { page: "library", key: "find", value: { ...keep, ...(legacyExpr ? { legacyExpr } : {}), purpose, sort, direction, pageSize, metricsDraft, projectOnly, anchor: find.source ? 0 : anchor } });
-  }, [find, purpose, sort, direction, pageSize, metricsDraft, projectOnly, anchor, ready, browseRestored]);
+  }, [browseView, sort, direction, pageSize, anchor, ready, browseRestored]);
 
   const refreshTick = useApp((st) => st.refreshTick);
   const libraryVisible = page === "library";
@@ -191,13 +172,6 @@ export function useLibraryBrowse() {
       void load(0);
     } else if (prev.limit !== limit || prev.refreshTick !== refreshTick) {
       reloadBrowse();
-    }
-    // 条件变化清空勾选（UI_PLAN §6.1）；排序、翻页和窗口变化保留勾选。
-    if (changed) {
-      setChecked((c) => {
-        if (c.size) toast({ text: t("library.checkCleared", { n: c.size }) });
-        return new Set();
-      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, browseRestored, queryKey, sort, direction, limit, libraryVisible, refreshTick]);
@@ -253,18 +227,51 @@ export function useLibraryBrowse() {
     startAudition({ target: { kind: "sample", sampleId: r.id, location: { page: "library", id: r.id, range: { a, b } } }, name: r.name }, () => ({ assetId: r.asset_id, sampleId: r.id, start: a, end: b, loop, content: a === r.start && b === r.end ? r.name : undefined }));
 
   // 固定结果（04 §4.2.10）：恢复不重搜；翻页只读；检索完成 → 新标签并激活、收起浮层
-  const [resultPositions, setResultPositions] = useState<Record<string, number>>({});
-  const navigationKey = JSON.stringify([page, queryKey, sort, direction, pageSize, anchor, focus, resultPositions]);
-  const results = useResults(ready, navigationKey, find.source?.name, (r: ResultHeader, activated) => {
+  const navigationKey = JSON.stringify([page, queryKey, sort, direction, pageSize, anchor, focus]);
+  const results = useResults(ready, navigationKey, browseView.find.source?.name, (r: ResultHeader, activated) => {
     if (activated) setComposer(null);
     if (r.stats) toast({ text: t("search.done", { n: r.stats.samples, m: r.stats.hits }) });
   });
-  const { setActive: setResultTab } = results;
-  // Explicit browse edits (including palette commands and the detail tag menu) belong on Browse.
-  const setFind: typeof updateFind = useCallback(next => {
-    if (results.active !== BROWSE) setResultTab(BROWSE);
-    updateFind(next);
-  }, [results.active, setResultTab]);
+  const { setActive: setResultTab, activeResult, activeTemporary: temporary } = results;
+  const candidates = temporary?.ids;
+  const inResult = !!activeResult;
+  const tracks = activeResult?.kind === "pitch" && (activeResult.query as SearchPitchParams).mode === "sources";
+  const browsing = results.active === BROWSE;
+  const facets = facetList?.tab === results.active ? facetList.values : null;
+  const loadFacets = () => {
+    if (tracks) return;
+    const tab = results.active;
+    void call("tags.facets", activeResult ? { resultId: activeResult.id } : candidates ? { orderedIds: candidates } : {})
+      .then(values => setFacetList({ tab, values }), showFailure);
+  };
+  const view = browsing || tracks ? browseView : results.view;
+  const { find, purpose, projectOnly, metricsDraft } = view;
+  const pageFilters = useMemo(() => browsing ? query : tracks ? {} : listFilters(view, currentTag), [browsing, query, tracks, view, currentTag]);
+  const filtered = Object.keys(pageFilters).length > 0;
+  const selectionKey = JSON.stringify([results.active, pageFilters]);
+  const updateFilters = (change: (v: SampleView) => SampleView) => {
+    if (browsing || tracks) {
+      if (tracks) setResultTab(BROWSE);
+      updateBrowse(change);
+    } else {
+      results.updateView(old => {
+        const next = change(old);
+        if (JSON.stringify(listFilters(old, currentTag)) === JSON.stringify(listFilters(next, currentTag))) return next;
+        return { ...next, anchor: 0 };
+      });
+    }
+  };
+  const setFind = (change: (f: FindState) => FindState) => updateFilters(v => {
+    const find = change(v.find);
+    return find === v.find ? v : { ...v, find };
+  });
+  const setPurpose = (purpose: Purpose) => updateFilters(v => ({ ...v, purpose }));
+  const setProjectOnly = (projectOnly: boolean) => updateFilters(v => ({ ...v, projectOnly }));
+  const setMetricsDraft = (metricsDraft: MetricsDraft) => updateFilters(v => ({ ...v, metricsDraft }));
+  const replaceBrowse = (find: FindState) => {
+    setResultTab(BROWSE);
+    updateBrowse({ ...EMPTY_VIEW, find });
+  };
   // ⌘F：聚焦查找栏的文字（UI_PLAN §7）
   useEffect(() => {
     if (page !== "library") return;
@@ -272,7 +279,7 @@ export function useLibraryBrowse() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         // ⌘F 聚焦查找栏的文字；⌘⇧F 聚焦范围行的「＋」（UI_PLAN §7）
-        if (results.active !== BROWSE) setResultTab(BROWSE);
+        if (tracks) setResultTab(BROWSE);
         setComposer(null);
         const shift = e.shiftKey;
         requestAnimationFrame(() => {
@@ -283,26 +290,22 @@ export function useLibraryBrowse() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, results.active, setResultTab]);
+  }, [page, tracks, setResultTab]);
 
   const activeHit = auditionRequest?.target.kind === "hit" ? auditionRequest.target.ref : null;
   const hitPlaying = activeHit?.resultId === results.active ? activeHit : null;
   // 只加临时原片条件。保留用户自己的筛选，并切回浏览以显示新范围。
   useEffect(() => {
     if (!libraryScope || !browseRestored) return;
-    updateFind((f) => ({ ...f, source: libraryScope }));
+    updateBrowse(v => ({ ...v, find: { ...v.find, source: libraryScope } }));
     setResultTab(BROWSE);
     setLibraryScope(null);
   }, [libraryScope, browseRestored, setLibraryScope, setResultTab]);
-  const temporary = results.activeTemporary;
-  const candidates = temporary?.ids;
-  const inResult = results.active !== BROWSE && !temporary;
   const openTemporary = (kind: "agent" | "lookup", ids: string[], lookup?: import("./lookupSegments").LookupSnapshot) => {
     setFocus(ids[0]!);
     setFocusHit(null);
     return results.openTemporary(kind, ids, lookup);
   };
-  const resPage = loadedResult?.result.id === results.active ? loadedResult : null;
   const fit = pageSize === "fit";
   const resultLimit = pageSize === "fit" ? resultRows : pageSize;
   const [temporaryRows, setTemporaryRows] = useState(20);
@@ -332,61 +335,41 @@ export function useLibraryBrowse() {
     };
   }, [fit, inResult, candidates]);
 
-  // 临时页只重读当前可用的采样。浏览页的数据和位置独立保留，切页不触发重新排序。
-  const temporaryOffset = Math.floor((temporary?.anchor ?? 0) / temporaryLimit) * temporaryLimit;
-  const temporaryKey = temporary ? JSON.stringify([temporary.id, temporaryOffset, temporaryLimit, refreshTick]) : null;
-  const [loadedTemporary, setLoadedTemporary] = useState<{ key: string; data: SamplePage } | null>(null);
-  const temporaryPage = loadedTemporary?.key === temporaryKey ? loadedTemporary.data : null;
-  const reloadTemporary = usePageRead("library", temporaryKey,
-    () => call("samples.list", { orderedIds: candidates, offset: temporaryOffset, limit: temporaryLimit }),
-    page => {
-      const last = Math.max(0, Math.ceil(page.total / temporaryLimit) - 1) * temporaryLimit;
-      if (temporaryOffset > last) results.moveTemporary(last);
-      else setLoadedTemporary({ key: temporaryKey!, data: page });
-    });
+  // A local view restricts list reads and bulk selection only. Searches always use the original scope.
   const activeScope = useMemo(() => {
-    if (results.activeResult) return resultScope(results.activeResult);
+    if (activeResult) return resultScope(activeResult);
     if (candidates) return { orderedIds: candidates };
-    return scope;
-  }, [results.activeResult, candidates, scope]);
-  const activeQuery = results.active === BROWSE ? query : activeScope;
-
-  const resAnchor = resultPositions[results.active] ?? 0;
-  const resOffset = Math.floor(resAnchor / resultLimit) * resultLimit;
-  const resultRequest = useRef(0);
-  const loadResult = useCallback(async (id: string, off: number) => {
-    const request = ++resultRequest.current;
-    try {
-      const result = await call("results.page", { id, offset: off, limit: resultLimit });
-      if (request === resultRequest.current) setResPage(result);
-    } catch {
-      if (request === resultRequest.current) setResPage(null);
-    }
-  }, [resultLimit]);
-  const current = { id: results.active, offset: resOffset, load: loadResult, temporary };
-  const currentResult = useRef(current);
-  currentResult.current = current;
-  const reloadActiveResult = () => {
-    const { id, offset, load, temporary } = currentResult.current;
-    if (temporary) reloadTemporary();
-    else if (id !== BROWSE) void load(id, offset);
-  };
+    return sampleFilters(browseView, currentTag);
+  }, [activeResult, candidates, browseView, currentTag]);
+  const sampleQuery = candidates ? { ...pageFilters, orderedIds: candidates } : query;
+  const resultParams = { id: results.active, ...(inResult && filtered && { filters: pageFilters }) };
+  const tabLimit = inResult ? resultLimit : temporaryLimit;
+  const tabOffset = Math.floor(results.view.anchor / tabLimit) * tabLimit;
+  const tabKey = browsing ? null : JSON.stringify([selectionKey, tabOffset, tabLimit, refreshTick]);
+  const [loadedTab, setLoadedTab] = useState<{ key: string; data: SamplePage | ResultPage } | null>(null);
+  const tabPage = loadedTab?.key === tabKey ? loadedTab.data : null;
+  const temporaryPage = tabPage && !("result" in tabPage) ? tabPage : null;
+  const resPage = tabPage && "result" in tabPage ? tabPage : null;
+  const moveTab = (anchor: number) => results.updateView(v => ({ ...v, anchor }));
+  const reloadActiveResult = usePageRead<SamplePage | ResultPage>("library", tabKey,
+    () => temporary
+      ? call("samples.list", { ...sampleQuery, offset: tabOffset, limit: tabLimit })
+      : call("results.page", { ...resultParams, offset: tabOffset, limit: tabLimit }),
+    page => {
+      const last = Math.max(0, Math.ceil(page.total / tabLimit) - 1) * tabLimit;
+      if (tabOffset > last) moveTab(last);
+      else setLoadedTab({ key: tabKey!, data: page });
+    });
+  useEffect(() => setFocusHit(null), [results.active]);
   useEffect(() => {
-    ++resultRequest.current;
-    if (!inResult) setResPage(null);
-    setFocusHit(null);
     setChecked((c) => {
       if (c.size) toast({ text: t("library.checkCleared", { n: c.size }) });
       return new Set();
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [results.active, inResult]);
-  useEffect(() => {
-    if (inResult) void loadResult(results.active, resOffset);
-  }, [inResult, loadResult, results.active, resOffset]);
+  }, [selectionKey, toast]);
   usePageChanges("library", (event) => {
     const changes = event;
-    if (temporary && (changes.sample || changes.measure || changes.source || changes.asset || changes.range_tag)) reloadTemporary();
+    if ((temporary || (inResult && filtered)) && (changes.sample || changes.measure || changes.source || changes.asset || changes.range_tag)) reloadActiveResult();
     if (changes.translation || changes.setting?.some((key) => key.startsWith("subtitle.translation_"))) {
       reloadBrowse();
       reloadActiveResult();
@@ -420,14 +403,15 @@ export function useLibraryBrowse() {
   }, [glyphKey, ready, refreshTick]);
   return {
     candidates, openTemporary, temporaryPage, browseRestored: browseRestored && results.restored, browseLoaded: loadedQuery === queryKey,
-    ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
+    ready, page, toast, purpose, setPurpose, importPurpose: browseView.purpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
     setSpeechDraft, pitchDraft, setPitchDraft, metricsDraft, setMetricsDraft, focusHit, setFocusHit, pad,
-    setPad, find, setFind, currentTag, projectOnly, setProjectOnly, projectFilter, sort, setSort, direction, setDirection, pageSize,
-    setPageSize, filters, facets, plusRef, sampleGrid, limit: inResult ? resultLimit : temporary ? temporaryLimit : limit,
-    setAnchor, offset: temporary ? temporaryOffset : offset, data: samplePage, setData, glyphs, focus,
+    setPad, find, setFind, currentTag, projectOnly, setProjectOnly, tracks, filtered, replaceBrowse,
+    sampleQuery, resultParams, selectionKey, sort, setSort, direction, setDirection, pageSize,
+    setPageSize, filters, facets, plusRef, sampleGrid, limit: browsing ? limit : tabLimit,
+    setAnchor, offset: browsing ? offset : tabOffset, data: samplePage, setData, glyphs, focus,
     setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, setFocusRow, focusRow,
-    split, setSplit, scope: activeScope, metrics: results.active === BROWSE ? metrics : null, query: activeQuery, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
-    reloadFocus, playRange, setResultPositions, results, setResultTab, hitPlaying, inResult, resPage,
-    fit, resOffset, reloadActiveResult, items, rows,
+    split, setSplit, scope: activeScope, metrics: pageFilters.metrics, query: browsing ? query : activeScope, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
+    reloadFocus, playRange, moveTab, results, setResultTab, hitPlaying, inResult, resPage,
+    fit, reloadActiveResult, items, rows,
   };
 }

@@ -48,6 +48,8 @@ coverage (0.8), `ignoreOctave`, `elastic` duration range, and more. Results are 
 ```sh
 otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 ```
+For sample results, pass `filters` such as `{"id":"<resultId>","filters":{"starred":true}}`. Current sample metadata filters the fixed members before paging. `total` counts matching samples and `result.stats` keeps the original stats. Use each row’s original `rank` for hits, even when ranks have gaps. Omit `filters` for the full result. Whole-track results do not accept sample filters.
+
 Each row has `sampleId` (or `assetId` in source mode), `state` (ok / deleted / changed / stale) and `hits[]` with ranges.
 A hit can be rendered or exported: `audio.export`, `video.export`, `audio.render` (with its evidence's stretch scheme), and saved as
 a sample with `samples.create` (`via: "hit"`). Close a result you no longer need: `results.close`.

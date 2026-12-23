@@ -23,7 +23,6 @@ import { InputSettingsDialog, ReplaceMediaDialog } from "../sources/SourceDialog
 import { Composer } from "./search/Composer";
 import { Purpose, PURPOSES } from "./libraryModel";
 
-import { BROWSE } from "./search/useResults";
 import { useDesktop } from "./useDesktop";
 import { useLibraryBrowse } from "./useLibraryBrowse";
 import { useLibraryActions } from "./useLibraryActions";
@@ -87,7 +86,7 @@ export function LibraryPage() {
         <Button size="sm" icon={<Plus />} onPress={() => void pickImport()} title={t("import.button")} data-testid="library-import">
           <span className={s.importLabel}>{t("import.button")}</span>
         </Button>
-        {results.active === BROWSE && <>
+        {!collection.tracks && <>
           <div className={s.purposeWide}>
             <Segmented<Purpose>
               variant="lens"
@@ -161,7 +160,7 @@ export function LibraryPage() {
       <ImportDialog
         paths={importPaths}
         defaultWhole
-        defaultNature={purpose === "all" ? "unclassified" : purpose}
+        defaultNature={collection.importPurpose === "all" ? "unclassified" : collection.importPurpose}
         onClose={() => setImportPaths(null)}
         onImported={(r) => {
           reloadBrowse();
@@ -178,6 +177,7 @@ export function LibraryPage() {
           setSpeech={setSpeechDraft}
           pitch={pitchDraft}
           setPitch={setPitchDraft}
+          trackResult={collection.tracks}
           metrics={metricsDraft}
           setMetrics={setMetricsDraft}
           scope={scope}

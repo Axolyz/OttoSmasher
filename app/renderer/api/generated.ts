@@ -697,6 +697,11 @@ export interface FacetCondition {
   values: string[];
 }
 
+export interface FacetParams {
+  orderedIds?: string[];
+  resultId?: string;
+}
+
 export interface FacetValue {
   count: number;
   single?: number;
@@ -1821,6 +1826,7 @@ export interface ResultPage {
 }
 
 export interface ResultPageParams {
+  filters?: SampleFilter;
   id: string;
   limit?: number;
   offset?: number;
@@ -4406,7 +4412,7 @@ export interface Commands {
   "results.close": { params: IdParams; result: IdParams; effect: "write" };
   /** Open fixed results (restored without searching again). */
   "results.list": { params: NoParams; result: ResultHeader[]; effect: "read" };
-  /** One page (at most 100) of a fixed result; only checks members for invalidation, never recomputes or reorders. */
+  /** Page through a fixed result (up to 100 rows), optionally filtering samples before paging. Original ranks and hits are preserved. */
   "results.page": { params: ResultPageParams; result: ResultPage; effect: "read" };
   /** Remember a fixed result's UI state (active, page, selection, scroll). */
   "results.setUi": { params: ResultUiParams; result: null; effect: "ui" };
@@ -4600,8 +4606,8 @@ export interface Commands {
   "subtitles.ruleTest": { params: RuleTestParams; result: Classified; effect: "read" };
   /** Parse a tag expression; on error give the reason and the 1-based character position. */
   "tags.checkExpr": { params: ExprParams; result: ExprCheck; effect: "read" };
-  /** Existing values of each tag facet with sample counts (scope row). */
-  "tags.facets": { params: NoParams; result: FacetValues; effect: "read" };
+  /** Tag values and sample counts for the library, a fixed sample result or a group of sample IDs. */
+  "tags.facets": { params: FacetParams; result: FacetValues; effect: "read" };
   /** Plan a global rename/remove of a tag (local tags, range tags, source work/type, segment speakers): preview only; apply with edits.apply. */
   "tags.globalPlan": { params: GlobalTagParams; result: GlobalTagPlan; effect: "read" };
   /** All tags in use with counts (samples, local, range tags, sources, segment speakers). */

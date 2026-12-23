@@ -8,7 +8,6 @@ import { useApp } from "../state/store";
 import { blockWaveSwitch } from "../state/waveEdit";
 import { EMPTY_FIND } from "./FindBar";
 import type { LibraryView } from "./LibraryPage";
-import { newMetricsDraft } from "./search/MetricsComposer";
 import { lookupGroups, cutRange } from "./lookupSegments";
 
 function snapshot({ collection: c, hits }: LibraryView): DesktopContext {
@@ -17,7 +16,7 @@ function snapshot({ collection: c, hits }: LibraryView): DesktopContext {
   const { current: playing, last, sourceStart } = useAudition.getState();
   return {
     currentProject: currentProject ?? null, projectTag: c.currentTag ?? null,
-    offset: c.inResult ? c.resOffset : c.offset,
+    offset: c.offset,
     sort: c.inResult ? "rank" : c.candidates ? "orderedIds" : c.sort,
     direction: c.inResult || c.candidates ? null : c.direction,
     page, position: position && !("pageOnly" in position) ? { ...position } : null,
@@ -71,10 +70,7 @@ async function perform(view: LibraryView, p: DesktopAction, live: () => boolean)
     const tags = p.tag ? { facets: [{ facet: "other" as const, values: [p.tag] }], expr: "" } : EMPTY_FIND.tags;
     await call("samples.list", { text: p.text ?? "", tags, limit: 1 });
     library();
-    c.setPurpose("all");
-    c.setProjectOnly(false);
-    c.setMetricsDraft(newMetricsDraft("transient"));
-    c.setFind({ ...EMPTY_FIND, text: p.text ?? "", tags });
+    c.replaceBrowse({ ...EMPTY_FIND, text: p.text ?? "", tags });
     return;
   }
   if (p.action === "seek") {

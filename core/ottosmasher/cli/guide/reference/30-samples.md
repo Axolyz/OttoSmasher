@@ -70,6 +70,7 @@ Rename or remove a tag everywhere: `tags.globalPlan` → `edits.apply`.
 `samples.ids` (all matching ids) and `samples.list` (pages, `limit`/`offset`, `sort`) take the same filter:
 `natures`, `starred`, `text`, `sourceId`, `expr` (main expression), `tags: {"facets": [{"facet": "other", "values": ["topic:game"]}], "expr": "..."}`.
 Example: `otto call samples.ids '{"tags": {"expr": "topic:game AND character:*"}}'`.
+Use `tags.facets` for tag values and counts. Pass `resultId` for a fixed sample result or `orderedIds` for a group of samples. Omit both for library totals.
 Use `projectTag: "project:dil"` to match that exact local tag.
 
 ## Add products to a project

@@ -315,10 +315,15 @@ class SampleService:
         """这些采样的列表摘要（与 ``list`` 的行相同）：浏览列表就地更新状态用（P8：不插入、不重排）。找不到的（已删除）不返回。"""
         return list(self.rows_by_id(list(dict.fromkeys(ids))[:500]).values())
 
+    def matching_ids_sql(self, f: dict[str, Any]) -> tuple[str, list[Any]]:
+        """Unordered sample membership, also used to filter ranked results before paging."""
+        cond, args = self._where(f)
+        return f"SELECT s.id{self._FROM}{cond}", args
+
     def ids(self, **f: Any) -> list[str]:
         """“全选全部匹配”（跨页）与检索范围：返回全部 ID（R8.9），与页偏移无关。"""
-        cond, args = self._where(f)
-        return [r[0] for r in self.conn.execute(f"SELECT s.id{self._FROM}{cond} ORDER BY s.created_at DESC, s.rowid DESC", args)]
+        sql, args = self.matching_ids_sql(f)
+        return [r[0] for r in self.conn.execute(sql + " ORDER BY s.created_at DESC, s.rowid DESC", args)]
 
     # ------------------------------------------------------------ 删除
 

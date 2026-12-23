@@ -29,6 +29,10 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
     const add = (await req("sources.add", { paths: [p] })) as { r: Array<{ sourceId: string; assets: Array<{ assetId: string }> }> };
     const aid = add.r[0]!.assets[0]!.assetId;
     const c = (await req("samples.create", { assetId: aid, start: 0.9, end: 3.1, name: "かかかかかか", nature: "speech" })) as { r: { id: string; version: number } };
+    const tagged = await req("edits.apply", { batch: { ops: [
+      { entity: "sample", id: c.r.id, version: c.r.version, fields: { local_tags: ["pick-speech", "project:mix"] } },
+    ] } });
+    if (!tagged.ok) throw new Error(tagged.e.code);
     await req("segments.add", { sourceId: add.r[0]!.sourceId, start: 0.9, end: 3.1, text: "かかかかかか" }); // 台词 = 文本层的段（采样读判定区间里的段）
     await req("samples.create", { assetId: aid, start: 1.0, end: 1.2, name: "単音", nature: "pitched" });
     await req("speech.submit", { entry: "samples", ids: [c.r.id], rerunFresh: false });
@@ -79,7 +83,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(page.getByTestId("result-tab")).toHaveCount(1, { timeout: 30000 });
   await expect(composer).toHaveCount(0);
   await expect(page.getByTestId("result-query")).toContainText("节奏检索");
-  await expect(page.getByTestId("purpose-speech")).toHaveCount(0);
+  await expect(page.getByTestId("purpose-speech")).toBeVisible();
   await expect(page.getByTestId("top-library").getByTestId("library-import")).toBeVisible();
   await expect(page.getByTestId("result-status")).toContainText(/固定结果 · \d+ 个采样 · \d+ 处命中/);
   const row = page.getByTestId("sample-row").filter({ hasText: "かかかかかか" });
@@ -193,6 +197,23 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(page.getByTestId("result-query")).toContainText("A3");
   await expect(page.getByTestId("result-status")).toContainText(/固定结果 · 2 个采样/);
 
+  await page.getByTestId("scope-add").click();
+  await page.getByTestId("scope-add-list").getByRole("option", { name: /pick-speech/ }).click();
+  await expect(page.getByTestId("tab-filter-count")).toContainText("1 / 2");
+  await expect(page.getByTestId("sample-row")).toContainText("かかか");
+  await page.getByTestId("scope-preset").click();
+  await page.getByTestId("menu-preset-clear").click();
+  await expect(page.getByTestId("sample-row")).toHaveCount(2);
+  await page.getByTestId("current-project").click();
+  await page.getByTestId("project-name").fill("mix");
+  await page.getByTestId("project-save").click();
+  await page.getByTestId("library-project-only").click();
+  await expect(page.getByTestId("tab-filter-count")).toContainText("1 / 2");
+  await page.getByTestId("library-project-only").click();
+  await expect(page.getByTestId("sample-row")).toHaveCount(2);
+  await page.getByTestId("purpose-speech").click();
+  await expect(page.getByTestId("tab-filter-count")).toContainText("1 / 2");
+  await expect(page.getByTestId("sample-row")).toContainText("かかか");
   // 进程预热后，小库检索可能在界面登记任务前完成。每次都应只新增一个结果。
   for (let n = 4; n <= 6; n++) {
     await page.getByTestId("search-again").click();
@@ -246,6 +267,18 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await page.getByTestId("hit-more").click();
   await expect(page.getByTestId("hit-chip")).toHaveCount(4);
   await expect.poll(fits).toBe(true);
+  // 文字筛选覆盖所有页。全选不带出未匹配的采样，清空后恢复原始顺序。
+  const original = await rows.first().getAttribute("data-id");
+  await page.getByTestId("library-search").fill("Result 1");
+  await expect(page.getByTestId("tab-filter-count")).toContainText("9 / 19");
+  await rows.first().focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(page.getByTestId("library-checked")).toContainText("9 项已勾选");
+  await page.getByTestId("library-search").clear();
+  await expect(page.getByTestId("library-checked")).toHaveCount(0);
+  await expect(rows.first()).toHaveAttribute("data-id", original!);
+  await rows.first().click();
+  await expect(page.getByTestId("hit-chips")).toBeVisible();
   const wideCount = await rows.count();
   await page.setViewportSize({ width: 900, height: 610 });
   await expect.poll(() => rows.count()).toBeLessThan(wideCount);
@@ -291,5 +324,16 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await page.getByTestId("agent-tab").getByTestId("tab-close").click();
   await expect(page.getByTestId("agent-tab")).toHaveCount(0);
   await expect(rows.first().getByTestId("hit").first()).toBeVisible();
+  // A whole-track result contains assets rather than samples, even when there are no hits.
+  const trackResult = JSON.parse(execFileSync(py, ["-m", "ottosmasher.cli", "call", "search.pitch",
+    JSON.stringify({ mode: "sources", blocks: [{ low: "A3", seconds: 0.15 }] }), "--wait"],
+    { env: { ...process.env, OTTO_WORKSPACE: workspace }, encoding: "utf8" }));
+  execFileSync(py, ["-m", "ottosmasher.cli", "call", "desktop.action", JSON.stringify({ action: "result", id: trackResult.resultId })],
+    { env: { ...process.env, OTTO_WORKSPACE: workspace } });
+  await expect(page.getByTestId("result-scope")).toContainText("原片整轨");
+  await expect(page.getByTestId("library-search")).toHaveCount(0);
+  await expect(page.getByTestId("scope-row")).toHaveCount(0);
+  await expect(page.getByTestId("purpose-menu")).toHaveCount(0);
+  await expect(page.getByTestId("search-again")).toBeVisible();
   await app.close();
 });

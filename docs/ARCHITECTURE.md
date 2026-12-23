@@ -146,6 +146,8 @@
 
 采样库的检索范围由 useLibraryBrowse 按当前标签页解析（DECISIONS §13）。浏览用筛选条件，临时候选和反查用本组 orderedIds。固定结果由 search/resultScope 从 result_set.scope_snapshot 还原原范围，节奏、音高读 scope，发音读 filters 和可选的 sampleIds 交集。新检索、预检和准备共用这一范围，重搜另读原 query 和节奏 BPM。useResults 在提交时记住来源，用 ui_state.scopeOrigin 保存展示用的原片名或临时组编号。范围不依赖来源标签页和命中列表。
 
+采样列表用 library/sampleView 统一生成列表条件。浏览沿用 library.find，临时组随 temporaryTabs 保存 filters 和 anchor，固定结果用 result_set.ui_state.listView，兼容没有筛选状态的旧标签页。临时组将条件和 orderedIds 一起传给 samples.list。固定结果通过 results.page 的 filters 参数与有效采样求交集，先筛选、按原 rank 排序再分页。total 表示过滤后的行数，result.stats 保留原统计。无筛选时保留失效和已删除行，hits.resolve 仍按原 rank 取命中。tags.facets 按本组成员统计，独立于分页和页内条件。
+
 ```
 app/                     Electron + 前端（TypeScript）
   main/                  主进程：窗口、Core 进程管理（core-client.ts）、IPC 转发、拖出、剪贴板（REAPERMedia）、退出流程；paths.ts = 源码运行 / 发布版的位置

@@ -210,6 +210,9 @@ def test_pitch_search_samples_and_sources(core):
     assert e.value.code == "pitch-param-invalid"
     # 原片音轨模式：一条音轨一行，命中带原片秒；采样专用条件拒绝
     st, page = run(core, core.search.run_pitch, [{"seconds": 0.6, "low": "A4"}], {}, "sources", {})
+    with pytest.raises(CoreError) as e:
+        core.search.page(st["resultId"], filters={"text": "a"})
+    assert (e.value.code, e.value.args_["field"]) == ("search-invalid", "filters")
     row = page["rows"][0]
     assert row["assetId"] == core.aid and row["sample"] is None and row["asset"]["sourceId"]
     assert len(row["hits"]) == 1 and row["hits"][0]["sourceStart"] == pytest.approx(row["hits"][0]["start"])
@@ -343,3 +346,47 @@ def test_sample_scope_from_api_to_jobs_and_fixed_results(core, tmp_path):
             result = core.search.page(core.search.status(sid)["resultId"], 0, 100)
             assert result["result"]["scope"]["scope"] == scope
             assert [r["sampleId"] for r in result["rows"]] == expected
+
+
+def test_filtered_results_keep_original_ranks_and_hits(core, tmp_path):
+    from test_agent_commands import call, ok
+
+    inline(core)
+    core.strict_api = True
+    ids = [sample(core, name=name) for name in ("first", "pick B", "third", "pick A")]
+    align(core)
+    run_index_job(core, ids, tmp_path)
+    status, page = run(core, core.search.run_speech, {"blocks": [{"vowel": "a"}]}, {})
+    rid = status["resultId"]
+    assert page["total"] == 4
+    # A new matching sample outside the frozen set must never be included.
+    outside = sample(core, name="pick C")
+    for sid, name in [(ids[1], "one"), (ids[3], "two"), (outside, "one")]:
+        core.edits.apply({"ops": [{"entity": "sample", "id": sid, "version": core.samples.get(sid)["version"],
+                                   "fields": {"local_tags": ["character:" + name, "group"]}}]})
+    facets = ok(call(core, "tags.facets", resultId=rid))
+    assert {x["value"]: x["count"] for x in facets["person"]} == {"one": 1, "two": 1}
+    assert {"value": "group", "count": 2} in facets["other"]
+    assert ok(call(core, "tags.facets", orderedIds=[]))["person"] == []
+    assert ok(call(core, "tags.facets", orderedIds=[ids[1]]))["person"] == [{"value": "one", "single": 1, "count": 1}]
+    tags = {"facets": [{"facet": "person", "values": ["one"]}]}
+    assert [r["sampleId"] for r in core.search.page(rid, filters={"tags": tags})["rows"]] == [ids[1]]
+    page = core.search.page(rid)
+    expected = [r for r in page["rows"] if r["sampleId"] in (ids[1], ids[3])]
+    assert len(expected) == 2
+    for off, original in enumerate(expected):
+        p = ok(call(core, "results.page", id=rid, filters={"text": "pick"}, offset=off, limit=1))
+        assert p["total"] == 2 and p["rows"] == [original]
+        assert p["result"] == page["result"]
+        assert core.hits.resolve(rid, original["rank"], 0)["sampleId"] == original["sampleId"]
+    core.conn.execute("UPDATE sample SET starred=1 WHERE id=?", (ids[3],))
+    core.conn.execute("INSERT INTO sample_tag(sample_id,tag) VALUES (?,?)", (ids[3], "project:x"))
+    filters = {"starred": True, "projectTag": "project:x", "natures": ["speech"], "text": "pick"}
+    assert [r["sampleId"] for r in core.search.page(rid, filters=filters)["rows"]] == [ids[3]]
+    assert core.search.page(rid, filters={"orderedIds": []})["total"] == 0
+    assert core.search.page(rid, filters={"natures": ["music"]})["total"] == 0
+    core.samples.delete([ids[1]])
+    assert core.search.page(rid, filters={"text": "pick"})["total"] == 1
+    assert core.search.page(rid)["total"] == 4
+    deleted = next(r for r in expected if r["sampleId"] == ids[1])
+    assert core.search.page(rid)["rows"][deleted["rank"]]["state"] == "deleted"

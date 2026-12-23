@@ -70,6 +70,7 @@ otto call edits.apply '{"batch": <预览里的 batch>}'
 `samples.ids`（所有匹配的 ID）与 `samples.list`（分页，`limit`/`offset`、`sort`）用同一套条件：
 `natures`、`starred`、`text`、`sourceId`、`expr`（主表达式）、`tags: {"facets": [{"facet": "other", "values": ["topic:game"]}], "expr": "..."}`。
 例：`otto call samples.ids '{"tags": {"expr": "topic:game AND character:*"}}'`。
+用 `tags.facets` 查看标签与采样数。传 `resultId` 限定到固定采样结果，或传 `orderedIds` 限定到指定采样，省略时统计全库。
 只查某个项目时，传 `projectTag: "project:dil"`，匹配采样自身的完整标签。
 
 ## 把成品加入项目

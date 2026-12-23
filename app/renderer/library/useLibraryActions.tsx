@@ -36,10 +36,10 @@ import type { useLibraryBrowse } from "./useLibraryBrowse";
 export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse>) {
   const {
     ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, speechDraft, pitchDraft,
-    find, setFind, currentTag, projectFilter, filters, limit, setAnchor, offset, data, setData, focus,
-    setFocus, checked, setChecked, playing, playingVer, stageRhythm, setFocusRow, focusRow, scope, metrics,
-    query, load, reloadBrowse, loadFilters, refreshTick, reloadFocus, playRange, setResultPositions, results,
-    inResult, resPage, resOffset, reloadActiveResult, rows,
+    find, setFind, currentTag, filtered, filters, limit, setAnchor, offset, data, setData, focus,
+    setFocus, checked, setChecked, playing, playingVer, stageRhythm, setFocusRow, focusRow, scope,
+    sampleQuery, resultParams, selectionKey, load, reloadBrowse, loadFilters, refreshTick, reloadFocus, playRange, moveTab, results,
+    inResult, resPage, reloadActiveResult, rows,
   } = collection;
   const requestSpeech = useApp((st) => st.requestSpeech);
   const requestFlatten = useApp((st) => st.requestFlatten);
@@ -265,16 +265,21 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
       ],
     });
   };
+  // A cross-page selection may finish after the user has changed tabs or filters.
+  const selection = useRef(selectionKey);
+  selection.current = selectionKey;
   const checkAllMatching = async () => {
     if (!inResult) {
-      const available = new Set(await call("samples.ids", query));
-      setChecked(query.orderedIds ? new Set(query.orderedIds.filter(id => available.has(id))) : available);
+      const available = new Set(await call("samples.ids", sampleQuery));
+      if (selection.current !== selectionKey) return;
+      setChecked(sampleQuery.orderedIds ? new Set(sampleQuery.orderedIds.filter(id => available.has(id))) : available);
       return;
     }
     // 固定结果：全部成员（跨页），失效的不勾
     const ids: string[] = [];
     for (let off = 0; ; off += PAGE) {
-      const p = await call("results.page", { id: results.active, offset: off, limit: PAGE });
+      const p = await call("results.page", { ...resultParams, offset: off, limit: PAGE });
+      if (selection.current !== selectionKey) return;
       ids.push(...p.rows.filter((r) => r.state !== "deleted" && r.state !== "changed" && r.sample && r.sampleId).map((r) => r.sampleId!));
       if (off + PAGE >= p.total) break;
     }
@@ -282,7 +287,6 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
   };
 
   const total = inResult ? (resPage?.total ?? 0) : (data?.total ?? 0);
-  const filtered = !!(find.text || find.legacyExpr || find.starred || projectFilter || find.source || scopeSize(find.tags) || purpose !== "all" || metrics);
   /** 「更新」：把范围行写回当前选用的筛选器（可撤销） */
   const updatePreset = async () => {
     const f = filters.find((x) => x.id === find.preset);
@@ -297,16 +301,11 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
     }
     loadFilters();
   };
-  const curOffset = inResult ? resOffset : offset;
   const pages = Math.max(1, Math.ceil(total / limit));
-  const pageNo = Math.floor(curOffset / limit) + 1;
+  const pageNo = Math.floor(offset / limit) + 1;
   const goto = (p: number) => {
     const off = (Math.max(1, Math.min(pages, p)) - 1) * limit;
-    if (results.activeTemporary) return results.moveTemporary(off);
-    if (inResult) {
-      setResultPositions((positions) => ({ ...positions, [results.active]: off }));
-      return;
-    }
+    if (results.active !== BROWSE) return moveTab(off);
     setAnchor(off);
     void load(off);
   };
@@ -510,15 +509,11 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
         key: `library/search-${k}`, label: t("cmd.search", { kind: searchEntryLabel(k) }), group: g, run: () => setComposer(k),
       })),
       ...PURPOSES.map((x) => ({
-        key: `library/purpose-${x}`, label: t("cmd.purpose", { name: x === "all" ? t("library.all") : t(`nature.${x}`) }), group: g, disabled: results.active === BROWSE && purpose === x,
-        run: () => {
-          if (results.active !== BROWSE) results.setActive(BROWSE);
-          setPurpose(x);
-        },
+        key: `library/purpose-${x}`, label: t("cmd.purpose", { name: x === "all" ? t("library.all") : t(`nature.${x}`) }), group: g, disabled: !collection.tracks && purpose === x, run: () => setPurpose(x),
       })),
       { key: "library/starred", label: find.starred ? t("cmd.starredOff") : t("library.starredOnly"), group: g, run: () => setFind((f) => ({ ...f, starred: !f.starred })) },
       ...filters.map((f) => ({
-        key: `library/filter-${f.id}`, label: t("cmd.filter", { name: f.name }), group: g, disabled: results.active === BROWSE && find.preset === f.id,
+        key: `library/filter-${f.id}`, label: t("cmd.filter", { name: f.name }), group: g, disabled: !collection.tracks && find.preset === f.id,
         run: () => setFind((x) => ({ ...x, preset: f.id, tags: normScope(f.conditions), legacyExpr: undefined })),
       })),
       { key: "library/scope-clear", label: t("scope.clear"), group: g, disabled: !scopeSize(find.tags), run: () => setFind((f) => ({ ...f, preset: null, tags: EMPTY_FIND.tags, legacyExpr: undefined })) },
