@@ -1,6 +1,6 @@
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { ChevronDown, ChevronUp, Info, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { messageOf, showFailure, call, useCoreEvent } from "../api/core";
 import type { SubtitleEndpoint, SubtitleQualityParams, SubtitleQualityResult, SubtitleQualityRow } from "../api/types";
 import { ActionList } from "../components/ActionList";
@@ -79,7 +79,7 @@ export function SubtitleQuality(props: {
     setFocus(null);
     void call("subtitleQuality.configure", { sourceId, mixId }).catch(fail);
   };
-  const rows = result?.rows.filter((r) => r.selected) ?? [];
+  const rows = useMemo(() => result?.rows.filter((r) => r.selected) ?? [], [result]);
   const index = rows.findIndex((r) => r.id === focus);
   const row = rows[index];
   const timing = useTimingDrafts(sourceId, row, rows, props.duration);
