@@ -13008,6 +13008,12 @@
     },
     "key": {
      "type": "string"
+    },
+    "words": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
     }
    },
    "required": [

@@ -1,4 +1,12 @@
 {
+  "export.click": "Clicks only",
+  "export.voiceClick": "Voice and clicks",
+  "settings.export.wav_markers.label": "WAV media cues",
+  "settings.export.wav_markers.hint": "Main library WAVs always carry Otto source data. Optionally include existing analysis as media cues for other apps.",
+  "settings.export.wav_markers.off": "Off",
+  "settings.export.wav_markers.onsets": "Onsets",
+  "settings.export.wav_markers.pronunciation": "Onsets and readings",
+  "settings.export.wav_markers.phones": "All phonemes",
   "lookup.video": "Cut video",
   "lookup.project": "Match project duration",
   "lookup.use": "Occurrence and duration",

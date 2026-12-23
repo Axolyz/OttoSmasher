@@ -40,7 +40,7 @@ from . import materials, provenance
 from . import sample_filter, saved_filters, text_search, translations
 from . import voicebank_edits
 from . import visuals as visuals_mod
-from .exports import ExportService, export_range
+from .exports import ExportService, export_range, track_label, processing_label, bpm_text
 from .samples import SampleService
 from .tag_ops import TagOps
 from .reimport import ReimportService
@@ -683,6 +683,7 @@ class Core:
         self.separation = SeparationService(self.conn, self.ws, self.jobs, on_change=self._on_change, samples=self.samples)
         self.imports = ImportService(self.conn, self.ws, self.jobs, self.sources, on_change=self._on_change)
         self.speech = SpeechService(self.conn, self.ws, self.jobs, self.support_dir, on_change=self._on_change)
+        self.exports.speech = self.drag_exports.speech = self.speech
         self.glyphs = Glyphs(self.conn, self.speech)
         from .primitives import PrimitiveService
 
@@ -1121,7 +1122,7 @@ class Core:
         else:
             inner = Mapping.of([(0, start), (result["duration"], end)])
         points = Mapping.of(assets_mod.get(self.conn, aid)["mapping"]).compose(inner).to_list()
-        origin = (aid, inner.source_start, inner.source_end, sid, points)
+        origin = (aid, sid, points, provenance.context(self.conn, sid, aid), dict(result), isinstance(target, T.MusicSound))
         self.render_origins.pop(result["key"], None)
         self.render_origins[result["key"]] = origin
         if len(self.render_origins) > 2048:
@@ -1130,10 +1131,25 @@ class Core:
 
     def _export_render(self, p):
         dest = self._destination(p)
-        out = dest.export_render(p["key"], Path(self.rhythm.resolve_render(p["key"])["path"]), p["content"])
-        if origin := self.render_origins.get(p["key"]):
-            dest.trace(out["path"], out["key"], *origin[:4], points=origin[4])
-        return out
+        from ..media.wavfile import load_wav24
+        path = Path(self.rhythm.resolve_render(p["key"])["path"])
+        origin = self.render_origins.get(p["key"])
+        if not origin:
+            raise CoreError("bad-request", method="exports.render", reason="render origin expired; request audio.render again")
+        aid, sid, points, ctx, result, music = origin
+        asset = assets_mod.get(self.conn, aid)
+        words = p.get("words", {})
+        processing = [processing_label(asset, words)]
+        if result.get("bpm") and result.get("speed"):
+            tag = "tempo" if music else "stretch"
+            processing.append(f"{words.get(tag, tag)}-{bpm_text(result['bpm'])}BPM_{bpm_text(result['speed'])}x")
+        sound = result.get("sound", "voice")
+        if sound != "voice":
+            processing.append(words.get(sound, sound))
+        pcm, rate = load_wav24(path)
+        out = dest.deliver_audio(asset, sid, pcm, rate, points, p["content"], "_".join(filter(None, processing)),
+                                 track_label(asset, words), snapshot=provenance.context(self.conn, sid, aid) or ctx)
+        return {k: out[k] for k in ("path", "key", "reused")}
 
     def _export_audio(self, p: T.AudioExportParams):
         target, words, dest = p["target"], p.get("words", {}), self._destination(p)

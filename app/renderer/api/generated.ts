@@ -1736,6 +1736,7 @@ export interface RenderExportParams {
   content: string;
   dragOut?: boolean;
   key: string;
+  words?: Record<string, string>;
 }
 
 export interface RenderKeyParams {

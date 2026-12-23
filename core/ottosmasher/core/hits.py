@@ -134,7 +134,7 @@ class HitService:
                     content = r["name"] or ""
         if version == "original":
             return dest.export_wav(r["assetId"], r["start"], r["end"], sample_id=r["sampleId"], content=content, track=track_label(asset, words), processing=processing_label(asset, words))
-        stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM"
+        stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM_{bpm_text(s.speed)}x"
         processing = "_".join(x for x in (processing_label(asset, words), stretch) if x)
 
         def make(ref: Any, a: int, b: int) -> tuple[np.ndarray, int]:

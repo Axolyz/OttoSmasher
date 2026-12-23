@@ -84,7 +84,7 @@ class HandoffService:
         asset = assets_mod.get(self.conn, row["asset_id"])
         ref, _window, media = assets_mod.locate(self.conn, self.ws.root, asset, row["start"], row["end"])
         assets_mod.check_media(media)
-        identity = ["music", asset["id"], media["snapshot"], ref.ordinal, row["start"], row["end"], source, target,
+        identity = ["music", row["id"], asset["id"], media["snapshot"], ref.ordinal, row["start"], row["end"], source, target,
                     render_mod.RENDER_VERSION]
         key = hashlib.sha256(dumps(identity).encode()).hexdigest()[:40]
         out = self.rhythm.render_dir / f"{key}.wav"
@@ -124,7 +124,7 @@ class HandoffService:
         inner = Mapping.of([(0.0, start), (duration, end)])
         # Retain any original asset mapping breakpoints inside the selected window.
         mapping = asset_mapping.compose(inner).to_list()
-        processing = f"{words.get('tempo', 'tempo')}-{bpm_text(target)}BPM"
+        processing = f"{words.get('tempo', 'tempo')}-{bpm_text(target)}BPM_{bpm_text(target/source)}x"
         return (exports or self.exports).export_generated(
             asset["id"], start, end, sample_id=row["id"], version=["music", _key], make=lambda _ref, _a, _b: wavfile.load_wav24(rendered),
             content=row["name"], track=track_label(asset, words), processing=processing,
@@ -141,7 +141,7 @@ class HandoffService:
         resolved = self._scheme(sample_id, plan, mora, long_vowel)
         an, s, cells = resolved.analysis, resolved.scheme, list(resolved.cells)
         asset = assets_mod.get(self.conn, row["asset_id"])
-        stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM"
+        stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM_{bpm_text(s.speed)}x"
         processing = "_".join(x for x in (processing_label(asset, words), stretch) if x)
         m = s.map
 

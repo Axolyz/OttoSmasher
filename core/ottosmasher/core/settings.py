@@ -166,6 +166,7 @@ SPECS: dict[str, SettingSpec] = {
         SettingSpec("flatten.batch_range", "vowels", _choice("whole", "vowels", "first"), "flatten"),
         SettingSpec("flatten.batch_target", "auto", _choice("auto", "edge"), "flatten"),
         # 导出：REAPER 交接的吸附（12 §12.3：首个起音落在编辑光标 / 以条目开头为准）
+        SettingSpec("export.wav_markers", "off", _choice("off", "onsets", "pronunciation", "phones"), "export"),
         SettingSpec("export.reaper_snap", "onset", _choice("onset", "start"), "export"),
         # ⌘C 复制哪种 REAPER 交接（所有者 2026-10-08 选丙）：卡好拍＋起音标记 / 原声＋拉伸标记（可再调）；菜单里两种都有
         SettingSpec("export.reaper_kind", "fitted", _choice("original", "fitted"), "export"),

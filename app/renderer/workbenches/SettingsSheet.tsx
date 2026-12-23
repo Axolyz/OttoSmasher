@@ -56,6 +56,7 @@ const CHOICES: Record<string, string[]> = {
   "flatten.batch_range": ["whole", "vowels", "first"],
   "flatten.batch_target": ["auto", "edge"],
   // REAPER 交接的吸附（12 §12.3）
+  "export.wav_markers": ["off", "onsets", "pronunciation", "phones"],
   "export.reaper_snap": ["onset", "start"],
   "export.reaper_kind": ["original", "fitted"],
   "export.video_codec": ["h264", "prores"],
@@ -63,7 +64,7 @@ const CHOICES: Record<string, string[]> = {
 const choiceLabel = (key: string, v: string) =>
   key === "studio.device" || key === "studio.mode"
     ? t(`settings.${key}.${v}`)
-    : key === "export.reaper_snap" || key === "export.reaper_kind"
+    : key === "export.wav_markers" || key === "export.reaper_snap" || key === "export.reaper_kind"
       ? t(`settings.${key}.${v}`)
       : key.startsWith("flatten.")
       ? t(key.endsWith("_range") ? `flatten.range.${v}` : `flatten.target.${v}`)

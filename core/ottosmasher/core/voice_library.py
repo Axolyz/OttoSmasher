@@ -784,7 +784,7 @@ class VoiceLibrary:
                 name += "_" + note_name(math.floor(raw["midi"] + .5))
             name += f"_{round(1000 * (raw['end'] - raw['start']))}ms"
             asset = asset_store.get(self.conn, raw["assetId"])
-            out = exports.export_wav(raw["assetId"], raw["start"], raw["end"], content=name,
+            out = exports.export_wav(raw["assetId"], raw["start"], raw["end"], content=name, legacy=True,
                                      track=track_label(asset, words), processing=processing_label(asset, words))
             return {k: out[k] for k in ("path", "reused", "key")}
 

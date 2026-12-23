@@ -14,7 +14,7 @@ from pathlib import Path
 import msgspec
 
 from ..domain.mapping import Mapping
-from ..domain.filename import short_key
+from ..domain.filename import short_key, parse_ot1
 from . import assets
 from .errors import CoreError
 
@@ -346,6 +346,15 @@ class Lookup:
                         put(sid)
         if hits:
             return result("manifest")
+        if ot := parse_ot1(name):
+            if not ot["local"]:
+                for src in self.conn.execute("SELECT id,duration FROM source WHERE id LIKE ?", (ot["source"]+"%",)):
+                    if ot["end"] <= src[1]+.001:
+                        ids = self.conn.execute("SELECT s.id FROM active_sample s JOIN sound_asset a ON s.asset_id=a.id "
+                                                "WHERE a.source_id=? AND s.id LIKE ?", (src[0], ot["sample"]+"%")).fetchall() if ot["sample"] else []
+                        for sid in ids or [(None,)]:
+                            put(sid[0], src[0], ot["start"], ot["end"])
+            return result("interval" if hits else "unknown")
         if span := _SPAN.search(name):
             start, end = seconds(*span.groups()[1:4]), seconds(*span.groups()[4:])
             for src in self.conn.execute("SELECT id, duration FROM source WHERE id LIKE ?", (span[1]+"%",)):

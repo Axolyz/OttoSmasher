@@ -98,7 +98,7 @@ def test_stretched_export_and_manifest(core):  # noqa: F811
     core.rhythm.set_bpm(120)
     r = core.handoff.export_stretched(s, WORDS)
     name = Path(r["path"]).name
-    assert "__卡拍-120BPM__" in name and name.startswith("s__") and name.endswith(".wav")
+    assert "__卡拍-120BPM_" in name and name.startswith("s__") and name.endswith(".wav")
     v = core.rhythm.view(s)
     rate, ch, bits, frames = wavfile.info(r["path"])
     assert (rate, bits) == (SR, 24) and frames / rate == pytest.approx(v["schemes"]["near_fast"]["outSeconds"], abs=1e-3)

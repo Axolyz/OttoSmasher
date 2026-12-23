@@ -25,3 +25,62 @@ def test_compact_name_and_selection():
     assert not parse_ot1(name+".tmp")
     assert parse_ot1(ot1_filename(p, None))["sample"] is None
     assert short_key("202612240001__old__123456abcdef.wav") == "123456abcdef"
+
+
+def test_riff_round_trip(tmp_path):
+    import wave
+    import numpy as np
+    import pytest
+    from ottosmasher.media import otwav, wavfile
+    fields = dict(sourceId="a"*32, assetId="b"*32, mapping=[[0, 2], [.001, 2.001]],
+                  onsets=[dict(frame=2,label="ka")], phones=[dict(frame=1,label="k",end=3)])
+    path = tmp_path / "test.wav"
+    for channels in (1,2,6):
+        pcm = np.linspace(-.5,.5,45*channels).reshape(45,channels)
+        for mode in ("off", "onsets", "pronunciation", "phones"):
+            meta, parts = otwav.prepare(pcm, 45000, fields, mode)
+            data = b"".join(parts)
+            path.write_bytes(data)
+            assert otwav.read(path) == meta
+            with wave.open(str(path)) as reader:
+                assert reader.getnframes() == 45 and reader.readframes(45) == wavfile.to_int24_bytes(pcm)
+            assert (b"cue " in data) == (mode != "off")
+            assert (b"labl" in data) == (mode in ("phones","pronunciation"))
+            for bad in (data[:-1], data.replace(b'"protocol":1',b'"protocol":9'),
+                        data.replace(b'OTTO', b'OTTO\xff\xff\xff\xff',1), data[:80]+bytes([data[80]^1])+data[81:]):
+                path.write_bytes(bad)
+                with pytest.raises(ValueError):
+                    otwav.read(path)
+
+
+from test_rhythm_service import core, align, sample, set_setting, SR
+
+
+def test_delivery_identity_and_marker_time(core):
+    from pathlib import Path
+    from ottosmasher.media.otwav import read
+    from ottosmasher.domain.mapping import Mapping
+    sid = sample(core)
+    def export():
+        return core.handoff.export_original(sid, {}, core.drag_exports)
+    raw = export()
+    assert not read(raw["path"])["phones"]
+    align(core, sid)
+    aligned = export()
+    assert aligned["key"] != raw["key"]
+    data = read(aligned["path"])
+    assert data["onsets"][0]["frame"] == round(.1 * SR)
+    core.conn.execute("UPDATE sample SET name='new' WHERE id=?", (sid,))
+    renamed = export()
+    assert renamed["key"] == aligned["key"] and renamed["path"] != aligned["path"]
+    assert Path(renamed["path"]).read_bytes() == Path(aligned["path"]).read_bytes()
+    set_setting(core, "export.wav_markers", "pronunciation")
+    assert export()["key"] != renamed["key"]
+    core.rhythm.set_bpm(120)
+    out = core.handoff.export_stretched(sid, {}, exports=core.drag_exports)
+    meta = read(out["path"])
+    assert abs(meta["onsets"][0]["frame"]-Mapping.of(out["mapping"]).to_local(2.1)*SR) <= 1
+    r = core.dispatch({"id":1,"m":"audio.render","p":{"target":{"kind":"sample","id":sid,"version":"stretched"}}})
+    assert r["ok"], r
+    again = core._export_render({"key":r["r"]["key"],"content":"unused","dragOut": True})
+    assert again["path"] == out["path"]

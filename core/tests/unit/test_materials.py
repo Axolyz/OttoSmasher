@@ -36,7 +36,7 @@ def test_duplicate_origins_and_legacy_manifest(core):
     ids = [sample(core, name="same") for _ in range(2)]
     for sid in ids:
         out = core.handoff.export_original(sid, {}, core.exports)
-    assert {r["sampleId"] for r in lookup(core, paths=[out["path"]])["rows"][0]["candidates"]} == set(ids)
+    assert {r["sampleId"] for r in lookup(core, paths=[out["path"]])["rows"][0]["candidates"]} == {ids[-1]}
     core._clear_origins({})
     folder = core.ws.library / "REAPER" / "test"
     folder.mkdir(parents=True)

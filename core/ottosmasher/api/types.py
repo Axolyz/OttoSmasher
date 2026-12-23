@@ -3286,6 +3286,7 @@ class IndependParams(RemovalParams):
 
 
 class RenderExportParams(RenderKeyParams):
+    words: NotRequired[dict[str, str]]
     content: str
     dragOut: NotRequired[bool]
 

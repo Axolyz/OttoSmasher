@@ -1,4 +1,12 @@
 {
+  "export.click": "仅节拍器",
+  "export.voiceClick": "人声加节拍器",
+  "settings.export.wav_markers.label": "WAV 媒体标记",
+  "settings.export.wav_markers.hint": "主采样库 WAV 始终携带 Otto 来源信息。额外写入可供其他软件显示的已有分析标记。",
+  "settings.export.wav_markers.off": "关闭",
+  "settings.export.wav_markers.onsets": "仅音头",
+  "settings.export.wav_markers.pronunciation": "音头＋发音",
+  "settings.export.wav_markers.phones": "完整音素",
   "lookup.video": "命中视频",
   "lookup.project": "匹配工程时长",
   "lookup.use": "使用位置与时长",

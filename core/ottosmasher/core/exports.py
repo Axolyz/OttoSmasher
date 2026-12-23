@@ -27,7 +27,9 @@ from ottosmasher.domain.mapping import Mapping, check_range
 from ottosmasher.media import decode as dec
 from ottosmasher.media import wavfile
 
-from . import provenance
+from . import provenance, settings, export_names, export_audio
+from ..media import otwav
+from ..domain import ot1
 from . import assets as assets_mod
 from .clock import new_id, now_iso
 from .edits import dumps, loads
@@ -51,6 +53,7 @@ def _sha256(path: Path) -> str:
 
 
 class ExportService:
+    speech = None
     def __init__(self, conn: sqlite3.Connection, ws: Workspace, *, drag_out: bool = False) -> None:
         self.conn = conn
         self.ws = ws
@@ -120,6 +123,7 @@ class ExportService:
         local_prefix: str | None = None,
         processing: str = "",
         directory: str | None = None,
+        legacy: bool = False,
         sample_id: str | None = None,
     ) -> dict[str, Any]:
         """原声：资产区间的真实样本。"""
@@ -130,7 +134,7 @@ class ExportService:
             return dec.decode_frames(ref, a, b, cache=self.ws.data / "Cache"), ref.sample_rate
 
         return self.export_generated(
-            asset_id, start, end, version=[VERSION_ORIGINAL], make=make, content=content, track=track, local_prefix=local_prefix,
+            asset_id, start, end, legacy=legacy, version=[VERSION_ORIGINAL], make=make, content=content, track=track, local_prefix=local_prefix,
             processing=processing, directory=directory, sample_id=sample_id,
         )
 
@@ -147,6 +151,7 @@ class ExportService:
         local_prefix: str | None = None,
         processing: str = "",
         directory: str | None = None,
+        legacy: bool = False,
         sample_id: str | None = None,
         manifest: Any = None,
     ) -> dict[str, Any]:
@@ -164,56 +169,73 @@ class ExportService:
         lo = win.to_local(a / sr, frame=1.0 / sr)
         hi = win.to_local(b / sr, frame=1.0 / sr)
 
-        def handoff(path: str, key: str, frames: int, rate: int) -> dict[str, Any]:
-            # 交给外部工具的坐标：文件秒 → 原片秒（原声 = 资产映射截取这段；卡拍等 = 清单里的合成映射）
-            m = mapping.crop(lo, hi).to_list()
-            if manifest is not None:  # 读生成时写下的清单（复用时生成函数没跑，不能再算一遍）
-                f = self.ws.data / "Manifests" / f"{key[:24]}.json"
-                m = loads(f.read_text(encoding="utf-8"))["mapping"] if f.is_file() else manifest(path, key)["mapping"]
-            self.trace(path, key, asset_id, lo, hi, sample_id, points=m)
-            return {"sourceId": asset["source_id"], "assetId": asset_id, "range": [round(lo, 6), round(hi, 6)],
-                    "sampleRate": rate, "frames": frames, "mapping": m}
+        points = mapping.crop(lo, hi).to_list()
+        if legacy:
+            keys = self.keys([asset_id, media["media_file_id"], media["snapshot"], a, b, sr, *version], content, track, processing)
+            reuse = self.find_reusable(keys)
+            if reuse:
+                key, path = reuse
+            else:
+                key = keys[0]
+                parts, _ = export_names.describe(self.conn, asset, {}, points[0][1], points[-1][1], content, processing, track, key, None)
+                from dataclasses import replace
+                source = self.conn.execute("SELECT path FROM source WHERE id=?", (asset["source_id"],)).fetchone()
+                target = self.target_dir() / fname.export_filename(replace(parts, source_name=Path(source[0]).stem, track=track))
+                pcm, rate = make(ref, a, b)
+                assets_mod.check_media(media)
+                self.write_wav(target, key, pcm, rate)
+                path = str(target)
+            self.trace(path, key, asset_id, lo, hi, sample_id, points=points)
+            return dict(key=key, path=path, reused=bool(reuse))
 
-        keys = self.keys([asset_id, media["media_file_id"], media["snapshot"], a, b, sr, *version], content, track, processing)
-        target_dir = Path(directory) if directory else self.target_dir()
-        reuse = self.find_reusable(keys, target_dir if directory else None)
-        if reuse is not None:
-            key, path = reuse
-            rate, _ch, _bits, frames = wavfile.info(path)
-            return {"path": path, "reused": True, "key": key, **handoff(path, key, frames, rate)}
+        pcm, rate = make(ref, a, b)
+        assets_mod.check_media(media)
+        record = manifest("", "") if manifest else None
+        if record:
+            points = record["mapping"]
+        return self.deliver_audio(asset, sample_id, pcm, rate, points, content, processing, track,
+                                  directory=directory, local=local_prefix, record=record)
 
-        key = keys[0]
-        src = self.conn.execute("SELECT id, path FROM source WHERE id=?", (asset["source_id"],)).fetchone()
-        if local_prefix is None:
-            s0, s1 = mapping.to_source(start), mapping.to_source(end)
-        else:
-            s0, s1 = start, end
-        name = fname.export_filename(
-            fname.ExportNameParts(
-                content=content,
-                track=track,
-                source_name=Path(src[1]).stem,
-                source_id=src[0],
-                start=s0,
-                end=s1,
-                export_key=key,
-                processing=processing,
-                local_prefix=local_prefix,
-            )
-        )
-        target = target_dir / name
-        if target.exists():
-            raise CoreError("export-exists", path=str(target))
-
-        ensure_output(target.parent)
-        pcm, out_sr = make(ref, a, b)
-        assets_mod.check_media(media)  # 生成期间源文件变化 → 报错
-        self.write_wav(target, key, pcm, out_sr)
-        if manifest is not None:
+    def deliver_audio(self, asset, sid, pcm, rate, points, content, processing, track, *,
+                      directory=None, local=None, record=None, snapshot=None, pending=False):
+        source, aid = asset["source_id"], asset["id"]
+        m = Mapping.of(points)
+        base = Mapping.of(asset["mapping"])
+        lo, hi = base.to_local(m.source_start), base.to_local(m.source_end)
+        ctx = snapshot if snapshot is not None else provenance.context(self.conn, sid, aid)
+        fields = dict(sourceId=source, assetId=aid, sampleId=sid, mapping=m.to_list(),
+                      segmentId=ctx.get("segmentId"), sampleRange=ctx.get("sampleRange"))
+        fields.update(export_audio.annotations(self.conn, asset, sid, m, rate, len(pcm), self.speech))
+        mode = settings.values(self.conn)["export.wav_markers"]
+        meta, chunks = otwav.prepare(pcm, rate, fields, mode)
+        version = meta["exportId"]
+        parts, person = export_names.describe(self.conn, asset, ctx, m.source_start, m.source_end,
+                                              content, processing, track, version, sid, local)
+        name = fname.ot1_filename(parts, sid, person)
+        target = (Path(directory) if directory else self.target_dir()) / name
+        key = ot1.cache_key(version, str(target))
+        reused = self.find_reusable([key], target.parent)
+        if not reused:
+            ensure_output(target.parent)
+            self.ws.staging.mkdir(parents=True, exist_ok=True)
+            staged = self.ws.staging / f"{new_id()}.wav"
+            try:
+                with staged.open("xb") as f:
+                    f.writelines(chunks)
+                self._publish(staged, target)
+            finally:
+                staged.unlink(missing_ok=True)
+            self._register(target, key)
+        digest = self.conn.execute("SELECT sha256 FROM export_file WHERE stable_key=?", (key,)).fetchone()[0]
+        if record:
             d = self.ws.data / "Manifests"
             d.mkdir(parents=True, exist_ok=True)
-            (d / f"{key[:24]}.json").write_text(dumps(manifest(str(target), key)), encoding="utf-8")
-        return {"path": str(target), "reused": False, "key": key, **handoff(str(target), key, len(pcm), out_sr)}
+            (d / f"{version[:24]}.json").write_text(dumps(dict(record, file=str(target), key=version)), encoding="utf-8")
+        provenance.remember(self.conn, str(target), digest, sid, source, aid, m.source_start, m.source_end,
+                            points, version=version, snapshot=ctx)
+        self.prepared(str(target), [sid], pending=pending)
+        return dict(path=str(target), reused=bool(reused), key=version, sourceId=source, assetId=aid,
+                    range=[round(lo, 6),round(hi, 6)], sampleRate=rate, frames=len(pcm), mapping=points)
 
     def write_wav(self, target: Path, key: str, pcm: Any, out_sr: int) -> None:
         """Publish and register a persistent 24-bit WAV, including multi-source mixes."""

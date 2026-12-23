@@ -11,6 +11,8 @@ export function exportWords(): Record<string, string> {
     fragment: t("export.fragment"),
     local: t("naming.local"),
     stretch: t("export.stretch"),
+    click: t("export.click"),
+    "voice+click": t("export.voiceClick"),
     tempo: t("export.tempo"),
     video: t("export.video"),
     originalSpeed: t("export.originalSpeed"),

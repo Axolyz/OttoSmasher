@@ -59,8 +59,8 @@ def test_export_equals_original_and_reuses(env, db, ws):
     out = export(env)
     p = Path(out["path"])
     assert p.parent.parent == ws.library / "Exports"
-    assert p.name.endswith(f"__{out['key'][:12]}.wav")
-    assert "__原混音__[Group] Title [05]__" in p.name and "_00-00-00.123-00-00-00.456__" in p.name
+    assert p.name.endswith(f"_E{out['key'][:12]}.wav")
+    assert "__原混音__OT1-" in p.name and "_123-456_E" in p.name
     pcm, rate, ch = read_wav24(p)
     a, b = round(0.123 * SR), round(0.456 * SR)
     assert (rate, ch, len(pcm)) == (SR, 2, b - a)
@@ -135,7 +135,7 @@ def test_explicit_directory_never_overwrites(env, tmp_path):
     name = Path(other["path"]).name
     # 别人放的同名文件（没有本应用记录）：报错，原样保留
     Path(other["path"]).unlink()
-    env["svc"].conn.execute("DELETE FROM export_file WHERE stable_key=?", (other["key"],))
+    env["svc"].conn.execute("DELETE FROM export_file WHERE path=?", (other["path"],))
     (d / name).write_bytes(b"not ours")
     with pytest.raises(CoreError) as ei:
         export(env, 1.0, 1.2, directory=str(d))
@@ -198,7 +198,7 @@ def test_export_samples_reuses(env, db):
     b = smp.create(env["asset"], 1.0, 1.25, name="えっ")
     w = {"original": "原混音"}
     paths = handoff.export_samples([a["id"], b["id"], a["id"]], w)
-    assert len(paths) == 2 and Path(paths[0]).name.startswith("やったー__原混音__")
+    assert len(paths) == 2 and Path(paths[0]).name.startswith("やったー__") and "__原混音__" in paths[0]
     assert handoff.export_samples([a["id"]], w) == paths[:1]  # 同请求复用
 
 
