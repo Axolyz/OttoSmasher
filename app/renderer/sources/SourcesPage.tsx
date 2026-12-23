@@ -425,6 +425,7 @@ export function SourcesPage() {
     return out;
   });
 
+  const toggleLabel = t(listHidden ? "sources.showList" : "sources.hideList");
   const main =
     currentRow?.media_state === "released" ? (
       <ReleasedViewer row={currentRow} />
@@ -503,9 +504,10 @@ export function SourcesPage() {
           size="sm"
           icon={listHidden ? <PanelLeftOpen /> : <PanelLeftClose />}
           onPress={() => setListHidden((v) => !v)}
+          title={toggleLabel}
           data-testid="list-toggle"
         >
-          {listHidden ? t("sources.showList") : t("sources.hideList")}
+          <span className={s.toggleLabel}>{toggleLabel}</span>
         </Button>
         {currentRow ? (
           <>

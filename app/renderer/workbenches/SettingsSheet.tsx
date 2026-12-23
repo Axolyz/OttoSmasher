@@ -44,7 +44,7 @@ const NUMERIC: Record<string, NumSpec> = {
   "jobs.concurrency_light": { min: 1, max: 4, step: 1 },
 };
 const CHOICES: Record<string, string[]> = {
-  "general.ui_language": ["auto", "zh-CN", "en"],
+  "general.ui_language": ["auto", "zh-CN", "en", "ja"],
   "source.sample_language": ["ja"],
   "studio.mode": ["worker", "cli"],
   "studio.device": ["auto", "cpu", "cuda", "mps"],
@@ -61,14 +61,11 @@ const CHOICES: Record<string, string[]> = {
   "export.reaper_kind": ["original", "fitted"],
   "export.video_codec": ["h264", "prores"],
 };
-const choiceLabel = (key: string, v: string) =>
-  key === "studio.device" || key === "studio.mode"
-    ? t(`settings.${key}.${v}`)
-    : key === "export.wav_markers" || key === "export.reaper_snap" || key === "export.reaper_kind"
-      ? t(`settings.${key}.${v}`)
-      : key.startsWith("flatten.")
-      ? t(key.endsWith("_range") ? `flatten.range.${v}` : `flatten.target.${v}`)
-      : t(`settings.lang.${v}`);
+function choiceLabel(key: string, v: string) {
+  if (key === "general.ui_language") return t(`settings.lang.${v}`);
+  if (key.startsWith("flatten.")) return t(key.endsWith("_range") ? `flatten.range.${v}` : `flatten.target.${v}`);
+  return t(`settings.${key}.${v}`);
+}
 /** 文字类设置（路径、模型名）：回车或失焦保存 */
 const STRINGS = new Set(["studio.app_path", "studio.data_dir", "studio.vocal_model"]);
 

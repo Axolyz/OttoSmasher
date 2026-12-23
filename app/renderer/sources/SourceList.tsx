@@ -109,7 +109,7 @@ export function SourceList(props: {
           data-testid="sources-rescan"
         />
         <Button variant="primary" icon={<Plus />} onPress={props.onAdd} title={t("sources.addHint")} data-testid="sources-add">
-          {t("import.button")}
+          <span className={s.importLabel}>{t("import.button")}</span>
         </Button>
       </div>
       <CollectionList<Item> overlayCheck

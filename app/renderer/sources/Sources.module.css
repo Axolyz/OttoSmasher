@@ -3,7 +3,9 @@
 .page[data-drop] { outline: 2px dashed var(--accent); outline-offset: -6px; }
 
 /* 列表 */
-.list { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--s1); }
+.list { container: sourceList / inline-size; flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--s1); }
+@container sourceList (width < 270px) { .importLabel { display: none; } }
+@container topSlot (width < 410px) { .toggleLabel, .topName { display: none; } }
 .listHead { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line2); align-items: center; }
 /* 搜索时列表下面多一节“台词”（所有者 2026-10-31）：上面的原素材最多占四成高度 */
 .list[data-searching] > :nth-child(2) { flex: 0 1 auto; max-height: 40%; }

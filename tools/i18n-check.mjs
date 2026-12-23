@@ -49,7 +49,7 @@ for (const r of ["app/main", "app/renderer"]) {
 
 // 其他语言：键与中文完全相同，每条的 {参数} 也相同
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
-for (const lang of ["en"]) {
+for (const lang of ["en", "ja"]) {
   const other = JSON.parse(readFileSync(join(ROOT, `app/renderer/i18n/locales/${lang}.json`), "utf8"));
   for (const k of Object.keys(catalog)) {
     if (!(k in other)) problems.push(`${lang}.json: missing key "${k}"`);

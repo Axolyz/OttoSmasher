@@ -10,7 +10,7 @@ import pytest
 
 from ottosmasher import resources
 from ottosmasher.cli import instances
-from ottosmasher.cli.main import main, workspace_of
+from ottosmasher.cli.main import main, skills_lang, workspace_of
 from ottosmasher.core.errors import CoreError
 
 
@@ -31,6 +31,19 @@ def put(d, name, **fields):
 
 class Args:
     workspace = None
+
+
+def test_japanese_ui_installs_english_skills(registry, monkeypatch):
+    monkeypatch.delenv("OTTO_LOCALE", raising=False)
+    monkeypatch.setattr("locale.getlocale", lambda: ("zh_CN", "UTF-8"))
+    ws = registry.parent / "jp"
+    put(registry, "ja", locale="ja", workspace=str(ws))
+    put(registry, "other", locale="zh-CN", startedAt="2026-12-01")
+    assert skills_lang(Args, ws) == "en"
+    monkeypatch.setenv("OTTO_LOCALE", "zh-CN")
+    assert skills_lang(Args, ws) == "zh-CN"
+    monkeypatch.setenv("OTTO_LOCALE", "ja")
+    assert skills_lang(Args, ws) == "en"
 
 
 def test_dead_instances_are_dropped(registry):

@@ -336,7 +336,7 @@ def environment(args: argparse.Namespace, ws: Path, c: Any) -> dict[str, Any]:
         except CoreError:
             pass
     try:
-        skills.sync(ws, skills_lang(args))
+        skills.sync(ws, skills_lang(args, ws))
         rows = skills.listing(ws)
         updates = [u for r in rows for u in r["update"]]
         env["skills"] = {"path": str(skills.skills_dir(ws)), "names": [r["name"] for r in rows], "updates": updates}
@@ -483,14 +483,19 @@ def otto_command() -> str:
     return str(dev) if dev.is_file() else "otto"
 
 
-def skills_lang(args: argparse.Namespace) -> str:
+def skills_lang(args: argparse.Namespace, ws: Path) -> str:
     """第一次把 skill 复制进工作区时用什么语言：--lang / OTTO_LOCALE，其次正在运行的应用的界面语言，其次系统语言。之后语言不再变（skills.sync）。"""
     lang = getattr(args, "lang", None) or os.environ.get("OTTO_LOCALE")
+    # 日语只翻译界面，首次安装英文 skill。多个窗口并存时只认目标工作区。
+    if lang not in (*LANGS, "ja"):
+        for info in instances.running():
+            if info.get("build") == instances.build() and info.get("workspace") and Path(info["workspace"]).resolve() == ws.resolve():
+                lang = info.get("locale")
+                break
+    if lang == "ja":
+        return "en"
     if lang in LANGS:
         return lang
-    for info in instances.running():
-        if info.get("build") == instances.build() and info.get("locale") in LANGS:
-            return info["locale"]
     import locale
 
     system = locale.getlocale()[0] or ""
@@ -500,7 +505,8 @@ def skills_lang(args: argparse.Namespace) -> str:
 def sync_skills(args: argparse.Namespace) -> dict[str, Any] | None:
     """把内置 skill 同步到工作区；写不进去（只读、磁盘满）时在 stderr 说一声，不挡别的事。"""
     try:
-        return skills.sync(workspace_of(args), skills_lang(args))
+        ws = workspace_of(args)
+        return skills.sync(ws, skills_lang(args, ws))
     except OSError as e:
         note({"note": f"could not update the skills folder: {e}"})
         return None

@@ -31,7 +31,7 @@ export function Rail(props: { activeJobs: number }) {
   return (
     <nav className={s.rail}>
       <RailLogo />
-      <Item testId="nav-library" on={page === "library"} icon={<SquareStack />} label={t("nav.library")} onPress={go("library")} />
+      <Item testId="nav-library" on={page === "library"} icon={<SquareStack />} label={t("nav.libraryRail")} onPress={go("library")} />
       <Item testId="nav-sources" on={page === "sources"} icon={<Clapperboard />} label={t("nav.sources")} onPress={go("sources")} />
       {(hello?.dev || hello?.hasCorpusProjects) && <Item testId="nav-tools" on={page === "tools"} icon={<Wrench />} label={t(hello.dev ? "nav.tools" : "nav.legacy")} onPress={go("tools")} />}
       <Item feature="voices" testId="nav-voices" on={page === "voices"} icon={<UsersRound />} label={t("nav.voices")} onPress={go("voices")} />

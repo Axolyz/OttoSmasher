@@ -122,7 +122,7 @@ test("原素材页：列表、时间线、导出、设置、删除", async () =>
     "-f", "lavfi", "-i", "sine=f=330:sample_rate=48000:duration=8", "-f", "lavfi", "-i", "sine=f=660:sample_rate=48000:duration=8",
     "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-c:a", "flac", "-metadata:s:a:1", "language=jpn", mkv]);  // prettier-ignore
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=f=440:duration=2", wav]);
-  const { app, page, workspace } = await launch();
+  const { app, page } = await launch();
   await page.keyboard.press("ControlOrMeta+2");
   await expect(page.getByTestId("page-sources")).toBeVisible();
   await expect(page.getByTestId("sources-add-empty")).toBeVisible();
@@ -281,15 +281,20 @@ test("原素材页：列表、时间线、导出、设置、删除", async () =>
   await expect(tl).toHaveAttribute("data-view", /^0\.000,8\.0/);
   await page.screenshot({ path: ".cache/playwright-results/sources-page.png" });
 
-  // 导出 WAV：在素材库导出目录
+  // 正式导出选择目录，文件名包含界面语言的前缀和固定的 OT1 标识。
+  const exports = mkdtempSync(join(dir, "exports-"));
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+  }, exports);
   await page.getByTestId("export-menu").click();
   await page.getByRole("menuitem", { name: "导出 WAV" }).click();
   await expect(page.getByText(/已导出：/)).toBeVisible();
-  const exports = join(workspace, "Library", "Exports");
-  const day = readdirSync(exports)[0]!;
-  const files = readdirSync(join(exports, day));
+  const files = readdirSync(exports);
   expect(files).toHaveLength(1);
-  expect(files[0]).toMatch(/^Test Show 01 0_0\d\.\d{3}–0_0\d\.\d{3} · 片段__原混音__\[Group\] Test Show \[01\]__[0-9a-f]{8}_00-00-0\d\.\d{3}-00-00-0\d\.\d{3}__[0-9a-f]{12}\.wav$/);
+  const match = files[0]!.match(/^Test Show 01 0_0\d\.\d{3}–0_0\d\.\d{3} · 片段__Test Show 01__原混音__OT1-R[0-9a-f]{8}_(\d+)-(\d+)_E[0-9a-f]{12}\.wav$/);
+  expect(match).toBeTruthy();
+  expect(Math.abs(Number(match![1]) - a * 1000)).toBeLessThanOrEqual(1);
+  expect(Math.abs(Number(match![2]) - b * 1000)).toBeLessThanOrEqual(1);
 
   // 作品与输入设置：改作品名 → 分组跟着变；可撤销
   await page.getByTestId("viewer-menu").click();

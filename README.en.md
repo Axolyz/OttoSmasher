@@ -6,7 +6,7 @@
 
 <p align="center">A local workstation for otoMAD material</p>
 
-<p align="center"><a href="README.md">简体中文</a> | English</p>
+<p align="center"><a href="README.md">简体中文</a> | English | <a href="README.ja.md">日本語</a></p>
 
 <p align="center">
   <a href="https://github.com/Axolyz/OttoSmasher/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Axolyz/OttoSmasher?include_prereleases&label=release"></a>
@@ -21,7 +21,7 @@ OttoSmasher takes the repetitive work out of preparing and organizing samples. Y
 
 Download: [Releases](https://github.com/Axolyz/OttoSmasher/releases) (macOS on Apple silicon, Windows 10 / 11 x64). See [Installation](#installation) for the steps.
 
-The user documentation is currently in Chinese only. The interface is available in English.
+The full user guide is in Chinese. The [Japanese tutorial](docs/user/ja/tutorial.md) covers the development version.
 
 <table>
   <tr>
@@ -168,7 +168,7 @@ These prompts and results date back to 6.2a. Your mileage with 6.3 may vary.
 |---|---|
 | System | macOS 15 or later (Apple silicon); Windows 10 / 11 x64 (with DirectML GPU acceleration, or CPU without a discrete GPU) |
 | Disk | About 1.2 GB for the app, including models; about 4 GB of workspace data at around 4000 samples, not counting the sources |
-| Language | The interface is in Simplified Chinese and English; speech analysis supports Japanese only for now |
+| Language | Released builds support Simplified Chinese and English. The development version adds Japanese. Speech analysis currently supports Japanese only. |
 | Vocal separation | Start with the [latest stable release of PyMSS Studio](https://github.com/pymss-project/pymss-studio/releases/latest). For compatibility issues, switch between Worker and CLI in Settings → PyMSS Studio (Studio v0.1.6 includes the CLI). In Worker mode you can also try [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1), which we have tested. See [vocal separation](docs/user/how-to.md#分离人声) for setup and model choices (in Chinese). |
 
 ## Installation

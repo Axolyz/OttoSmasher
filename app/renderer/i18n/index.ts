@@ -1,9 +1,6 @@
 // 界面文案入口：所有用户可见文字都经 t()（AGENTS.md §9）。
-import { type Catalog, PSEUDO, type TArgs, createT, englishPlurals, windowsKeys } from "../../shared/i18n";
-import en from "./locales/en.json";
-import zhCN from "./locales/zh-CN.json";
-
-const catalogs: Record<string, Catalog> = { "zh-CN": zhCN as Catalog, en: en as Catalog };
+import { PSEUDO, type TArgs, createT, englishPlurals, windowsKeys } from "../../shared/i18n";
+import { catalogs } from "./catalogs";
 
 export function currentLocale(): string {
   if (typeof window !== "undefined" && window.otto) return window.otto.app.locale;
@@ -19,7 +16,7 @@ const isMac = typeof window === "undefined" || !window.otto || window.otto.app.p
 /** 代码里写的快捷键文字（⌘K）按当前系统显示。 */
 export const keys = (text: string): string => (isMac ? text : windowsKeys(text));
 
-const rawCatalog = catalogs[pseudo ? "zh-CN" : locale] ?? (zhCN as Catalog);
+const rawCatalog = catalogs[pseudo ? "zh-CN" : locale] ?? catalogs["zh-CN"]!;
 export const t = createT(
   isMac ? rawCatalog : Object.fromEntries(Object.entries(rawCatalog).map(([k, v]) => [k, windowsKeys(v, rawCatalog["common.fileManagerWindows"])])),
   { pseudo, strict: import.meta.env.DEV, finish: locale === "en" ? englishPlurals : undefined },
@@ -45,6 +42,5 @@ export function errorText(err: { code: string; args?: Record<string, unknown> })
 }
 
 export function hasKey(key: string): boolean {
-  const cat = catalogs[pseudo ? "zh-CN" : locale] ?? (zhCN as Catalog);
-  return key in cat;
+  return key in rawCatalog;
 }

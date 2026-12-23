@@ -11,6 +11,7 @@
 }
 .logo img { width: 100%; height: 100%; }
 .ri { width: 56px; padding: 7px 0 5px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--muted); font-size: 10.5px; position: relative; border: none; background: transparent; cursor: default; outline: none; }
+.ri > span { white-space: pre-line; }
 .ri svg { width: 20px; height: 20px; stroke-width: 1.6; }
 .ri[data-hovered] { color: var(--text); background: var(--s2); }
 .ri[data-focus-visible] { outline: 2px solid var(--accent); }
@@ -82,3 +83,8 @@
 .wsPath { text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wsPath small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); }
 @media (max-width: 1180px) { .wsTag { max-width: 110px; } }
+@media (max-width: 960px) {
+  .wsTag { max-width: 78px; }
+  .top { gap: 4px; }
+  .slot { gap: 5px; }
+}

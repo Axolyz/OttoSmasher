@@ -4,8 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BrowserWindow, ClipboardItem, Menu, app, clipboard, dialog, ipcMain, nativeImage, session, shell } from "electron";
-import en from "../renderer/i18n/locales/en.json";
-import zhCN from "../renderer/i18n/locales/zh-CN.json";
+import { catalogs as CATALOGS, systemLanguage } from "../renderer/i18n/catalogs";
 import { PSEUDO, createT, englishPlurals } from "../shared/i18n";
 import type { CoreEvent, CoreStatus, OttoInfo, WorkspaceAction } from "../shared/protocol";
 import { type PickKind, type PickMode, needsChoice, pickProperties } from "./file-pick";
@@ -16,12 +15,11 @@ import { WorkspaceHistory, workspaceOperation, workspacePath } from "./workspace
 
 const paths = resolvePaths();
 // 界面语言：环境变量（测试）优先；否则上次用的语言，第一次跟随系统。工作区的设置 general.ui_language 打开后由界面告诉这里（app:setLanguage）。
-const CATALOGS: Record<string, Record<string, string>> = { "zh-CN": zhCN as Record<string, string>, en: en as Record<string, string> };
 const envLocale = process.env.OTTO_LOCALE;
 let locale = envLocale ?? "zh-CN";
 const makeT = () => createT(CATALOGS[locale] ?? CATALOGS["zh-CN"]!, { pseudo: locale === PSEUDO, finish: locale === "en" ? englishPlurals : undefined });
 let t = makeT();
-const systemLocale = () => (app.getLocale().toLowerCase().startsWith("zh") ? "zh-CN" : "en");
+const systemLocale = () => systemLanguage(app.getLocale());
 const localeFile = () => join(app.getPath("userData"), "ui-language.json");
 function loadLocale(): void {
   if (envLocale) return;

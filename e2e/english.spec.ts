@@ -17,7 +17,7 @@ async function chineseLeft(page: Page): Promise<string[]> {
     while (n) {
       const el = n.parentElement;
       const text = n.textContent ?? "";
-      if (el && /[一-鿿]/.test(text) && text.trim() !== "简体中文" && !el.closest("[data-user-data], [lang=ja], [data-testid=specimen]")) {
+      if (el && /[一-鿿]/.test(text) && !["简体中文", "日本語"].includes(text.trim()) && !el.closest("[data-user-data], [lang=ja], [data-testid=specimen]")) {
         const s = window.getComputedStyle(el);
         if (s.display !== "none" && s.visibility !== "hidden") bad.push(text.trim().slice(0, 60));
       }

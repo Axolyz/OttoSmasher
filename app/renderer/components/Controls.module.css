@@ -56,6 +56,7 @@
 .steps { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-sm); color: var(--sub); }
 .steps i { width: 16px; height: 4px; border-radius: 2px; background: var(--line); }
 .steps i[data-done] { background: var(--ok); }
+@container topSlot (width < 340px) { .steps i { display: none; } }
 .steps .num { margin-left: 6px; }
 
 /* 空状态 */

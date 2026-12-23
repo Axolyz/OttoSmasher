@@ -158,7 +158,7 @@ app/                     Electron + 前端（TypeScript）
     tools/               采样语料导出、旧语料项目、开发版组件样张与 mpv 探针
     components/          组件库（React Aria 包一层）：CollectionList / ActionList（统一选择规则）、Menu、Overlay、Fields、WaveCard（自研波形画布）……
     state/               zustand：store.ts（全局状态）、commands.ts（命令面板来源）、settings.ts
-    i18n/                t()、locales/zh-CN.json、en.json、伪语言
+    i18n/                t()、catalogs.ts、locales/ 下的 zh-CN.json、en.json、ja.json、伪语言
     api/                 core.ts（call() 按命令名推断类型）+ generated.ts（由 Core 的命令目录生成，不手改）
 core/
   native/domino_ext.cpp  pydomino 的 tokenizer + Viterbi 小扩展
@@ -476,14 +476,13 @@ materials.lookup 只读 WAV、工程引用和本工作区的来源索引，优�
 
 所有者 2026-10-06：国际化只要翻译文字，不需要按语言格式化日期、数字这些。【基线变更：规格 15 §15.7“数字、时间、文件大小按界面语言格式化”】
 
-- **文案资源**：`app/renderer/i18n/locales/<lang>.json`（简体中文、英语），按键查找；代码里只出现键：`t("library.count", {n})`。语言：环境变量 `OTTO_LOCALE`（测试）> 工作区设置 `general.ui_language`（auto = 跟随系统，变了重新载入窗口）；主进程把上次用的语言存在界面数据目录，启动时不闪一下。英文的单复数在格式化后统一改（`englishPlurals`）；Windows 的键名与文件管理器名同样替换（`windowsKeys`）。
-  `t()` 自己写（几十行）：取当前语言的文案，替换 `{名字}` 参数；缺键在开发期直接报错。术语以规格 01 §1.6 为准；本轮只有 `zh-CN`。
-- **单复数**：中文不需要。以后加英文时，需要单复数的文案拆成两个键（`…_one` / `…_other`），由 `t()` 按数量选——不引入 ICU 语法。
+- **文案资源**放在 `app/renderer/i18n/locales/<lang>.json`。主进程和界面共用 `catalogs.ts`，支持简体中文、英语、日语。测试环境变量 `OTTO_LOCALE` 优先，其次用工作区设置 `general.ui_language`。`auto` 按系统语言选择，中文用 `zh-CN`，日语用 `ja`，其余用 `en`。主进程缓存上次的选择，切换语言时重新载入窗口。
+- **文案校验**。`t("library.count", {n})` 查键并替换参数，开发期缺键报错。`i18n:check` 对照中文检查三种语言的键和参数。英文单复数由 `englishPlurals` 处理，Windows 的键名与文件管理器名由 `windowsKeys` 替换。日语用词见[中日术语对照表](japanese-terminology.md)。
+- **排版**。三种语言共用按可用宽度调整的布局。日语字体由 `tokens.css` 统一指定。侧栏等空间有限的位置可以在对应文案里指定断行，完整名称仍用于标题等位置。
 - **数字、时长、日期、文件大小**：全应用一种固定格式，不随界面语言变（秒数 3 位小数、`2026-10-06 12:01`、`1.2 GB`），规则集中在一个格式化模块里。
 - **后端错误**：Core 返回 `{code, args}`（例如 `track-out-of-range {start} {end}`）；界面按当前语言渲染。日志只用英文错误码 + 参数。
 - **稳定内部值**：性质、角色、分面、任务类型、来源种类等在数据里存内部值，显示名走资源（`nature.speech = 语音`）。
-- **导出文件名固定词**（原混音、人声、拉平-、卡拍-、片段、局部-、试听片段）由 Core 生成：Core 随包带同一份文案里的“文件名词表”子集，
-  按当前界面语言取值；切换语言只影响之后的导出。
+- **导出文件名固定词**。界面通过 `exportWords()` 把当前语言的音轨、加工方式等词传给 Core。切换语言只影响之后的导出，OT1 标识不随语言变化。
 - **两个独立设置**：界面语言（设置 → 通用）与首选采样语言（设置 → 原片，默认日语）。
 - **测试**：脚本生成伪语言（每条文案加方括号并拉长），Playwright 跑主要页面，断言界面文字都带方括号（规格 16 R22.13）；
   静态检查：`app/renderer`、`core/ottosmasher` 源码里除注释、测试与文案资源外不得出现 CJK 字面量。

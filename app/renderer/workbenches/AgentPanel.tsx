@@ -15,7 +15,7 @@ export function AgentPanel() {
   const toast = useApp((st) => st.toast);
   const [skills, setSkills] = useState<AgentSkills | null>(null);
   useEffect(() => void window.otto.agent.ottoInfo().then(setInfo), []);
-  useEffect(() => void call("agent.skills", { lang: currentLocale() === "en" ? "en" : "zh-CN" }).then(setSkills), []);
+  useEffect(() => void call("agent.skills", { lang: ["ja", "en"].includes(currentLocale()) ? "en" : "zh-CN" }).then(setSkills), []);
   if (!info) return null;
   const copy = async (text: string) => {
     await navigator.clipboard.writeText(text);

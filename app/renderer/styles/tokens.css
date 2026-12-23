@@ -40,7 +40,8 @@ body {
 input, textarea { user-select: text; }
 button, input, select, textarea { font: inherit; color: inherit; }
 /* 采样名、台词、读音：日文字形（ARCHITECTURE §1.3） */
-:lang(ja) { font-family: var(--font-ja); }
+:root:lang(ja) { --font: var(--font-ja); }
+[lang="ja"]:not(html) { font-family: var(--font-ja); }
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 .mono { font-family: var(--font-mono); }
 ::-webkit-scrollbar { width: 9px; height: 9px; }
