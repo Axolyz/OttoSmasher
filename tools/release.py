@@ -152,6 +152,16 @@ def draft(tag, status, launch, query=None):
         webbrowser.open(data["url"])
 
 
+def runner_unavailable(query, run_id, attempt):
+    base = "repos/{owner}/{repo}"
+    jobs = query("api", f"{base}/actions/runs/{run_id}/attempts/{attempt}/jobs")
+    for job in jobs["jobs"]:
+        if job["name"] == "package" and job["runner_id"] == 0 and not job["steps"]:
+            notes = query("api", f"{base}/check-runs/{job['id']}/annotations")
+            return any("The job was not acquired by Runner of type hosted" in n["message"] for n in notes)
+    return False
+
+
 def monitor(tag, sha, a):
     deadline = time.monotonic() + a.timeout * 60
     def query(*args):
@@ -200,6 +210,11 @@ def monitor(tag, sha, a):
                 continue
             if result == "success":
                 passed += 1
+                continue
+            if name == "macOS" and result == "failure" and runner_unavailable(query, r["databaseId"], r["attempt"]):
+                require(r["attempt"] < 21, "macOS 已达云端构建机重试上限")
+                pending[name] = r["attempt"]
+                print("macOS 未分配到构建机，由 GitHub 云端重排，可关闭终端")
                 continue
             print(lines[-1])
             require(result in ("failure", "timed_out"), "工作流已取消或跳过，请检查 GitHub")

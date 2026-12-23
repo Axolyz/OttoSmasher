@@ -165,3 +165,14 @@ def test_auth_error_stops(monkeypatch):
     monkeypatch.setattr(r, "gh", denied)
     with pytest.raises(subprocess.CalledProcessError):
         r.monitor("v1", "sha", Namespace(timeout=1, status=False))
+
+
+def test_macos_capacity(monkeypatch):
+    job = dict(name="package", runner_id=0, steps=[], conclusion="cancelled", id=42)
+    notes = [{"message": "The job was not acquired by Runner of type hosted even after multiple attempts"}]
+    responses = iter([{"jobs": [job]}, notes, {"jobs": [job]}, [], {"jobs": [job]}])
+    query = lambda *args: next(responses)
+    assert r.runner_unavailable(query, 99, 2)
+    assert not r.runner_unavailable(query, 99, 2)
+    job["runner_id"] = 123
+    assert not r.runner_unavailable(query, 99, 2)

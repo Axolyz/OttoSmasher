@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# 只跟踪同一个标签构建。即使重跑没有产生新的 workflow_run 事件，也能继续申请。
+set -euo pipefail
+[[ $1 =~ ^[0-9]+$ ]] || exit 2
+repo="repos/${GITHUB_REPOSITORY:?}"
+base="$repo/actions/runs/$1"
+read_api() {
+    local seconds
+    for seconds in 5 15 30; do
+        if gh api "$1"; then return; fi
+        sleep "$seconds"
+    done
+    gh api "$1"
+}
+
+last=0
+while true; do
+    info=$(read_api "$base")
+    jq -e --arg repo "$GITHUB_REPOSITORY" '
+        .path == ".github/workflows/macos.yml" and .event == "push" and
+        .head_repository.full_name == $repo and (.head_branch | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))
+    ' <<<"$info" >/dev/null || { echo "跳过非发布构建"; exit 0; }
+    attempt=$(jq -r .run_attempt <<<"$info")
+    if (( attempt <= last )); then sleep 30; continue; fi
+    jobs=$(read_api "$base/attempts/$attempt/jobs")
+    if [[ $(jq -r .status <<<"$info") != completed ]]; then
+        if jq -e 'any(.jobs[]; .name == "package" and .runner_id > 0)' <<<"$jobs" >/dev/null; then
+            echo "第 $attempt 次已分配 macOS 构建机"; exit 0
+        fi
+        sleep 30
+        continue
+    fi
+    [[ $(jq -r .conclusion <<<"$info") == failure ]] || exit 0
+    job=$(jq -r '.jobs[] | select(.name == "package" and (.conclusion == "failure" or .conclusion == "cancelled")
+        and .runner_id == 0 and (.steps | length) == 0) | .id' <<<"$jobs")
+    [[ $job =~ ^[0-9]+$ ]] || exit 0
+    notes=$(read_api "$repo/check-runs/$job/annotations")
+    jq -e 'any(.[]; .message | contains("The job was not acquired by Runner of type hosted"))' \
+        <<<"$notes" >/dev/null || exit 0
+    if (( attempt >= 21 )); then echo "已达 21 次总尝试上限"; exit 1; fi
+    if [[ ${2:-} == --dry-run ]]; then echo "第 $attempt 次未分配，符合重排条件"; exit 0; fi
+    echo "第 $attempt 次未分配，重新申请构建机"
+    gh api -X POST "$base/rerun-failed-jobs"
+    last=$attempt
+    sleep 30
+done
