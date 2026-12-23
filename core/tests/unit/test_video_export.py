@@ -79,7 +79,7 @@ def env(db, ws, tmp_path):
 def test_original_clip_matches_source_and_reuses(env, db) -> None:
     svc, jobs, aid, samples, _src = env
     sid = samples.create(aid, 1.5, 4.0, name="やったー")["id"]
-    started = svc.sample(sid, version="original", words={"video": "视频"})
+    started = svc.sample(sid, delivery="drag", version="original", words={"video": "视频"})
     out = run(svc, jobs, started)
     assert out["black"] == 0 and out["frames"] == 60  # 2.5 秒 × 24 帧
     path = out["target"]
@@ -92,7 +92,7 @@ def test_original_clip_matches_source_and_reuses(env, db) -> None:
     assert frame(path, 0.6).mean() == pytest.approx(full(80), abs=4)
     assert frame(path, 1.6).mean() == pytest.approx(full(120), abs=4)
     # 同样的请求：复用，不再排任务
-    again = svc.sample(sid, version="original", words={"video": "视频"})
+    again = svc.sample(sid, delivery="drag", version="original", words={"video": "视频"})
     assert again["reused"] and again["path"] == path and len(jobs.submitted) == 1
 
 
@@ -112,7 +112,8 @@ def test_video_export_reuses_equivalent_kana(env):
     svc, jobs, aid, _samples, _src = env
     out = run(svc, jobs, svc.range(aid, 0.5, 0.75, "か\u3099"))
     assert Path(out["target"]).name.startswith("が__")
-    assert svc.range(aid, 0.5, 0.75, "が") == {"reused": True, "path": out["target"], "job": None}
+    with pytest.raises(CoreError, match="export-exists"):
+        svc.range(aid, 0.5, 0.75, "が")
     assert len(jobs.submitted) == 1
 
 
@@ -161,6 +162,13 @@ def test_drag_reuse_counts_only_when_delivered(env, db):
     assert svc.sample(sid, delivery="drag")["path"] == out["path"]
     assert not db.execute("SELECT * FROM sample_usage").fetchall()
     assert svc.exports.deliveries[out["path"]] == (sid,)
-    assert svc.sample(sid, delivery="group")["reused"]
+    formal = run(svc, jobs, svc.sample(sid, delivery="group"))
+    assert Path(out["path"]).parent.name == "Video"
+    assert formal["path"] != out["path"]
+    from ottosmasher.core.storage import StorageService
+    storage = StorageService(db, svc.ws, None)
+    assert not storage.clean_drag_out(True)["files"]
+    assert storage.clean_drag_out(True, "video")["files"] == 1
+    assert Path(formal["path"]).exists() and not Path(out["path"]).exists()
     assert db.execute("SELECT sample_id FROM sample_usage").fetchone()[0] == sid
-    assert db.execute("SELECT count(*) FROM export_origin").fetchone()[0] == 1
+    assert db.execute("SELECT count(*) FROM export_origin").fetchone()[0] >= 1

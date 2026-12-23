@@ -153,6 +153,17 @@ test("拖出：时间线选区、勾选集、未越过阈值不生成", async ()
     return x.ok ? x.r[0] : "";
   }, await rows.first().getAttribute("data-id"));
   expect(formal).toContain("Exports");
+  expect(first![0]).toContain("OT1-");
+  await app.evaluate(({ dialog, shell }, folder) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+    dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as typeof dialog.showMessageBox;
+    shell.showItemInFolder = () => {};
+  }, dir);
+  for (const n of [1, 2]) {
+    await replay.click({button:"right"});
+    await page.getByTestId("menu-export-reveal").click();
+    await expect.poll(async () => (await import("node:fs")).readdirSync(dir).filter(p => p.includes("__OT1-")).length).toBe(n);
+  }
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByTestId("palette-input").fill("存储");
   await page.keyboard.press("Enter");

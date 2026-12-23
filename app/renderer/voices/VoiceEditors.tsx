@@ -214,11 +214,11 @@ export function AssemblyEditor({ roleId, cell, page, take, disabled, edit }: {
       </div>;
     })}
     <div className={s.mixActions}>
-      <AudioButton file={(drag) => exportVoice(clip, drag)} title={t(edited ? "voices.dragDraft" : "voices.dragHint")} isDisabled={!usable} onPress={() => {
+      <AudioButton legacyExport file={(drag) => exportVoice(clip, drag)} title={t(edited ? "voices.dragDraft" : "voices.dragHint")} isDisabled={!usable} onPress={() => {
         void playVoice(take && !edited ? { ...ref, takeId: take.id, revision: take.revision } : { ...ref, parts }, take?.id ?? name, name)
           .then((ok) => { if (ok && latest.current === parts) setHeard(parts); });
       }} data-testid="voice-library-play-assembly">{t("voices.listen")}</AudioButton>
-      <AudioButton file={audioFile(name, prepareVoiceAudio({ ...ref, parts, mode: "loop" }))} isDisabled={!usable} onPress={() => void playVoice({ ...ref, parts, mode: "loop" }, take?.id ?? name, name)}>{t("voices.loopJoin")}</AudioButton>
+      <AudioButton legacyExport file={audioFile(name, prepareVoiceAudio({ ...ref, parts, mode: "loop" }))} isDisabled={!usable} onPress={() => void playVoice({ ...ref, parts, mode: "loop" }, take?.id ?? name, name)}>{t("voices.loopJoin")}</AudioButton>
       <Button size="sm" variant="primary" isDisabled={!usable || disabled || heard !== parts} data-testid="voice-library-save-assembly" onPress={() =>
         void edit(take ? { op: "revise", takeId: take.id, parts } : { op: "assemble", parts }).then((ok) => { if (ok) draft.clear(); })
       }>{t(take ? "voices.saveRecording" : "voices.retainAssembly")}</Button>

@@ -397,6 +397,21 @@
    }
   },
   {
+   "name": "exports.batch",
+   "effect": "write",
+   "layer": "library",
+   "summary": "Export each sample independently and report written, skipped and failed items.",
+   "params": {
+    "$ref": "#/$defs/ExportSamplesParams"
+   },
+   "result": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/BatchDelivery"
+    }
+   }
+  },
+  {
    "name": "exports.delivered",
    "effect": "ui",
    "layer": "library",
@@ -1969,9 +1984,9 @@
    "name": "storage.cleanDragOut",
    "effect": "write",
    "layer": "library",
-   "summary": "Remove registered drag-out WAVs only. Collect media in all DAW projects first.",
+   "summary": "Remove registered drag-out audio (default) or video only. Collect media in all DAW projects first.",
    "params": {
-    "$ref": "#/$defs/RemovalParams"
+    "$ref": "#/$defs/DragRemovalParams"
    },
    "result": {
     "$ref": "#/$defs/DragOutCleaned"
@@ -6247,8 +6262,19 @@
    "title": "AudioExportParams",
    "type": "object",
    "properties": {
+    "directory": {
+     "type": "string"
+    },
     "dragOut": {
      "type": "boolean"
+    },
+    "onConflict": {
+     "enum": [
+      "error",
+      "number",
+      "replace",
+      "skip"
+     ]
     },
     "target": {
      "anyOf": [
@@ -6278,6 +6304,9 @@
        "named": "#/$defs/NamedWav"
       }
      }
+    },
+    "voiceLibrary": {
+     "type": "boolean"
     },
     "words": {
      "type": "object",
@@ -6348,6 +6377,48 @@
    },
    "required": [
     "target"
+   ]
+  },
+  "BatchDelivery": {
+   "title": "BatchDelivery",
+   "type": "object",
+   "properties": {
+    "error": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "path": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sampleId": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "failed",
+      "skipped",
+      "written"
+     ]
+    }
+   },
+   "required": [
+    "error",
+    "path",
+    "sampleId",
+    "status"
    ]
   },
   "BatchEditFields": {
@@ -7244,6 +7315,22 @@
     "skipped"
    ]
   },
+  "DragRemovalParams": {
+   "title": "DragRemovalParams",
+   "type": "object",
+   "properties": {
+    "media": {
+     "enum": [
+      "audio",
+      "video"
+     ]
+    },
+    "permanent": {
+     "type": "boolean"
+    }
+   },
+   "required": []
+  },
   "EditApplied": {
    "title": "EditApplied",
    "type": "object",
@@ -7701,6 +7788,9 @@
    "title": "ExportSamplesParams",
    "type": "object",
    "properties": {
+    "directory": {
+     "type": "string"
+    },
     "dragOut": {
      "type": "boolean"
     },
@@ -7728,6 +7818,14 @@
       {
        "type": "null"
       }
+     ]
+    },
+    "onConflict": {
+     "enum": [
+      "error",
+      "number",
+      "replace",
+      "skip"
      ]
     },
     "plan": {
@@ -7811,6 +7909,9 @@
     },
     "sampleRate": {
      "type": "integer"
+    },
+    "skipped": {
+     "type": "boolean"
     },
     "sourceId": {
      "type": "string"
@@ -12986,16 +13087,6 @@
     "ids"
    ]
   },
-  "RemovalParams": {
-   "title": "RemovalParams",
-   "type": "object",
-   "properties": {
-    "permanent": {
-     "type": "boolean"
-    }
-   },
-   "required": []
-  },
   "RenderExportParams": {
    "title": "RenderExportParams",
    "type": "object",
@@ -13003,11 +13094,25 @@
     "content": {
      "type": "string"
     },
+    "directory": {
+     "type": "string"
+    },
     "dragOut": {
      "type": "boolean"
     },
     "key": {
      "type": "string"
+    },
+    "onConflict": {
+     "enum": [
+      "error",
+      "number",
+      "replace",
+      "skip"
+     ]
+    },
+    "voiceLibrary": {
+     "type": "boolean"
     },
     "words": {
      "type": "object",
@@ -18785,6 +18890,7 @@
       "cache",
       "database",
       "dragOut",
+      "dragVideo",
       "exports",
       "independent",
       "jobs",
@@ -21893,6 +21999,17 @@
       "group"
      ]
     },
+    "directory": {
+     "type": "string"
+    },
+    "onConflict": {
+     "enum": [
+      "error",
+      "number",
+      "replace",
+      "skip"
+     ]
+    },
     "picture": {
      "enum": [
       "original",
@@ -21960,6 +22077,9 @@
      "type": "boolean"
     },
     "shared": {
+     "type": "boolean"
+    },
+    "skipped": {
      "type": "boolean"
     },
     "stretchedWav": {
@@ -23685,6 +23805,9 @@
      "type": "string"
     },
     "reused": {
+     "type": "boolean"
+    },
+    "skipped": {
      "type": "boolean"
     }
    },

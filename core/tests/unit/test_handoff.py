@@ -93,6 +93,7 @@ def test_batch_lays_items_out_one_bar_apart():
 
 
 def test_stretched_export_and_manifest(core):  # noqa: F811
+    core.handoff.exports = core.drag_exports
     s = sample(core)
     align(core, s)
     core.rhythm.set_bpm(120)
@@ -178,6 +179,7 @@ def test_reaper_snap_setting(core):  # noqa: F811
 
 def test_drag_stretched_uses_the_given_plan(core):  # noqa: F811
     """⌥⇧ 拖出单条用舞台上选的方案（所有者 2026-11-04）：不同方案是不同的文件，和直接导出这个方案的一样。"""
+    core.handoff.exports = core.drag_exports
     s = sample(core)
     align(core, s)
     core.rhythm.set_bpm(150)
@@ -320,7 +322,7 @@ def test_video_only_cancel_exclusive_drag(core, tmp_path):
     assert svc.cancel_drag(job)
     assert core.jobs.summary(job)["status"] == "cancelled"
     second = svc.sample(s, delivery="drag")["job"]["id"]
-    shared = svc.sample(s, delivery="group")
+    shared = svc.sample(s, delivery="drag")
     assert shared["shared"] and shared["job"]["id"] == second
     assert not svc.cancel_drag(second)
     core.jobs.cancel(second)

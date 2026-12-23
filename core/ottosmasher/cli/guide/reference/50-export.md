@@ -1,6 +1,6 @@
 # Export
 
-Files go to Library/Exports in the workspace. Choose the object with target.kind. Keep words and dragOut at the top level. Ranges use asset-local seconds. Copy files out for external use and keep workspace filenames intact.
+Pass an absolute top-level directory for main library exports. The default is Library/Exports/date. Choose target.kind and use asset-local seconds. Each export writes separately. onConflict defaults to error and also accepts skip, number or replace. Use replace only for intentional overwrites. Check skipped before using a returned path. For per-sample results use `exports.batch` and inspect sampleId, status (written, skipped or failed), path and error.
 
 | Purpose | Command |
 |---|---|
@@ -17,7 +17,7 @@ Files go to Library/Exports in the workspace. Choose the object with target.kind
 
 Use dragOut true only for drag-out with `audio.export`, `exports.samples`, `voiceLibrary.exportWav` or `exports.render`. Omit directory. Files go to Library/DragOut. Use key and content with `exports.render` to copy an audition. The desktop uses `playback.retainRender` to protect the last render until replaced or released with null.
 
-`storage.cleanDragOut` deletes registered drag-out WAVs independently of regular cleanup. Collect referenced media into all DAW projects and save them first. Check `storage.report` for the file count and size. The app cannot check external project references. Files go to system Trash by default.
+Use `storage.cleanDragOut` with media audio (default) or video. Collect media into DAW and video projects first and save them. Check `storage.report` for count and size. External references are not checked. Files go to Trash by default.
 
 Use `storage.outputFolder {"area":"exports"}` or area reaper to create the directory on demand and return its path. Conflicting files are preserved.
 

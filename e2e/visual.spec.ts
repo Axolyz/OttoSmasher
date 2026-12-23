@@ -90,6 +90,10 @@ test("舞台画面：同步视频、绑定图片、撤销", async () => {
   await page.getByTestId("menu-video").click();
   await expect(page.getByTestId("video-dialog")).toContainText("同步视频");
   await page.screenshot({ path: `${SHOTS}/04-video-dialog.png` });
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+    dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as typeof dialog.showMessageBox;
+  }, dir);
   await page.getByTestId("video-go").click();
   await expect(page.getByTestId("dock-export")).toContainText(".mp4", { timeout: 60000 });
 
@@ -110,7 +114,9 @@ test("舞台画面：同步视频、绑定图片、撤销", async () => {
   await expect(page.getByTestId("context-menu")).toHaveCount(0);
   const group = await drag(page.getByTestId("dock-reveal"));
   expect(group).toHaveLength(2);
-  expect(group).toContain(original);
+  expect(group).not.toContain(original);
+  expect(group.some(p => p.includes(" (2)__"))).toBe(true);
+  expect(group.every(p => p.startsWith(dir))).toBe(true);
   expect(group.every(path => path.endsWith(".mp4"))).toBeTruthy();
   expect(await drags()).toHaveLength(3);
 

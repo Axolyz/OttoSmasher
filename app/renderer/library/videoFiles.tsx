@@ -4,6 +4,7 @@ import { call, CoreFailure, showFailure } from "../api/core";
 import type { JobSummary, SampleRow, VideoExportStarted } from "../api/types";
 import { FileDrag, type AudioFile } from "../components/FileDrag";
 import { t } from "../i18n";
+import { Delivery } from "../state/delivery";
 import { useJobs } from "../state/jobs";
 import { exportVideoClip, reserveVideo, rhythmOptions, sampleSound } from "../state/sound";
 import { useApp } from "../state/store";
@@ -39,10 +40,11 @@ export async function exportVideos(ids: string[]) {
   const { toast } = useApp.getState();
   const pending: Promise<string | null>[] = [];
   const failed = (e: unknown) => { showFailure(e); return null; };
+  const session = new Delivery(ids.length > 1);
   let queued = 0;
   for (const id of ids) {
     try {
-      const result = await exportVideoClip(sampleSound(id, "original"), { delivery: "group" }, publish);
+      const result = await exportVideoClip(sampleSound(id, "original"), { delivery: "group" }, publish, session);
       if (result.job) queued++;
       pending.push(videoPath(result).catch(failed));
     } catch (e) { failed(e); }

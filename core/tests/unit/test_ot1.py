@@ -84,3 +84,27 @@ def test_delivery_identity_and_marker_time(core):
     assert r["ok"], r
     again = core._export_render({"key":r["r"]["key"],"content":"unused","dragOut": True})
     assert again["path"] == out["path"]
+
+
+def test_formal_destination_policies_and_batch(core, tmp_path):
+    from pathlib import Path
+    from ottosmasher.domain.filename import parse_ot1
+    sid = sample(core)
+    def export(directory, policy="error"):
+        return core.dispatch({"id": 1, "m": "audio.export", "p": {
+            "target": {"kind": "sample","id":sid,"version":"original"},
+            "directory": str(tmp_path / directory), "onConflict": policy}})
+    a = Path(export("A")["r"]["path"])
+    b = Path(export("B")["r"]["path"])
+    assert a != b and a.name == b.name and a.read_bytes() == b.read_bytes()
+    a.write_bytes(b"keep")
+    assert export("A")["e"]["code"] == "export-exists"
+    assert export("A","skip")["r"]["skipped"]
+    numbered = Path(export("A","number")["r"]["path"])
+    assert "(2)__OT1" in numbered.name and parse_ot1(numbered.name) == parse_ot1(a.name)
+    assert a.read_bytes() == b"keep"
+    assert export("A","replace")["r"]["path"] == str(a)
+    assert a.read_bytes() == b.read_bytes()
+    result = core.dispatch({"id": 2, "m":"exports.batch", "p":{
+        "ids":[sid, sample(core),"missing"],"directory":str(a.parent),"onConflict":"skip"}})
+    assert [i["status"] for i in result["r"]] == ["skipped","written","failed"]

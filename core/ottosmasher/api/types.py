@@ -1463,7 +1463,19 @@ class Deleted(TypedDict):
     deleted: int
 
 
-class ExportSamplesParams(TypedDict):
+class ExportDestination(TypedDict):
+    directory: NotRequired[str]
+    onConflict: NotRequired[Literal["error", "skip", "number", "replace"]]
+
+
+class BatchDelivery(TypedDict):
+    sampleId: str
+    status: Literal["written", "skipped", "failed"]
+    path: str | None
+    error: dict[str, Any] | None
+
+
+class ExportSamplesParams(ExportDestination):
     dragOut: NotRequired[bool]
     ids: list[str]
     # 导出文件名里的固定词（按语言由界面给出）
@@ -1482,6 +1494,7 @@ class ExportedWav(TypedDict):
     ``[[文件秒, 原片秒], …]``（原声 = 资产映射截取这段；卡拍 = 清单里的合成映射）；``frames`` / ``sampleRate`` = 文件本身。"""
 
     path: str
+    skipped: NotRequired[bool]
     reused: bool
     key: str
     sourceId: str
@@ -3199,7 +3212,8 @@ class AudioRenderParams(TypedDict):
     sound: NotRequired[RhythmSound]
 
 
-class AudioExportParams(TypedDict):
+class AudioExportParams(ExportDestination):
+    voiceLibrary: NotRequired[bool]
     target: SampleSound | MusicSound | HitWav | RangeWav | NamedWav
     words: NotRequired[dict[str, str]]
     dragOut: NotRequired[bool]
@@ -3214,7 +3228,7 @@ class RangeVideo(RangeSound, tag="range"):
     longVowel: bool = False
 
 
-class VideoExportParams(TypedDict):
+class VideoExportParams(ExportDestination):
     delivery: NotRequired[Literal["export", "drag", "group"]]
     target: SampleSound | HitSound | RangeVideo
     picture: NotRequired[Literal["synced", "original"]]
@@ -3225,6 +3239,7 @@ class VideoExportParams(TypedDict):
 class VideoExportStarted(TypedDict):
     """已导出过（reused = true，path）或排队的任务（job）；完成后发 exports.videoDone。"""
 
+    skipped: NotRequired[bool]
     reused: bool
     path: str | None
     job: JobSummary | None
@@ -3275,6 +3290,10 @@ class RemovalParams(TypedDict):
     permanent: NotRequired[bool]
 
 
+class DragRemovalParams(RemovalParams):
+    media: NotRequired[Literal["audio", "video"]]
+
+
 class SourceDeleteParams(RemovalParams):
     id: str
 
@@ -3285,7 +3304,8 @@ class IndependParams(RemovalParams):
     deleteSource: NotRequired[str | None]
 
 
-class RenderExportParams(RenderKeyParams):
+class RenderExportParams(RenderKeyParams, ExportDestination):
+    voiceLibrary: NotRequired[bool]
     words: NotRequired[dict[str, str]]
     content: str
     dragOut: NotRequired[bool]
@@ -3302,7 +3322,7 @@ class DragOutCleaned(TypedDict):
 
 
 class StorageCategory(TypedDict):
-    key: Literal["cache", "dragOut", "searchIndex", "measurements", "tracks", "independent", "exports", "jobs", "database", "backups", "models", "other"]
+    key: Literal["cache", "dragOut", "dragVideo", "searchIndex", "measurements", "tracks", "independent", "exports", "jobs", "database", "backups", "models", "other"]
     bytes: int
     # 现在可以清理的量（15 分钟内生成的不算）；永不当缓存删的类别为 0
     cleanable: int
@@ -4212,6 +4232,7 @@ class VoiceLibraryExportWav(TypedDict):
 
 
 class VoiceLibraryWav(TypedDict):
+    skipped: NotRequired[bool]
     path: str
     reused: bool
     key: str

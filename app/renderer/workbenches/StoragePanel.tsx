@@ -23,11 +23,11 @@ export function StoragePanel() {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [clearIndex, setClearIndex] = useState(false);
-  const [confirmingDrag, setConfirmingDrag] = useState(false);
-  const cleanDrag = async () => {
+  const [confirmingDrag, setConfirmingDrag] = useState<string | false>(false);
+  const cleanDrag = async (media: "audio" | "video") => {
     setBusy(true);
     try {
-      const result = await call("storage.cleanDragOut", { permanent });
+      const result = await call("storage.cleanDragOut", { permanent, media });
       toast({ text: t("storage.dragCleaned", { n: result.files, size: fileSize(result.bytes), skipped: result.skipped }),
         tone: result.skipped ? "error" : undefined });
     } catch (e) {
@@ -80,7 +80,7 @@ export function StoragePanel() {
   };
   if (!rep) return <div>{t("common.loading")}</div>;
   const selectedRows = unused.filter((u) => checked.has(u.assetId));
-  const drag = rep.categories.find((c) => c.key === "dragOut");
+  const drags = rep.categories.filter(c => c.key === "dragOut" || c.key === "dragVideo");
   return (
     <div className={s.itemWide} data-testid="storage-panel">
       <div className={s.label}>{t("storage.title")} · {fileSize(rep.total)}</div>
@@ -93,7 +93,7 @@ export function StoragePanel() {
         columns={[
           { id: "k", label: t("storage.col.category"), isRowHeader: true, render: (c) => <span title={t(`storage.cat.${c.key}.hint`)}>{t(`storage.cat.${c.key}`)}</span> },
           { id: "b", label: t("storage.col.size"), width: "90px", align: "end", render: (c) => <span className="num">{fileSize(c.bytes)}</span> },
-          { id: "c", label: t("storage.col.cleanable"), width: "90px", align: "end", render: (c) => <span className="num">{c.key === "dragOut" || c.key === "cache" || c.key === "searchIndex" || c.key === "jobs" ? fileSize(c.cleanable) : c.key === "backups" || c.key === "measurements" ? t("storage.scan") : t("storage.never")}</span> },
+          { id: "c", label: t("storage.col.cleanable"), width: "90px", align: "end", render: (c) => <span className="num">{c.key === "dragOut" || c.key === "dragVideo" || c.key === "cache" || c.key === "searchIndex" || c.key === "jobs" ? fileSize(c.cleanable) : c.key === "backups" || c.key === "measurements" ? t("storage.scan") : t("storage.never")}</span> },
           { id: "folder", label: "", width: "72px", render: c => rep.folders[c.key] &&
             <Button size="sm" variant="flat" onPress={() => void window.otto.files.reveal(rep.folders[c.key]!)}>{t("storage.locate")}</Button> },
           { id: "r", label: t("storage.col.recent"), width: "90px", align: "end", render: (c) => <span className="num">{c.recent || ""}</span> },
@@ -138,23 +138,23 @@ export function StoragePanel() {
         }}>
         {t("storage.originWarning")}
       </ConfirmDialog>
-      {drag && <>
-        <div className={s.label}>{t("storage.dragSummary", { n: drag.files, size: fileSize(drag.bytes) })}</div>
+      {drags.map(drag => <div key={drag.key}>
+        <div className={s.label}>{t(drag.key === "dragOut" ? "storage.dragSummary" : "storage.videoSummary", { n: drag.files, size: fileSize(drag.bytes) })}</div>
         <Callout tone="warn">{t("storage.dragWarning")}</Callout>
         <div className={s.storageActions}>
           <Button variant="flat" isDisabled={!drag.files} onPress={() => void window.otto.files.reveal(rep.folders.dragOut!)}>
             {t("storage.openDrag")}
           </Button>
-          <Button variant="danger" isDisabled={busy || !drag.files} data-testid="storage-clean-drag" onPress={() => { setPermanent(false); setConfirmingDrag(true); }}>
+          <Button variant="danger" isDisabled={busy || !drag.files} data-testid={drag.key === "dragOut" ? "storage-clean-drag" : "storage-clean-video"} onPress={() => { setPermanent(false); setConfirmingDrag(drag.key); }}>
             {t("storage.cleanDrag")}
           </Button>
         </div>
-        <ConfirmDialog isOpen={confirmingDrag} title={t("storage.dragSummary", { n: drag.files, size: fileSize(drag.bytes) })}
-          confirmLabel={t("storage.cleanDrag")} danger busy={busy} onConfirm={() => void cleanDrag()}
+        <ConfirmDialog isOpen={confirmingDrag === drag.key} title={t(drag.key === "dragOut" ? "storage.dragSummary" : "storage.videoSummary", { n: drag.files, size: fileSize(drag.bytes) })}
+          confirmLabel={t("storage.cleanDrag")} danger busy={busy} onConfirm={() => void cleanDrag(drag.key === "dragOut" ? "audio" : "video")}
           onClose={() => setConfirmingDrag(false)} testId="storage-drag-confirm">
           {t("storage.dragWarning")}{choice}
         </ConfirmDialog>
-      </>}
+      </div>)}
       {rep.sources.length ? (
         <>
           <div className={s.label}>{t("storage.perSource")}</div>

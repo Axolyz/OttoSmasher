@@ -199,7 +199,17 @@ if (isDev) {
 // 文件对话框与“在 Finder 中显示”（页面拿不到 Node；路径只来自系统对话框或 Core 的记录）
 const MEDIA_EXT = ["mkv", "mp4", "mov", "webm", "m4v", "avi", "ts", "m2ts", "wav", "flac", "mp3", "m4a", "aac", "ogg", "opus", "aif", "aiff", "wma"];
 const PICTURE_EXT = ["mp4", "mov", "mkv", "webm", "m4v", "avi", "gif", "png", "jpg", "jpeg", "webp", "bmp"];
-ipcMain.handle("files:pick", async (e, kind: PickKind) => {
+ipcMain.handle("files:conflict", async (e, path: string, batch: boolean) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const options = {
+    type: "warning" as const, message: t(batch ? "delivery.batchConflict" : "delivery.conflict"), detail: path,
+    buttons: [t("delivery.skip"), t("delivery.number"), t("delivery.replace"), t("common.cancel")],
+    defaultId: 0, cancelId: 3, noLink: true,
+  };
+  const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  return ["skip", "number", "replace"][result.response] ?? null;
+});
+ipcMain.handle("files:pick", async (e, kind: PickKind, defaultPath?: string) => {
   const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
   // picture：画面绑定（视频 / 动图 / 图片，规格 12 §12.4）；reimport：回导的成品（任何音频，规格 06 §6.7）
   const filters =
@@ -221,7 +231,7 @@ ipcMain.handle("files:pick", async (e, kind: PickKind) => {
     mode = response === 0 ? "files" : "folder";
   }
   const properties = pickProperties(kind, mode);
-  const res = win ? await dialog.showOpenDialog(win, { properties, filters }) : await dialog.showOpenDialog({ properties, filters });
+  const res = win ? await dialog.showOpenDialog(win, { properties, filters, defaultPath }) : await dialog.showOpenDialog({ properties, filters, defaultPath });
   return res.canceled ? [] : res.filePaths;
 });
 ipcMain.handle("files:reveal", (_e, path: string) => {

@@ -1,3 +1,4 @@
+import { deliver } from "./delivery";
 import { exportWords } from "../exportWords";
 // 试听入口共用当前请求与结束处理（ARCHITECTURE §10.1）。
 import { create } from "zustand";
@@ -64,7 +65,13 @@ export function stopSourceRange() {
 export function audioFile(name: string, prepare: () => AuditionAudio | Promise<AuditionAudio>): AudioFile {
   return async (dragOut) => {
     const audio = await prepare();
-    if ("key" in audio) return [(await call("exports.render", { key: audio.key, content: name, dragOut, words: exportWords() })).path];
+    if ("voiceLibrary" in audio && audio.voiceLibrary) {
+      const options = { dragOut, voiceLibrary: true, words: exportWords() };
+      if ("key" in audio) return [(await call("exports.render", { ...options, key: audio.key, content: name })).path];
+      return [(await call("audio.export", { ...options, target: { kind: "range", assetId: audio.assetId,
+        start: audio.start, end: audio.end, content: name } })).path];
+    }
+    if ("key" in audio) return [(await deliver(dragOut, opts => call("exports.render", { key: audio.key, content: name, dragOut, words: exportWords(), ...opts }))).path];
     const { assetId, start, end, track, content } = audio;
     if (track != null) return [(await exportSound({ kind: "named", assetId, start, end, content: content ?? name, track }, dragOut)).path];
     return [(await exportSound({ kind: "range", assetId, sampleId: audio.sampleId ?? null, start, end, content: content ?? null }, dragOut)).path];

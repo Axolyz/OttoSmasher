@@ -162,6 +162,6 @@ class HitService:
         bundle = {
             "pcm": out, "sr": sr, "bpm": plan.scheme.bpm, "inner": plan.inner(),
             "key": ["hit", *plan.identity()],
-            "wav": lambda: self.export(result_id, rank, index, "stretched", words)["path"],
+            "wav": lambda dest: self.export(result_id, rank, index, "stretched", words, exports=dest)["path"],
         }
         return r, bundle

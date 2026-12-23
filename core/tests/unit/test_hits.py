@@ -50,7 +50,7 @@ def test_hit_render_uses_evidence_scheme_and_cuts_the_hit(core, tmp_path):
     from pathlib import Path
     import numpy as np
     assert np.array_equal(wavfile.load_wav24(Path(path))[0], wavfile.load_wav24(Path(p1))[0])
-    assert " · frag" in p0 and "stretch-180BPM" in p1
+    assert "__OT1-S" in p0 and Path(p0).name.startswith("kaka") and "stretch-180BPM" in p1
     for kind in ("original", "fitted"):
         out = core.handoff.reaper_handoff([], WORDS, kind=kind, hits=[{"resultId": rid, "rank": row["rank"], "index": 0}])
         assert out["count"] == 1 and out["clipboard"].startswith("<ITEM")

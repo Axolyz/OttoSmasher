@@ -21,8 +21,8 @@ import s from "./VoiceLibrary.module.css";
 export const prepareVoiceAudio = (p: VoiceLibraryAudition) => async () => {
   const result = await call("voiceLibrary.audition", p);
   const loop = p.mode === "loop" || p.mode === "seam";
-  if (result.audio) return { ...result.audio, loop };
-  return { ...result.render!, plan: null, bpm: null, originalSpeed: true, loop };
+  if (result.audio) return { ...result.audio, voiceLibrary: true, loop };
+  return { ...result.render!, voiceLibrary: true, plan: null, bpm: null, originalSpeed: true, loop };
 };
 
 export async function playVoice(p: VoiceLibraryAudition, id: string, name: string) {
@@ -155,13 +155,13 @@ export function RecordingWave({ details, secondary, controls, preview, raw, requ
       markers={MARK_NAMES.map((id) => ({ id, time: v[id], label: t(`voices.mark.${id}`), selectionEdge: id === "start" || id === "end" }))}
       onMoveMarker={(id, time) => marker(id as keyof typeof v, time)} />}
     play={<>
-      <AudioButton data-testid="voice-cut-drag" file={(drag) => exportVoice(clip, drag)} playing={playing}
+      <AudioButton legacyExport data-testid="voice-cut-drag" file={(drag) => exportVoice(clip, drag)} playing={playing}
         aria-label={edited ? t(playing ? "voices.stop" : "voices.listen") + " · " + t("voices.dragDraft") : undefined} onPress={() => playing ? stopAudition() : play("cut")}>
         {t(playing ? "voices.stop" : "voices.listen")}
       </AudioButton>
-      <AudioButton file={voiceFile("context")} onPress={() => play("context")}>{t("voices.context")}</AudioButton>
-      <AudioButton file={voiceFile("loop")} icon={<Repeat2 />} onPress={() => play("loop")}>{t("voices.loopOnset")}</AudioButton>
-      {raw.transition?.consonantStart != null && <AudioButton file={voiceFile("seam")} onPress={() => play("seam")}>{t("voices.loopConsonant")}</AudioButton>}
+      <AudioButton legacyExport file={voiceFile("context")} onPress={() => play("context")}>{t("voices.context")}</AudioButton>
+      <AudioButton legacyExport file={voiceFile("loop")} icon={<Repeat2 />} onPress={() => play("loop")}>{t("voices.loopOnset")}</AudioButton>
+      {raw.transition?.consonantStart != null && <AudioButton legacyExport file={voiceFile("seam")} onPress={() => play("seam")}>{t("voices.loopConsonant")}</AudioButton>}
     </>}
     selection={null}
     process={<><Button size="sm" variant="primary" isDisabled={disabled || !draft.ready || !media} data-testid="voice-library-save-take"

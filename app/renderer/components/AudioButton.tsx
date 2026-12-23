@@ -23,7 +23,8 @@ export async function revealAudio(file: AudioFile) {
 
 // Click and drag deliberately share a target. Freeze modifiers at pointerdown,
 // then suppress the click even if a drag is cancelled over the same button.
-export function AudioButton({ file, freeze, playing, secondary, duration, round, onPress, ...props }: ButtonProps & {
+export function AudioButton({ legacyExport, file, freeze, playing, secondary, duration, round, onPress, ...props }: ButtonProps & {
+  legacyExport?: boolean;
   file: AudioFile;
   freeze?: () => AudioFile;
   playing?: boolean;
@@ -42,7 +43,7 @@ export function AudioButton({ file, freeze, playing, secondary, duration, round,
       e.preventDefault();
       if (props.isDisabled) return;
       if (secondary) return secondary();
-      menu.open(e, { items: [{ id: "export-reveal", label: t("dragout.reveal"), run: () => void revealAudio(file) }] });
+      menu.open(e, { items: [{ id: "export-reveal", label: t(legacyExport ? "dragout.reveal" : "delivery.exportTo"), run: () => void revealAudio(file) }] });
     }}>
     {duration != null && <span className={s.time}>{duration}</span>}
     <Button data-playing={playing || undefined} size="sm" variant="flat" icon={playing ? <Square /> : <Play />}

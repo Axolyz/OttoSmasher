@@ -1,3 +1,4 @@
+import { deliver, type Delivery } from "./delivery";
 import { useApp } from "./store";
 import { call } from "../api/core";
 import type { AudioExportParams, AudioRenderParams, RhythmSound, SampleSound, VideoExportParams } from "../api/types";
@@ -16,8 +17,8 @@ export function renderSound(target: AudioRenderParams["target"], sound: RhythmSo
   return call("audio.render", { target, sound });
 }
 
-export function exportSound(target: AudioExportParams["target"], dragOut = false) {
-  return call("audio.export", { target, dragOut, words: exportWords() });
+export function exportSound(target: AudioExportParams["target"], dragOut = false, session?: Delivery) {
+  return deliver(dragOut, opts => call("audio.export", { target, dragOut, words: exportWords(), ...opts }), session);
 }
 
 // Guard the dock against late completions, including intervening WAV exports.
@@ -42,8 +43,8 @@ export function videoCompleted(id: string, path: string) {
   return !!request?.managed;
 }
 
-export async function exportVideoClip(target: VideoExportParams["target"], options: Omit<VideoExportParams, "target" | "words"> = {}, publish = reserveVideo()) {
-  const result = await call("video.export", { target, words: exportWords(), ...options });
+export async function exportVideoClip(target: VideoExportParams["target"], options: Omit<VideoExportParams, "target" | "words"> = {}, publish = reserveVideo(), session?: Delivery) {
+  const result = await deliver(options.delivery === "drag", opts => call("video.export", { target, words: exportWords(), ...options, ...opts }), session);
   const managed = options.delivery === "group" || options.delivery === "drag";
   if (result.job) pending.set(result.job.id, { publish, managed });
   if (!managed && result.path) publish([result.path]);

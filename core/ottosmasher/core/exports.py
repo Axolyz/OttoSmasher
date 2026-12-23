@@ -27,7 +27,7 @@ from ottosmasher.domain.mapping import Mapping, check_range
 from ottosmasher.media import decode as dec
 from ottosmasher.media import wavfile
 
-from . import provenance, settings, export_names, export_audio
+from . import delivery, provenance, settings, export_names, export_audio
 from ..media import otwav
 from ..domain import ot1
 from . import assets as assets_mod
@@ -54,6 +54,10 @@ def _sha256(path: Path) -> str:
 
 class ExportService:
     speech = None
+    directory = None
+    conflict = "error"
+    persistent = False
+
     def __init__(self, conn: sqlite3.Connection, ws: Workspace, *, drag_out: bool = False) -> None:
         self.conn = conn
         self.ws = ws
@@ -80,10 +84,9 @@ class ExportService:
 
     def target_dir(self) -> Path:
         if self.drag_out:
-            root = self.ws.library / "DragOut"
-            if root.is_symlink() or root.is_junction() or (root.exists() and not root.is_dir()):
-                raise CoreError("export-exists", path=str(root))
-            return root
+            return delivery.drag_folder(self.ws)
+        if self.directory:
+            return Path(self.directory)
         return self.ws.library / "Exports" / datetime.now().strftime("%Y-%m-%d")
 
     def keys(self, prefix: list[Any], *labels: str) -> list[str]:
@@ -177,16 +180,18 @@ class ExportService:
                 key, path = reuse
             else:
                 key = keys[0]
-                parts, _ = export_names.describe(self.conn, asset, {}, points[0][1], points[-1][1], content, processing, track, key, None)
-                from dataclasses import replace
                 source = self.conn.execute("SELECT path FROM source WHERE id=?", (asset["source_id"],)).fetchone()
-                target = self.target_dir() / fname.export_filename(replace(parts, source_name=Path(source[0]).stem, track=track))
+                parts = fname.ExportNameParts(content, track, Path(source[0]).stem, asset["source_id"],
+                                              points[0][1], points[-1][1], key, processing)
+                target = self.target_dir() / fname.export_filename(parts)
                 pcm, rate = make(ref, a, b)
                 assets_mod.check_media(media)
                 self.write_wav(target, key, pcm, rate)
                 path = str(target)
             self.trace(path, key, asset_id, lo, hi, sample_id, points=points)
-            return dict(key=key, path=path, reused=bool(reuse))
+            rate, _, _, frames = wavfile.info(path)
+            return dict(key=key, path=path, reused=bool(reuse), sourceId=asset["source_id"], assetId=asset_id,
+                        range=[lo, hi], mapping=points, sampleRate=rate, frames=frames)
 
         pcm, rate = make(ref, a, b)
         assets_mod.check_media(media)
@@ -213,16 +218,27 @@ class ExportService:
                                               content, processing, track, version, sid, local)
         name = fname.ot1_filename(parts, sid, person)
         target = (Path(directory) if directory else self.target_dir()) / name
+        if not self.drag_out and target.resolve().is_relative_to((self.ws.library / "DragOut").resolve()):
+            raise CoreError("bad-request", method="audio.export", reason="reserved drag cache")
         key = ot1.cache_key(version, str(target))
-        reused = self.find_reusable([key], target.parent)
+        reused = self.find_reusable([key], target.parent) if self.drag_out or self.persistent else None
+        if reused and _sha256(target) != self.conn.execute("SELECT sha256 FROM export_file WHERE stable_key=?", (key,)).fetchone()[0]:
+            raise CoreError("export-modified", path=str(target))
+        detail = dict(key=version, sourceId=source, assetId=aid, range=[round(lo, 6), round(hi, 6)],
+                      sampleRate=rate, frames=len(pcm), mapping=points)
         if not reused:
+            chosen, guard = delivery.destination(target, self.conflict)
+            if chosen is None:
+                return dict(path=str(target), skipped=True, reused=False, **detail)
+            target = chosen
+            key = ot1.cache_key(version, str(target))
             ensure_output(target.parent)
             self.ws.staging.mkdir(parents=True, exist_ok=True)
             staged = self.ws.staging / f"{new_id()}.wav"
             try:
                 with staged.open("xb") as f:
                     f.writelines(chunks)
-                self._publish(staged, target)
+                self._publish(staged, target, guard)
             finally:
                 staged.unlink(missing_ok=True)
             self._register(target, key)
@@ -234,8 +250,7 @@ class ExportService:
         provenance.remember(self.conn, str(target), digest, sid, source, aid, m.source_start, m.source_end,
                             points, version=version, snapshot=ctx)
         self.prepared(str(target), [sid], pending=pending)
-        return dict(path=str(target), reused=bool(reused), key=version, sourceId=source, assetId=aid,
-                    range=[round(lo, 6),round(hi, 6)], sampleRate=rate, frames=len(pcm), mapping=points)
+        return dict(path=str(target), reused=bool(reused), **detail)
 
     def write_wav(self, target: Path, key: str, pcm: Any, out_sr: int) -> None:
         """Publish and register a persistent 24-bit WAV, including multi-source mixes."""
@@ -278,14 +293,14 @@ class ExportService:
             return key, str(path)
         return None
 
-    def _publish(self, staged: Path, target: Path) -> None:
+    def _publish(self, staged: Path, target: Path, guard=None) -> None:
         try:
-            self._publish_file(staged, target)
+            self._publish_file(staged, target, guard)
         except OSError as exc:
             raise output_failure(target.parent) from exc
 
     @staticmethod
-    def _publish_file(staged: Path, target: Path) -> None:
+    def _publish_file(staged: Path, target: Path, guard=None) -> None:
         """原子发布，不覆盖已有文件。"""
         try:
             same_volume = os.stat(staged).st_dev == os.stat(target.parent).st_dev
@@ -293,20 +308,24 @@ class ExportService:
             same_volume = False
         src = staged
         tmp: Path | None = None
-        if not same_volume:
-            tmp = target.parent / f".{target.name}.{new_id()[:8]}.tmp"
-            shutil.copyfile(staged, tmp)
-            src = tmp
         try:
+            if not same_volume:
+                tmp = target.parent / f".{new_id()}.tmp"
+                with staged.open("rb") as source, tmp.open("xb") as output:
+                    shutil.copyfileobj(source, output)
+                src = tmp
+            if guard is not None:
+                if target.is_symlink() or not target.is_file() or delivery.stamp(target) != guard:
+                    raise CoreError("export-modified", path=str(target))
+                os.replace(src, target)
+                return
             try:
-                os.link(src, target)  # 目标已存在就失败（原子的“不覆盖”）
+                if os.name == "nt":
+                    os.rename(src, target)
+                else:
+                    os.link(src, target)
             except FileExistsError:
                 raise CoreError("export-exists", path=str(target)) from None
-            except OSError:
-                # 文件系统不支持硬链接（如部分网络盘）：先查再改名
-                if target.exists():
-                    raise CoreError("export-exists", path=str(target)) from None
-                os.replace(src, target)
         finally:
             if tmp is not None:
                 tmp.unlink(missing_ok=True)

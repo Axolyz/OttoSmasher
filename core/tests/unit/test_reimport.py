@@ -74,7 +74,8 @@ def test_export_full_reimport_with_rounded_duration(env, db, ws, tmp_path) -> No
     handoff = HandoffService(db, ws, ExportService(db, ws), None, None)
     [exported] = handoff.export_samples([sample["id"]], {})
     assert wavfile.info(Path(exported)) == (rate, 1, 24, frames)
-    assert handoff.export_samples([sample["id"]], {}) == [exported]
+    with pytest.raises(CoreError, match="export-exists"):
+        handoff.export_samples([sample["id"]], {})
 
 
 def test_reimport_out_of_bounds_rejected(env, db, tmp_path) -> None:

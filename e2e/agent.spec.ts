@@ -303,6 +303,9 @@ FILE "${path}"
     await page.getByTestId("cut-video-menu").click();
     await page.getByTestId("video-dialog").getByText("匹配工程时长").click();
     await expect(page.getByTestId("project-use")).toContainText("0:00.150");
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+    }, workspace);
     await page.getByTestId("video-go").click();
     await expect(page.getByTestId("dock-export")).toContainText("0.150000s", { timeout: 15000 });
     await expect(page.getByTestId("agent-tab")).toHaveCount(1);

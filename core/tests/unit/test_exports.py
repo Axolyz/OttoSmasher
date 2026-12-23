@@ -54,8 +54,8 @@ def export(env, start=0.123, end=0.456, **kw):
     return env["svc"].export_wav(env["asset"], start, end, content=kw.pop("content", "やったー · 片段"), track="原混音", **kw)
 
 
-# R21.1 选区 0.123–0.456 → 24-bit WAV，等于原信号对应样本；在素材库导出目录；同请求复用同一文件；不新增采样/任务
-def test_export_equals_original_and_reuses(env, db, ws):
+# R21.1 选区 0.123–0.456 → 24-bit WAV，等于原信号对应样本；在素材库导出目录；同名冲突保留原文件；不新增采样/任务
+def test_export_equals_original_and_protects_formal(env, db, ws):
     out = export(env)
     p = Path(out["path"])
     assert p.parent.parent == ws.library / "Exports"
@@ -67,8 +67,8 @@ def test_export_equals_original_and_reuses(env, db, ws):
     y = env["y"].astype(np.float64)
     assert np.max(np.abs(pcm[:, 0] - y[a:b] / 32768)) <= 2**-23
     assert np.max(np.abs(pcm[:, 1] - (-y[a:b] - 1) / 32768)) <= 2**-23
-    again = export(env)
-    assert again == {**out, "reused": True}
+    with pytest.raises(CoreError, match="export-exists"):
+        export(env)
     # 交给外部工具的坐标：实际导出区间、文件本身、文件秒 → 原片秒（整轨资产 = 恒等，起点平移）
     assert (out["sourceId"], out["assetId"], out["sampleRate"], out["frames"]) == (env["sid"], env["asset"], SR, b - a)
     assert out["range"] == [pytest.approx(a / SR), pytest.approx(b / SR)]
@@ -81,6 +81,7 @@ def test_export_equals_original_and_reuses(env, db, ws):
 
 # R21.2 已导出文件被改动后不复用（报“修改”）；越界或原片缺失报错
 def test_modified_export_and_missing_source(env):
+    env["svc"].drag_out = True
     p = Path(export(env)["path"])
     with open(p, "ab") as fh:
         fh.write(b"\x00")
@@ -97,6 +98,7 @@ def test_modified_export_and_missing_source(env):
 
 
 def test_export_reuses_equivalent_kana(env):
+    env["svc"].drag_out = True
     first = export(env, content="か\u3099は\u309a")
     assert Path(first["path"]).name.startswith("がぱ__")
     assert export(env, content="がぱ") == {**first, "reused": True}
@@ -104,6 +106,7 @@ def test_export_reuses_equivalent_kana(env):
 
 @pytest.mark.parametrize(("old_name", "requested_name"), [("か\u3099", "が"), ("がは\u309a", "がは\u309a")])
 def test_export_reuses_old_decomposed_key(env, monkeypatch, old_name, requested_name):
+    env["svc"].drag_out = True
     def old_key(prefix, *labels, suffix=()):
         payload = exports_mod.dumps([*prefix, *labels, *suffix]).encode()
         return [hashlib.sha256(payload).hexdigest()]
@@ -189,6 +192,7 @@ def test_processing_label():
 
 
 def test_export_samples_reuses(env, db):
+    env["svc"].drag_out = True
     from ottosmasher.core.handoff import HandoffService
     handoff = HandoffService(db, env["svc"].ws, env["svc"], None, None)
     from ottosmasher.core.samples import SampleService
@@ -209,9 +213,10 @@ def test_drag_cache_is_explicit_and_separate(env, db, ws):
     drag = {**env, "svc": ExportService(db, ws, drag_out=True)}
     formal = Path(export(env)["path"])
     path = Path(export(drag)["path"])
-    assert path.parent == ws.library / "DragOut"
+    assert path.parent == ws.library / "DragOut" / "Audio"
+    assert formal.name == path.name
     assert path.read_bytes() == formal.read_bytes()
-    assert export(drag)["reused"] and export(env)["reused"]
+    assert export(drag)["reused"] and formal.exists()
     other = path.with_name("external.wav")
     other.write_bytes(b"other")
     cache.clean(permanent=True)
@@ -220,7 +225,7 @@ def test_drag_cache_is_explicit_and_separate(env, db, ws):
     assert next(c for c in cache.report()["categories"] if c["key"] == "dragOut")["bytes"] == size
     assert cache.clean_drag_out(permanent=True) == {"files": 1, "bytes": size, "skipped": 0}
     assert not path.exists() and other.exists() and formal.exists()
-    assert not export(drag)["reused"] and export(env)["reused"]
+    assert not export(drag)["reused"] and formal.exists()
     import os
     stat = path.stat()
     path.write_bytes(b"x" * stat.st_size)

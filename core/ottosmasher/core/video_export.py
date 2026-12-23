@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import math
 import sqlite3
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +28,7 @@ from ..media import video as video_mod
 from ..media import wavfile
 from . import assets as assets_mod
 from . import settings as settings_mod
-from . import visuals
+from . import visuals, delivery as files
 from .clock import new_id, now_iso
 from .edits import dumps, loads
 from .errors import CoreError
@@ -45,7 +44,7 @@ class VideoExportService:
     def __init__(self, conn: sqlite3.Connection, ws: Workspace, exports: ExportService, handoff: Any, jobs: Any, emit: Any = None) -> None:
         self.conn = conn
         self.ws = ws
-        self.exports = exports
+        self.exports = self.destination = exports
         self.handoff = handoff
         self.jobs = jobs
         self.emit = emit
@@ -98,7 +97,7 @@ class VideoExportService:
             stretched = {
                 "pcm": pcm, "sr": sr, "bpm": resolved.scheme.bpm, "key": resolved.identity(),
                 "inner": resolved.inner(),
-                "wav": lambda: self.handoff.export_stretched(sample_id, words, plan, mora, long_vowel)["path"],
+                "wav": lambda dest: self.handoff.export_stretched(sample_id, words, plan, mora, long_vowel, exports=dest)["path"],
             }
         return self._plan(row["asset_id"], float(row["start"]), float(row["end"]), b, content=row["name"], version=version, picture=picture,
                           audio=audio, words=words, sample_id=sample_id, stretched=stretched, delivery=delivery)
@@ -189,7 +188,7 @@ class VideoExportService:
                 to_local = lambda t: start + t  # noqa: E731
                 audio_pcm, audio_sr = None, None
                 processing = "_".join(x for x in (processing, words.get("originalSpeed", "orig-speed")) if x)
-                extra["stretchedWav"] = stretched["wav"]()
+
         else:
             duration = end - start
             to_local = lambda t: start + t  # noqa: E731
@@ -211,12 +210,18 @@ class VideoExportService:
         assets_mod.check_media(media)
         snap = _stat_key(b["path"])
         keys = export_keys([
-            "video", asset_id, media["media_file_id"], media["snapshot"], round(start, 6), round(end, 6), *ver_key, b["mode"], b["path"], snap,
+            "video", sample_id or range_sample, asset_id, media["media_file_id"], media["snapshot"], round(start, 6), round(end, 6), *ver_key, b["mode"], b["path"], snap,
             b["offset"], audio, codec, "pyav-9-openh264-1",
         ], content, suffix=(ext,))
         points = (mapping.compose(stretched["inner"]) if stretched and picture == "synced"
                   else mapping.crop(start, end)).to_list()
-        reuse = self.exports.find_reusable(keys)
+        drag = delivery == "drag"
+        folder = files.drag_folder(self.ws, video=True) if drag else self.destination.target_dir()
+        if not drag and folder.resolve().is_relative_to((self.ws.library / "DragOut").resolve()):
+            raise CoreError("bad-request", method="video.export", reason="reserved drag cache")
+        display_key = keys[0]
+        keys = export_keys(["video-path", str(folder), drag, display_key], track_label(asset, words), processing, words.get("video", "video"))
+        reuse = self.exports.find_reusable(keys, folder) if drag else None
         if reuse is not None:
             self.exports.trace(reuse[1], reuse[0], asset_id, start, end, sample_id or range_sample, points=points, pending=delivery == "drag")
             return {"reused": True, "path": reuse[1], "job": None, **extra}
@@ -224,19 +229,23 @@ class VideoExportService:
         owner = sample_id or range_sample
         # Join an identical encode, including jobs started from another window or the CLI.
         for jid, raw in self.conn.execute("SELECT id,params FROM job WHERE kind=? AND status IN ('queued','running')", (JOB_KIND,)):
-            if loads(raw)["key"] in keys:
+            if drag and loads(raw)["key"] in keys:
                 self.shared.setdefault(jid, []).append((owner, delivery))
                 return {"reused": False, "path": None, "job": self.jobs.summary(jid), "shared": True, **extra}
         src_row = self.conn.execute("SELECT id, path FROM source WHERE id = ?", (asset["source_id"],)).fetchone()
         name = fname.export_filename(fname.ExportNameParts(
             content=content, track=track_label(asset, words), source_name=Path(src_row[1]).stem, source_id=src_row[0],
-            start=mapping.to_source(start), end=mapping.to_source(end), export_key=key,
+            start=mapping.to_source(start), end=mapping.to_source(end), export_key=display_key,
             processing="_".join(x for x in (processing, words.get("video", "video")) if x), ext=ext,
         ))
-        target_dir = self.ws.library / "Exports" / datetime.now().strftime("%Y-%m-%d")
-        target = ensure_output(target_dir) / name
-        if target.exists():
-            raise CoreError("export-exists", path=str(target))
+        requested = ensure_output(folder) / name
+        target, guard = files.destination(requested, "error" if drag else self.destination.conflict)
+        if target is None:
+            return {"reused": False, "skipped": True, "path": str(requested), "job": None}
+        if not drag:
+            key = export_keys(["formal-video", key, str(target)])[0]
+        if version == "stretched" and picture == "original":
+            extra["stretchedWav"] = stretched["wav"](self.destination)
         # 声音：同 WAV 导出的内容（原声 = 资产区间的真实样本；卡拍 = 渲染结果），写进暂存目录交给任务
         audio_path = None
         if audio:
@@ -248,7 +257,7 @@ class VideoExportService:
                 audio_pcm, audio_sr = dec.decode_frames(ref, a, bb, cache=self.ws.data / "Cache"), sr
             wavfile.save_wav24(audio_path, audio_pcm, int(audio_sr))
         params = {
-            "out": str(self.ws.staging / f"{new_id()}.{ext}"), "target": str(target), "key": key, "frames": frames, "fps": fps, "size": list(size),
+            "replaceGuard": guard, "out": str(self.ws.staging / f"{new_id()}.{ext}"), "target": str(target), "key": key, "frames": frames, "fps": fps, "size": list(size),
             "picture": pic, "times": [None if not math.isfinite(x) else round(x, 6) for x in times], "audio": str(audio_path) if audio_path else None,
             "codec": codec, "duration": duration, "content": content, "delivery": delivery,
             "manifest": {"kind": "video", "mapping": points, "asset": asset_id, "range": [start, end], "version": version, "picture": picture, "binding": {k: b[k] for k in ("origin", "mode", "path", "offset")},
@@ -265,13 +274,13 @@ class VideoExportService:
         target = Path(params["target"])
         try:
             ensure_output(target.parent)
-            self.exports._publish(staged, target)
+            self.exports._publish(staged, target, params.get("replaceGuard"))
         finally:
             staged.unlink(missing_ok=True)
             if params.get("audio"):
                 Path(params["audio"]).unlink(missing_ok=True)
         st = target.stat()
-        kind = "video"
+        kind = "drag-video" if params.get("delivery") == "drag" else "video"
         self.conn.execute(
             "INSERT OR REPLACE INTO export_file(stable_key, path, kind, size, mtime_ns, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (params["key"], str(target), kind, st.st_size, st.st_mtime_ns, _sha256(target), now_iso()),

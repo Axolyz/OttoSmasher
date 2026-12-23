@@ -315,7 +315,7 @@ export function VoiceCell({ autoListen, setAutoListen, role, cell, retired, refr
                   <span className={s.takeName} data-user-data>{r?.name ?? t("voices.assembled")}</span>
                 </Button>
               </span></DragSurface>
-              <AudioButton freeze={prepare} file={(drag) => prepare!()(drag)} isDisabled={!prepare}
+              <AudioButton legacyExport freeze={prepare} file={(drag) => prepare!()(drag)} isDisabled={!prepare}
                 title={t("voices.dragRow")} aria-label={t("voices.listen")} onPress={() => navigate(c, true)} data-testid="voice-row-drag" />
             </div>;
           })}

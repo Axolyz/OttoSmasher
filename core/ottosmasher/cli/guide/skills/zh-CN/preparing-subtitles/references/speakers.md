@@ -8,7 +8,7 @@
 
 1. 先给标注做体检（`references/cleaning.md`）。段的 `speakers` 只有确定能读出的部分，`speakersWithheld` 为真的段在 `raw` 里还有标注。
 2. 从 `raw` 或字幕文件读标注样本，并按体检结果解释：整行括号可能标的是下一行，读音括号不是名字，「人」「たち」「一同」之类表示多人。
-3. 用分离后的人声。用 `assets.tracks` 找音轨，用 `audio.export` 导出，它返回的 `mapping` 能把文件秒换成原片秒。
+3. 用分离后的人声。用 `assets.tracks` 找音轨，用 `audio.export`（重复取音可用 onConflict=number 避免覆盖） 导出，它返回的 `mapping` 能把文件秒换成原片秒。
 4. 用 `speech.align` 的 `lines` 切开两行字幕，窗口是字幕时间前后各 0.2 秒。试验里，说话人切分模型分不清动画里的女声。
 5. 算声纹：`uv run scripts/speaker_embed.py 人声 时间段.json 输出前缀`。需要 uv 和 ffmpeg，第一次运行会下载 PyTorch 和模型，体积取决于平台与依赖；运行前按总览的“首次配置”说明下载与配置变更，征得用户同意。用法写在脚本开头。
 

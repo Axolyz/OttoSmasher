@@ -72,6 +72,7 @@ export function recoveryAction({ code, args }: CoreErrorWire) {
 }
 
 export function showFailure(error: unknown) {
+  if (error instanceof Error && error.name === "ExportCancelled") return;
   const wire = failureWire(error);
   useApp.getState().toast({ text: messageOf(error), tone: "error", action: wire && recoveryAction(wire) });
 }

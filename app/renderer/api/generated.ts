@@ -267,8 +267,11 @@ export interface AssetsDeleted {
 }
 
 export interface AudioExportParams {
+  directory?: string;
   dragOut?: boolean;
+  onConflict?: "error" | "number" | "replace" | "skip";
   target: SampleSound | MusicSound | HitWav | RangeWav | NamedWav;
+  voiceLibrary?: boolean;
   words?: Record<string, string>;
 }
 
@@ -287,6 +290,13 @@ export interface AudioRef {
 export interface AudioRenderParams {
   sound?: "click" | "voice" | "voice+click";
   target: SampleSound | MusicSound | HitSound;
+}
+
+export interface BatchDelivery {
+  error: Record<string, unknown> | null;
+  path: string | null;
+  sampleId: string;
+  status: "failed" | "skipped" | "written";
 }
 
 export interface BatchEditFields {
@@ -496,6 +506,11 @@ export interface DragOutCleaned {
   skipped: number;
 }
 
+export interface DragRemovalParams {
+  media?: "audio" | "video";
+  permanent?: boolean;
+}
+
 export interface EditApplied {
   changes: EditChange[];
   edit_id: string | null;
@@ -602,10 +617,12 @@ export interface ErrorWire {
 }
 
 export interface ExportSamplesParams {
+  directory?: string;
   dragOut?: boolean;
   ids: string[];
   longVowel?: boolean | null;
   mora?: boolean | null;
+  onConflict?: "error" | "number" | "replace" | "skip";
   plan?: "double" | "near_fast" | "near_slow" | null;
   targetBpm?: number;
   versions?: Record<string, "original" | "stretched"> | null;
@@ -625,6 +642,7 @@ export interface ExportedWav {
   range: number[];
   reused: boolean;
   sampleRate: number;
+  skipped?: boolean;
   sourceId: string;
 }
 
@@ -1728,14 +1746,13 @@ export interface RelocatePlanParams {
   ids: string[];
 }
 
-export interface RemovalParams {
-  permanent?: boolean;
-}
-
 export interface RenderExportParams {
   content: string;
+  directory?: string;
   dragOut?: boolean;
   key: string;
+  onConflict?: "error" | "number" | "replace" | "skip";
+  voiceLibrary?: boolean;
   words?: Record<string, string>;
 }
 
@@ -2854,7 +2871,7 @@ export interface StorageCategory {
   bytes: number;
   cleanable: number;
   files: number;
-  key: "backups" | "cache" | "database" | "dragOut" | "exports" | "independent" | "jobs" | "measurements" | "models" | "other" | "searchIndex" | "tracks";
+  key: "backups" | "cache" | "database" | "dragOut" | "dragVideo" | "exports" | "independent" | "jobs" | "measurements" | "models" | "other" | "searchIndex" | "tracks";
   recent: number;
 }
 
@@ -3580,6 +3597,8 @@ export interface VideoDone {
 export interface VideoExportParams {
   audio?: boolean;
   delivery?: "drag" | "export" | "group";
+  directory?: string;
+  onConflict?: "error" | "number" | "replace" | "skip";
   picture?: "original" | "synced";
   target: SampleSound | HitSound | RangeVideo;
   words?: Record<string, string>;
@@ -3591,6 +3610,7 @@ export interface VideoExportStarted {
   path: string | null;
   reused: boolean;
   shared?: boolean;
+  skipped?: boolean;
   stretchedWav?: string;
 }
 
@@ -3989,6 +4009,7 @@ export interface VoiceLibraryWav {
   key: string;
   path: string;
   reused: boolean;
+  skipped?: boolean;
 }
 
 export interface VoiceRetainedParams {
@@ -4275,6 +4296,8 @@ export interface Commands {
   "edits.undoOne": { params: EditIdParams; result: EditUndone; effect: "write" };
   /** Undo everything one command-line session changed, newest first; stops at the first edit changed again afterwards and reports it. */
   "edits.undoSession": { params: SessionParams; result: SessionUndone; effect: "write" };
+  /** Export each sample independently and report written, skipped and failed items. */
+  "exports.batch": { params: ExportSamplesParams; result: BatchDelivery[]; effect: "write" };
   /** Mark samples handed to the OS by the desktop. */
   "exports.delivered": { params: PathsParams; result: null; effect: "ui" };
   /** Copy an exact rendered audition to a WAV by its render key. */
@@ -4521,8 +4544,8 @@ export interface Commands {
   "storage.clean": { params: StorageCleanParams; result: StorageCleaned; effect: "write" };
   /** Remove selected verified migration backups from storage.review. Keep the latest complete backup. */
   "storage.cleanBackups": { params: StorageSelectionParams; result: StorageCleaned; effect: "write" };
-  /** Remove registered drag-out WAVs only. Collect media in all DAW projects first. */
-  "storage.cleanDragOut": { params: RemovalParams; result: DragOutCleaned; effect: "write" };
+  /** Remove registered drag-out audio (default) or video only. Collect media in all DAW projects first. */
+  "storage.cleanDragOut": { params: DragRemovalParams; result: DragOutCleaned; effect: "write" };
   /** Remove selected terminal jobs from storage.review or just their regenerable intermediate files. */
   "storage.cleanJobHistory": { params: HistorySelectionParams; result: StorageCleaned; effect: "write" };
   /** Remove selected obsolete measurement files from storage.review, checking current references only. */

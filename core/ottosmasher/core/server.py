@@ -317,6 +317,8 @@ class Core:
           lambda p: self.samples.related(p["id"], int(p.get("limit") or 12)))
         r("samples.delete", "write", T.IdsParams, T.Deleted, "Delete samples (assets, measurements and exports stay; not undoable).",
           lambda p: self.samples.delete(list(p["ids"])), danger=True)
+        r("exports.batch", "write", T.ExportSamplesParams, list[T.BatchDelivery],
+          "Export each sample independently and report written, skipped and failed items.", self._export_batch)
         r("exports.samples", "write", T.ExportSamplesParams, list[str],
           "Export samples as WAV files (original, or stretched per sample); returns file paths.",
           lambda p: self.handoff.export_samples(list(p["ids"]), dict(p.get("words", {})), dict(p.get("versions") or {}),
@@ -595,9 +597,9 @@ class Core:
         r("storage.clean", "write", T.StorageCleanParams, T.StorageCleaned,
           "Clean rebuildable caches and adopted job intermediates, archive old alignment results, and optionally clear the derived search index.",
           lambda p: self.storage.clean(derived=bool(p.get("derived")), permanent=p.get("permanent") is True), danger=True)
-        r("storage.cleanDragOut", "write", T.RemovalParams, T.DragOutCleaned,
-          "Remove registered drag-out WAVs only. Collect media in all DAW projects first.",
-          lambda p: self.storage.clean_drag_out(p.get("permanent") is True), danger=True, layer="library")
+        r("storage.cleanDragOut", "write", T.DragRemovalParams, T.DragOutCleaned,
+          "Remove registered drag-out audio (default) or video only. Collect media in all DAW projects first.",
+          lambda p: self.storage.clean_drag_out(p.get("permanent") is True, p.get("media", "audio")), danger=True, layer="library")
         r("storage.cleanBackups", "write", T.StorageSelectionParams, T.StorageCleaned,
           "Remove selected verified migration backups from storage.review. Keep the latest complete backup.",
           lambda p: self.storage.clean_backups(p["ids"], p.get("permanent") is True), danger=True)
@@ -1095,7 +1097,36 @@ class Core:
                                     for sid in dest.deliveries.get(path, ())))
 
     def _destination(self, p):
-        return self.drag_exports if p.get("dragOut") else self.exports
+        from copy import copy
+        drag = p.get("dragOut") or p.get("delivery") == "drag"
+        if drag:
+            if "directory" in p or "onConflict" in p:
+                raise CoreError("bad-request", method="export", reason="drag owns its destination")
+            return self.drag_exports
+        dest = copy(self.exports)
+        dest.directory = p.get("directory")
+        if dest.directory is not None and not Path(dest.directory).is_absolute():
+            raise CoreError("bad-request", method="export", reason="absolute directory required")
+        dest.conflict = p.get("onConflict", "error")
+        return dest
+
+    def _export_batch(self, p):
+        if p.get("dragOut"):
+            raise CoreError("bad-request", method="exports.batch", reason="formal exports only")
+        results = []
+        for sid in dict.fromkeys(p["ids"]):
+            try:
+                version = (p.get("versions") or {}).get(sid, "original")
+                dest = self._destination(p)
+                words = p.get("words", {})
+                result = (self.handoff.export_original(sid, words, dest) if version == "original" else
+                          self.handoff.export_stretched(sid, words, p.get("plan") or "near_fast", bool(p.get("mora")),
+                                                       bool(p.get("longVowel")), target_bpm=p.get("targetBpm"), exports=dest))
+                results.append(dict(sampleId=sid, status="skipped" if result.get("skipped") else "written",
+                                    path=result["path"], error=None))
+            except CoreError as exc:
+                results.append(dict(sampleId=sid, status="failed", path=None, error=exc.to_wire()))
+        return results
 
     def _render_audio(self, p: T.AudioRenderParams):
         target, sound = p["target"], p.get("sound", "voice")
@@ -1134,6 +1165,8 @@ class Core:
         from ..media.wavfile import load_wav24
         path = Path(self.rhythm.resolve_render(p["key"])["path"])
         origin = self.render_origins.get(p["key"])
+        if p.get("voiceLibrary"):
+            return dest.export_render(p["key"], path, p["content"])
         if not origin:
             raise CoreError("bad-request", method="exports.render", reason="render origin expired; request audio.render again")
         aid, sid, points, ctx, result, music = origin
@@ -1149,10 +1182,14 @@ class Core:
         pcm, rate = load_wav24(path)
         out = dest.deliver_audio(asset, sid, pcm, rate, points, p["content"], "_".join(filter(None, processing)),
                                  track_label(asset, words), snapshot=provenance.context(self.conn, sid, aid) or ctx)
-        return {k: out[k] for k in ("path", "key", "reused")}
+        return {k: out[k] for k in ("path", "key", "reused", "skipped") if k in out}
 
     def _export_audio(self, p: T.AudioExportParams):
         target, words, dest = p["target"], p.get("words", {}), self._destination(p)
+        if p.get("voiceLibrary") and isinstance(target, T.RangeWav):
+            asset = assets_mod.get(self.conn, target.assetId)
+            return dest.export_wav(target.assetId, target.start, target.end, content=target.content or "audio",
+                                   track=track_label(asset, words), legacy=True)
         if isinstance(target, T.NamedWav):
             return dest.export_wav(target.assetId, target.start, target.end, content=target.content, track=target.track,
                                    local_prefix=target.localPrefix, processing=target.processing, directory=target.directory)
@@ -1168,27 +1205,30 @@ class Core:
         return self.handoff.export_stretched(target.id, words, target.plan, target.mora, target.longVowel, exports=dest)
 
     def _export_video(self, p: T.VideoExportParams):
+        from copy import copy
+        video = copy(self.video_export)
+        video.destination = self._destination(p)
         target, words = p["target"], p.get("words", {})
         picture, audio = p.get("picture", "synced"), p.get("audio", True)
         if isinstance(target, T.SampleSound):
-            return self.video_export.sample(target.id, version=target.version, picture=picture, audio=audio, words=words,
+            return video.sample(target.id, version=target.version, picture=picture, audio=audio, words=words,
                                             plan=target.plan, mora=target.mora, long_vowel=target.longVowel, delivery=p.get("delivery", "export"))
         if isinstance(target, T.RangeVideo) and target.sampleId:
-            return self.video_export.segment(target, words, picture, audio, p.get("delivery", "export"))
+            return video.segment(target, words, picture, audio, p.get("delivery", "export"))
         if p.get("delivery", "export") != "export":
             raise CoreError("video-export-invalid", reason="delivery-needs-sample")
         if isinstance(target, T.RangeVideo):
             if target.version != "original" or target.targetDuration is not None:
                 raise CoreError("video-export-invalid", reason="range-needs-sample")
             name = self.samples.suggest(target.assetId, target.start, target.end, local_marker=words.get("local", ""))["name"]
-            return self.video_export.range(target.assetId, target.start, target.end, name + words.get("fragment", ""), audio=audio, words=words)
+            return video.range(target.assetId, target.start, target.end, name + words.get("fragment", ""), audio=audio, words=words)
         ref = target.resultId, target.rank, target.index
         if target.version == "stretched":
             h, stretched = self.hits.stretched_video(*ref, words)
         else:
             h, stretched = self.hits.resolve(*ref), None
         name = (h["name"] or self.samples.suggest(h["assetId"], h["start"], h["end"])["name"]) + words.get("fragment", "")
-        return self.video_export.range(h["assetId"], h["start"], h["end"], name, audio=audio, words=words, sample_id=h["sampleId"],
+        return video.range(h["assetId"], h["start"], h["end"], name, audio=audio, words=words, sample_id=h["sampleId"],
                                        version=target.version, picture=picture, stretched=stretched)
 
     def _delete_voice_role(self, p):

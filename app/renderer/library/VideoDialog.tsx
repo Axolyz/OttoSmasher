@@ -3,6 +3,7 @@
 // 编码在任务里做；完成后播放条显示导出的文件（exports.videoDone）。
 // 命中（12 §12.5“卡拍版只能导出完整采样或命中”）用同一个对话框：卡拍版按命中证据所选的方案（与命中卡拍试听 / WAV 相同），只有语音命中有。
 import { useEffect, useState } from "react";
+import { ExportCancelled } from "../state/delivery";
 import { CoreFailure, call } from "../api/core";
 import { Select } from "../components/Fields";
 import { clock } from "../format";
@@ -75,6 +76,7 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
       } else toast({ text: t("video.queued", { name: hit ? hit.label : r.name }) });
       props.onClose();
     } catch (e) {
+      if (e instanceof ExportCancelled) return;
       const wire = e instanceof CoreFailure ? e.wire : null;
       setError({ text: wire ? errorText(wire) : String(e), none: wire?.code === "visual-none" });
     } finally {

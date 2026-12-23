@@ -1,3 +1,4 @@
+import { Delivery, deliver, ExportCancelled } from "../state/delivery";
 import { exportVideos } from "./videoFiles";
 import { exportSound, renderSound, rhythmOptions, sampleSound } from "../state/sound";
 import { usePageChanges } from "../api/pageRead";
@@ -98,7 +99,16 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
   const fail = (e: unknown) => showFailure(e);
   const exportOriginal = async (ids: string[]) => {
     try {
-      const paths = await call("exports.samples", { ids, words: trackWords() });
+      const paths: string[] = [];
+      const session = new Delivery(ids.length > 1);
+      for (const id of ids) {
+        try {
+          paths.push(...await session.run(opts => call("exports.samples", { ids: [id], words: trackWords(), ...opts })));
+        } catch (error) {
+          if (error instanceof ExportCancelled) break;
+          fail(error);
+        }
+      }
       if (paths.length === 1) reveal(paths[0]!);
       else if (paths.length) {
         setLastExport(paths);
@@ -110,10 +120,11 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
   };
   const exportStretched = async (ids: string[], opts: AuditionOpts = {}) => {
     const done: string[] = [];
+    const session = new Delivery(ids.length > 1);
     for (const id of ids) {
       try {
         const r = await exportSound(rows.find(r => r.id === id)?.nature === "music" || (focusRow?.id === id && focusRow.nature === "music")
-          ? { kind: "music", id, ...tempoParams } : sampleSound(id, "stretched", opts));
+          ? { kind: "music", id, ...tempoParams } : sampleSound(id, "stretched", opts), false, session);
         done.push(r.path);
         if (ids.length === 1) reveal(r.path, r.reused);
       } catch (e) {
@@ -445,7 +456,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
       if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", { ...params, dragOut })).path];
       const version = e?.right || (e?.altKey && e.shiftKey) ? "stretched" : "original";
       const versions = Object.fromEntries(ids.map((id) => [id, version] as const));
-      return call("exports.samples", { ...params, versions, ...tempoParams, dragOut });
+      return deliver(dragOut, dest => call("exports.samples", { ...params, versions, ...tempoParams, dragOut, ...dest }));
     };
   };
   /** ``entry``：命令面板沿用采样详情的拉平默认值，列表右键用其他单个入口的默认值（11 §11.2）。详情 ⋯ 用 compact，拉平在波形下方。 */

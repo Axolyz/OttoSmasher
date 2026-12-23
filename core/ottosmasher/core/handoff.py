@@ -173,9 +173,11 @@ class HandoffService:
         out = []
         for sid in dict.fromkeys(ids):
             if (versions or {}).get(sid) == "stretched":
-                out.append(self.export_stretched(sid, words, plan, mora, long_vowel, target_bpm=target_bpm, exports=exports)["path"])
-                continue
-            out.append(self.export_original(sid, words, exports or self.exports)["path"])
+                result = self.export_stretched(sid, words, plan, mora, long_vowel, target_bpm=target_bpm, exports=exports)
+            else:
+                result = self.export_original(sid, words, exports or self.exports)
+            if not result.get("skipped"):
+                out.append(result["path"])
         return out
 
     # ------------------------------------------------------------ REAPER

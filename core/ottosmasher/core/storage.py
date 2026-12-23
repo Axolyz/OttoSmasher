@@ -79,14 +79,17 @@ class StorageService:
             elif p.parent == self.ws.staging and re.fullmatch(r"[a-f0-9]{32}\.(wav|mp4|mkv|mov)", p.name):
                 yield f
 
-    def _drag_files(self, *, verify: bool = False):
+    def _drag_files(self, media="audio", *, verify: bool = False):
         root = self.ws.library / "DragOut"
+        video = media == "video"
+        allowed = [root / "Video"] if video else [root, root / "Audio"]
         protected = review.registered(self.conn, self.ws, include_drag=False)
         for key, name, size, modified, digest in self.conn.execute(
-            "SELECT stable_key, path, size, mtime_ns, sha256 FROM export_file WHERE kind='drag-wav'"
+            "SELECT stable_key, path, size, mtime_ns, sha256 FROM export_file WHERE kind=?", ("drag-video" if video else "drag-wav",)
         ).fetchall():
             path = Path(name)
-            if path.parent != root or path.suffix != ".wav" or root.is_symlink() or root.is_junction() or path.is_symlink():
+            if (path.parent not in allowed or path.suffix not in ((".mp4", ".mov") if video else (".wav",))
+                    or root.is_symlink() or root.is_junction() or path.parent.is_symlink() or path.parent.is_junction() or path.is_symlink()):
                 continue
             try:
                 stat = path.stat()
@@ -104,13 +107,13 @@ class StorageService:
                     unchanged = False
             yield key, path, stat.st_size, unchanged
 
-    def clean_drag_out(self, permanent=False) -> dict[str, int]:
+    def clean_drag_out(self, permanent=False, media="audio") -> dict[str, int]:
         """Explicit only. Never follow links, delete unregistered files or touch another workspace."""
         self._require_idle()
         files = freed = skipped = 0
         with removal(self.conn, self.ws.root, permanent) as remove:
             paths = []
-            for key, path, size, unchanged in self._drag_files(verify=True):
+            for key, path, size, unchanged in self._drag_files(media, verify=True):
                 if not unchanged:
                     skipped += 1
                     continue
@@ -118,7 +121,7 @@ class StorageService:
                     paths.append(path)
                     files += 1
                     freed += size
-                self.conn.execute("DELETE FROM export_file WHERE stable_key=? AND kind='drag-wav'", (key,))
+                self.conn.execute("DELETE FROM export_file WHERE stable_key=? AND kind IN ('drag-wav','drag-video')", (key,))
             remove(paths)
         return {"files": files, "bytes": freed, "skipped": skipped}
 
@@ -200,7 +203,10 @@ class StorageService:
         speech_index = self.conn.execute("SELECT COALESCE(SUM(length(data)), 0), COUNT(*) FROM speech_index").fetchone()
         metrics = self.conn.execute("SELECT COALESCE(SUM(length(metrics)), 0), COUNT(*) FROM acoustic_metric").fetchone()
         drag = [f for f in self._drag_files() if f[2]]
+        videos = [f for f in self._drag_files("video") if f[2]]
         cats = [
+            {"key": "dragVideo", "bytes": sum(f[2] for f in videos), "cleanable": sum(f[2] for f in videos if f[3]),
+             "files": len(videos), "recent": 0},
             {"key": "dragOut", "bytes": sum(f[2] for f in drag), "cleanable": sum(f[2] for f in drag if f[3]),
              "files": len(drag), "recent": 0},
             {"key": "cache", "bytes": sum(s for _p, s, _m in cache), "cleanable": sum(s for _p, s, m in cleanable_cache if now - m >= RECENT),
@@ -226,7 +232,7 @@ class StorageService:
             row = per.setdefault(sid, {"sourceId": sid, "name": " ".join(x for x in (work, episode) if x) or Path(path).stem, "bytes": 0, "files": 0})
             row["bytes"] += size
             row["files"] += 1
-        registered_drag = {p for _, p, _, _ in drag}
+        registered_drag = {p for _, p, _, _ in drag + videos}
         groups["other"].extend(f for f in groups["dragOut"] if f[0] not in registered_drag)
         cats.append(usage("other"))
         free = self.conn.execute("SELECT page_size*freelist_count FROM pragma_page_size,pragma_freelist_count").fetchone()[0]

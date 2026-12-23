@@ -47,7 +47,7 @@ def registered(conn, ws, *, include_drag=True):
     paths = set()
     for query in ("SELECT path FROM source", "SELECT subtitle_path FROM source",
                   "SELECT path FROM media_file", "SELECT compiled_path FROM user_dictionary",
-                  "SELECT path FROM export_file" + ("" if include_drag else " WHERE kind!='drag-wav'")):
+                  "SELECT path FROM export_file" + ("" if include_drag else " WHERE kind NOT IN ('drag-wav','drag-video')")):
         for path, in conn.execute(query):
             if path:
                 paths.add(file_key(ws.root / path))
