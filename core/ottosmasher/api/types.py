@@ -2906,19 +2906,9 @@ class PitchParamsInput(TypedDict):
     tailTolerance: NotRequired[float | None]
 
 
-class PitchSourceScope(TypedDict):
-    natures: NotRequired[list[str] | None]  # 原片模式下给了就拒绝（采样专用）
-    starred: NotRequired[bool | None]
-    projectTag: NotRequired[str]  # sample mode only
-    text: NotRequired[str]
-    sourceId: NotRequired[str | None]
+class PitchSourceScope(SampleFilter):
+    # 采样模式共用浏览范围，原片音轨模式另按角色过滤并拒绝采样专用条件。
     roles: NotRequired[list[Literal["vocal", "sfx", "mix"]] | None]
-    # 与 SampleFilter 相同的标签条件（采样模式按采样的有效标签；原片模式按查询窗与标注交叠，L28）。
-    # 以前没声明，参数校验时被静默丢掉（阶段 A 写说明书时发现）
-    tags: NotRequired[TagScope | None]
-    expr: NotRequired[str]
-    metrics: NotRequired[MetricFilter | None]
-    languages: NotRequired[list[str] | None]
 
 
 class SearchCoverageParams(TypedDict):

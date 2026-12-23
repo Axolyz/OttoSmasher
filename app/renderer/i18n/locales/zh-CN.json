@@ -1802,6 +1802,7 @@
   "search.range.samples": "检索范围 · 采样",
   "search.range.tracks": "检索范围 · 原片整轨",
   "search.range.noTags": "整轨不使用采样标签条件",
+  "search.range.samplesOnly": "请切换到采样模式，在当前范围内检索。",
   "search.range.conflict": "请切换到采样模式，或清除用途和星标限制。",
   "project.pitchTracks": "原片音轨检索没有采样项目归属。请切换到采样模式，或关闭「只看本项目」。",
   "top.bpm.tip": "全局目标 BPM（20–400）。留空：保持原语速的卡拍；指定 BPM：默认使用不慢于原速的最近二进制方案。",

@@ -296,3 +296,50 @@ def test_retired_subtitle_hit_and_inflight_search(core):
         core.hits.resolve(rid, 0, 0)
     core.search._finish("in-flight", [], None, {"kind": "speech", "candidateRevision": revision})
     assert core.search.status("in-flight")["error"]["code"] == "subtitle-candidates-changed"
+
+
+def test_sample_scope_from_api_to_jobs_and_fixed_results(core, tmp_path):
+    from test_agent_commands import call, ok
+    from ottosmasher.core.edits import loads
+
+    inline(core)
+    core.strict_api = True
+    a, b, c = [sample(core, name=n) for n in "abc"]
+    core.conn.execute("UPDATE sample SET actor_session='mine' WHERE id=?", (a,))
+    core.conn.execute("INSERT INTO sample_tag(sample_id,tag) VALUES (?,?)", (b, "project:x"))
+    align(core, a)
+    _put_f0(core)
+    cases = [
+        ({"createdBySession": "mine"}, [a]),
+        ({"projectTag": "project:x"}, [b]),
+        ({"orderedIds": [c, c, "missing"]}, [c]),
+        ({"orderedIds": []}, []),
+        ({"orderedIds": [a], "projectTag": "project:x"}, []),
+    ]
+    for scope, expected in cases:
+        assert ok(call(core, "samples.ids", **scope)) == expected
+        assert ok(call(core, "metrics.status", scope=scope, metrics=[]))["total"] == len(expected)
+        for mode in ("speech", "pitch"):
+            assert ok(call(core, "search.coverage", mode=mode, scope=scope))["total"] == len(expected)
+        for method, args in [("metrics.prepare", {}), ("search.prepare", {"mode": "speech"})]:
+            reply = call(core, method, scope=scope, **args)
+            if not expected:
+                assert reply["e"]["code"] == "search-nothing-to-prepare"
+                continue
+            job = ok(reply)
+            params = loads(core.conn.execute("SELECT params FROM job WHERE id=?", (job["id"],)).fetchone()[0])
+            planned = params["ids"] if method == "search.prepare" else [it["sample"] for it in params["items"]]
+            assert planned == expected
+        for method in ("search.coverage", "search.prepare"):
+            assert call(core, method, mode="pitchSources", scope=scope)["e"]["code"] == "search-invalid"
+
+    run_index_job(core, [a, b, c], tmp_path)
+    for scope, expected in cases:
+        for method, args in [
+            ("search.speech", {"query": {"blocks": [{"vowel": "a"}]}}),
+            ("search.pitch", {"mode": "samples", "blocks": [{"seconds": .6, "low": "A4"}]}),
+        ]:
+            sid = ok(call(core, method, scope=scope, **args))["searchId"]
+            result = core.search.page(core.search.status(sid)["resultId"], 0, 100)
+            assert result["result"]["scope"]["scope"] == scope
+            assert [r["sampleId"] for r in result["rows"]] == expected

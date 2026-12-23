@@ -42,8 +42,6 @@ from .search_worker import SearchPool, pitch_shard, shards_of, speech_shard
 MODES = ("speech", "pitch", "pitchSources")
 PITCH_MODES = ("samples", "sources")
 PAGE_MAX = 100
-# 检索范围 = 浏览的条件（不含单音指标：那是浏览里的即时筛选）
-SCOPE_KEYS = ("natures", "starred", "text", "sourceId", "languages", "tags", "expr")
 
 
 class SearchService:
@@ -74,7 +72,8 @@ class SearchService:
 
     def scope_ids(self, scope: dict[str, Any] | None) -> list[str]:
         """当前浏览范围（查找栏与范围行的条件）→ 采样 ID（与列表同一套条件）。"""
-        sc = {k: v for k, v in (scope or {}).items() if k in SCOPE_KEYS}
+        # 单音指标只作浏览即时筛选，音轨角色只用于原片模式。
+        sc = {k: v for k, v in (scope or {}).items() if k not in ("metrics", "roles")}
         return self.samples.ids(**sc)
 
     def _sample_ranges(self, ids: list[str]) -> list[tuple[str, str, float, float]]:
@@ -392,6 +391,9 @@ class SearchService:
     def _list_tracks(self, scope: dict[str, Any] | None) -> list[Any]:
         """原片音轨模式（10 §10.2.3）：范围只保留原片、文字（原片名/作品/集数）、音轨角色；采样专用条件拒绝并说明。"""
         sc = dict(scope or {})
+        for k in ("orderedIds", "createdBySession"):
+            if k in sc:  # 空候选也不能变成全库
+                raise CoreError("search-invalid", field=k)
         for k in ("natures", "starred", "projectTag", "metrics", "languages"):
             if sc.get(k):
                 raise CoreError("search-invalid", field=k)

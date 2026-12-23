@@ -1444,10 +1444,12 @@ export interface PitchProblem {
 }
 
 export interface PitchSourceScope {
+  createdBySession?: string;
   expr?: string;
   languages?: string[] | null;
   metrics?: MetricFilter | null;
   natures?: string[] | null;
+  orderedIds?: string[];
   projectTag?: string;
   roles?: ("mix" | "sfx" | "vocal")[] | null;
   sourceId?: string | null;

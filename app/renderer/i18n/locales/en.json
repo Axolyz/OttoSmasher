@@ -1802,6 +1802,7 @@
   "search.range.samples": "Scope · Samples",
   "search.range.tracks": "Scope · Full source tracks",
   "search.range.noTags": "Sample tags do not apply to tracks",
+  "search.range.samplesOnly": "Switch to sample mode to search within this selection.",
   "search.range.conflict": "Switch to samples or clear the nature and star filters.",
   "project.pitchTracks": "Source tracks have no sample project membership. Switch to sample search or turn off Current project only.",
   "top.bpm.tip": "Global target BPM (20–400). Empty: beat-fit at the original speech rate. With a BPM: by default uses the nearest binary plan no slower than the original.",

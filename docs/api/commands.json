@@ -11714,6 +11714,9 @@
    "title": "PitchSourceScope",
    "type": "object",
    "properties": {
+    "createdBySession": {
+     "type": "string"
+    },
     "expr": {
      "type": "string"
     },
@@ -11752,6 +11755,12 @@
        "type": "null"
       }
      ]
+    },
+    "orderedIds": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     },
     "projectTag": {
      "type": "string"

@@ -50,7 +50,8 @@ export function Composer(props: {
   const tracks = mode === "pitch" && props.pitch.mode !== "samples";
   const { scope } = props;
   const incompatibleProject = tracks && !!scope.projectTag;
-  const incompatible = tracks && (incompatibleProject || !!scope.starred || !!scope.natures?.length);
+  const incompatibleSelection = tracks && (scope.orderedIds != null || scope.createdBySession != null);
+  const incompatible = tracks && (incompatibleProject || incompatibleSelection || !!scope.starred || !!scope.natures?.length);
   const summary = [
     t(tracks ? "search.range.tracks" : "search.range.samples"),
     scope.sourceId && (props.sourceName || scope.sourceId),
@@ -84,7 +85,7 @@ export function Composer(props: {
       showFailure(e);
     }
   };
-  const problem = incompatibleProject ? t("project.pitchTracks") : incompatible ? t("search.range.conflict") : mode === "speech" ? speechProblem(props.speech) : mode === "pitch" ? (check && !check.ok ? t("search.pitch.fix") : null) : null;
+  const problem = incompatibleProject ? t("project.pitchTracks") : incompatibleSelection ? t("search.range.samplesOnly") : incompatible ? t("search.range.conflict") : mode === "speech" ? speechProblem(props.speech) : mode === "pitch" ? (check && !check.ok ? t("search.pitch.fix") : null) : null;
   const noneReady = cov != null && cov.ready === 0;
   const canFind = mode === "pronunciation" ? props.pronunciation.text.trim().split(/\s+/u).some((x) => x && x !== "-") : (mode === "speech" || mode === "pitch") && !problem && !noneReady && (mode !== "pitch" || check?.ok === true);
 
