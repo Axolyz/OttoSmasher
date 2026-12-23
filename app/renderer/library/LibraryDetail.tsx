@@ -15,6 +15,7 @@ import s from "./Library.module.css";
 import { StageRhythm } from "./StageRhythm";
 import { StageSpeech } from "./StageSpeech";
 import { StageInfo } from "./StageInfo";
+import { VideoDrag } from "./videoFiles";
 import { StagePicture } from "./StagePicture";
 import { PronunciationDetail } from "./search/Pronunciation";
 import { isSingle, tagChip } from "./libraryModel";
@@ -26,7 +27,7 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
     setFocusHit, playing, playingVer, focusRow, playRange, results,
   } = collection;
   const {
-    setPromoteFor, tagOpen, setTagOpen, tagDraft, setTagDraft, setVisualFor, setSourceSettings, picWide,
+    setVideoFor, setPromoteFor, tagOpen, setTagOpen, tagDraft, setTagDraft, setVisualFor, setSourceSettings, picWide,
     setPicWide, audition, prepareSample, musicTempoLabel, requestSpeech, edit, addLocalTag, tagAt, openTagMenu,
     backToSource, natureItems, projectButton, stageOpts, sampleFile, sampleMenu,
   } = actions;
@@ -160,7 +161,7 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
           </div>
           {!!cuts.length && <div className={s.stageActions} style={{ maxHeight: "9rem", overflowY: "auto" }} data-testid="lookup-cuts">
             {cuts.map((part, i) => <Button key={i} size="sm" variant={i === hitIndex ? "primary" : "flat"}
-              data-testid="lookup-cut" onPress={() => setFocusHit({ id: focusRow.id, index: i })}>
+              data-testid="lookup-cut" onPress={() => setFocusHit(prev => ({ id: focusRow.id, index: i, selection: (prev?.selection ?? 0) + 1 }))}>
               {t(part.precision === "exact" ? "lookup.exact" : part.precision === "export" ? "lookup.export" : "lookup.unknownRange")}
               {" "}{clock(part.start)} – {clock(part.end)}
               {!!part.uses.length && " · " + t("lookup.times", { n: part.uses.length })}
@@ -170,6 +171,16 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
             </Button>}
             {range && <AudioButton file={audioFile(focusRow.name, () => range)}
               onPress={() => void playRange(focusRow, range.start, range.end, false)}>{t("voices.listen")}</AudioButton>}
+            {cut && range && <>
+              <VideoDrag row={focusRow} opts={stageOpts(focusRow.id)} range={range}
+                onBind={() => setVisualFor({ ownerType: "sample", id: focusRow.id, name: focusRow.name })}>
+                {t("lookup.video")}
+              </VideoDrag>
+              <Button size="sm" variant="flat" data-testid="cut-video-menu"
+                onPress={() => setVideoFor({ sample: focusRow, ...stageOpts(focusRow.id), segment: { ...range, uses: cut.uses } })}>
+                {t("video.menu")}
+              </Button>
+            </>}
           </div>}
           {focusedResult && stageHit?.pronunciation && (
             <PronunciationDetail hit={stageHit.pronunciation} fixed={hitRef(focusedResult, hitIndex)}
@@ -194,7 +205,7 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
             stretchedFile={audioFile(focusRow.name, prepareSample(focusRow, "stretched", stageOpts(focusRow.id)))}
             onStretched={isSingle(focusRow.nature) ? undefined : () => void audition(focusRow, "stretched", stageOpts(focusRow.id))}
             stretchedPlaying={playing === focusRow.id && playingVer === "stretched:voice"}
-            hit={range ? { a: range.start, b: range.end, approx: cut?.precision !== "exact", key: results.active + focusRow.id + ":" + hitIndex } : stageHit && stageRange ? { a: stageRange.start, b: stageRange.end, approx: !!stageHit.evidence && !stageHit.evidence.strict, key: `${results.active}:${focusRow.id}:${hitIndex}:${cutIndex}` } : null}
+            hit={range ? { a: range.start, b: range.end, approx: cut?.precision !== "exact", key: [results.active, focusRow.id, hitIndex, collection.focusHit?.selection].join(":") } : stageHit && stageRange ? { a: stageRange.start, b: stageRange.end, approx: !!stageHit.evidence && !stageHit.evidence.strict, key: `${results.active}:${focusRow.id}:${hitIndex}:${cutIndex}` } : null}
             clipTick={clipTick}
           />
           {isSingle(focusRow.nature) || focusRow.nature === "music" ? null : (

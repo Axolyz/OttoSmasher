@@ -1,4 +1,8 @@
 {
+  "lookup.video": "命中视频",
+  "lookup.project": "匹配工程时长",
+  "lookup.use": "使用位置与时长",
+  "lookup.uniform": "整体变速，仅匹配总时长。",
   "lookup.count": "{n} 段",
   "lookup.exact": "工程区间",
   "lookup.export": "导出范围",

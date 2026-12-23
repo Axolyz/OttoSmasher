@@ -4,10 +4,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-
-from ..domain.mapping import Mapping
-from . import assets
-from .errors import CoreError
 import os
 import posixpath
 import re
@@ -16,6 +12,10 @@ from collections import defaultdict
 from pathlib import Path
 
 import msgspec
+
+from ..domain.mapping import Mapping
+from . import assets
+from .errors import CoreError
 
 _AUDIO = {".wav", ".wave", ".flac", ".aif", ".aiff", ".mp3", ".m4a", ".ogg", ".opus", ".aac", ".w64", ".wv", ".mp4", ".mov", ".mkv"}
 _PROJECT = {".hshp", ".rpp"}
@@ -44,7 +44,7 @@ def usage(path, track, item, take, position, duration, offset, rate, reason=None
     if a is None or a < 0 or not duration or not speed or speed < 0:
         reason = reason or "geometry"
     b = None if reason else a + duration * speed
-    if b is not None and (not math.isfinite(b) or (limit and b > limit + 1e-6)):
+    if b is not None and (not math.isfinite(b) or b <= a or (limit is not None and limit > 0 and b > limit + 1e-6)):
         reason = "bounds"
     return dict(project=str(path), track=str(track), item=str(item), take=str(take),
                 position=number(position), duration=duration, fileStart=None if reason else a,

@@ -23,6 +23,8 @@ from ..store.workspace import Workspace, ensure_output
 from ..domain import filename as fname
 from ..domain.mapping import Mapping
 from ..media import decode as dec
+from ..media import stretch as render_mod
+from ..algo.stretch import MAX_OUTPUT_SECONDS
 from ..media import video as video_mod
 from ..media import wavfile
 from . import assets as assets_mod
@@ -101,6 +103,45 @@ class VideoExportService:
         return self._plan(row["asset_id"], float(row["start"]), float(row["end"]), b, content=row["name"], version=version, picture=picture,
                           audio=audio, words=words, sample_id=sample_id, stretched=stretched, delivery=delivery)
 
+    def segment(self, target, words, picture, audio, delivery):
+        """Asset-local cut. Project timing is a single uniform stretch (DECISIONS §10)."""
+        row = self.conn.execute('SELECT asset_id, start, "end", name FROM active_sample WHERE id=?',
+                                (target.sampleId,)).fetchone()
+        start, end = target.start, target.end
+        if not row or row["asset_id"] != target.assetId or not row["start"] <= start < end <= row["end"]:
+            raise CoreError("video-export-invalid", reason="outside-sample")
+        if picture != "synced" or (target.version == "project") != (target.targetDuration is not None):
+            raise CoreError("video-export-invalid", reason="range-options")
+        binding = visuals.resolve(self.conn, sample_id=target.sampleId, root=self.ws.root)
+        if binding is None:
+            raise CoreError("visual-none", id=target.sampleId)
+        rhythm = self.handoff.rhythm
+        stretched = None
+        if target.version == "project":
+            duration = target.targetDuration
+            if not 0 < duration <= MAX_OUTPUT_SECONDS:
+                raise CoreError("video-export-invalid", reason="duration")
+            pcm, sr, media = rhythm._audio(target.assetId, start, end)
+            frames = round(duration * sr)
+            if frames < 1 or not len(pcm):
+                raise CoreError("video-export-invalid", reason="empty")
+            pcm = render_mod.uniform(pcm, frames, sr) if audio else None
+            assets_mod.check_media(media)
+            inner = Mapping.of([(0, start), (frames / sr, end)])
+            stretched = dict(pcm=pcm, sr=sr, inner=inner, key=["project", frames, sr, render_mod.RENDER_VERSION])
+        elif target.version == "stretched":
+            plan = rhythm.sound_plan(target.sampleId, target.plan, target.mora, target.longVowel)
+            inner = plan.inner()
+            pcm, sr = rhythm.plan_pcm(plan)
+            a, b = (round(inner.to_local(x) * sr) for x in (start, end))
+            if not 0 <= a < b <= len(pcm):
+                raise CoreError("video-export-invalid", reason="empty")
+            stretched = dict(pcm=pcm[a:b], sr=sr, inner=inner.crop(a / sr, b / sr),
+                             bpm=plan.scheme.bpm, key=["segment", *plan.identity(), a, b])
+        return self._plan(target.assetId, start, end, binding, content=row["name"] + words.get("fragment", ""),
+                          version=target.version, picture=picture, audio=audio, words=words, range_sample=target.sampleId,
+                          stretched=stretched, delivery=delivery, loop_start=row["start"])
+
     def range(self, asset_id: str, start: float, end: float, content: str, *, audio: bool = True, words: dict[str, str] | None = None,
               sample_id: str | None = None, version: str = "original", picture: str = "synced", stretched: dict[str, Any] | None = None) -> dict[str, Any]:
         """资产的一段（原片页选区、检索命中）：画面按有效画面（命中所在的采样 > 原片绑定 > 原片视频流）。
@@ -115,7 +156,7 @@ class VideoExportService:
                           range_sample=sample_id, stretched=stretched)
 
     def _plan(self, asset_id: str, start: float, end: float, b: dict[str, Any], *, content: str, version: str, picture: str, audio: bool,
-              words: dict[str, str], sample_id: str | None = None, range_sample: str | None = None, delivery: str = "export", stretched: dict[str, Any] | None = None) -> dict[str, Any]:
+              words: dict[str, str], sample_id: str | None = None, range_sample: str | None = None, loop_start: float | None = None, delivery: str = "export", stretched: dict[str, Any] | None = None) -> dict[str, Any]:
         """``stretched``（卡拍版）：``pcm``/``sr`` 卡拍音频、``inner`` 输出秒 → 资产局部秒的映射、``bpm``、``key`` 稳定键里的方案部分、
         ``wav()`` 另存卡拍 WAV（原速画面用）。"""
         asset = assets_mod.get(self.conn, asset_id)
@@ -126,7 +167,13 @@ class VideoExportService:
         processing = processing_label(asset, words)
         extra: dict[str, Any] = {}
         # 输出秒 → 原片秒（帧取哪一刻）与输出秒 → 采样本地秒（循环动画）
-        if version == "stretched":
+        if version == "project" and stretched:
+            duration = stretched["inner"].duration
+            to_local = stretched["inner"].to_source
+            audio_pcm, audio_sr = stretched["pcm"], stretched["sr"]
+            ver_key = stretched["key"]
+            processing = "_".join(x for x in (processing, f"{duration:.6f}s") if x)
+        elif version == "stretched":
             if stretched is None:
                 raise CoreError("video-export-invalid", reason="stretched-needs-sample")
             stretch = f"{words.get('stretch', 'stretch')}-{_bpm(stretched['bpm'])}BPM"
@@ -148,6 +195,8 @@ class VideoExportService:
             to_local = lambda t: start + t  # noqa: E731
             audio_pcm, audio_sr = None, None
             ver_key = ["original"]
+        if loop_start is not None and b["mode"] == "loop":
+            ver_key = [*ver_key, "loop-start", loop_start]
         frames = video_mod.frame_count(duration, fps)
         times: list[float] = []
         for k in range(frames):
@@ -157,7 +206,7 @@ class VideoExportService:
                 src = mapping.to_source(min(max(local, 0.0), mapping.duration))
             except CoreError:
                 src = None
-            times.append(visuals.picture_time(b, src, local - start))
+            times.append(visuals.picture_time(b, src, local - (start if loop_start is None else loop_start)))
         ref, win, media = assets_mod.locate(self.conn, self.ws.root, asset, start, end)
         assets_mod.check_media(media)
         snap = _stat_key(b["path"])
@@ -165,9 +214,11 @@ class VideoExportService:
             "video", asset_id, media["media_file_id"], media["snapshot"], round(start, 6), round(end, 6), *ver_key, b["mode"], b["path"], snap,
             b["offset"], audio, codec, "pyav-9-openh264-1",
         ], content, suffix=(ext,))
+        points = (mapping.compose(stretched["inner"]) if stretched and picture == "synced"
+                  else mapping.crop(start, end)).to_list()
         reuse = self.exports.find_reusable(keys)
         if reuse is not None:
-            self.exports.trace(reuse[1], reuse[0], asset_id, start, end, sample_id or range_sample, pending=delivery == "drag")
+            self.exports.trace(reuse[1], reuse[0], asset_id, start, end, sample_id or range_sample, points=points, pending=delivery == "drag")
             return {"reused": True, "path": reuse[1], "job": None, **extra}
         key = keys[0]
         owner = sample_id or range_sample
@@ -200,7 +251,7 @@ class VideoExportService:
             "out": str(self.ws.staging / f"{new_id()}.{ext}"), "target": str(target), "key": key, "frames": frames, "fps": fps, "size": list(size),
             "picture": pic, "times": [None if not math.isfinite(x) else round(x, 6) for x in times], "audio": str(audio_path) if audio_path else None,
             "codec": codec, "duration": duration, "content": content, "delivery": delivery,
-            "manifest": {"kind": "video", "asset": asset_id, "range": [start, end], "version": version, "picture": picture, "binding": {k: b[k] for k in ("origin", "mode", "path", "offset")},
+            "manifest": {"kind": "video", "mapping": points, "asset": asset_id, "range": [start, end], "version": version, "picture": picture, "binding": {k: b[k] for k in ("origin", "mode", "path", "offset")},
                          "fps": fps, "frames": frames, "sample": owner},
         }
         job = self.jobs.submit(JOB_KIND, params, {"sample": [owner] if owner else [], "source": [asset["source_id"]]})
@@ -233,7 +284,7 @@ class VideoExportService:
         manifest = params["manifest"]
         requests = [(manifest.get("sample"), params.get("delivery", "export")), *self.shared.pop(job["id"], [])]
         for sid, mode in requests:
-            self.exports.trace(str(target), params["key"], manifest["asset"], *manifest["range"], sid, pending=mode == "drag")
+            self.exports.trace(str(target), params["key"], manifest["asset"], *manifest["range"], sid, points=manifest.get("mapping"), pending=mode == "drag")
         self.exports.prepared(str(target), [sid for sid, _ in requests], pending=True)
         result.update({k: v for k, v in done.items() if k != "jobId"})  # 成品路径也记进任务结果：事后按任务查得到（不靠事件、不重发导出）
         if self.emit:

@@ -177,3 +177,16 @@ def test_upgrade_failure_keeps_original(ws, monkeypatch):
     assert current_version(c) == 18
     assert len(list(ws.backups.glob("*.zip"))) == 1
     c.close()
+
+
+def test_origin_mapping_upgrade_preserves_legacy_rows(ws):
+    conn = connect(ws.db_path)
+    try:
+        migrate(conn, ws.backups, bundled_migrations()[:32])
+        old = ("clip.wav", "hash", "sample", "source", "asset", 1.0, 2.0)
+        conn.execute("INSERT INTO export_origin VALUES(?,?,?,?,?,?,?)", old)
+        report = migrate(conn, ws.backups)
+        assert report.backup and report.backup.exists()
+        assert tuple(conn.execute("SELECT * FROM export_origin").fetchone()) == (*old, None)
+    finally:
+        conn.close()

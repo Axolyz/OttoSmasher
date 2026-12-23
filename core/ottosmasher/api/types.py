@@ -3205,9 +3205,18 @@ class AudioExportParams(TypedDict):
     dragOut: NotRequired[bool]
 
 
+class RangeVideo(RangeSound, tag="range"):
+    sampleId: str | None = None
+    version: Literal["original", "stretched", "project"] = "original"
+    targetDuration: float | None = None
+    plan: RhythmPlan = "near_fast"
+    mora: bool = False
+    longVowel: bool = False
+
+
 class VideoExportParams(TypedDict):
     delivery: NotRequired[Literal["export", "drag", "group"]]
-    target: SampleSound | HitSound | RangeSound
+    target: SampleSound | HitSound | RangeVideo
     picture: NotRequired[Literal["synced", "original"]]
     audio: NotRequired[bool]
     words: NotRequired[dict[str, str]]

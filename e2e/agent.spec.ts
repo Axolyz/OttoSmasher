@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
+import { captureFileDrags } from "./fileDrag";
 import { launch, unbracketed } from "./helpers";
 
 // 命令行 otto 对着正在运行的应用（阶段 A）：改动在界面上提示、会话标记、撤销不了的命令弹确认框、按会话撤回、任务抽屉的 agent 标记
@@ -259,6 +260,7 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     await expect(page.getByTestId("lookup-cut")).toBeVisible();
     const selected = await call("desktop.action", { action: "segment", id, index: 0 });
     expect(selected.hit.localStart).toBeCloseTo(.2);
+    expect(selected.position.range.a).toBeCloseTo(.2);
     await page.getByTestId("agent-tab").first().getByTestId("tab-close").click();
     await expect(page.getByTestId("lookup-tab")).toHaveAttribute("data-on", "true");
     await page.getByTestId("agent-tab").click();
@@ -274,6 +276,9 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     const filtered = await call("desktop.action", { action: "filter", text: "my tone" });
     expect(filtered.visible).toEqual([id]);
     expect(filtered.offset).toBe(0);
+    const image = join(workspace, "cut.png");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=green:s=64x36:d=0.1", "-frames:v", "1", image]);
+    await call("visuals.bind", { ownerType: "sample", ownerId: id, path: image });
     const project = join(workspace, "cuts.rpp");
     writeFileSync(project, `<REAPER_PROJECT
 <TRACK
@@ -292,6 +297,14 @@ FILE "${path}"
     await page.getByTestId("lookup-cut").click();
     await expect.poll(async () => (await context()).position?.range?.a).toBeCloseTo(.3);
     expect((await context()).hit.uses[0].duration).toBe(.15);
+    const { drag } = await captureFileDrags(app, page);
+    const [cutVideo] = await drag(page.getByTestId("cut-video-drag"));
+    expect(cutVideo).toMatch(/\.mp4$/);
+    await page.getByTestId("cut-video-menu").click();
+    await page.getByTestId("video-dialog").getByText("匹配工程时长").click();
+    await expect(page.getByTestId("project-use")).toContainText("0:00.150");
+    await page.getByTestId("video-go").click();
+    await expect(page.getByTestId("dock-export")).toContainText("0.150000s", { timeout: 15000 });
     await expect(page.getByTestId("agent-tab")).toHaveCount(1);
   } finally { await app.close(); }
 });

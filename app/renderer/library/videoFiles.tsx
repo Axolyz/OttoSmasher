@@ -5,7 +5,7 @@ import type { JobSummary, SampleRow, VideoExportStarted } from "../api/types";
 import { FileDrag, type AudioFile } from "../components/FileDrag";
 import { t } from "../i18n";
 import { useJobs } from "../state/jobs";
-import { exportVideoClip, reserveVideo, sampleSound } from "../state/sound";
+import { exportVideoClip, reserveVideo, rhythmOptions, sampleSound } from "../state/sound";
 import { useApp } from "../state/store";
 import type { AuditionOpts } from "./libraryModel";
 
@@ -54,14 +54,16 @@ export async function exportVideos(ids: string[]) {
     action: paths.length ? { label: t("sources.reveal"), run: () => void window.otto.files.reveal(paths[0]!) } : undefined });
 }
 
-export function VideoDrag({ row, opts, disabled, onMenu, onBind, children }: {
-  row: SampleRow; opts?: AuditionOpts; disabled?: boolean; onBind: () => void;
+export function VideoDrag({ row, range, opts, disabled, onMenu, onBind, children }: {
+  range?: { start: number; end: number }; row: SampleRow; opts?: AuditionOpts; disabled?: boolean; onBind: () => void;
   onMenu?: (point: { clientX: number; clientY: number }) => void; children: ReactNode;
 }) {
   const stretch = row.nature === "speech" || row.nature === "unclassified";
   const file: AudioFile = async (_, e) => {
     const publish = reserveVideo();
-    const target = sampleSound(row.id, e?.right ? "stretched" : "original", opts);
+    const version = e?.right ? "stretched" as const : "original" as const;
+    const target = range ? { kind: "range" as const, assetId: row.asset_id, sampleId: row.id, start: range.start,
+      end: range.end, version, ...rhythmOptions(opts) } : sampleSound(row.id, version, opts);
     const signal = e?.signal;
     try {
       const result = await exportVideoClip(target, { delivery: "drag", picture: "synced", audio: true }, publish);
@@ -76,6 +78,6 @@ export function VideoDrag({ row, opts, disabled, onMenu, onBind, children }: {
     }
   };
   if (disabled) return <>{children}</>;
-  return <FileDrag file={file} secondary={stretch ? onMenu ?? (() => {}) : undefined}
+  return <FileDrag file={file} inline={!!range} testId={range ? "cut-video-drag" : undefined} secondary={stretch ? onMenu ?? (() => {}) : undefined}
     releaseHint={t("video.released")} title={t(stretch ? "video.dragBoth" : "video.dragOriginal")}>{children}</FileDrag>;
 }

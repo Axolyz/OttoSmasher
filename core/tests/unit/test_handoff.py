@@ -332,3 +332,47 @@ def test_range_export_preserves_sample_link(core):
         "kind": "range", "assetId": core.aid, "sampleId": sid, "start": 2.2, "end": 2.8}}})
     assert response["ok"], response
     assert tuple(core.conn.execute("SELECT sample_id, src_start, src_end FROM export_origin").fetchone()) == (sid, 2.2, 2.8)
+
+
+def test_segment_video_export(core, tmp_path):
+    import subprocess
+    from ottosmasher.core import visuals
+    from ottosmasher.core.video_export import run_job
+
+    sid = sample(core)
+    align(core, sid)
+    core.rhythm.set_bpm(120)
+    png = tmp_path / "bound.png"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=64x36:d=0.1",
+                    "-frames:v", "1", str(png)], check=True)
+    vb = visuals.prepare(core.conn, "sample", sid, str(png))
+    core.edits.apply({"ops": [{"entity": "sample", "id": sid, "version": core.samples.get(sid)["version"],
+                              "fields": {"visual_binding_id": vb}}]})
+    def request(version, **kw):
+        target = dict(kind="range", assetId=core.aid, sampleId=sid, start=2.1, end=2.4, version=version)
+        target.update(kw)
+        return core.dispatch({"id": 1, "m": "video.export", "p": {"target": target, "delivery": "drag"}})
+    assert not request("project", targetDuration=-1)["ok"]
+    assert not request("original", start=1)["ok"]
+    assert not request("original", assetId="wrong")["ok"]
+    inner = core.rhythm.sound_plan(sid, "near_fast", False, False).inner()
+    for version, length in [("original", .3), ("project", .2), ("stretched", inner.to_local(2.4)-inner.to_local(2.1))]:
+        kwargs = {"targetDuration": length} if version == "project" else {}
+        result = request(version, **kwargs)
+        assert result["ok"], result
+        jid = result["r"]["job"]["id"]
+        raw = core.conn.execute("SELECT params FROM job WHERE id=?", (jid,)).fetchone()[0]
+        params = json.loads(raw)
+        assert params["duration"] == pytest.approx(length, abs=1/SR)
+        assert params["manifest"]["sample"] == sid and params["manifest"]["range"] == [2.1, 2.4]
+        res = run_job(params, type("C", (), {"progress": lambda *a, **k: None})())
+        core.video_export._adopt({"id": jid, "params": raw}, res)
+        assert request(version, **kwargs)["r"]["reused"]
+        points = json.loads(core.conn.execute("SELECT file_mapping FROM export_origin WHERE filename=?",
+                                             (Path(res["path"]).name,)).fetchone()[0])
+        assert points[-1][0] == pytest.approx(length, abs=1/SR)
+        assert points[-1][1] == pytest.approx(2.4, abs=2/SR)
+        import av
+        with av.open(res["path"]) as container:
+            stream = container.streams.video[0]
+            assert abs(float(stream.duration * stream.time_base) - length) <= 1/30 + 1e-6

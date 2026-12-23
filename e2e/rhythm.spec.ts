@@ -94,6 +94,18 @@ test("右拖缩略图和舞台画面导出同步卡拍视频", async () => {
     const [original] = await drag(page.getByTestId("dock-reveal"));
     expect(original).not.toContain("卡拍");
     expect(original).toMatch(/\.mp4$/);
+    const wav = await page.evaluate(async id => {
+      const response = await window.otto.core.request("exports.samples", { ids: [id] });
+      if (!response.ok) throw new Error(JSON.stringify(response.e));
+      return (response.r as string[])[0]!;
+    }, sid);
+    await page.getByTestId("lookup-open").click();
+    await page.getByTestId("lookup-text").fill(wav);
+    await page.getByTestId("lookup-run").click();
+    await page.getByTestId("lookup-show").click();
+    await page.getByTestId("lookup-cut").click();
+    const [cut] = await drag(page.getByTestId("cut-video-drag"), "right");
+    expect(cut).toContain("卡拍-180BPM");
   } finally { await app.close(); }
 });
 

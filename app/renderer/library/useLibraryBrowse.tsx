@@ -32,7 +32,7 @@ export function useLibraryBrowse() {
   const [pitchDraft, setPitchDraft] = useState(newPitchDraft);
   const [metricsDraft, setMetricsDraft] = useState(() => newMetricsDraft("transient"));
   const [loadedResult, setResPage] = useState<ResultPage | null>(null);
-  const [focusHit, setFocusHit] = useState<{ id: string; index: number; cut?: number } | null>(null);
+  const [focusHit, setFocusHit] = useState<{ id: string; index: number; cut?: number; selection?: number } | null>(null);
   const [pad, setPad] = useState(false);
   // 查找栏 + 范围行（UI_PLAN §2.3）、排序、分页；重启恢复（勾选不恢复）
   const [find, setFind] = useState<FindState>(EMPTY_FIND);

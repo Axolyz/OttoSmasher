@@ -57,7 +57,7 @@ async function perform(view: LibraryView, p: DesktopAction, live: () => boolean)
     if (!part || !cutRange(await call("samples.get", { id }), part)) invalid("segment unavailable");
     library();
     c.setFocus(id);
-    c.setFocusHit({ id, index });
+    c.setFocusHit(prev => ({ id, index, selection: (prev?.selection ?? 0) + 1 }));
     return;
   }
   if (p.action === "candidates") {
@@ -165,7 +165,14 @@ export function useDesktop(view: LibraryView) {
           if (action.action === "source" && snapshot(latest.current).position?.sourceId !== action.id) continue;
           if (action.action === "result" && c.resPage?.result.id !== action.id) continue;
           if (action.action === "filter" && (!c.browseLoaded || c.inResult || c.candidates)) continue;
-          if (action.action === "segment" && (c.focusRow?.id !== action.id || latest.current.hits.hitIndex !== action.index)) continue;
+          if (action.action === "segment") {
+            const { hits } = latest.current;
+            if (c.focusRow?.id !== action.id || hits.hitIndex !== action.index) continue;
+            const pos = current();
+            if (!hits.range) invalid("segment unavailable");
+            if (pos?.page !== "library" || !("range" in pos) || pos.id !== action.id ||
+                pos.range?.a !== hits.range?.start || pos.range?.b !== hits.range?.end) continue;
+          }
           if (action.action === "lookup" && (c.results.active !== openedTab || !c.temporaryPage)) continue;
           if (action.action === "candidates" && (c.results.active !== openedTab || !c.temporaryPage || c.items[0]?.id !== action.ids?.[0])) continue;
           break;

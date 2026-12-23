@@ -2554,7 +2554,7 @@
    "name": "video.export",
    "effect": "write",
    "layer": "library",
-   "summary": "Publish a sample, hit or asset range as video with synced or original-speed picture.",
+   "summary": "Publish sample, hit or range video. Sample ranges support current stretch or uniform project duration.",
    "params": {
     "$ref": "#/$defs/VideoExportParams"
    },
@@ -12330,33 +12330,6 @@
    },
    "required": []
   },
-  "RangeSound": {
-   "title": "RangeSound",
-   "type": "object",
-   "properties": {
-    "kind": {
-     "enum": [
-      "range"
-     ]
-    },
-    "assetId": {
-     "type": "string"
-    },
-    "start": {
-     "type": "number"
-    },
-    "end": {
-     "type": "number"
-    }
-   },
-   "required": [
-    "kind",
-    "assetId",
-    "start",
-    "end"
-   ],
-   "additionalProperties": false
-  },
   "RangeTagRow": {
    "title": "RangeTagRow",
    "type": "object",
@@ -12424,6 +12397,79 @@
     "tags",
     "version"
    ]
+  },
+  "RangeVideo": {
+   "title": "RangeVideo",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "range"
+     ]
+    },
+    "assetId": {
+     "type": "string"
+    },
+    "start": {
+     "type": "number"
+    },
+    "end": {
+     "type": "number"
+    },
+    "sampleId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "version": {
+     "enum": [
+      "original",
+      "project",
+      "stretched"
+     ],
+     "default": "original"
+    },
+    "targetDuration": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "plan": {
+     "enum": [
+      "double",
+      "near_fast",
+      "near_slow"
+     ],
+     "default": "near_fast"
+    },
+    "mora": {
+     "type": "boolean",
+     "default": false
+    },
+    "longVowel": {
+     "type": "boolean",
+     "default": false
+    }
+   },
+   "required": [
+    "kind",
+    "assetId",
+    "start",
+    "end"
+   ],
+   "additionalProperties": false
   },
   "RangeWav": {
    "title": "RangeWav",
@@ -21856,7 +21902,7 @@
        "$ref": "#/$defs/HitSound"
       },
       {
-       "$ref": "#/$defs/RangeSound"
+       "$ref": "#/$defs/RangeVideo"
       }
      ],
      "discriminator": {
@@ -21864,7 +21910,7 @@
       "mapping": {
        "sample": "#/$defs/SampleSound",
        "hit": "#/$defs/HitSound",
-       "range": "#/$defs/RangeSound"
+       "range": "#/$defs/RangeVideo"
       }
      }
     },

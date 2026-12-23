@@ -126,3 +126,16 @@ def test_stretched_project_and_unsupported_markers(core, tmp_path):
     exact, fallback = lookup(core, paths=[str(p)])["rows"][0]["candidates"][0]["segments"]
     assert exact["precision"] == "exact" and exact["end"] == pytest.approx(expected)
     assert fallback["precision"] == "export" and fallback["uses"][0]["reason"] == "markers"
+
+
+def test_many_takes_across_track_and_clip_rates(core, tmp_path):
+    sid = sample(core)
+    name = Path(core.handoff.export_original(sid, {}, core.exports)["path"]).name
+    path = tmp_path / "takes.hshp"
+    clips = [dict(id=str(i), track_id="t", start_sec=i, length_sec=.1, clip_playback_rate=2,
+                  takes=[dict(id=str(j), source_path=name, playback_rate=1.5, source_start_sec=.2)
+                         for j in range(2)]) for i in range(40)]
+    path.write_bytes(msgspec.msgpack.encode(dict(timeline=dict(clips=clips))))
+    x, = lookup(core, paths=[str(path)])["rows"][0]["candidates"][0]["segments"]
+    assert x["end"] == pytest.approx(2.5)
+    assert len({(u["item"], u["take"]) for u in x["uses"]}) == 80

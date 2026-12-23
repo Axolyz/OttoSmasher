@@ -28,7 +28,9 @@ export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (
   }
   const rows = (report?.rows ?? []).flatMap((item, i) => {
     const options: (MaterialOrigin | null)[] = item.candidates.length ? item.candidates : [null];
-    return options.map((origin, j) => ({ id: i + "-" + j, origin, item }));
+    return options.flatMap((origin, j) => (origin?.segments ?? [null]).map((segment, k) => ({
+      id: [i, j, k].join("-"), item, segment, origin,
+    })));
   });
   const ids = [...new Set(rows.flatMap(r => r.origin?.sampleId ? [r.origin.sampleId] : []))];
   return <DialogBox isOpen title={t("lookup.title")} onClose={onClose} width={830} testId="lookup-panel"
@@ -51,15 +53,17 @@ export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (
         columns={[
           { id: "input", label: t("lookup.input"), isRowHeader: true, render: ({ item }) =>
             <span data-user-data="" title={item.input}>{item.input.split("/").pop()}</span> },
-          { id: "method", label: t("lookup.method"), width: "120px", render: ({ item }) =>
-            <span title={t(`lookup.${item.evidence}`)}>{item.candidates.length > 1 ? t("lookup.multiple", { n: item.candidates.length }) : t(`lookup.${item.evidence}`)}</span> },
+          { id: "method", label: t("lookup.method"), width: "120px", render: ({ item, segment }) =>
+            <><span title={t(`lookup.${item.evidence}`)}>{item.candidates.length > 1 ? t("lookup.multiple", { n: item.candidates.length }) : t(`lookup.${item.evidence}`)}</span>
+              {!!segment?.uses.length && <div>{t(segment.precision === "exact" ? "lookup.exact" :
+                segment.precision === "export" ? "lookup.export" : "lookup.unknownRange")}</div>}</> },
           { id: "sample", label: t("lookup.sample"), render: ({ origin }) => origin?.sampleId ?
             <Button variant="flat" size="sm" onPress={() => { onClose(); void navigate({ page: "library", id: origin.sampleId! }); }}>
               <span data-user-data="" title={origin.sampleId}>{origin.name || origin.sampleId.slice(0, 8)}</span>
             </Button> : origin?.name },
-          { id: "source", label: t("lookup.source"), width: "200px", render: ({ origin }) => origin && (origin.online ?
-            <Button variant="flat" size="sm" onPress={() => { onClose(); void navigate({ page: "sources", sourceId: origin.sourceId, a: origin.start, b: origin.end }); }}>
-              <span className="num">{clock(origin.start)} – {clock(origin.end)}</span>
+          { id: "source", label: t("lookup.source"), width: "200px", render: ({ origin, segment }) => origin && segment && (origin.online ?
+            <Button variant="flat" size="sm" onPress={() => { onClose(); void navigate({ page: "sources", sourceId: origin.sourceId, a: segment.start, b: segment.end }); }}>
+              <span className="num">{clock(segment.start)} – {clock(segment.end)}</span>
             </Button> : <span title={origin.sourceId}>{t("lookup.offline")}</span>) },
         ]} />}
     </div>

@@ -189,7 +189,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ## 4. 数据模型
 
-0033 给 export_origin 增加可空 file_mapping，保存 WAV 文件秒到原片秒的分段线性控制点，旧记录为空。
+0033 给 export_origin 增加可空 file_mapping，保存 WAV 和视频文件秒到原片秒的分段线性控制点，旧记录为空。
 
 0032 新增 sample_usage 和 export_origin。前者只记最后使用时间，后者按文件名、SHA-256、采样及资产和原片区间去重，不依赖可清理的 export_file。桌面通过 exports.delivered 回报系统拖出和剪贴板回读。
 

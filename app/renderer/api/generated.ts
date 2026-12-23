@@ -1592,13 +1592,6 @@ export interface QuitParams {
   cancel_jobs?: boolean;
 }
 
-export interface RangeSound {
-  kind: "range";
-  assetId: string;
-  start: number;
-  end: number;
-}
-
 export interface RangeTagRow {
   end: number;
   id: string;
@@ -1609,6 +1602,19 @@ export interface RangeTagRow {
   start: number;
   tags: string[];
   version: number;
+}
+
+export interface RangeVideo {
+  kind: "range";
+  assetId: string;
+  start: number;
+  end: number;
+  sampleId?: string | null;
+  version?: "original" | "project" | "stretched";
+  targetDuration?: number | null;
+  plan?: "double" | "near_fast" | "near_slow";
+  mora?: boolean;
+  longVowel?: boolean;
 }
 
 export interface RangeWav {
@@ -3574,7 +3580,7 @@ export interface VideoExportParams {
   audio?: boolean;
   delivery?: "drag" | "export" | "group";
   picture?: "original" | "synced";
-  target: SampleSound | HitSound | RangeSound;
+  target: SampleSound | HitSound | RangeVideo;
   words?: Record<string, string>;
 }
 
@@ -4606,7 +4612,7 @@ export interface Commands {
   "ui.set": { params: UiSetParams; result: null; effect: "ui" };
   /** Cancel a video prepared exclusively for a drag gesture. */
   "video.cancelDrag": { params: IdParams; result: boolean; effect: "ui" };
-  /** Publish a sample, hit or asset range as video with synced or original-speed picture. */
+  /** Publish sample, hit or range video. Sample ranges support current stretch or uniform project duration. */
   "video.export": { params: VideoExportParams; result: VideoExportStarted; effect: "write" };
   /** Bind a picture file (video / animation / image; mode by file kind unless given) to a sample or source, or unbind with null; one undoable edit. */
   "visuals.bind": { params: VisualBindParams; result: EditApplied; effect: "write" };

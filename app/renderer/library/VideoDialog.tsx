@@ -4,17 +4,20 @@
 // 命中（12 §12.5“卡拍版只能导出完整采样或命中”）用同一个对话框：卡拍版按命中证据所选的方案（与命中卡拍试听 / WAV 相同），只有语音命中有。
 import { useEffect, useState } from "react";
 import { CoreFailure, call } from "../api/core";
-import type { RhythmPlan, SampleRow } from "../api/types";
+import { Select } from "../components/Fields";
+import { clock } from "../format";
+import type { RhythmPlan, SampleRow, MaterialUse } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, Segmented } from "../components/Controls";
 import { DialogBox } from "../components/Overlay";
-import { exportVideoClip, sampleSound } from "../state/sound";
+import { exportVideoClip, rhythmOptions, sampleSound } from "../state/sound";
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
 import s from "./Library.module.css";
 
 export interface VideoRequest {
   sample: SampleRow;
+  segment?: { start: number; end: number; uses: MaterialUse[] };
   /** 舞台上的临时方案（卡拍版用） */
   plan?: RhythmPlan;
   mora?: boolean;
@@ -29,8 +32,11 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
   const toast = useApp((st) => st.toast);
   const r = props.req?.sample ?? null;
   const hit = props.req?.hit ?? null;
+  const segment = props.req?.segment;
+  const usable = segment?.uses.filter(u => !u.reason && u.duration != null && u.duration > 0) ?? [];
+  const [useIndex, setUseIndex] = useState("0");
   const canStretch = hit ? hit.stretch : !!r && hasSpeechStretch(r.nature);
-  const [version, setVersion] = useState<"original" | "stretched">("original");
+  const [version, setVersion] = useState<"original" | "stretched" | "project">("original");
   const [picture, setPicture] = useState<"synced" | "original">("synced");
   const [audio, setAudio] = useState(true);
   const [mode, setMode] = useState<string | null>(null);
@@ -38,6 +44,7 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!r) return;
+    setUseIndex("0");
     setVersion("original");
     setPicture("synced");
     setAudio(true);
@@ -50,15 +57,19 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
       },
       () => {},
     );
-  }, [r?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r?.id, segment]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = async () => {
     if (!r) return;
     setBusy(true);
     try {
-      const res = await exportVideoClip(hit
-        ? { kind: "hit", resultId: hit.resultId, rank: hit.rank, index: hit.index, version }
-        : sampleSound(r.id, version, props.req ?? {}), { picture, audio });
+      if (version === "project" && !segment) return;
+      const res = await exportVideoClip(segment
+        ? { kind: "range", sampleId: r.id, assetId: r.asset_id, start: segment.start, end: segment.end, version,
+            targetDuration: version === "project" ? usable[Number(useIndex)]?.duration : undefined, ...rhythmOptions(props.req ?? {}) }
+        : hit
+        ? { kind: "hit", resultId: hit.resultId, rank: hit.rank, index: hit.index, version: version === "stretched" ? "stretched" : "original" }
+        : sampleSound(r.id, version === "stretched" ? "stretched" : "original", props.req ?? {}), { picture, audio });
       if (res.reused && res.path) {
         toast({ text: t("video.reused"), action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(res.path!) } });
       } else toast({ text: t("video.queued", { name: hit ? hit.label : r.name }) });
@@ -91,19 +102,28 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
       }
     >
       <div className={s.hintText}>{t("video.say")}</div>
-      {r && canStretch ? (
+      {segment && <div className="num">{clock(segment.start)} – {clock(segment.end)}</div>}
+      {r && (canStretch || usable.length > 0) ? (
         <div className={s.editGrid}>
           <span>{t("video.version")}</span>
-          <Segmented<"original" | "stretched">
+          <Segmented<"original" | "stretched" | "project">
             value={version}
             onChange={setVersion}
             label={t("video.version")}
             options={[
               { id: "original", label: t("video.original") },
-              { id: "stretched", label: t("video.stretched") },
+              ...(canStretch ? [{ id: "stretched" as const, label: t("video.stretched") }] : []),
+              ...(usable.length ? [{ id: "project" as const, label: t("lookup.project") }] : []),
             ]}
           />
-          {version === "stretched" ? (
+          {version === "project" && <>
+            <span>{t("lookup.use")}</span>
+            <Select label={t("lookup.use")} testId="project-use" value={useIndex} onChange={setUseIndex}
+              options={usable.map((u, i) => ({ id: String(i),
+                label: [u.project.split(/[\\/]/).pop(), u.track, u.take, clock(u.position), clock(u.duration)].join(" · ") }))} />
+            <span className={s.hintText}>{t("lookup.uniform")}</span>
+          </>}
+          {version === "stretched" && !segment ? (
             <>
               <span>{t("video.picture")}</span>
               <Segmented<"synced" | "original">

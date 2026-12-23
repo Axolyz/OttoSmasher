@@ -1,4 +1,8 @@
 {
+  "lookup.video": "Cut video",
+  "lookup.project": "Match project duration",
+  "lookup.use": "Occurrence and duration",
+  "lookup.uniform": "Uniform speed change matches total duration only.",
   "lookup.count": "{n} cuts",
   "lookup.exact": "Project cut",
   "lookup.export": "Export range",
