@@ -114,7 +114,7 @@ export function HitChips(props: {
   const [all, setAll] = useState(false);
   const shown = props.hits.map((h, i) => [h, i] as const).filter(([, i]) => all || i < CHIPS || i === props.focusIndex);
   return (
-    <div className={s.chips} data-testid="hit-chips">
+    <div className={s.chips} data-hit-chips="" data-testid="hit-chips">
       {shown.map(([h, i]) => (
         <FileDrag key={i} file={props.planFile?.(i)} secondary={props.planFile ? (at) => props.onMenu(i, at) : undefined}>
           <span

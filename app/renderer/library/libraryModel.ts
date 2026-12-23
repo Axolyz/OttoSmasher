@@ -11,8 +11,9 @@ export type PageSize = "fit" | 20 | 50 | 100;
 export const PAGE_SIZES: PageSize[] = ["fit", 20, 50, 100];
 export type Sort = "created" | "name" | "duration";
 export const SORTS: Sort[] = ["created", "name", "duration"];
-/** 一屏一页时估的行高（缩略图 64 + 上下内边距）；渲染后按实际行高修正 */
+/** 每页预留一条命中卡片带，切换当前行不改变页码。 */
 export const FIT_ROW_HEIGHT = 72;
+export const HIT_CHIPS_HEIGHT = 48;
 
 /** 导出文件名“音轨”段的固定词（随界面语言，规格 12 §12.1） */
 export const trackWords = exportWords;

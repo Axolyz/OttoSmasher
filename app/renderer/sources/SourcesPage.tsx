@@ -519,7 +519,7 @@ export function SourcesPage() {
                 else if (a === "tracks") setTracksFor(currentRow);
                 else if (a === "oped") setOpedFor({ row: currentRow, initial: null });
                 else if (a === "speech") requestSpeech({ entry: "source", ids: [currentRow.id], currentAsset: curFor(currentRow.id) });
-                else requestNewSamples({ kind: "segments", sourceId: currentRow.id, currentAsset: curFor(currentRow.id) });
+                else if (a === "candidates") setSettingsFor(currentRow.id);
               }}
             />
             <Menu

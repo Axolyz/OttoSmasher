@@ -82,7 +82,7 @@ export function FindBar(props: { find: FindState; setFind: (f: (x: FindState) =>
           {find.source ? (
             <span className={s.findSource} data-testid="find-source">
               <Token label={t("scope.sourceChip", { name: find.source.name })} />
-              <button type="button" className={s.findX} aria-label={t("scope.removeSource")} onClick={() => setFind((f) => ({ ...f, source: null }))}>
+              <button type="button" className={s.findX} title={t("scope.removeSource")} aria-label={t("scope.removeSource")} onClick={() => setFind((f) => ({ ...f, source: null }))}>
                 <X size={11} />
               </button>
             </span>

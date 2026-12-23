@@ -336,7 +336,7 @@ export function ClosableTabs(props: { items: TabItem[]; value: string; onChange:
           </RacButton>
           {it.closable && props.onClose ? (
             <RacButton className={s.tabClose} onPress={() => props.onClose?.(it.id)} aria-label={props.closeLabel} data-testid="tab-close">
-              <X size={12} />
+              <span title={props.closeLabel}><X size={12} /></span>
             </RacButton>
           ) : null}
         </span>

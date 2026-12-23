@@ -46,6 +46,9 @@
 .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .row:has(.overlayCheck):not(:has(.thumb)) .overlayCheck { position: static; }
 .thumb > svg { width: 15px; height: 15px; }
+@container (max-width: 370px) {
+  .wrap[data-fixed-rows] .thumb[data-size="md"] { width: 48px; height: 28px; }
+}
 /* 窄（850×600 窗口里的台本）：去掉第二列（说话人），文字占满 */
 @container (max-width: 280px) {
   .actionRow { grid-template-columns: 44px 1fr; }

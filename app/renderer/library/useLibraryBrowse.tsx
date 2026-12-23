@@ -15,7 +15,7 @@ import { metricFilter, newMetricsDraft, restoreMetricsDraft } from "./search/Met
 import { newPitchDraft } from "./search/PitchComposer";
 import { newSpeechDraft } from "./search/SpeechComposer";
 import { BROWSE, useResults } from "./search/useResults";
-import { PageSize, PAGE_SIZES, Sort, SORTS, FIT_ROW_HEIGHT, Purpose, PURPOSES, SampleItem, Item, toItem } from "./libraryModel";
+import { PageSize, PAGE_SIZES, Sort, SORTS, FIT_ROW_HEIGHT, HIT_CHIPS_HEIGHT, Purpose, PURPOSES, SampleItem, Item, toItem } from "./libraryModel";
 
 export function useLibraryBrowse() {
   const ready = useApp((st) => st.core.state === "ready");
@@ -43,6 +43,7 @@ export function useLibraryBrowse() {
   const [sort, setSort] = useState<Sort>("created");
   const [pageSize, setPageSize] = useState<PageSize>("fit");
   const [fitRows, setFitRows] = useState(20);
+  const [resultRows, setResultRows] = useState(20);
   const [filters, setFilters] = useState<SavedFilter[]>([]);
   const [facets, setFacets] = useState<FacetValues | null>(null);
   const plusRef = useRef<HTMLInputElement>(null);
@@ -272,13 +273,17 @@ export function useLibraryBrowse() {
   }, [libraryScope, browseRestored, setLibraryScope, setResultTab]);
   const inResult = results.active !== BROWSE;
   const resPage = loadedResult?.result.id === results.active ? loadedResult : null;
-  const fitBrowse = pageSize === "fit" && !inResult;
+  const fit = pageSize === "fit";
+  const resultLimit = pageSize === "fit" ? resultRows : pageSize;
   useEffect(() => {
     const grid = sampleGrid.current;
-    if (!fitBrowse || !grid) return;
+    if (!fit || !grid) return;
     const measure = () => {
       if (grid.clientHeight) {
-        setFitRows(Math.max(1, Math.min(500, Math.floor(grid.clientHeight / FIT_ROW_HEIGHT))));
+        const height = grid.clientHeight - (inResult ? HIT_CHIPS_HEIGHT : 0);
+        const count = Math.max(1, Math.min(500, Math.floor(height / FIT_ROW_HEIGHT)));
+        if (inResult) setResultRows(count);
+        else setFitRows(count);
       }
     };
     let timer: ReturnType<typeof setTimeout>;
@@ -292,19 +297,19 @@ export function useLibraryBrowse() {
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [fitBrowse]);
+  }, [fit, inResult]);
   const resAnchor = resultPositions[results.active] ?? 0;
-  const resOffset = Math.floor(resAnchor / limit) * limit;
+  const resOffset = Math.floor(resAnchor / resultLimit) * resultLimit;
   const resultRequest = useRef(0);
   const loadResult = useCallback(async (id: string, off: number) => {
     const request = ++resultRequest.current;
     try {
-      const result = await call("results.page", { id, offset: off, limit });
+      const result = await call("results.page", { id, offset: off, limit: resultLimit });
       if (request === resultRequest.current) setResPage(result);
     } catch {
       if (request === resultRequest.current) setResPage(null);
     }
-  }, [limit]);
+  }, [resultLimit]);
   const currentResult = useRef({ id: results.active, offset: resOffset, load: loadResult });
   currentResult.current = { id: results.active, offset: resOffset, load: loadResult };
   const reloadActiveResult = () => {
@@ -360,10 +365,10 @@ export function useLibraryBrowse() {
     ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
     setSpeechDraft, pitchDraft, setPitchDraft, metricsDraft, setMetricsDraft, focusHit, setFocusHit, pad,
     setPad, find, setFind, currentTag, projectOnly, setProjectOnly, projectFilter, sort, setSort, pageSize,
-    setPageSize, filters, facets, plusRef, sampleGrid, limit, setAnchor, offset, data, setData, glyphs, focus,
+    setPageSize, filters, facets, plusRef, sampleGrid, limit: inResult ? resultLimit : limit, setAnchor, offset, data, setData, glyphs, focus,
     setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, setFocusRow, focusRow,
     split, setSplit, scope, metrics, query, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
     reloadFocus, playRange, setResultPositions, results, setResultTab, hitPlaying, inResult, resPage,
-    fitBrowse, resOffset, reloadActiveResult, items, rows,
+    fit, resOffset, reloadActiveResult, items, rows,
   };
 }

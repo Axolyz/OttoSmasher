@@ -154,7 +154,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
   const musicTempoLabel = (r: SampleRow) => r.source_bpm == null ? t("error.music-original-bpm-required")
     : bpm == null ? t("error.music-target-bpm-required")
     : t("music.tempo", { source: r.source_bpm, target: bpm });
-  /** 「交接 ▾」与右键里的导出项，按性质选择适用的动作。 */
+  /** 「交接」与右键里的导出项，按性质选择适用的动作。 */
   const [corpusIds, setCorpusIds] = useState<string[] | null>(null);
   const closeCorpus = useCallback(() => setCorpusIds(null), []);
   const corpusItem = (ids: string[]) => ({ id: "corpus", label: t("voicebank.direct"), run: () => setCorpusIds(ids) });
@@ -463,24 +463,26 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
           head: t("menu.on", { name: r.name }),
           items: [
             ...(compact ? [] : [
-            { id: "audition", label: t("library.auditionOriginal"), shortcut: "Space", run: () => void audition(r) },
-            ...(isSingle(r.nature) ? [] : [{ id: "auditionStretched", label: t(r.nature === "music" ? "music.audition" : "library.auditionStretched"), shortcut: "B", run: () => void audition(r, "stretched") }]),
-            "-" as const,
-            ...projectItems([r.id]),
+              { id: "audition", label: t("library.auditionOriginal"), shortcut: "Space", run: () => void audition(r) },
+              ...(isSingle(r.nature) ? [] : [{ id: "auditionStretched", label: t(r.nature === "music" ? "music.audition" : "library.auditionStretched"), shortcut: "B", run: () => void audition(r, "stretched") }]),
+              "-" as const,
+              ...projectItems([r.id]),
+              { id: "tags-add", label: t("library.addTags"), run: () => setBatch({ kind: "tags-add", ids: [r.id] }) },
+              { id: "tags-remove", label: t("library.removeTags"), run: () => setBatch({ kind: "tags-remove", ids: [r.id] }) },
+              { id: "nature", label: t("library.setNature"), items: natureItems([r.id]) },
+              { id: "star", label: r.starred ? t("library.starOff") : t("library.starOn"), shortcut: "S", run: () => void edit([r.id], { starred: !r.starred }, "sample-star") },
             ]),
-            { id: "tags-add", label: t("library.addTags"), run: () => setBatch({ kind: "tags-add", ids: [r.id] }) },
-            { id: "tags-remove", label: t("library.removeTags"), run: () => setBatch({ kind: "tags-remove", ids: [r.id] }) },
-            ...(compact ? [] : [{ id: "nature", label: t("library.setNature"), items: natureItems([r.id]) }]),
-            ...(compact ? [] : [{ id: "star", label: r.starred ? t("library.starOff") : t("library.starOn"), shortcut: "S", run: () => void edit([r.id], { starred: !r.starred }, "sample-star") }]),
             { id: "edit", label: t("library.editInfo"), run: () => setBatch({ kind: "edit", ids: [r.id] }) },
             { id: "visual", label: t("visual.menu"), run: () => setVisualFor({ ownerType: "sample", id: r.id, name: r.name }) },
             { id: "independ", label: t("indep.menu"), disabled: r.independent, run: () => setIndependFor([r.id]) },
             "-",
-            ...(compact ? [] : [{ id: "back", label: t("library.backToSource"), disabled: r.source_start == null || r.media_state === "released", run: () => backToSource(r) }]),
-            { id: "speech", label: t("speech.menu"), run: () => requestSpeech({ entry: "samples", ids: [r.id] }) },
+            ...(compact ? [] : [
+              { id: "back", label: t("library.backToSource"), disabled: r.source_start == null || r.media_state === "released", run: () => backToSource(r) },
+              { id: "speech", label: t("speech.menu"), run: () => requestSpeech({ entry: "samples", ids: [r.id] }) },
+            ]),
             { id: "flatten", label: t("flatten.menu"), run: () => requestFlatten({ kind: "single", assetId: r.asset_id, start: r.start, end: r.end, entry, sampleId: r.id }) },
             "-",
-            ...(compact ? [] : handoffItems(r)),
+            ...(compact ? [{ id: "handoff", label: t("handoff.menu"), items: handoffItems(r, stageOpts(r.id)) }] : handoffItems(r)),
             ...(entry === "detail" && r.media_state === "available" && r.source_id ? [
               { id: "replace-media", label: t("sources.replaceMedia"), run: () => void pickReplacement(r.source_id, setReplaceFor) },
             ] : []),
@@ -576,7 +578,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
     setTagDraft, drop, setDrop, pickImport, filterDialog, setFilterDialog, batch, setBatch, visualFor,
     setVisualFor, replaceFor, setReplaceFor, sourceSettings, setSourceSettings, videoFor, setVideoFor,
     independFor, setIndependFor, picWide, setPicWide, deleteIds, setDeleteIds, audition, prepareSample,
-    reveal, fail, musicTempoLabel, corpusIds, closeCorpus, handoffItems, edit, addLocalTag, tagMenu, tagAt,
+    reveal, fail, musicTempoLabel, corpusIds, closeCorpus, requestSpeech, edit, addLocalTag, tagMenu, tagAt,
     openTagMenu, checkAllMatching, total, filtered, updatePreset, pages, pageNo, goto, runSearch, again,
     resultTitle, removeConfirmed, backToSource, natureItems, members, projectButton, groupItems, stageOpts,
     sampleFile, sampleMenu, onKey,

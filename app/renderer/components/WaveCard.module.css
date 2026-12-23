@@ -11,7 +11,7 @@
 .editBar b { color: var(--accent); font-weight: 600; }
 .editName { max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .editHint { color: var(--muted); flex-basis: 100%; order: 10; }
-.actions { container: wave / inline-size; display: flex; align-items: center; gap: 8px; padding: 8px 10px 10px; flex-wrap: wrap; min-width: 0; }
+.actions { display: flex; align-items: center; gap: 8px; padding: 8px 10px 10px; flex-wrap: wrap; min-width: 0; }
 .group { display: flex; align-items: center; gap: 2px; border: 1px solid var(--line2); border-radius: var(--r-lg); padding: 2px; background: var(--s2); min-width: 0; flex-wrap: wrap; }
 .groupLabel { color: var(--muted); font-size: var(--fs-sm); padding: 0 6px 0 8px; }
 .arrow { color: var(--muted); }
@@ -28,11 +28,5 @@
 .card[data-fill] .actions { flex: none; gap: 4px; padding: 5px; justify-content: space-between; }
 .card[data-fill] .group { gap: 0; }
 
-.expanded { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
-.compact { display: none; }
 .actions > .group { flex: none; max-width: 100%; box-sizing: border-box; }
 .actions .dur { min-width: 8ch; text-align: right; font-variant-numeric: tabular-nums; }
-@container wave (width < 1020px) {
-  .expanded { display: none; }
-  .compact { display: flex; }
-}

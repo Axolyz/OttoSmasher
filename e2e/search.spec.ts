@@ -206,4 +206,49 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   // ---- 关闭结果：只删结果集合
   await page.getByTestId("result-tab").first().getByTestId("tab-close").click();
   await expect(page.getByTestId("result-tab")).toHaveCount(5);
+
+  // 用同段分析生成多页节奏命中，检查窄窗、展开全部小卡和翻页后的实际滚动范围。
+  await page.evaluate(async (id) => {
+    const req = window.otto.core.request;
+    const sample = await req<{ asset_id: string }>("samples.get", { id });
+    if (!sample.ok) throw new Error(sample.e.code);
+    for (let i = 0; i < 18; i++) {
+      const added = await req("samples.create", { assetId: sample.r.asset_id, start: 0.9, end: 3.1,
+        name: `Result ${i} ${"かかかかかか".repeat(12)}`, nature: "speech" });
+      if (!added.ok) throw new Error(added.e.code);
+    }
+  }, sid);
+  await page.getByTestId("hunt-open").click();
+  await composer.getByTestId("composer-speech").click();
+  await expect(composer.getByTestId("search-coverage")).toContainText("已就绪 20/20", { timeout: 60000 });
+  await composer.getByTestId("search-find").click();
+  await expect(page.getByTestId("result-tab")).toHaveCount(6);
+  const rows = page.getByTestId("sample-row");
+  const grid = page.getByTestId("sample-list").getByRole("grid");
+  const fits = () => grid.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth);
+  await expect(page.getByRole("button", { name: "下一页" })).toBeEnabled();
+  await rows.first().click();
+  await expect(page.getByTestId("hit-chips")).toBeVisible();
+  await page.getByTestId("hit-more").click();
+  await expect(page.getByTestId("hit-chip")).toHaveCount(4);
+  await expect.poll(fits).toBe(true);
+  const wideCount = await rows.count();
+  await page.setViewportSize({ width: 900, height: 610 });
+  await expect.poll(() => rows.count()).toBeLessThan(wideCount);
+  await expect.poll(fits).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/06-results-fit.png` });
+  await expect.poll(() => page.getByTestId("stage").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const narrowCount = await rows.count();
+  await page.getByTestId("splitter").press("Home");
+  await expect(page.getByTestId("tab-browse")).toBeVisible();
+  await expect.poll(() => rows.count()).toBeLessThan(narrowCount);
+  await expect.poll(fits).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/07-results-min.png` });
+  const first = await rows.first().getAttribute("data-id");
+  await page.getByRole("button", { name: "下一页" }).click();
+  await expect(rows.first()).not.toHaveAttribute("data-id", first!);
+  await rows.last().getByTestId("sample-thumb").click();
+  await expect(rows.last().getByTestId("hit-chips")).toBeVisible();
+  await expect.poll(fits).toBe(true);
+  await app.close();
 });

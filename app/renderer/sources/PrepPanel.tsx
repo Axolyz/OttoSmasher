@@ -1,5 +1,5 @@
 // 准备清单（UI_PLAN §4、§8；原型 prepSteps / 「准备 ▾」）：顶栏里的分段进度，点开是锚定小面板——
-// 字幕标记、整轨人声分离、默认人声轨、默认音效轨、OP/ED、台词采样（语音分析在阶段 4 加入）。每项写现状并带入口；没有顺序、不强制。
+// 字幕标记、整轨人声分离、默认人声轨、默认音效轨、OP/ED、字幕候选、语音分析。每项写现状并带入口；没有顺序、不强制。
 import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { call, useCoreEvent } from "../api/core";
@@ -11,7 +11,7 @@ import { t } from "../i18n";
 import s from "./Sources.module.css";
 
 type AssetRef = PrepAsset;
-export type PrepAction = "subimport" | "separate" | "tracks" | "oped" | "subsample" | "speech";
+export type PrepAction = "subimport" | "separate" | "tracks" | "oped" | "candidates" | "speech";
 
 function assetText(a: AssetRef | null): string {
   if (!a) return "";
@@ -40,13 +40,12 @@ export function PrepPanel(props: { source: SourceRow; onAction: (a: PrepAction) 
     { key: "ds", ok: prep.defaultSfx.ok, name: t("prep.defaultSfx"), state: prep.defaultSfx.ok ? assetText(prep.defaultSfx.asset) : t("prep.unset"), action: "tracks", label: t("prep.assign") },
     { key: "op", ok: prep.oped.ok, name: t("prep.oped"), state: prep.oped.ok ? t("prep.opedOk", { n: prep.oped.count }) : t("prep.opedNo"), action: "oped", label: t("prep.opedAction") },
     {
-      key: "ln",
-      ok: prep.lineSamples.ok,
-      name: t("prep.lineSamples"),
-      state: t("prep.lineSamplesN", { n: prep.lineSamples.count }),
-      action: "subsample",
-      label: t("prep.fromSubtitle"),
-      disabled: !prep.subtitle.ok,
+      key: "candidates",
+      ok: prep.subtitleCandidates.ok,
+      name: t("library.subtitleCandidate"),
+      state: t(prep.subtitleCandidates.ok ? "prep.enabled" : "prep.disabled"),
+      action: "candidates",
+      label: t("prep.configure"),
     },
     {
       key: "sp",
@@ -81,7 +80,7 @@ export function PrepPanel(props: { source: SourceRow; onAction: (a: PrepAction) 
           <div key={i.key} className={s.prepRow} data-ok={i.ok || undefined} data-testid={`prep-${i.key}`}>
             <span className={s.prepDot} />
             <span className={s.prepName}>{i.name}</span>
-            <span className={s.prepState} data-user-data="">
+            <span className={s.prepState} title={i.state} data-user-data="">
               {i.state}
             </span>
             <Button

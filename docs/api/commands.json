@@ -10924,6 +10924,9 @@
     },
     "subtitle": {
      "$ref": "#/$defs/PrepSubtitle"
+    },
+    "subtitleCandidates": {
+     "$ref": "#/$defs/PrepStatus"
     }
    },
    "required": [
@@ -10933,7 +10936,8 @@
     "oped",
     "separation",
     "speech",
-    "subtitle"
+    "subtitle",
+    "subtitleCandidates"
    ]
   },
   "PrepAsset": {
@@ -11023,6 +11027,18 @@
     "ok",
     "speech",
     "unreadable"
+   ]
+  },
+  "PrepStatus": {
+   "title": "PrepStatus",
+   "type": "object",
+   "properties": {
+    "ok": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ok"
    ]
   },
   "PrepSubtitle": {

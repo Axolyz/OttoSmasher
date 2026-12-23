@@ -148,7 +148,7 @@ test("伪语言下没有写死的界面文字", async () => {
   await app.close();
 });
 
-// 节奏与卡拍（阶段 6）：有分析时的面板、分组与停顿、人工占格、逐音属性、交接 ▾、全局播放条的版本说明
+// 节奏与卡拍（阶段 6）：有分析时的面板、分组与停顿、人工占格、逐音属性、⋯ → 交接、全局播放条的版本说明
 test("伪语言：节奏与卡拍", async () => {
   const MODELS = resolve("dev-workspace/Models");
   test.skip(!existsSync(join(MODELS, "pydomino", "phoneme_transition_model.onnx")), "dev models missing");
@@ -183,7 +183,7 @@ test("伪语言：节奏与卡拍", async () => {
   await expect(page.getByTestId("dock-version")).toBeVisible();
   expect(await unbracketed(page)).toEqual([]);
   await page.getByTestId("dock-stop").click();
-  for (const id of ["rhythm-grouping", "rhythm-cells", "rhythm-attrs", "stage-handoff"]) {
+  for (const id of ["rhythm-grouping", "rhythm-cells", "rhythm-attrs", "stage-more"]) {
     await page.getByTestId(id).click();
     await page.waitForTimeout(150);
     expect(await unbracketed(page)).toEqual([]);
@@ -294,20 +294,17 @@ test("伪语言：阶段 8 / 9 的界面（范围行、批量、管理标签、�
     await page.keyboard.press("Escape");
     await expect(page.getByTestId(dlg)).toHaveCount(0);
   }
-  await page.getByTestId("stage-handoff").click();
+  await page.getByTestId("stage-more").click();
+  await page.getByTestId("menu-handoff").click();
   await page.getByTestId("menu-video").click();
   await page.waitForTimeout(300);
   await check();
   await page.keyboard.press("Escape");
-  if (await page.getByTestId("stage-reimport").isVisible()) await page.getByTestId("stage-reimport").click();
-  else {
-    await page.getByTestId("stage-export-more").click();
-    await page.getByTestId("menu-reimport").click();
-  }
+  await page.getByTestId("stage-reimport").click();
   await check();
   await page.keyboard.press("Escape");
-  await page.getByTestId("top-more").click();
-  await page.getByTestId("menu-manage-tags").click();
+  await page.keyboard.press("ControlOrMeta+,");
+  await page.getByTestId("settings-manage-tags").click();
   await page.waitForTimeout(300);
   await check();
   await page.keyboard.press("Escape");

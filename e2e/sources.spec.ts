@@ -148,15 +148,35 @@ test("原素材页：列表、时间线、导出、设置、删除", async () =>
   // 波形生成后状态提示消失
   await expect(page.getByTestId("source-viewer").getByTestId("timeline-status")).toHaveCount(0, { timeout: 15000 });
 
+  await page.getByTestId("prep").click();
+  const candidates = page.getByTestId("prep-candidates");
+  await expect(candidates).toContainText("未开启");
+  await candidates.getByRole("button").click();
+  await expect(page.getByTestId("source-settings").getByRole("switch")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("source-settings")).toHaveCount(0);
+
   // 分隔条（所有者 2026-11-05）：原素材列表、视频与台词栏都能拖宽窄并记住；收起列表时查看器不重建（播放器留在原处）
   const list = page.getByTestId("source-list");
   const w0 = (await list.boundingBox())!.width;
   const sp = (await page.getByTestId("list-splitter").boundingBox())!;
   await page.mouse.move(sp.x + sp.width / 2, sp.y + 100);
+  // 丢失捕获后在别处松开，再从一侧经过，不能推着分隔条走。
+  const splitter = page.getByTestId("list-splitter");
+  await splitter.evaluate((el) => el.addEventListener("gotpointercapture", (e) => {
+    el.releasePointerCapture((e as PointerEvent).pointerId);
+  }, { once: true }));
+  await page.mouse.down();
+  await page.mouse.move(sp.x + 3, sp.y + 101);
+  await page.mouse.move(sp.x + 100, sp.y + 101);
+  await page.mouse.up();
+  for (let x = 10; x >= -10; x--) await page.mouse.move(sp.x + x, sp.y + 101);
+  expect((await list.boundingBox())!.width).toBeCloseTo(w0, 0);
+  await page.mouse.move(sp.x + sp.width / 2, sp.y + 100);
   await page.mouse.down();
   await page.mouse.move(sp.x + sp.width / 2 + 120, sp.y + 100, { steps: 4 });
   await page.mouse.up();
-  expect((await list.boundingBox())!.width).toBeGreaterThan(w0 + 80);
+  await expect.poll(async () => (await list.boundingBox())!.width).toBeGreaterThan(w0 + 80);
   const stageSp = page.getByTestId("stage-splitter");
   const v0 = Number(await stageSp.getAttribute("aria-valuenow"));
   await stageSp.focus();
@@ -262,7 +282,7 @@ test("原素材页：列表、时间线、导出、设置、删除", async () =>
   await page.screenshot({ path: ".cache/playwright-results/sources-page.png" });
 
   // 导出 WAV：在素材库导出目录
-  await page.locator('[data-testid="export-menu"]:visible, [data-testid="export-menu-more"]:visible').click();
+  await page.getByTestId("export-menu").click();
   await page.getByRole("menuitem", { name: "导出 WAV" }).click();
   await expect(page.getByText(/已导出：/)).toBeVisible();
   const exports = join(workspace, "Library", "Exports");

@@ -87,7 +87,7 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
 
 ## 准备清单
 
-`sources.prep {"id"}` 返回七项状态（各带 `ok`）。这是状态摘要，没有固定顺序，也不要求每项都完成（没有字幕本来就是正常的）：
+`sources.prep {"id"}` 返回八项状态（各带 `ok`）。这是状态摘要，没有固定顺序，也不要求每项都完成（没有字幕本来就是正常的）：
 
 | 项 | 相关命令 |
 |---|---|
@@ -95,7 +95,8 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
 | `oped` | 导入时没配成对看 `opedErrors`；`oped.identify {"sourceId"}` 给出建议的 `pairs` 和 `errors`；`oped.add {"sourceId", "kind", "start", "end", "via": "confirm", "refs"}` |
 | `separation` | 见下一节 |
 | `defaultVocal` / `defaultSfx` | `tracks.setDefault {"sourceId", "role": "vocal" / "sfx", "assetId"}`；`tracks.originalAsVocal {"sourceIds"}` 一次把原混音设为人声；`tracks.separatedVocals {"sourceIds"}` 列出已有的人声声部，`tracks.defaultFromSeparation {"sourceIds", "model", "stem"}` 把它一次设为默认人声轨 |
-| `lineSamples` | 主题 `samples` |
+| `subtitleCandidates` | 准备面板按 `sources.get` 的 `subtitle_candidates` 开关计进度，即使当前没有台词。 |
+| `lineSamples` | 保留从台词段建的采样计数，见主题 `samples`。 |
 | `speech` | `speech.preview {"entry": "source", "ids"}` → `speech.submit` 同样参数 → `speech.results {"jobId"}` |
 
 “语音分析”这一项里，文字本身读不出音而失败的段（例如只有“♪”）单独记作读不了，不挡这一项完成。
@@ -127,6 +128,6 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
 
 `subtitles.parse` 会在 problems 中列出超过 120 秒的条目，导入跳过这些条目。重扫只更新关联、不导入；手动选过或清空过的关联保持用户选择。相同时间和文字的段再导入不会更新说话人和 raw。修订优先使用 edits.apply 更新已有对象，必要时先看 subtitles.clearPlan 再清导入标记。受保护对象按预览结果分别处理。
 
-`sources.prep {"id"}` 返回 subtitle、oped、separation、defaultVocal、defaultSfx、lineSamples、speech 七个顶层键，各自有 ok；没有 items 数组。这些项目显示应用准备状态，内容核验另见 workflow。sources.list 的 counts.speech 是语音性质采样数，counts.analyzed 是其中有可用分析的数量；段数看 counts.lines。
+`sources.prep {"id"}` 返回 subtitle、oped、separation、defaultVocal、defaultSfx、subtitleCandidates、lineSamples、speech 八个顶层键，各自有 ok；没有 items 数组。这些项目显示应用准备状态，内容核验另见 workflow。sources.list 的 counts.speech 是语音性质采样数，counts.analyzed 是其中有可用分析的数量；段数看 counts.lines。
 
 原片含多音轨时 default_audio_stream 决定分析流，不会自动更换默认人声轨。

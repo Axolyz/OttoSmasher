@@ -3,6 +3,7 @@ import pytest
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.samples import SampleService
 from ottosmasher.core.subtitle_candidates import collect
+from ottosmasher.core.text_layer import prep
 from test_sample_plan import env, set_default
 from test_tracks import asset
 
@@ -20,6 +21,7 @@ def test_candidates_promote_undo_and_reappear(db, env):
     vocal = asset(db, sid, origin="separation", stem="vocals", snapshot="v", roles=["vocal"])
     set_default(db, edits, sid, "vocal", vocal)
     change(db, edits, "source", "source", sid, subtitle_candidates=True)
+    assert prep(db, sid)["subtitleCandidates"]["ok"]
     rows = samples.list(sourceId=sid)["rows"]
     clip = next(r for r in rows if r["name"] == "アッカリ～ン")
     ident = clip["id"]
@@ -36,7 +38,9 @@ def test_candidates_promote_undo_and_reappear(db, env):
     assert ident not in samples.ids(sourceId=sid)
     change(db, edits, "source", "source", sid, subtitle_candidates=False)
     assert not samples.ids(sourceId=sid)
+    assert not prep(db, sid)["subtitleCandidates"]["ok"]
     edits.undo()
+    assert prep(db, sid)["subtitleCandidates"]["ok"]
     assert len(samples.ids(sourceId=sid)) == len(rows)
     collect(db)
 

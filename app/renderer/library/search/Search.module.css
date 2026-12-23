@@ -48,6 +48,10 @@
 .approx { color: var(--warn); font-size: var(--fs-sm); }
 
 /* 命中时间线与小卡 */
+.summary { display: flex; align-items: center; gap: 8px; height: 15px; }
+.summary .hitline { flex: 1; min-width: 0; margin: 0; }
+.summary .dead, .dragPlan { max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dragPlan { color: var(--muted); font-size: var(--fs-xs); }
 .hitline { position: relative; height: 10px; margin-top: 4px; grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
 .hitbg { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--s3); }
 .hit { position: absolute; top: -1px; height: 8px; border-radius: 3px; background: var(--ok); min-width: 3px; cursor: pointer; }
@@ -60,7 +64,7 @@
 .ev { color: var(--ok); }
 .ev[data-approx] { color: var(--warn); }
 .dead { color: var(--bad); font-size: var(--fs-xs); }
-.assetRow { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 4px 0; }
+.assetRow { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 4px 0; }
 .hunt { display: inline-flex; gap: 1px; }
 .kbd { font: inherit; font-size: var(--fs-xs); opacity: 0.75; margin-left: 4px; }
 

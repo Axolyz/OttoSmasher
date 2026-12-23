@@ -1,13 +1,12 @@
 import { Beta } from "../components/Beta";
 import { navigate, useNavigation } from "../state/navigation";
-import { ArrowLeft, ArrowRight, Command, Ellipsis, Folder, Tag, Undo2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Command, Folder, Tag, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { messageOf, showFailure, call, useCoreEvent } from "../api/core";
 import type { EditLabel } from "../api/types";
 import { Button } from "../components/Button";
 import { TextField } from "../components/Fields";
 import { AnchoredPanel } from "../components/Panel";
-import { Menu } from "../components/Menu";
 import { Tip } from "../components/Overlay";
 import { keys, t } from "../i18n";
 import { stopAudition } from "../state/audition";
@@ -23,9 +22,6 @@ import { useUndo } from "./useUndo";
 export function TopBar() {
   const dev = useApp((st) => st.hello?.dev);
   const page = useApp((st) => st.page);
-  const theme = useApp((st) => st.theme);
-  const setTheme = useApp((st) => st.setTheme);
-  const setShortcutsOpen = useApp((st) => st.setShortcutsOpen);
   const ready = useApp((st) => st.core.state === "ready");
   const undo = useUndo();
   const bpm = useApp((st) => st.bpm);
@@ -105,22 +101,13 @@ export function TopBar() {
           <span className={s.tempoUnit}>{t("top.bpm")}</span>
         </label>
       <ProjectControl ready={ready} />
-      <Button variant="secondary" icon={<Command />} aria-label={t("top.command")} onPress={() => useApp.getState().setPaletteOpen(true)} data-testid="palette-open">
+      <Button variant="secondary" icon={<Command />} title={t("top.command") + " · " + keys("⌘K")} aria-label={t("top.command")} onPress={() => useApp.getState().setPaletteOpen(true)} data-testid="palette-open">
         <span className={s.cmdLabel}>{t("top.command")}</span> <kbd className={s.kbd}>{keys("⌘K")}</kbd>
       </Button>
       <HistoryButton />
       <Tip content={peek ? t("top.undo.tip", { label: describeLabel(peek.label) }) : t("top.undo.none")}>
         <Button variant="flat" isDisabled={!peek} onPress={() => void undo()} icon={<Undo2 />} aria-label={t("top.undo")} data-testid="undo" />
       </Tip>
-      <Menu
-        trigger={<Button variant="flat" icon={<Ellipsis />} aria-label={t("top.more")} data-testid="top-more" />}
-        items={[
-          { id: "manage-tags", label: t("tags.manageDots"), run: () => useApp.getState().setManageTagsOpen(true) },
-          "-",
-          { id: "theme", label: theme === "dark" ? t("top.theme.light") : t("top.theme.dark"), run: () => setTheme(theme === "dark" ? "light" : "dark") },
-          { id: "keys", label: t("shortcuts.title"), shortcut: "?", run: () => setShortcutsOpen(true) },
-        ]}
-      />
     </header>
   );
 }

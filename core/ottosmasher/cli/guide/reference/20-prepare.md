@@ -90,7 +90,7 @@ Preview leaves the library unchanged. Inspect phoneme impacts under `changes`, `
 
 ## The prep checklist
 
-`sources.prep {"id"}` returns seven status items (each with `ok`). It is a status summary: no fixed order, and no item is mandatory (sources without subtitles are normal):
+`sources.prep {"id"}` returns eight status items (each with `ok`). It is a status summary: no fixed order, and no item is mandatory (sources without subtitles are normal):
 
 | item | related commands |
 |---|---|
@@ -98,7 +98,8 @@ Preview leaves the library unchanged. Inspect phoneme impacts under `changes`, `
 | `oped` | `opedErrors` when pairs did not match on import; `oped.identify {"sourceId"}` returns `pairs` and `errors`, and writes the pairs that overlap nothing when there are no errors; `oped.add {"sourceId", "kind", "start", "end", "via": "confirm", "refs"}` |
 | `separation` | see the next section |
 | `defaultVocal` / `defaultSfx` | `tracks.setDefault {"sourceId", "role": "vocal" / "sfx", "assetId"}`; `tracks.originalAsVocal {"sourceIds"}` sets the original mix as vocal for many sources at once; `tracks.separatedVocals {"sourceIds"}` lists existing vocal stems and `tracks.defaultFromSeparation {"sourceIds", "model", "stem"}` makes one the default vocal track in one go |
-| `lineSamples` | topic `samples` |
+| `subtitleCandidates` | The checklist uses the switch in `sources.get` (`subtitle_candidates`), even with zero lines. |
+| `lineSamples` | Line-based sample count, kept for compatibility. See topic `samples`. |
 | `speech` | `speech.preview {"entry": "source", "ids"}` → `speech.submit` with the same params → `speech.results {"jobId"}` |
 
 In the `speech` item, segments that failed because their text has nothing to pronounce (e.g. just "♪") are counted as unreadable and do not block completion.

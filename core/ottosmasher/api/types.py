@@ -695,6 +695,10 @@ class PrepTrack(TypedDict):
     asset: PrepAsset | None
 
 
+class PrepStatus(TypedDict):
+    ok: bool
+
+
 class PrepCount(TypedDict):
     ok: bool
     count: int
@@ -718,6 +722,7 @@ class Prep(TypedDict):
     defaultVocal: PrepTrack
     defaultSfx: PrepTrack
     oped: PrepCount
+    subtitleCandidates: PrepStatus
     lineSamples: PrepCount
 
 

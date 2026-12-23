@@ -99,7 +99,7 @@ export function Dock() {
               <DragMark />
             </Button>
           </FileDrag>
-          <button type="button" className={s.noteX} onClick={() => setLastExport(null)} aria-label={t("common.close")}>
+          <button type="button" className={s.noteX} title={t("common.close")} onClick={() => setLastExport(null)} aria-label={t("common.close")}>
             <X size={12} />
           </button>
         </div>

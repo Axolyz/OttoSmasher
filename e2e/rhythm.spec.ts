@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 import { launch, refreshLists } from "./helpers";
 
 // 节奏与卡拍（规格 09 §9.3–§9.5、12 §12.1、§12.3、UI_PLAN §1、§3）：顶栏 BPM → 舞台「节奏与卡拍」面板（方案、映射图、试听：不卡拍/卡拍 ×
-// 原声/原声＋咔哒/纯咔哒）→ 全局播放条显示版本 → 分组与停顿（切分/合并，可撤销）→ 人工占格 → 临时纯 mora 与「写进人工占格」→ 交接 ▾
+// 原声/原声＋咔哒/纯咔哒）→ 全局播放条显示版本 → 分组与停顿（切分/合并，可撤销）→ 人工占格 → 临时纯 mora 与「写进人工占格」→ ⋯ → 交接
 // （导出卡拍 WAV、复制 REAPER 交接：剪贴板 REAPERMedia）→ 列表播放按钮右键 = 卡拍；单音没有卡拍。
 const MODELS = resolve("dev-workspace/Models");
 const ONSETS = [1.0, 1.25, 1.5, 1.75, 2.5, 2.75];
@@ -157,12 +157,18 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格�
   await panel.getByTestId("rhythm-mora-save").click();
   await expect(page.getByText("已把 mora 占格写进人工占格")).toBeVisible();
 
-  // ---- 交接 ▾：导出卡拍 WAV（文件名带“卡拍-180BPM”）；复制 REAPER 交接 → 剪贴板 REAPERMedia
+  // ---- ⋯ → 交接：导出卡拍 WAV（文件名带“卡拍-180BPM”）；复制 REAPER 交接 → 剪贴板 REAPERMedia
   const before = await app.evaluate(async ({ clipboard }) => clipboard.readText());
-  await page.getByTestId("stage-handoff").click();
+  await page.getByTestId("stage-analyze").click();
+  await expect(page.getByTestId("speech-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("stage-more").click();
+  for (const item of ["speech", "tags-add", "tags-remove"]) await expect(page.getByTestId(`menu-${item}`)).toHaveCount(0);
+  await page.getByTestId("menu-handoff").click();
   await page.getByRole("menuitem", { name: "导出卡拍 WAV" }).click();
   await expect(page.getByText(/卡拍-180BPM/).first()).toBeVisible();
-  await page.getByTestId("stage-handoff").click();
+  await page.getByTestId("stage-more").click();
+  await page.getByTestId("menu-handoff").click();
   await page.getByRole("menuitem", { name: "复制 REAPER 交接（卡拍效果，用拉伸标记实现）" }).click();
   await expect(page.getByText("已复制 · 在 REAPER 选择轨道和光标位置后粘贴")).toBeVisible();
   const clip = await app.evaluate(async ({ clipboard }) => {
@@ -198,7 +204,8 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格�
   expect(markersOf(clip!).some(([t, src]) => Math.abs(t - src) > 1e-6)).toBe(true);
   expect(markersOf(await readClip()).some(([t, src]) => Math.abs(t - src) > 1e-6)).toBe(true); // ⌘C 默认也是卡拍效果
   await app.evaluate(({ clipboard }) => clipboard.clear()); // 先清掉才算测到菜单项
-  await page.getByTestId("stage-handoff").click();
+  await page.getByTestId("stage-more").click();
+  await page.getByTestId("menu-handoff").click();
   await page.getByRole("menuitem", { name: "复制 REAPER 交接（原声，音头带拉伸标记）" }).click();
   await expect.poll(readClip, { timeout: 15000 }).toContain("<ITEM");
   const originalClip = await readClip();

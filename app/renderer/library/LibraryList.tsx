@@ -1,10 +1,11 @@
+import type { CSSProperties } from "react";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
 import { Beta } from "../components/Beta";
 import { ChevronDown, ChevronLeft, ChevronRight, Crosshair, Plus, SquareStack, Star } from "lucide-react";
 import { useThumb } from "../api/thumbs";
 import { RhythmGlyph, Sparkline } from "../components/Glyphs";
-import type { SampleGlyph, SampleRow } from "../api/types";
+import type { ResultHit, SampleGlyph, SampleRow } from "../api/types";
 import { BatchBar } from "../components/BatchBar";
 import { Button } from "../components/Button";
 import { CollectionList } from "../components/CollectionList";
@@ -22,7 +23,7 @@ import { HitChips, HitLine, hitDragLabel } from "./search/HitLine";
 import { newMetricsDraft } from "./search/MetricsComposer";
 import ss from "./search/Search.module.css";
 import { BROWSE } from "./search/useResults";
-import { PAGE_SIZES, SORTS, FIT_ROW_HEIGHT, isSingle, Item, HUNT } from "./libraryModel";
+import { PAGE_SIZES, SORTS, FIT_ROW_HEIGHT, HIT_CHIPS_HEIGHT, isSingle, Item, HUNT } from "./libraryModel";
 
 import type { LibraryView } from "./LibraryPage";
 
@@ -31,7 +32,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
     toast, purpose, bpm, composer, setComposer, metricsDraft, setMetricsDraft, pad, setPad, find, setFind,
     currentTag, projectOnly, setProjectOnly, sort, setSort, pageSize, setPageSize, filters, facets, plusRef,
     sampleGrid, data, glyphs, focus, setFocus, checked, setChecked, playing, playingVer, stageRhythm, metrics,
-    loadFacets, results, setResultTab, hitPlaying, inResult, resPage, fitBrowse, items,
+    loadFacets, results, setResultTab, hitPlaying, inResult, resPage, fit, items,
   } = collection;
   const {
     pickImport, setFilterDialog, setDeleteIds, audition, edit, checkAllMatching, total, filtered,
@@ -149,7 +150,8 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
           </>
         )}
       </div>
-      <div className={s.listBox} data-fit={fitBrowse || undefined}>
+      <div className={s.listBox} data-fit={fit || undefined} data-results={inResult || undefined}
+        style={{ "--hit-chips-height": `${HIT_CHIPS_HEIGHT}px` } as CSSProperties}>
       <CollectionList<Item> overlayCheck
         label={t("library.listLabel")}
         items={items}
@@ -170,7 +172,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
         checkLabel={(r) => t("library.check", { name: r.name })}
         testId="sample-list"
         listRef={sampleGrid}
-        fixedRowHeight={fitBrowse ? FIT_ROW_HEIGHT : undefined}
+        fixedRowHeight={fit ? FIT_ROW_HEIGHT : undefined}
         rowTestId="sample-row"
         // 行里的试听按钮跟着这些状态变（所有者 2026-10-30：播完按钮停在“停止”，因为行被缓存、没重画）
         renderDeps={[playing, playingVer, hitPlaying, bpm, pad, stageRhythm, currentTag, members]}
@@ -235,6 +237,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
                   data-on={r.starred || undefined}
                   onClick={() => void edit([r.id], { starred: !r.starred }, "sample-star")}
                   aria-label={t("library.star")}
+                  title={t(r.starred ? "library.starOff" : "library.starOn")}
                   aria-pressed={r.starred}
                 >
                   <Star size={14} />
@@ -266,23 +269,21 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
               </div>
               {r._res ? (
                 <>
-                  {r._res.state !== "ok" ? <span className={ss.dead} data-testid="row-state">{t(`search.row.${r._res.state}`)}</span> : null}
-                  <HitLine
-                    hits={r._res.hits}
-                    kind={resPage?.result.kind ?? "speech"}
-                    start={r.start}
-                    duration={r.duration}
-                    focusIndex={focus === r.id && stageHit ? hitIndex : null}
-                    disabled={r._res.state !== "ok"}
-                    planFile={resPage?.result.kind === "speech" && r._res.state === "ok" ? (i) => planFile(r._res!, i) : undefined}
-                    onLocate={(i) => locate(r, i)}
-                    onMenu={(i, e) => openHitMenu(r, i, e)}
-                  />
-                  {resPage?.result.kind === "speech" && r._res.state === "ok" && r._res.hits[0] ? (
-                    <span className={ss.hint} data-testid="hit-row-drag-plan">
-                      {r._res.hits.length > 1 ? t("search.hit.dragFirst", { plan: hitDragLabel(r._res.hits[0], r.start) }) : hitDragLabel(r._res.hits[0], r.start)}
-                    </span>
-                  ) : null}
+                  <div className={ss.summary}>
+                    <HitLine
+                      hits={r._res.hits}
+                      kind={resPage?.result.kind ?? "speech"}
+                      start={r.start}
+                      duration={r.duration}
+                      focusIndex={focus === r.id && stageHit ? hitIndex : null}
+                      disabled={r._res.state !== "ok"}
+                      planFile={resPage?.result.kind === "speech" && r._res.state === "ok" ? (i) => planFile(r._res!, i) : undefined}
+                      onLocate={(i) => locate(r, i)}
+                      onMenu={(i, e) => openHitMenu(r, i, e)}
+                    />
+                    {r._res.state !== "ok" ? <span className={ss.dead} data-testid="row-state">{t(`search.row.${r._res.state}`)}</span>
+                      : resPage?.result.kind === "speech" && r._res.hits[0] && <DragPlan hits={r._res.hits} start={r.start} />}
+                  </div>
                   {focus === r.id && r._res.state === "ok" ? (
                     <HitChips
                       hits={r._res.hits}
@@ -370,6 +371,12 @@ function RowGlyph({ r, g }: { r: SampleRow; g: SampleGlyph }) {
       ) : null}
     </span>
   );
+}
+
+function DragPlan({ hits, start }: { hits: ResultHit[]; start: number }) {
+  const plan = hitDragLabel(hits[0]!, start);
+  const label = hits.length > 1 ? t("search.hit.dragFirst", { plan }) : plan;
+  return <span className={ss.dragPlan} title={label} data-testid="hit-row-drag-plan">{label}</span>;
 }
 
 function SampleThumb(props: { id: string }) {

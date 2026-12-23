@@ -46,7 +46,7 @@ export function AudioButton({ file, freeze, playing, secondary, duration, round,
     }}>
     {duration != null && <span className={s.time}>{duration}</span>}
     <Button data-playing={playing || undefined} size="sm" variant="flat" icon={playing ? <Square /> : <Play />}
-      {...props} aria-label={label}
+      {...props} title={hint} aria-label={label}
       onPress={(e) => { if (!moved.current || e.pointerType === "keyboard" || e.pointerType === "virtual") onPress?.(e); }}>
       {props.children}{!props.isDisabled && <DragMark corner />}
     </Button>

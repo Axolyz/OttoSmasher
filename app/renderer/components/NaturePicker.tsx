@@ -8,12 +8,12 @@ export const NATURES: Nature[] = ["speech", "pitched", "unpitched", "music", "un
 export const NATURE_KEYS: Record<string, Nature> = { "1": "speech", "2": "pitched", "3": "unpitched", "4": "music", "0": "unclassified" };
 
 export function NatureDot({ nature }: { nature: Nature }) {
-  return <span className={s.dot} data-nature={nature} aria-hidden />;
+  return <span className={s.dot} data-nature={nature} title={t(`nature.${nature}`)} aria-hidden />;
 }
 
 export function NaturePicker(props: { value: Nature; onChange: (n: Nature) => void; testId?: string }) {
   return (
-    <Segmented<Nature>
+    <Segmented<Nature> wrap
       value={props.value}
       onChange={props.onChange}
       label={t("nature.label")}

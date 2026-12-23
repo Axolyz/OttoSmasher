@@ -27,7 +27,7 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
   } = collection;
   const {
     setPromoteFor, tagOpen, setTagOpen, tagDraft, setTagDraft, setVisualFor, setSourceSettings, picWide,
-    setPicWide, audition, prepareSample, musicTempoLabel, handoffItems, edit, addLocalTag, tagAt, openTagMenu,
+    setPicWide, audition, prepareSample, musicTempoLabel, requestSpeech, edit, addLocalTag, tagAt, openTagMenu,
     backToSource, natureItems, projectButton, stageOpts, sampleFile, sampleMenu,
   } = actions;
   const {
@@ -50,27 +50,19 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
                 {t("library.keepSubtitleCandidate")}
               </Button>
             ) : null}
+            <Button size="sm" onPress={() => requestSpeech({ entry: "samples", ids: [focusRow.id] })} data-testid="stage-analyze">
+              {t("speech.menu")}
+            </Button>
             {projectButton(focusRow, true)}
             <Button
               variant="flat"
               size="sm"
               icon={<Star className={focusRow.starred ? s.starOn : undefined} />}
               onPress={() => void edit([focusRow.id], { starred: !focusRow.starred }, "sample-star")}
-              aria-label={t("library.star")}
+              aria-label={t("library.star")} title={t(focusRow.starred ? "library.starOff" : "library.starOn")}
               aria-pressed={focusRow.starred}
             />
-            <Menu
-              head={t("handoff.head", { name: focusRow.name })}
-              items={handoffItems(focusRow, stageOpts(focusRow.id))}
-              placement="bottom end"
-              trigger={
-                <Button variant="secondary" size="sm" data-testid="stage-handoff">
-                  {t("handoff.menu")}
-                  <ChevronDown size={13} />
-                </Button>
-              }
-            />
-            <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail", true)} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} />} />
+            <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail", true)} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} data-testid="stage-more" aria-label={t("menu.more")} />} />
           </div>
           {focusRow.translations?.length ? (
             <div className={s.stageTranslation} data-testid="stage-translation">

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CoreFailure, call, useCoreEvent } from "../api/core";
 import type { SettingEntry } from "../api/types";
+import { Segmented } from "../components/Controls";
 import { Button } from "../components/Button";
 import { NumberField, Select, Switch, TextArea, TextField } from "../components/Fields";
 import { Sheet } from "../components/Overlay";
@@ -126,6 +127,7 @@ function shown(key: string, v: unknown): string {
 }
 
 export function SettingsSheet() {
+  const theme = useApp((st) => st.theme);
   const open = useApp((st) => st.settingsOpen);
   const setOpen = useApp((st) => st.setSettingsOpen);
   const toast = useApp((st) => st.toast);
@@ -182,6 +184,21 @@ export function SettingsSheet() {
           ))}
         </nav>
         <div className={s.list}>
+          {group === "general" && <>
+            <div className={s.item}>
+              <div className={s.label}>{t("settings.theme")}</div>
+              <Segmented label={t("settings.theme")} value={theme} onChange={useApp.getState().setTheme}
+                options={[{ id: "dark", label: t("top.theme.dark") }, { id: "light", label: t("top.theme.light") }]} testId="settings-theme" />
+            </div>
+            <div className={s.itemWide}>
+              <Button onPress={() => { setOpen(false); useApp.getState().setShortcutsOpen(true); }} data-testid="settings-keys">
+                {t("shortcuts.title")} <kbd>?</kbd>
+              </Button>{" "}
+              <Button onPress={() => { setOpen(false); useApp.getState().setManageTagsOpen(true); }} data-testid="settings-manage-tags">
+                {t("tags.manageDots")}
+              </Button>
+            </div>
+          </>}
           {group === "source" ? <RootsPanel /> : null}
           {group === "storage" ? <StoragePanel /> : null}
           {group === "agent" ? <AgentPanel /> : null}

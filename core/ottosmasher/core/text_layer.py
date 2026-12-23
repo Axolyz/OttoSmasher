@@ -189,7 +189,7 @@ def counts(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
 
 def prep(conn: sqlite3.Connection, source_id: str) -> dict[str, Any]:
     """准备清单的现状（UI_PLAN §4；没有顺序、不强制）。"""
-    src = conn.execute("SELECT id, subtitle_path FROM source WHERE id=?", (source_id,)).fetchone()
+    src = conn.execute("SELECT id, subtitle_path, subtitle_candidates FROM source WHERE id=?", (source_id,)).fetchone()
     if src is None:
         raise CoreError("source-not-found", id=source_id)
     c = counts(conn).get(source_id, {"lines": 0, "oped": 0})
@@ -218,6 +218,7 @@ def prep(conn: sqlite3.Connection, source_id: str) -> dict[str, Any]:
         "defaultVocal": {"ok": "vocal" in defaults, "asset": label(defaults.get("vocal"))},
         "defaultSfx": {"ok": "sfx" in defaults, "asset": label(defaults.get("sfx"))},
         "oped": {"ok": c["oped"] > 0, "count": c["oped"]},
+        "subtitleCandidates": {"ok": loads(src["subtitle_candidates"]) is not None},
         "lineSamples": {"ok": line_samples > 0, "count": line_samples},
     }
 

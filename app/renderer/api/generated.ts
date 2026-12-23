@@ -1332,6 +1332,7 @@ export interface Prep {
   separation: PrepTrack;
   speech: PrepSpeech;
   subtitle: PrepSubtitle;
+  subtitleCandidates: PrepStatus;
 }
 
 export interface PrepAsset {
@@ -1352,6 +1353,10 @@ export interface PrepSpeech {
   ok: boolean;
   speech: number;
   unreadable: number;
+}
+
+export interface PrepStatus {
+  ok: boolean;
 }
 
 export interface PrepSubtitle {

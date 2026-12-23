@@ -418,6 +418,9 @@ test("当前项目：筛选、跨项目选材、自动加入开关与恢复", as
     await expect(tags.getByText("project:mix B", { exact: false })).toHaveCount(0);
     await expect(tags.getByText("project:mix A", { exact: false })).toBeVisible();
     await expect(page.getByTestId("stage-project")).toHaveAttribute("aria-pressed", "false");
+    await page.getByTestId("stage-project").hover();
+    await expect(folder).toHaveAttribute("title", /加入当前项目/);
+    expect(await folder.evaluate((el) => getComputedStyle(el.parentElement!).opacity)).toBe("1");
     await page.getByTestId("stage-project").click();
     await expect(folder).toHaveAttribute("aria-pressed", "true");
     const recut = async (name: string) => {

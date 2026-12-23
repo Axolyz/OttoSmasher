@@ -70,9 +70,17 @@ test("批量：添加 / 移除标签、编辑资料、管理标签", async () =>
   await page.getByTestId("batch-apply").click();
   await expect(page.getByTestId("sample-row").first()).toHaveAttribute("data-nature", "speech");
 
-  // 管理标签（⋯）：全局改名人物 → 段的说话人跟着改（L33）
-  await page.getByTestId("top-more").click();
-  await page.getByTestId("menu-manage-tags").click();
+  // 管理标签（设置 → 通用）：全局改名人物 → 段的说话人跟着改（L33）
+  await page.keyboard.press("ControlOrMeta+,");
+  await page.getByTestId("settings-theme").getByText("浅色").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByTestId("settings-theme").getByText("深色").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByTestId("settings-keys").click();
+  await expect(page.getByRole("dialog", { name: "快捷键" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+,");
+  await page.getByTestId("settings-manage-tags").click();
   await page.getByTestId("manage-tags-search").fill("京子");
   await page.getByTestId("manage-tags").getByTestId("tag-rename").first().click();
   await page.getByTestId("tag-new-name").fill("character:歳納京子");

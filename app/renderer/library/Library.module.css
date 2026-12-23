@@ -55,8 +55,6 @@
 .stageTitle, .stageSource, .speechText { user-select: text; }
 .stageMeta { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: var(--fs-sm); flex-wrap: wrap; }
 .projectButton { flex: none; display: flex; }
-.projectButton:not([data-joined]) { opacity: 0; pointer-events: none; }
-[role=row]:is(:hover, :focus-within) .projectButton, .projectButton:focus-within { opacity: 1; pointer-events: auto; }
 .joined { color: var(--accent); }
 .sourceLink { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
 .stageSource { overflow-wrap: anywhere; }
@@ -123,12 +121,27 @@
 .listBox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .listBox > * { flex: 1; min-height: 0; }
 .listBox[data-fit] .name { overflow-wrap: anywhere; }
+.listBox[data-fit][data-results] [role=row] { padding-block: 6px; }
+.listBox[data-fit][data-results] [role=row]:has(.body[data-translated]) { padding-block: 1px; }
+.listBox[data-fit][data-results] [role=row]:has([data-hit-chips]) { height: calc(var(--collection-row-height) + var(--hit-chips-height)); }
+.listBox[data-fit][data-results] .body { gap: 0; }
+.listBox[data-fit][data-results] .name { -webkit-line-clamp: 1; }
+.listBox[data-fit][data-results] .meta, .listBox[data-fit][data-results] .translation { line-height: 16px; }
+/* 命中卡片里的复选框含绝对定位的输入框，定位在卡片带内，避免撑宽整个列表。 */
+.listBox[data-fit][data-results] [data-hit-chips] { position: relative; flex-wrap: nowrap; overflow-x: auto; height: var(--hit-chips-height); margin: 0; scrollbar-width: thin; white-space: nowrap; }
+.listBox[data-fit][data-results] [data-hit-chips] > * { flex: none; }
 @container (max-width: 500px) {
   .toolbarLabel { display: none; }
   .listBox[data-fit] .src { display: none; }
   .meta { gap: 5px; }
 }
 @container (max-width: 370px) {
+  .resultHead { grid-template-columns: auto 1fr auto; padding-inline: 8px; }
+  .resultTabs { grid-column: 1 / -1; }
+  .pager > span { min-width: 5ch; }
+  .listBox .nameLine { gap: 3px; }
+  .listBox .nameLine .badge { padding-inline: 2px; }
+  .listBox .meta { padding-left: 0; }
   .listBox[data-fit] .extraGlyph { display: none; }
 }
 /* 批量编辑资料（原型 editModal 的两列表单）与预览 */
@@ -136,6 +149,8 @@
 .batchPreview { display: flex; flex-direction: column; gap: 6px; }
 .tagRowWrap { min-width: 0; }
 .originLine { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
+.originLine button { max-width: 100%; }
+.originLine button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .badge { font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; color: var(--sub); }
 .techList { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: var(--fs-xs); color: var(--muted); margin: 0; }
 .techList dd { margin: 0; color: var(--sub); min-width: 0; overflow-wrap: anywhere; }

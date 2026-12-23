@@ -90,10 +90,13 @@ test("试听定位与前进后退只改变查看位置，保留筛选与勾选",
     await page.getByTestId("purpose-menu").click();
     await expect(page.getByTestId("menu-purpose-unclassified")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("stage-export-more")).toBeVisible();
-    await expect(page.getByTestId("stage-export")).not.toBeVisible();
+    await expect(page.getByTestId("stage-reimport")).toBeVisible();
+    await expect(page.getByTestId("stage-export")).toBeVisible();
+    await expect(page.getByTestId("stage-analyze")).toBeVisible();
+    await expect(page.getByTestId("stage-more")).toHaveAttribute("title", "更多");
     await expect(page.getByTestId("nav-back")).toBeInViewport();
-    await expect(page.getByTestId("top-more")).toBeInViewport();
+    await expect(page.getByTestId("undo")).toBeInViewport();
+    await expect(page.getByTestId("top-more")).toHaveCount(0);
   } finally {
     await app.close();
   }

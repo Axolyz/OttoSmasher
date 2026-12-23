@@ -88,7 +88,7 @@ export function StageInfo(props: {
                 <span key={st.asset.id} className={s.originLine}>
                   {i > 0 ? <span className={s.mutedText}>←</span> : null}
                   <Button size="sm" variant="flat" onPress={() => props.onOpenStep(st, st.full ? st.asset.id : below)} data-testid="stage-chain-step">
-                    <span data-user-data="">{assetLabel(st.asset)}</span>
+                    <span data-user-data="" title={assetLabel(st.asset)}>{assetLabel(st.asset)}</span>
                     {st.full ? null : <span className="num"> · {clock(st.sourceStart)}–{clock(st.sourceEnd)}</span>}
                   </Button>
                 </span>
@@ -103,7 +103,7 @@ export function StageInfo(props: {
           <span className={s.fieldLabel}>{t("info.related", { n: related.total })}</span>
           <span className={s.originLine} data-testid="stage-related">
             {related.rows.map((x) => (
-              <Button key={x.sample.id} size="sm" variant="flat" onPress={() => props.onOpen(x.sample.id)} title={t("info.relatedTip", { s: seconds(x.overlap) })}>
+              <Button key={x.sample.id} size="sm" variant="flat" onPress={() => props.onOpen(x.sample.id)} title={x.sample.name + " · " + t("info.relatedTip", { s: seconds(x.overlap) })}>
                 <span lang="ja" data-user-data="">
                   {x.sample.name}
                 </span>
