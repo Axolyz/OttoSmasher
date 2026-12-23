@@ -4275,7 +4275,30 @@ class MaterialQuery(TypedDict):
     text: NotRequired[str]
 
 
+class MaterialUse(TypedDict):
+    project: str
+    track: str
+    item: str
+    take: str
+    position: float | None
+    duration: float | None
+    fileStart: float | None
+    fileEnd: float | None
+    reason: str | None
+
+
+class MaterialSegment(TypedDict):
+    precision: Literal["exact", "export", "sample", "source"]
+    start: float
+    end: float
+    assetId: str | None
+    localStart: float | None
+    localEnd: float | None
+    uses: list[MaterialUse]
+
+
 class MaterialOrigin(TypedDict):
+    segments: list[MaterialSegment]
     sampleId: str | None
     name: str
     sourceId: str
@@ -4285,6 +4308,7 @@ class MaterialOrigin(TypedDict):
 
 
 class MaterialMatch(TypedDict):
+    uses: list[MaterialUse]
     input: str
     evidence: Literal["digest", "legacy", "filename", "key", "manifest", "interval", "partial", "unknown", "conflict", "broad"]
     candidates: list[MaterialOrigin]

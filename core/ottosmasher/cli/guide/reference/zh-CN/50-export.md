@@ -22,5 +22,6 @@
 使用 `storage.outputFolder {"area":"exports"}` 或 area 为 reaper 可按需创建并返回目录。遇到同名文件时请先检查，应用不会删除它。
 
 `materials.lookup` 接收 paths 数组或 text。读 WAV、文件夹、RPP 和 HSHP，按路径去重，包含所有 take。rows 含 input、evidence、candidates，每项返回当前 sampleId 或原片 sourceId 和原片秒 start、end。检查 errors、online、歧义和 conflict。仅 digest 表示新索引内容一致，同名和旧记录须核对。用 `desktop.action` 展示候选。
+每行 uses 保留全部引用。候选的 segments 按原片秒 start/end 分组，precision 为 exact（实际区间）、export（导出范围）、sample 或 source。仅在 assetId 一致时使用资产秒 localStart/localEnd。每段 uses 保留 project、track、item、take、工程秒 position 和 duration、文件秒 fileStart/fileEnd 以及回退原因 reason。
 
 `video.export` 默认正式导出，`delivery` 的 drag 和 group 供桌面交接。`shared` 为真表示复用在途编码任务，勿随意取消。`audio.export` 导出 range 时可提供同一资产的 sampleId 以记录来源。

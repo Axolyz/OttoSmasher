@@ -22,5 +22,6 @@ Use dragOut true only for drag-out with `audio.export`, `exports.samples`, `voic
 Use `storage.outputFolder {"area":"exports"}` or area reaper to create the directory on demand and return its path. Conflicting files are preserved.
 
 `materials.lookup` accepts paths or text. It reads WAVs, folders, RPP and HSHP, including all takes, deduplicated by path. Inspect errors and each row’s input, evidence and candidates. Check online, ambiguity and conflict before presenting sampleId or sourceId with start/end in source seconds via `desktop.action`. Only digest confirms content against the new index. Verify name and legacy matches.
+Each row keeps all uses. Each candidate has segments grouped by source seconds start/end, with precision exact, export, sample or source. Use localStart/localEnd only with the matching assetId. Each use retains project, track, item, take, position and duration in project seconds, fileStart/fileEnd in media seconds and reason on fallback.
 
 `video.export` publishes by default. Delivery modes drag and group serve desktop gestures. A shared job has other consumers. For an `audio.export` range, pass sampleId from the same asset to record its origin.

@@ -329,7 +329,7 @@ class Core:
           lambda p: self.handoff.reaper_template(list(p["ids"]), dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")),
                                                  p.get("kind"), hits=p.get("hits"), drag_out=p.get("dragOut", False)))
         r("materials.lookup", "read", T.MaterialQuery, T.MaterialReport,
-          "Trace WAVs, directories, REAPER and HiFiShifter projects or text to current samples and source intervals.",
+          "Trace WAVs, directories, REAPER and HiFiShifter projects or text to source intervals, sample segments and individual project uses.",
           lambda p: materials.Lookup(self.conn, self.ws).run(p))
         r("exports.delivered", "ui", T.PathsParams, None, "Mark samples handed to the OS by the desktop.", self._delivered)
         r("storage.clearOrigins", "ui", T.NoParams, None, "Clear only the lookup index after confirmation in storage settings.",

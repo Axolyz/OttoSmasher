@@ -3,6 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+
+from ..domain.mapping import Mapping
+from . import assets
+from .errors import CoreError
 import os
 import posixpath
 import re
@@ -24,34 +29,93 @@ def normal(value):
     return unicodedata.normalize("NFC", value.replace("\\", "/"))
 
 
+def number(value):
+    try:
+        n = float(value)
+        return n if math.isfinite(n) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def usage(path, track, item, take, position, duration, offset, rate, reason=None, limit=None):
+    a, speed, duration = map(number, (offset, rate, duration))
+    if duration is not None and duration <= 0:
+        duration = None
+    if a is None or a < 0 or not duration or not speed or speed < 0:
+        reason = reason or "geometry"
+    b = None if reason else a + duration * speed
+    if b is not None and (not math.isfinite(b) or (limit and b > limit + 1e-6)):
+        reason = "bounds"
+    return dict(project=str(path), track=str(track), item=str(item), take=str(take),
+                position=number(position), duration=duration, fileStart=None if reason else a,
+                fileEnd=None if reason else b, reason=reason)
+
+
+def reaper_refs(path, text):
+    stack = []
+    track = item = 0
+    refs = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("<"):
+            tag = line[1:].split()[0]
+            stack.append(tag)
+            if tag == "TRACK":
+                track += 1
+            if tag == "ITEM":
+                item += 1
+                common, takes, refs = {}, [{}], []
+            continue
+        if line == ">" and stack:
+            if stack.pop() == "ITEM":
+                for name, index, nested in refs:
+                    t = takes[index]
+                    reason = "section" if nested else "markers" if "SM" in t or "STRETCHMARKER" in t else None
+                    yield name, None, usage(path, track, item, index+1, common.get("POSITION"),
+                        common.get("LENGTH"), t.get("SOFFS", 0), t.get("PLAYRATE", 1), reason)
+            continue
+        if "ITEM" not in stack:
+            continue
+        if stack[-1] == "SOURCE" and (m := _FILE.match(line)):
+            refs.append((m[2] or m[3], len(takes)-1, stack.count("SOURCE") > 1))
+        elif stack[-1] == "ITEM":
+            key, *args = line.split()
+            if key == "TAKE":
+                takes.append({})
+            elif args:
+                (common if key in ("POSITION", "LENGTH") else takes[-1])[key] = args[0]
+
+
 def project_references(path: Path):
     if not path.is_file() or path.stat().st_size > 64 * 1024**2:
         raise ValueError("project")
     data = path.read_bytes()
     if path.suffix.lower() == ".rpp":
-        stack = []
         text = data.decode("utf-8-sig")
         if not text.lstrip().startswith("<REAPER_PROJECT"):
             raise ValueError("project")
-        for line in text.splitlines():
-            line = line.strip()
-            if line.startswith("<"):
-                stack.append(line[1:].split(" ", 1)[0])
-            elif line == ">" and stack:
-                stack.pop()
-            elif stack and stack[-1] == "SOURCE" and (m := _FILE.match(line)):
-                yield m[2] or m[3], None
+        yield from reaper_refs(path, text)
         return
     doc = json.loads(data) if data.lstrip().startswith(b"{") or data.startswith(b"\xef\xbb\xbf") else msgspec.msgpack.decode(data)
     clips = doc["timeline"]["clips"]
     if not isinstance(clips, list):
         raise ValueError("clips")
-    for clip in clips:
+    for i, clip in enumerate(clips):
         # Flat fields mirror the active take in some versions.
-        for take in clip.get("takes") or [clip]:
+        for j, take in enumerate(clip.get("takes") or [clip]):
             absolute, relative = take.get("source_path"), take.get("source_path_relative")
             if absolute or relative:
-                yield absolute or relative, relative
+                rate = number(take.get("playback_rate", 1))
+                if take is not clip and rate is not None:
+                    rate *= number(clip.get("clip_playback_rate", 1)) or 0
+                reason = "reverse" if take.get("reversed") else "loop" if clip.get("loop_enabled") or take.get("loop_enabled") else None
+                if take.get("stretch_markers") or clip.get("stretch_markers"):
+                    reason = "markers"
+                yield absolute or relative, relative, usage(path, clip.get("track_id", ""), clip.get("id", i+1),
+                    take.get("id", j+1), clip.get("start_sec"), clip.get("length_sec"),
+                    take.get("source_start_sec", 0), rate, reason, number(take.get("source_end_sec")))
 
 
 def pasted(text):
@@ -74,6 +138,8 @@ class Lookup:
     def __init__(self, conn, ws):
         self.conn, self.ws = conn, ws
         self.inputs = {}
+        self.uses = defaultdict(list)
+        self.projects = set()
         self.errors = []
         self.budget = 256 * 1024**2
         self.legacy = None
@@ -85,11 +151,13 @@ class Lookup:
             if key := _KEY.search(filename):
                 self.by_key[key[0]].append(row)
 
-    def add(self, ref, file=None):
+    def add(self, ref, file=None, use=None):
         ref = normal(ref)
         key = posixpath.normpath(ref)
         if os.name == "nt" or re.match("^[a-zA-Z]:/", key):
             key = key.casefold()
+        if use:
+            self.uses[key].append(use)
         if key not in self.inputs or file is not None:
             self.inputs[key] = ref, file
 
@@ -97,21 +165,24 @@ class Lookup:
         # Project files are untrusted. Do not follow arbitrary external or network
         # paths. Only hash regular media below the project root, or explicit inputs.
         root = path.resolve().parent
-        for raw, relative in project_references(path):
+        if path.resolve() in self.projects:
+            return
+        self.projects.add(path.resolve())
+        for raw, relative, use in project_references(path):
             name = normal(raw)
             if not name or Path(name).suffix.lower() not in _AUDIO:
                 continue
             if name.startswith("//") or "://" in name:
-                self.add(name)
+                self.add(name, use=use)
                 continue
             ref = name if name.startswith("/") or re.match("^[a-zA-Z]:/", name) else str(root / name)
             for candidate in (ref, str(root / normal(relative)) if relative else ref):
                 local = Path(os.path.normpath(candidate))
                 if local.is_relative_to(root) and not any(x.is_symlink() for x in (local, *local.parents) if x != root and x.is_relative_to(root)) and local.is_file():
-                    self.add(str(local), local)
+                    self.add(str(local), local, use)
                     break
             else:
-                self.add(ref)
+                self.add(ref, use=use)
 
     def files(self, value):
         p = Path(value)
@@ -126,7 +197,7 @@ class Lookup:
         if p.suffix.lower() in _PROJECT:
             try:
                 self.project(p)
-            except (ValueError, TypeError, KeyError, AttributeError, OSError, msgspec.DecodeError, RecursionError):
+            except (ValueError, TypeError, IndexError, KeyError, AttributeError, OSError, msgspec.DecodeError, RecursionError):
                 self.errors.append(value)
         elif p.suffix.lower() in _AUDIO:
             self.add(str(p.absolute()), p if p.is_file() else None)
@@ -161,7 +232,45 @@ class Lookup:
         return dict(sampleId=sample if row else None, name=row[0] if row else Path(src[0]).name if src else "",
                     sourceId=source, start=start, end=end, online=online)
 
-    def match(self, ref, file):
+    def segments(self, hit, row, uses):
+        aid = row["asset_id"] if row else None
+        sample = self.conn.execute('SELECT asset_id, start, "end" FROM active_sample WHERE id=?', (hit["sampleId"],)).fetchone()
+        local = None
+        if sample and sample[0] == aid:
+            asset = assets.get(self.conn, aid)
+            local = Mapping.of(asset["mapping"])
+            frame = 1 / assets.rate_of(self.conn, asset)
+        mapping = Mapping.of(json.loads(row["file_mapping"])) if row and row["file_mapping"] else None
+        groups = {}
+        for use in uses or [None]:
+            a, b = hit["start"], hit["end"]
+            precision = "export" if row else "sample" if sample else "source"
+            if use:
+                use = use.copy()
+                if not use["reason"]:
+                    if not mapping:
+                        use["reason"] = "mapping"
+                    elif use["fileEnd"] > mapping.duration + 1e-9 or use["fileEnd"] <= use["fileStart"]:
+                        use["reason"] = "bounds"
+                    else:
+                        a, b = mapping.to_source(use["fileStart"]), mapping.to_source(use["fileEnd"])
+                        precision = "exact"
+            key = (round(a, 9), round(b, 9), precision)
+            if key not in groups:
+                segment = dict(start=a, end=b, precision=precision, assetId=None, localStart=None, localEnd=None, uses=[])
+                if local:
+                    try:
+                        x, y = local.to_local(a), local.to_local(b)
+                        if sample[1]-frame <= x < y <= sample[2]+frame and max(sample[1], x) < min(sample[2], y):
+                            segment.update(assetId=aid, localStart=max(sample[1], x), localEnd=min(sample[2], y))
+                    except CoreError:
+                        pass
+                groups[key] = segment
+            if use:
+                groups[key]["uses"].append(use)
+        return list(groups.values())
+
+    def match(self, ref, file, uses=()):
         name = ref.split("/")[-1].casefold()
         key = _KEY.search(name)
         digest = None
@@ -176,16 +285,17 @@ class Lookup:
                 self.errors.append(str(file))
         hits = {}
 
-        def put(*args):
+        def put(*args, origin=None):
             if hit := self.locate(*args):
+                hit["segments"] = self.segments(hit, origin, uses)
                 hits[(hit["sampleId"], hit["sourceId"], hit["start"], hit["end"])] = hit
 
         def collect(rows):
             for r in rows:
-                put(r["sample_id"], r["source_id"], r["src_start"], r["src_end"])
+                put(r["sample_id"], r["source_id"], r["src_start"], r["src_end"], origin=r)
 
         def result(method):
-            return dict(input=ref, evidence=method, candidates=list(hits.values()))
+            return dict(input=ref, uses=list(uses), evidence=method, candidates=list(hits.values()))
 
         if digest:
             collect(self.conn.execute("SELECT * FROM export_origin WHERE sha256=?", (digest,)))
@@ -212,7 +322,7 @@ class Lookup:
                     old_name = normal(path).split("/")[-1]
                     if old_name.casefold() == name:
                         continue
-                    for hit in self.match(old_name, None)["candidates"]:
+                    for hit in self.match(old_name, None, uses)["candidates"]:
                         hits[(hit["sampleId"], hit["sourceId"], hit["start"], hit["end"])] = hit
                 if hits:
                     return result("legacy")
@@ -245,7 +355,7 @@ class Lookup:
                 for sid, in self.conn.execute("SELECT id FROM active_sample WHERE instr(lower(name),?)>0 LIMIT 51", (name,)):
                     put(sid)
             if len(hits) > 50:
-                return dict(input=ref, evidence="broad", candidates=[])
+                return dict(input=ref, uses=list(uses), evidence="broad", candidates=[])
         return result("partial" if hits else "unknown")
 
     def run(self, p):
@@ -256,4 +366,4 @@ class Lookup:
                 self.errors.append(item)
         for item in pasted(p.get("text", "")):
             self.add(item)
-        return {"rows": [self.match(*args) for args in self.inputs.values()], "errors": self.errors}
+        return {"rows": [self.match(*args, self.uses[key]) for key, args in self.inputs.items()], "errors": self.errors}

@@ -84,3 +84,45 @@ def test_projects_all_takes_and_dedup(core, tmp_path, fmt):
     assert report["errors"] == [str(bad)]
     assert [Path(r["input"]).parent.name for r in report["rows"]] == ["audio one", "audio two"]
     assert p.read_bytes() == data
+
+
+@pytest.mark.parametrize("fmt", ["rpp", "json", "messagepack"])
+def test_project_segments(core, tmp_path, fmt):
+    sid = sample(core)
+    out = core.handoff.export_original(sid, {}, core.exports)
+    name = Path(out["path"]).name
+    if fmt == "rpp":
+        path = tmp_path / "song.rpp"
+        items = "".join(f'<ITEM\nPOSITION {i}\nLENGTH 0.15\nSOFFS {a}\nPLAYRATE 2 1\n<SOURCE WAVE\nFILE "{name}"\n>\n>\n'
+                        for i, a in enumerate([.2, .2, .6]))
+        path.write_text("<REAPER_PROJECT\n<TRACK\n"+items+">\n>\n")
+    else:
+        path = tmp_path / "song.hshp"
+        doc = {"timeline": {"clips": [dict(start_sec=i, length_sec=.15, takes=[
+            dict(source_path=name, source_start_sec=a, playback_rate=2)]) for i, a in enumerate([.2, .2, .6])]}}
+        path.write_bytes(json.dumps(doc).encode() if fmt == "json" else msgspec.msgpack.encode(doc))
+    def segments():
+        return lookup(core, paths=[str(path)])["rows"][0]["candidates"][0]["segments"]
+    x, y = segments()
+    assert x["precision"] == "exact" and x["localStart"] == pytest.approx(2.2) and x["localEnd"] == pytest.approx(2.5)
+    assert [u["position"] for u in x["uses"]] == [0, 1]
+    assert y["start"] == pytest.approx(2.6) and y["uses"][0]["duration"] == .15
+    core.conn.execute("UPDATE export_origin SET file_mapping=NULL")
+    fallback, = segments()
+    assert fallback["precision"] == "export" and len(fallback["uses"]) == 3
+    assert fallback["uses"][0]["reason"] == "mapping"
+
+
+def test_stretched_project_and_unsupported_markers(core, tmp_path):
+    from test_rhythm_service import align
+    sid = sample(core)
+    align(core, sid)
+    core.rhythm.set_bpm(120)
+    out = core.handoff.export_stretched(sid, {})
+    t, expected = out["mapping"][1]
+    p = tmp_path / "cuts.rpp"
+    single = f'<ITEM\nLENGTH {t}\n<SOURCE WAVE\nFILE "{out["path"]}"\n>\n'
+    p.write_text("<REAPER_PROJECT\n"+single+">\n"+single+"SM 0 0 + 1 2\n>\n>\n")
+    exact, fallback = lookup(core, paths=[str(p)])["rows"][0]["candidates"][0]["segments"]
+    assert exact["precision"] == "exact" and exact["end"] == pytest.approx(expected)
+    assert fallback["precision"] == "export" and fallback["uses"][0]["reason"] == "markers"

@@ -1079,6 +1079,7 @@ export interface MaterialMatch {
   candidates: MaterialOrigin[];
   evidence: "broad" | "conflict" | "digest" | "filename" | "interval" | "key" | "legacy" | "manifest" | "partial" | "unknown";
   input: string;
+  uses: MaterialUse[];
 }
 
 export interface MaterialOrigin {
@@ -1086,6 +1087,7 @@ export interface MaterialOrigin {
   name: string;
   online: boolean;
   sampleId: string | null;
+  segments: MaterialSegment[];
   sourceId: string;
   start: number;
 }
@@ -1098,6 +1100,28 @@ export interface MaterialQuery {
 export interface MaterialReport {
   errors: string[];
   rows: MaterialMatch[];
+}
+
+export interface MaterialSegment {
+  assetId: string | null;
+  end: number;
+  localEnd: number | null;
+  localStart: number | null;
+  precision: "exact" | "export" | "sample" | "source";
+  start: number;
+  uses: MaterialUse[];
+}
+
+export interface MaterialUse {
+  duration: number | null;
+  fileEnd: number | null;
+  fileStart: number | null;
+  item: string;
+  position: number | null;
+  project: string;
+  reason: string | null;
+  take: string;
+  track: string;
 }
 
 export interface MetricCond {
@@ -4290,7 +4314,7 @@ export interface Commands {
   "jobs.submit": { params: JobSubmitParams; result: JobSummary; effect: "job" };
   /** Compact recent jobs with per-channel queuedAhead counts; full results are available through jobs.get. */
   "jobs.summaries": { params: JobsBriefParams; result: JobBrief[]; effect: "read" };
-  /** Trace WAVs, directories, REAPER and HiFiShifter projects or text to current samples and source intervals. */
+  /** Trace WAVs, directories, REAPER and HiFiShifter projects or text to source intervals, sample segments and individual project uses. */
   "materials.lookup": { params: MaterialQuery; result: MaterialReport; effect: "read" };
   /** FCPE pitch/confidence/energy frames of an asset range (unmeasured frames are NaN). */
   "measure.f0": { params: AssetRangeParams; result: F0Frames; effect: "read" };

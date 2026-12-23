@@ -706,7 +706,7 @@
    "name": "materials.lookup",
    "effect": "read",
    "layer": "library",
-   "summary": "Trace WAVs, directories, REAPER and HiFiShifter projects or text to current samples and source intervals.",
+   "summary": "Trace WAVs, directories, REAPER and HiFiShifter projects or text to source intervals, sample segments and individual project uses.",
    "params": {
     "$ref": "#/$defs/MaterialQuery"
    },
@@ -9931,12 +9931,19 @@
     },
     "input": {
      "type": "string"
+    },
+    "uses": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/MaterialUse"
+     }
     }
    },
    "required": [
     "candidates",
     "evidence",
-    "input"
+    "input",
+    "uses"
    ]
   },
   "MaterialOrigin": {
@@ -9962,6 +9969,12 @@
       }
      ]
     },
+    "segments": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/MaterialSegment"
+     }
+    },
     "sourceId": {
      "type": "string"
     },
@@ -9974,6 +9987,7 @@
     "name",
     "online",
     "sampleId",
+    "segments",
     "sourceId",
     "start"
    ]
@@ -10014,6 +10028,150 @@
    "required": [
     "errors",
     "rows"
+   ]
+  },
+  "MaterialSegment": {
+   "title": "MaterialSegment",
+   "type": "object",
+   "properties": {
+    "assetId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "end": {
+     "type": "number"
+    },
+    "localEnd": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "localStart": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "precision": {
+     "enum": [
+      "exact",
+      "export",
+      "sample",
+      "source"
+     ]
+    },
+    "start": {
+     "type": "number"
+    },
+    "uses": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/MaterialUse"
+     }
+    }
+   },
+   "required": [
+    "assetId",
+    "end",
+    "localEnd",
+    "localStart",
+    "precision",
+    "start",
+    "uses"
+   ]
+  },
+  "MaterialUse": {
+   "title": "MaterialUse",
+   "type": "object",
+   "properties": {
+    "duration": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "fileEnd": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "fileStart": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "item": {
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "project": {
+     "type": "string"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "take": {
+     "type": "string"
+    },
+    "track": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "duration",
+    "fileEnd",
+    "fileStart",
+    "item",
+    "position",
+    "project",
+    "reason",
+    "take",
+    "track"
    ]
   },
   "MetricCond": {
