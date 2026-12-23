@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
-import { Beta } from "../components/Beta";
+import { Beta, featureLabel } from "../components/Beta";
 import { SearchCheck, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Crosshair, Plus, SquareStack, Star } from "lucide-react";
 import { VideoDrag } from "./videoFiles";
 import { MaterialLookup } from "./MaterialLookup";
@@ -84,10 +84,10 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
             ]}
           />
         </div>
-        <Button size="sm" variant="flat" icon={<SearchCheck />} isDisabled={!results.restored} onPress={() => setLookup(true)} title={t("lookup.title")} aria-label={t("lookup.title")} data-testid="lookup-open">
-          <span className={s.toolbarLabel}>{t("lookup.short")}</span>
+        <Button size="sm" variant="flat" icon={<SearchCheck />} isDisabled={!results.restored} onPress={() => setLookup(true)} title={featureLabel("lookup", t("lookup.title"))} data-testid="lookup-open">
+          <span className={s.toolbarLabel}>{t("lookup.short")}</span><Beta feature="lookup" />
         </Button>
-        {lookup && <MaterialLookup onClose={() => setLookup(false)} show={(ids, groups) => openTemporary("lookup", ids, groups)} />}
+        {lookup && <MaterialLookup onClose={() => setLookup(false)} show={(ids, snapshot) => openTemporary("lookup", ids, snapshot)} />}
         <Button size="sm" variant="flat" icon={<Plus />} onPress={() => void pickImport()} title={t("import.button")} data-testid="library-import">
           <span className={s.toolbarLabel}>{t("import.button")}</span>
         </Button>

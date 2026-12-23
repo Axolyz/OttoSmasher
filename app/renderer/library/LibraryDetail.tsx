@@ -1,3 +1,4 @@
+import { cutLabel, evidenceLabel } from "./lookupSegments";
 import { navigate } from "../state/navigation";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
@@ -34,6 +35,7 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
   const {
     cuts, cut, range, clipTick, hitRef, locate, focusItem, focusedResult, hitIndex, stageHit, cutIndex, stageRange,
   } = hits;
+  const hints = focusRow && results.activeTemporary?.lookupHints?.[focusRow.id];
   return (
     <section className={s.stage} data-testid="stage">
       {focusRow ? (
@@ -159,11 +161,11 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
           </div>
           </div>
           </div>
+          {!!hints?.length && <span className={s.badge}>{t("lookup.unknownRange")} · {evidenceLabel(hints)}</span>}
           {!!cuts.length && <div className={s.stageActions} style={{ maxHeight: "9rem", overflowY: "auto" }} data-testid="lookup-cuts">
             {cuts.map((part, i) => <Button key={i} size="sm" variant={i === hitIndex ? "primary" : "flat"}
               data-testid="lookup-cut" onPress={() => setFocusHit(prev => ({ id: focusRow.id, index: i, selection: (prev?.selection ?? 0) + 1 }))}>
-              {t(part.precision === "exact" ? "lookup.exact" : part.precision === "export" ? "lookup.export" : "lookup.unknownRange")}
-              {" "}{clock(part.start)} – {clock(part.end)}
+              <span style={{ whiteSpace: "normal" }}>{cutLabel(part)} · {clock(part.start)} – {clock(part.end)}</span>
               {!!part.uses.length && " · " + t("lookup.times", { n: part.uses.length })}
             </Button>)}
             {cut && <Button size="sm" variant="flat" onPress={() => void navigate({ page: "sources", sourceId: cut.sourceId, a: cut.start, b: cut.end })}>

@@ -286,10 +286,10 @@ export function useLibraryBrowse() {
   const temporary = results.activeTemporary;
   const candidates = temporary?.ids;
   const inResult = results.active !== BROWSE && !temporary;
-  const openTemporary = (kind: "agent" | "lookup", ids: string[], groups?: import("./lookupSegments").LookupGroups) => {
+  const openTemporary = (kind: "agent" | "lookup", ids: string[], lookup?: import("./lookupSegments").LookupSnapshot) => {
     setFocus(ids[0]!);
     setFocusHit(null);
-    return results.openTemporary(kind, ids, groups);
+    return results.openTemporary(kind, ids, lookup);
   };
   const resPage = loadedResult?.result.id === results.active ? loadedResult : null;
   const fit = pageSize === "fit";

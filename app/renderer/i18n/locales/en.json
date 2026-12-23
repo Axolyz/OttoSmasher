@@ -1,4 +1,6 @@
 {
+  "lookup.unverified": "Unverified",
+  "lookup.ambiguous": "Ambiguous",
   "lookup.embedded": "Embedded WAV origin",
   "lookup.fullRange": "Full sample",
   "delivery.conflict": "This file already exists",

@@ -1,4 +1,5 @@
-import { lookupGroups, type LookupGroups } from "./lookupSegments";
+import { featureLabel } from "../components/Beta";
+import { evidenceLabel, lookupGroups, type LookupSnapshot } from "./lookupSegments";
 import { useState } from "react";
 import { call, showFailure } from "../api/core";
 import type { MaterialOrigin, MaterialReport } from "../api/types";
@@ -12,7 +13,7 @@ import { t } from "../i18n";
 import { navigate } from "../state/navigation";
 import s from "./Library.module.css";
 
-export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (ids: string[], groups: LookupGroups) => void }) {
+export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (ids: string[], lookup: LookupSnapshot) => void }) {
   const [text, setText] = useState("");
   const [report, setReport] = useState<MaterialReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,7 +34,7 @@ export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (
     })));
   });
   const ids = [...new Set(rows.flatMap(r => r.origin?.sampleId ? [r.origin.sampleId] : []))];
-  return <DialogBox isOpen title={t("lookup.title")} onClose={onClose} width={830} testId="lookup-panel"
+  return <DialogBox isOpen title={featureLabel("lookup", t("lookup.title"))} onClose={onClose} width={830} testId="lookup-panel"
     footer={<>
       <Button variant="flat" isDisabled={busy} onPress={() => void window.otto.files.pick("lookup").then(run, showFailure)}>{t("lookup.pick")}</Button>
       <Button variant="secondary" isDisabled={busy || !text.trim()} onPress={() => void run()} data-testid="lookup-run">{t("lookup.run")}</Button>
@@ -54,7 +55,7 @@ export function MaterialLookup({ onClose, show }: { onClose: () => void; show: (
           { id: "input", label: t("lookup.input"), isRowHeader: true, render: ({ item }) =>
             <span data-user-data="" title={item.input}>{item.input.split("/").pop()}</span> },
           { id: "method", label: t("lookup.method"), width: "120px", render: ({ item, segment }) =>
-            <><span title={t(`lookup.${item.evidence}`)}>{item.candidates.length > 1 ? t("lookup.multiple", { n: item.candidates.length }) : t(`lookup.${item.evidence}`)}</span>
+            <><span>{segment ? evidenceLabel([item]) : t(`lookup.${item.evidence}`)}{item.candidates.length > 1 && " · " + t("lookup.multiple", { n: item.candidates.length })}</span>
               {!!segment?.uses.length && <div>{t(segment.precision === "exact" ? "lookup.exact" :
                 segment.precision === "export" ? "lookup.export" : "lookup.unknownRange")}</div>}</> },
           { id: "sample", label: t("lookup.sample"), render: ({ origin }) => origin?.sampleId ?

@@ -1,4 +1,6 @@
 {
+  "lookup.unverified": "未核验",
+  "lookup.ambiguous": "多解",
   "lookup.embedded": "WAV 内嵌来源",
   "lookup.fullRange": "完整采样",
   "delivery.conflict": "目标文件已存在",

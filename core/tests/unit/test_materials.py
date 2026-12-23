@@ -180,3 +180,26 @@ def test_ot1_reaper_uses_unstretched_master(core):
     ordinary = Path(core.handoff.export_original(sid, {}, core.drag_exports)["path"])
     assert file.name == ordinary.name and file.read_bytes() == ordinary.read_bytes()
     assert read(file)["mapping"] == [[0, 2],[pytest.approx(3.6),5.6]]
+
+
+def test_lookup_budget_changes_evidence_not_time_mapping(core, tmp_path):
+    from ottosmasher.core.materials import Lookup
+
+    sid = sample(core)
+    path = Path(core.handoff.export_original(sid, {}, core.drag_exports)["path"])
+    local = tmp_path / path.name
+    local.write_bytes(path.read_bytes())
+    project = tmp_path / "budget.rpp"
+    project.write_text(f'<REAPER_PROJECT\n<TRACK\n<ITEM\nLENGTH 0.3\nSOFFS 0.5\n<SOURCE WAVE\nFILE "{local.name}"\n>\n>\n>\n>')
+    query = {"paths": [str(project)]}
+    row, = lookup(core, **query)["rows"]
+    assert row["evidence"] == "digest"
+    local.write_bytes(b"replaced")
+    assert lookup(core, **query)["rows"][0]["evidence"] == "conflict"
+    limited = Lookup(core.conn, core.ws)
+    assert limited.budget == 256 * 1024**2
+    limited.budget = 0
+    row, = limited.run(query)["rows"]
+    assert row["evidence"] == "filename"
+    cut, = row["candidates"][0]["segments"]
+    assert cut["precision"] == "exact" and cut["localStart"] == pytest.approx(2.5)

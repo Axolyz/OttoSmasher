@@ -418,7 +418,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ## 6. 用户可见存储布局（目录名一律英文）
 
-materials.lookup 只读 WAV、工程引用和本工作区的来源索引，优先核对摘要，未命中时检查 WAV 内嵌 OT1，也可回查文件名、短码、旧 export_file 与清单。工程内仅对工程目录下的本地普通媒体做内容核对，外部引用按名称给线索。每次请求最多计算 256 MiB 文件摘要，超出预算按名称查询。
+materials.lookup 只读 WAV、工程引用和本工作区的来源索引，优先核对摘要，未命中时检查 WAV 内嵌 OT1，也可回查文件名、短码、旧 export_file 与清单。工程内仅对工程目录下的本地普通媒体做内容核对，外部引用按名称给线索。每次请求最多计算 256 MiB 文件摘要，超出预算按名称查询。反查标签页按区间保存匹配依据、歧义与精度（basis），逐次引用保留各自的 evidence、ambiguous 和 precision。仅定位采样的线索存入 lookupHints，不占命中序号。旧页签缺少依据时显示未核验。
 
 2026-12-22。Exports、REAPER 和 DragOut 按需建立。设置页通过 `storage.outputFolder` 请求导出或 REAPER 目录。输出失败以 `output-directory` 返回目标和能定位到的冲突项或父目录。普通清理不删除这些目录或其中的文件。
 

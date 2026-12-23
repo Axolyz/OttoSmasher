@@ -9,15 +9,14 @@ import { useApp } from "../../state/store";
 
 export const BROWSE = "browse";
 
-import type { LookupGroups } from "../lookupSegments";
-interface TemporaryTab {
+import type { LookupSnapshot } from "../lookupSegments";
+interface TemporaryTab extends Partial<LookupSnapshot> {
   id: string;
   kind: "agent" | "lookup";
   number: number;
   createdAt: string;
   ids: string[];
   anchor: number;
-  groups?: LookupGroups;
 }
 
 function isTemporaryTab(tab: unknown): tab is TemporaryTab {
@@ -80,13 +79,13 @@ export function useResults(ready: boolean, navigationKey: string, onFinished: (r
     void call("ui.set", { page: "library", key: "activeResult", value: id }).catch(showFailure);
   }, []);
 
-  const openTemporary = (kind: TemporaryTab["kind"], ids: string[], groups?: LookupGroups) => {
+  const openTemporary = (kind: TemporaryTab["kind"], ids: string[], lookup?: LookupSnapshot) => {
     const id = "temporary:" + crypto.randomUUID();
     const createdAt = new Date().toISOString();
     setTemporary(current => {
       if (!current) return current;
       const number = current.reduce((n, t) => t.kind === kind ? Math.max(n, t.number) : n, 0) + 1;
-      return [...current, { id, kind, ids, groups, number, createdAt, anchor: 0 }];
+      return [...current, { id, kind, ids, ...lookup, number, createdAt, anchor: 0 }];
     });
     setActive(id);
     return id;

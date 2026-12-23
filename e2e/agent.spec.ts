@@ -232,7 +232,9 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     expect((await show(ordered)).visible).toEqual(ordered.slice(0, 20));
     await next();
     await expect.poll(visible).toEqual(ordered.slice(20));
+    await expect(page.getByTestId("lookup-open")).toContainText("Beta");
     await page.getByTestId("lookup-open").click();
+    await expect(page.getByTestId("lookup-panel")).toContainText("反查素材 Beta");
     await page.getByTestId("lookup-text").fill(path.split(/[\\/]/).pop());
     await page.getByTestId("lookup-run").click();
     await expect(page.getByTestId("lookup-rows")).toContainText("同名候选");
@@ -257,8 +259,9 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     await page.getByTestId("lookup-tab").click();
     await expect.poll(visible).toEqual([id]);
     await page.getByTestId("sample-row").getByText("my tone", { exact: true }).click();
-    await expect(page.getByTestId("lookup-cut")).toBeVisible();
+    await expect(page.getByTestId("lookup-cut")).toContainText("同名候选 · 未核验");
     const selected = await call("desktop.action", { action: "segment", id, index: 0 });
+    expect(selected.hit.basis).toEqual([{ evidence: "filename", ambiguous: false, precision: "export" }]);
     expect(selected.hit.localStart).toBeCloseTo(.2);
     expect(selected.position.range.a).toBeCloseTo(.2);
     await page.getByTestId("agent-tab").first().getByTestId("tab-close").click();
@@ -296,7 +299,8 @@ FILE "${path}"
     await call("desktop.action", { action: "lookup", paths: [project] });
     await page.getByTestId("lookup-cut").click();
     await expect.poll(async () => (await context()).position?.range?.a).toBeCloseTo(.3);
-    expect((await context()).hit.uses[0].duration).toBe(.15);
+    expect((await context()).hit.uses[0]).toMatchObject({ duration: .15, evidence: "digest", precision: "exact" });
+    await expect(page.getByTestId("lookup-cut")).toContainText("工程区间 · 内容一致");
     const { drag } = await captureFileDrags(app, page);
     const [cutVideo] = await drag(page.getByTestId("cut-video-drag"));
     expect(cutVideo).toMatch(/\.mp4$/);

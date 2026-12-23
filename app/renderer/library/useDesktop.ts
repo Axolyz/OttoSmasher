@@ -25,7 +25,7 @@ function snapshot({ collection: c, hits }: LibraryView): DesktopContext {
     clock: !position || "pageOnly" in position ? null : page === "sources" ? "source" : "asset",
     focus: c.focus, checked: [...c.checked], checkedSources: checkedSources(), resultId: c.inResult ? c.results.active : null,
     hit: hits.cut ? { ...hits.cut, index: hits.hitIndex, available: !!hits.range } : hits.stageHit ? { ...hits.stageHit, rank: hits.focusedResult?.rank, index: hits.hitIndex } : c.results.activeTemporary ? null : c.focusHit,
-    scope: { ...c.query, lookupCuts: c.results.activeTemporary?.groups?.[c.focus ?? ""] }, visible: c.items.map(row => row.id), bpm, rhythm: { ...stageRhythm },
+    scope: { ...c.query, lookupHints: c.results.activeTemporary?.lookupHints?.[c.focus ?? ""], lookupCuts: c.results.activeTemporary?.groups?.[c.focus ?? ""] }, visible: c.items.map(row => row.id), bpm, rhythm: { ...stageRhythm },
     audition: { current: sourceStart == null ? playing : last, last, auditionSeconds: auditionPosition(),
       sourceSeconds: page === "sources" ? window.otto.player.position("source") : null },
   };
@@ -44,11 +44,11 @@ async function perform(view: LibraryView, p: DesktopAction, live: () => boolean)
   const library = () => { check(); useApp.getState().setPage("library"); };
   if (p.action === "lookup") {
     const report = await call("materials.lookup", p.paths ? { paths: p.paths } : { text: p.text ?? "" });
-    const groups = lookupGroups(report);
-    const ids = Object.keys(groups);
+    const lookup = lookupGroups(report);
+    const ids = Object.keys(lookup.groups);
     if (!ids.length) invalid("no matched samples");
     library();
-    return c.openTemporary("lookup", ids, groups);
+    return c.openTemporary("lookup", ids, lookup);
   }
   if (p.action === "segment") {
     const id = p.id ?? invalid("id required");

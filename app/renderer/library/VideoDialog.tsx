@@ -7,7 +7,8 @@ import { ExportCancelled } from "../state/delivery";
 import { CoreFailure, call } from "../api/core";
 import { Select } from "../components/Fields";
 import { clock } from "../format";
-import type { RhythmPlan, SampleRow, MaterialUse } from "../api/types";
+import { evidenceLabel, type LookupUse } from "./lookupSegments";
+import type { RhythmPlan, SampleRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, Segmented } from "../components/Controls";
 import { DialogBox } from "../components/Overlay";
@@ -18,7 +19,7 @@ import s from "./Library.module.css";
 
 export interface VideoRequest {
   sample: SampleRow;
-  segment?: { start: number; end: number; uses: MaterialUse[] };
+  segment?: { start: number; end: number; uses: LookupUse[] };
   /** 舞台上的临时方案（卡拍版用） */
   plan?: RhythmPlan;
   mora?: boolean;
@@ -122,7 +123,7 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
             <span>{t("lookup.use")}</span>
             <Select label={t("lookup.use")} testId="project-use" value={useIndex} onChange={setUseIndex}
               options={usable.map((u, i) => ({ id: String(i),
-                label: [u.project.split(/[\\/]/).pop(), u.track, u.take, clock(u.position), clock(u.duration)].join(" · ") }))} />
+                label: [u.project.split(/[\\/]/).pop(), u.track, u.take, clock(u.position), clock(u.duration), evidenceLabel([u])].join(" · ") }))} />
             <span className={s.hintText}>{t("lookup.uniform")}</span>
           </>}
           {version === "stretched" && !segment ? (

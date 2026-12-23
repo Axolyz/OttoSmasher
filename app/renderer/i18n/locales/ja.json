@@ -1,4 +1,6 @@
 {
+  "lookup.unverified": "未確認",
+  "lookup.ambiguous": "複数の候補",
   "lookup.embedded": "WAV に埋め込まれた出典",
   "lookup.fullRange": "サンプル全体",
   "delivery.conflict": "同名のファイルがあります",
