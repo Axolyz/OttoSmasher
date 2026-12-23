@@ -2,10 +2,9 @@
 
 - 内容：资产的真实区间，PCM 24-bit，采样率与声道跟随源；不含试听留白，不新增采样、分析、任务；
 - 位置：拖出单独使用 Library/DragOut；正式导出显式目录优先，否则素材库 ``Library/Exports/<日期>/``；
-- 复用：按“资产 + 文件身份 + 区间 + 版本 + 名称”的稳定键复用已生成的文件；文件被外部改过 → 报错不覆盖；
-  目标位置已有不是本应用记录的同名文件 → 报错不覆盖；
+- 主库拖出和 REAPER 按 OT1 版本与目标路径复用，正式导出按冲突策略交付。
 - 安全：导出前后都核对源文件快照（生成期间源文件变化 → 报错）；绑定音轨缺失 → 报错，绝不换成原混音；
-- 原子发布：先写 ``Data/Staging``，同卷 ``os.replace``；跨卷先复制为目标目录里的隐藏临时名再改名。
+- 原子发布：先写 ``Data/Staging``，仅明确替换时使用 ``os.replace``；跨卷先复制为目标目录里的隐藏临时名再改名。
 段里的固定词（音轨名、“ · 片段”等）由调用方按界面语言给出。
 """
 
@@ -50,6 +49,19 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _window_frames(win, sr, start, end):
+    a, b = round(win.to_file(start) * sr), round(win.to_file(end) * sr)
+    # Clamp sub-frame rounding at the storage window boundaries.
+    return a, b, win.to_local(a / sr, frame=1.0 / sr), win.to_local(b / sr, frame=1.0 / sr)
+
+
+def original_mapping(conn, ws, asset, start, end):
+    """Use exactly the original PCM frame boundaries for all delivery routes."""
+    ref, win, _ = assets_mod.locate(conn, ws.root, asset, start, end)
+    _, _, lo, hi = _window_frames(win, ref.sample_rate, start, end)
+    return Mapping.of(asset["mapping"]).crop(lo, hi).to_list()
 
 
 class ExportService:
@@ -167,10 +179,7 @@ class ExportService:
         ref, win, media = assets_mod.locate(self.conn, self.ws.root, asset, start, end)
         assets_mod.check_media(media)
         sr = ref.sample_rate
-        a, b = round(win.to_file(start) * sr), round(win.to_file(end) * sr)
-        # PCM 取整后的端点可能略超出存储窗口，映射贴回边界，导出仍用取整后的帧。
-        lo = win.to_local(a / sr, frame=1.0 / sr)
-        hi = win.to_local(b / sr, frame=1.0 / sr)
+        a, b, lo, hi = _window_frames(win, sr, start, end)
 
         points = mapping.crop(lo, hi).to_list()
         if legacy:
@@ -320,10 +329,7 @@ class ExportService:
                 os.replace(src, target)
                 return
             try:
-                if os.name == "nt":
-                    os.rename(src, target)
-                else:
-                    os.link(src, target)
+                delivery.publish_new(src, target)
             except FileExistsError:
                 raise CoreError("export-exists", path=str(target)) from None
         finally:

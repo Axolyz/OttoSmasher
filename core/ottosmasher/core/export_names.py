@@ -1,6 +1,7 @@
 """Display fields never participate in OT1 identity."""
 
 from ..domain import filename, naming
+from ..domain.mapping import Mapping
 from . import units
 from .edits import loads
 from .samples import source_display_name
@@ -15,7 +16,7 @@ def selection(name, start, end, full, fragment):
         return name
     if fragment:
         return fragment if fragment == name else fragment + "__" + name
-    return f"{name}_{seconds(start-full[0])}-{seconds(end-full[0])}s"
+    return f"{name}_{seconds(max(0, start-full[0]))}-{seconds(end-full[0])}s"
 
 
 def describe(conn, asset, context, start, end, content, processing, track, version, sid, local=None):
@@ -40,7 +41,14 @@ def describe(conn, asset, context, start, end, content, processing, track, versi
                                                    data.get("morae") or [], start, end)
                 if selected:
                     fragment = seg["text"] if selected[1] else selected[0]
-        content = selection(context["name"], start, end, context.get("sampleRange"), fragment)
+        full = context.get("sampleRange")
+        if full:
+            base = Mapping.of(asset["mapping"])
+            bounds = [base.to_local(min(base.source_end, max(base.source_start, t))) for t in full]
+            content = selection(context["name"], base.to_local(start), base.to_local(end), bounds, fragment)
+        else:
+            content = context["name"]
     if processing.startswith(track + "-"):
         track = ""
-    return filename.ExportNameParts(content, track, source, src, start, end, version, processing, local), person
+    # Both endpoints already use the source clock even if a caller supplies a fallback label.
+    return filename.ExportNameParts(content, track, source, src, start, end, version, processing), person

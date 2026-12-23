@@ -1,6 +1,6 @@
 """可移植文件名与导出文件名（规格 12 §12.1、16 R21.3；QUESTIONS C4）。
 
-默认模板（旧版格式）：
+主库 WAV 见 ot1_filename 和 DECISIONS §10。旧版及非 OT1 模板：
     <内容>__[<处理信息>__]<音轨>__<原片段>_<起止>__<导出键前 12 位>.wav
 - 内容 ≤72 字节；处理信息 ≤45 字节，为空整段省略；
 - 原片段 = 原片名（≤35 字节，C4）+ ``__`` + 原片 ID 前 8 位，整段 ≤45 字节；
@@ -139,7 +139,7 @@ _OT1 = re.compile(
     r"(?P<local>L?)(?P<start>[0-9]{1,16})-(?P<end>[0-9]{1,16})_E(?P<version>[a-f0-9]{12})(?:\.wav)?$",
     re.I | re.ASCII,
 )
-_SHORT = re.compile(r"(?:^|__|_E)([a-f0-9]{12})(?:\.[A-Za-z0-9]{1,6})?$", re.I | re.ASCII)
+_SHORT = re.compile(r"(?:^E?|__|_E)([a-f0-9]{12})(?:\.[A-Za-z0-9]{1,6})?$", re.I | re.ASCII)
 
 
 def parse_ot1(name: str) -> dict | None:

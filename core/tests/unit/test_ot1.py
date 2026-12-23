@@ -20,11 +20,22 @@ def test_compact_name_and_selection():
     p = ExportNameParts("202612240001__が"*80, "A"*300, "source", "a"*32, 62.5, 64.013, "b"*64, "120_1.25x")
     name = ot1_filename(p, "c"*32, "京子", 12)
     assert len(name.encode()) <= 255 and name.startswith("202612240001__が")
-    assert short_key(name) == "b"*12
+    assert short_key(name) == short_key("E" + "b"*12) == "b"*12
     assert parse_ot1(name) == dict(sample="c"*8, source="a"*8, start=62.5, end=64.013, local=False, version="b"*12)
     assert not parse_ot1(name+".tmp")
     assert parse_ot1(ot1_filename(p, None))["sample"] is None
     assert short_key("202612240001__old__123456abcdef.wav") == "123456abcdef"
+
+
+def test_published_ot1_vector():
+    """Keep the exact vector from docs/protocols/ot1.md compatible."""
+    import numpy as np
+    from ottosmasher.media.otwav import prepare
+    fields = dict(sourceId="a"*32, assetId="b"*32, sampleId="c"*32, segmentId=None,
+                  sampleRange=[62.0, 64.0], mapping=[[0.0, 62.2], [0.3, 62.5]], phones=[], onsets=[])
+    meta, parts = prepare(np.zeros((14400, 2)), 48000, fields, "off")
+    assert meta["exportId"] == "285cf13a4f1cf26a5e0319cbf2d0cfdf058792f823c8006551807cc65d1db46d"
+    assert sum(map(len, parts)) == 86846
 
 
 def test_riff_round_trip(tmp_path):
@@ -108,3 +119,36 @@ def test_formal_destination_policies_and_batch(core, tmp_path):
     result = core.dispatch({"id": 2, "m":"exports.batch", "p":{
         "ids":[sid, sample(core),"missing"],"directory":str(a.parent),"onConflict":"skip"}})
     assert [i["status"] for i in result["r"]] == ["skipped","written","failed"]
+
+
+def test_original_frame_boundaries_identical_across_routes(core):
+    from pathlib import Path
+    from ottosmasher.core.materials import Lookup
+    from ottosmasher.media.otwav import read
+
+    sid = sample(core, 2.000007, 5.599991)
+    align(core, sid)
+    direct = core.handoff.export_original(sid, {}, core.drag_exports)
+    path = Path(direct["path"])
+    result = core.dispatch({"id": 1, "m": "audio.render", "p": {
+        "target": {"kind": "sample", "id": sid, "version": "original"}}})
+    assert result["ok"], result
+    again = core._export_render({"key": result["r"]["key"], "content": "ignored", "dragOut": True})
+    assert again["path"] == str(path) and again["reused"]
+    [item], _ = core.handoff._items([sid], {}, "near_fast", False, False, "original")
+    assert Path(item.path).name == path.name
+    assert Path(item.path).read_bytes() == path.read_bytes()
+    version = read(path)["exportId"]
+    [row] = Lookup(core.conn, core.ws).run({"text": "E" + version[:12]})["rows"]
+    assert row["candidates"][0]["sampleId"] == sid
+
+
+def test_exclusive_publish_preserves_concurrent_file(tmp_path):
+    import pytest
+    from ottosmasher.core.delivery import publish_new
+    src, target = tmp_path / "src", tmp_path / "target"
+    src.write_bytes(b"new")
+    target.write_bytes(b"external")
+    with pytest.raises(FileExistsError):
+        publish_new(src, target)
+    assert target.read_bytes() == b"external"

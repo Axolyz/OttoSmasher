@@ -109,7 +109,7 @@ class HitService:
             key, path = self.rhythm.render_plan(self.sound_plan(r), sound)
         else:
             an = self.rhythm.analysis(r["sampleId"]) if r["sampleId"] and r["stretch"] else None
-            key, path = self.rhythm.render_original(r["assetId"], (r["start"], r["end"]), sound, an)
+            key, path = self.rhythm.render_original(r["assetId"], (r["start"], r["end"]), sound, an, r["sampleId"])
         rate, _ch, _bits, frames = wavfile.info(path)
         ev = r["hit"].get("evidence") or {}
         return {"key": key, "duration": frames / rate, "version": version, "sound": sound, "plan": ev.get("plan") if version == "stretched" else None,
@@ -162,6 +162,6 @@ class HitService:
         bundle = {
             "pcm": out, "sr": sr, "bpm": plan.scheme.bpm, "inner": plan.inner(),
             "key": ["hit", *plan.identity()],
-            "wav": lambda dest: self.export(result_id, rank, index, "stretched", words, exports=dest)["path"],
+            "wav": lambda dest: self.export(result_id, rank, index, "stretched", words, exports=dest),
         }
         return r, bundle

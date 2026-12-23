@@ -108,6 +108,17 @@ def read(path):
             value = fields.get(key)
             if (value is not None or key in ("sourceId", "assetId")) and not re.fullmatch("[0-9a-f]{32}", value or ""):
                 raise ValueError("bad identity")
+        if fields.get("kind") != ("sample" if fields.get("sampleId") else "range"):
+            raise ValueError("bad OT1 kind")
+        for name in ("onsets", "phones"):
+            if not isinstance(fields.get(name), list):
+                raise ValueError("bad OT1 annotations")
+            for mark in fields[name]:
+                if (not isinstance(mark, dict) or not isinstance(mark.get("label"), str)
+                        or type(mark.get("frame")) is not int or not 0 <= mark["frame"] < fields["frames"]
+                        or (name == "phones" and (type(mark.get("end")) is not int
+                            or not mark["frame"] < mark["end"] <= fields["frames"]))):
+                    raise ValueError("bad OT1 annotation")
         if fields.get("sampleRange") is not None:
             bounds = fields["sampleRange"]
             if (not isinstance(bounds, list) or len(bounds) != 2 or not all(type(v) in (float, int) for v in bounds)

@@ -463,8 +463,9 @@ class RhythmService:
     def render_plan(self, plan: SoundPlan, sound: str) -> tuple[str, Path]:
         return self._render_clip(plan.render_key(sound), plan.analysis.asset_id, plan.window, sound, plan.analysis, plan)
 
-    def render_original(self, asset_id: str, window: tuple[float, float], sound: str, analysis: Analysis | None) -> tuple[str, Path]:
-        identity = ["original", asset_id, window, sound, analysis.identity if analysis else None, render_mod.RENDER_VERSION]
+    def render_original(self, asset_id: str, window: tuple[float, float], sound: str, analysis: Analysis | None,
+                        sample_id: str | None = None) -> tuple[str, Path]:
+        identity = ["original", asset_id, window, sound, analysis.identity if analysis else sample_id, render_mod.RENDER_VERSION]
         key = hashlib.sha1(_sha(identity).encode()).hexdigest()
         return self._render_clip(key, asset_id, window, sound, analysis, None)
 

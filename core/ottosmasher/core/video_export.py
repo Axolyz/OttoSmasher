@@ -97,7 +97,7 @@ class VideoExportService:
             stretched = {
                 "pcm": pcm, "sr": sr, "bpm": resolved.scheme.bpm, "key": resolved.identity(),
                 "inner": resolved.inner(),
-                "wav": lambda dest: self.handoff.export_stretched(sample_id, words, plan, mora, long_vowel, exports=dest)["path"],
+                "wav": lambda dest: self.handoff.export_stretched(sample_id, words, plan, mora, long_vowel, exports=dest),
             }
         return self._plan(row["asset_id"], float(row["start"]), float(row["end"]), b, content=row["name"], version=version, picture=picture,
                           audio=audio, words=words, sample_id=sample_id, stretched=stretched, delivery=delivery)
@@ -245,7 +245,9 @@ class VideoExportService:
         if not drag:
             key = export_keys(["formal-video", key, str(target)])[0]
         if version == "stretched" and picture == "original":
-            extra["stretchedWav"] = stretched["wav"](self.destination)
+            sidecar = stretched["wav"](self.destination)
+            if not sidecar.get("skipped"):
+                extra["stretchedWav"] = sidecar["path"]
         # 声音：同 WAV 导出的内容（原声 = 资产区间的真实样本；卡拍 = 渲染结果），写进暂存目录交给任务
         audio_path = None
         if audio:

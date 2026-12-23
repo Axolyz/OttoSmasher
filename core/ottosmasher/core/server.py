@@ -40,7 +40,7 @@ from . import materials, provenance
 from . import sample_filter, saved_filters, text_search, translations
 from . import voicebank_edits
 from . import visuals as visuals_mod
-from .exports import ExportService, export_range, track_label, processing_label, bpm_text
+from .exports import ExportService, original_mapping, export_range, track_label, processing_label, bpm_text
 from .samples import SampleService
 from .tag_ops import TagOps
 from .reimport import ReimportService
@@ -1146,18 +1146,24 @@ class Core:
             origin = row["asset_id"], row["start"], row["end"], target.id
         from ..domain.mapping import Mapping
         aid, start, end, sid = origin
+        asset = assets_mod.get(self.conn, aid)
         if isinstance(target, T.HitSound) and target.version == "stretched":
             inner = self.hits.sound_plan(hit).inner()
         elif isinstance(target, T.SampleSound) and target.version == "stretched":
             inner = self.rhythm.sound_plan(sid, target.plan, target.mora, target.longVowel).inner()
-        else:
+        elif isinstance(target, T.MusicSound):
             inner = Mapping.of([(0, start), (result["duration"], end)])
-        points = Mapping.of(assets_mod.get(self.conn, aid)["mapping"]).compose(inner).to_list()
+        else:
+            inner = None
+        points = (Mapping.of(asset["mapping"]).compose(inner).to_list() if inner
+                  else original_mapping(self.conn, self.ws, asset, start, end))
         origin = (aid, sid, points, provenance.context(self.conn, sid, aid), dict(result), isinstance(target, T.MusicSound))
         self.render_origins.pop(result["key"], None)
         self.render_origins[result["key"]] = origin
         if len(self.render_origins) > 2048:
-            self.render_origins.pop(next(iter(self.render_origins)))
+            retained = self.storage.retained_render
+            oldest = next(k for k in self.render_origins if not retained or k != retained.stem)
+            self.render_origins.pop(oldest)
         return result
 
     def _export_render(self, p):

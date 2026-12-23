@@ -243,6 +243,14 @@ def test_replace_media_matches_ordinals_and_retains_measurement_identity(svc, db
     sid = row["sourceId"]
     aids = [a["assetId"] for a in row["assets"]]
     sample = make_sample(db, aids[1])
+    from ottosmasher.core.exports import ExportService
+    from ottosmasher.core.materials import Lookup
+    delivery = ExportService(db, ws, drag_out=True)
+
+    def drag():
+        return delivery.export_wav(aids[1], 1, 2, content="take", track="track", sample_id=sample)
+
+    previous = drag()
     extra = svc.add_external_track(sid, str(wav(media / "voice.wav", seconds=2.5)))
     ranges = {aid: [(0.1, 0.6)] for aid in aids}
     before = asset_identities(db, ranges, "test-model")
@@ -257,6 +265,15 @@ def test_replace_media_matches_ordinals_and_retains_measurement_identity(svc, db
     assert svc.get(sid)["path"] == str(original)
     svc.replace_media(sid, str(new), plan["token"])
     assert db.execute("SELECT asset_id FROM sample WHERE id=?", (sample,)).fetchone()[0] == aids[1]
+    current = drag()
+    assert current["key"] != previous["key"]
+    db.execute("DELETE FROM export_origin")
+    rows = Lookup(db, ws).run({"paths": [previous["path"], current["path"]]})["rows"]
+    assert len(rows) == 2
+    for row in rows:
+        assert row["evidence"] == "embedded"
+        [match] = row["candidates"]
+        assert (match["sampleId"], match["sourceId"], match["originalAssetId"]) == (sample, sid, aids[1])
     assert asset_identities(db, ranges, "test-model") == before
     assert db.execute(f"SELECT {sig}", (aids[1],)).fetchone()[0] == before_sig
     for ordinal, aid in enumerate(aids):

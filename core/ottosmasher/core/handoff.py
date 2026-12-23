@@ -34,7 +34,7 @@ from .clock import new_id, now_iso
 from .edits import dumps
 from .errors import CoreError
 from copy import copy
-from .exports import ExportService, bpm_text, processing_label, track_label
+from .exports import ExportService, original_mapping, bpm_text, processing_label, track_label
 
 
 class HandoffService:
@@ -191,7 +191,7 @@ class HandoffService:
         dest = copy(self.exports)
         dest.persistent = True
         dest.directory = str(self._reaper_dir())
-        points = Mapping.of(asset["mapping"]).crop(start, end).to_list()
+        points = original_mapping(self.conn, self.ws, asset, start, end)
         try:
             out = dest.deliver_audio(asset, sid, pcm, sr, points, row["name"], processing_label(asset, words),
                                      track_label(asset, words), pending=True)

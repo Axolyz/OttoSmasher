@@ -72,7 +72,7 @@ def test_hit_drag_exports_the_computed_plan_window(core, tmp_path, scope):
         assert original["range"] == wanted
         fragment = core.hits.export(result["resultId"], row["rank"], i, "original", {}, exports=core.drag_exports)
         assert fragment["range"] == pytest.approx([hit["start"], hit["end"]], abs=0.00003)
-        exported = core.hits.export(result["resultId"], row["rank"], i, "stretched", {}, whole_plan=True)
+        exported = core.hits.export(result["resultId"], row["rank"], i, "stretched", {}, exports=core.drag_exports, whole_plan=True)
         assert exported["range"] == wanted
         items, meta = core.handoff.reaper_items([{"resultId": result["resultId"], "rank": row["rank"], "index": i, "wholePlan": True}], {}, "fitted")
         assert meta[0]["range"] == wanted and items[0].length == pytest.approx(exported["frames"] / exported["sampleRate"])

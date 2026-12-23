@@ -23,7 +23,7 @@ _AUDIO = {".wav", ".wave", ".flac", ".aif", ".aiff", ".mp3", ".m4a", ".ogg", ".o
 _PROJECT = {".hshp", ".rpp"}
 _TIME = r"(\d{2,5})-([0-5]\d)-([0-5]\d\.\d{3})"
 _SPAN = re.compile(r"([a-f0-9]{8})_" + _TIME + "-" + _TIME + r"__[a-f0-9]{12}", re.I)
-_KEY = re.compile(r"(?<![0-9a-f])[0-9a-f]{12}(?![0-9a-f])", re.I)
+_KEY = re.compile(r"(?<![0-9a-f])(?:E)?([0-9a-f]{12})(?![0-9a-f])", re.I)
 _FILE = re.compile(r"""^FILE\s+(?:(["'`])(.*?)\1|(\S+))""", re.I)
 
 
@@ -130,7 +130,7 @@ def pasted(text):
             continue
         keys = list(_KEY.finditer(line))
         if len(keys) > 1:
-            yield from (m[0] for m in keys)
+            yield from (m[1] for m in keys)
         else:
             yield line
 
@@ -282,7 +282,7 @@ class Lookup:
 
     def match(self, ref, file, uses=()):
         name = ref.split("/")[-1].casefold()
-        key = short_key(name) or (m[0] if (m := _KEY.search(name)) else None)
+        key = short_key(name) or (m[1] if (m := _KEY.search(name)) else None)
         digest = None
         ot = parse_ot1(name)
         if file:

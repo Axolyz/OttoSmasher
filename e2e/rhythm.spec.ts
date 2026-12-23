@@ -110,7 +110,7 @@ test("右拖缩略图和舞台画面导出同步卡拍视频", async () => {
 });
 
 test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格、交接", async () => {
-  const { app, page, rows } = await rhythmFixture();
+  const { app, page, rows, base } = await rhythmFixture();
   // ---- 面板：没填 BPM = 原速卡拍；三个方案；映射图
   const panel = page.getByTestId("rhythm-panel");
   await expect(panel).toBeVisible();
@@ -215,6 +215,9 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格�
   await page.getByTestId("stage-more").click();
   for (const item of ["speech", "tags-add", "tags-remove", "flatten"]) await expect(page.getByTestId(`menu-${item}`)).toHaveCount(0);
   await page.getByTestId("menu-handoff").click();
+  await app.evaluate(({ dialog }, dir) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as typeof dialog.showOpenDialog;
+  }, base);
   await page.getByRole("menuitem", { name: "导出卡拍 WAV" }).click();
   await expect(page.getByText(/卡拍-180BPM/).first()).toBeVisible();
   await page.getByTestId("stage-more").click();

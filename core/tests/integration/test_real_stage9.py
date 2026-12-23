@@ -74,7 +74,7 @@ def test_real_stage9(tmp_path):
                           "audio": kinds["audio"]["codec_name"], "black": d["black"]}
         assert abs(float(info["format"]["duration"]) - 1.635) < 0.03 and kinds["video"]["codec_name"] == "h264" and kinds["audio"]["codec_name"] == "aac"
         assert d["black"] == 0
-        assert ok(c.call("video.export", target=dict(kind="sample", id=s1, version="original"), words=WORDS))["reused"]  # 同样的请求复用
+        assert ok(c.call("video.export", target=dict(kind="sample", id=s1, version="original"), words=WORDS, onConflict="skip"))["skipped"]  # 同名文件留在原位
 
         # ---- S7.4 外部 MP4：视频从 0.125 秒开始 → 开头补黑帧
         m = ok(c.call("sources.add", paths=[str(mp4)]))[0]

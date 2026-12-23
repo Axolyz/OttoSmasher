@@ -189,6 +189,8 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ## 4. 数据模型
 
+0034 给 export_origin 增加可空的协议、完整导出 ID、采样原名、字幕段 ID 和整条采样原片秒起止，增加文件名和短码索引。保留旧记录与主键。
+
 0033 给 export_origin 增加可空 file_mapping，保存 WAV 和视频文件秒到原片秒的分段线性控制点，旧记录为空。
 
 0032 新增 sample_usage 和 export_origin。前者只记最后使用时间，后者按文件名、SHA-256、采样及资产和原片区间去重，不依赖可清理的 export_file。桌面通过 exports.delivered 回报系统拖出和剪贴板回读。
@@ -308,7 +310,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 | `edit` | id, created_at, label_code + args（可本地化的“这次修改”描述）, changes[(entity, id, field, before, after, version_before, version_after)], undo_of, undone_by | 统一编辑通道（§5）；没有重做 |
 | `job` | id, kind, channel(`model`/`light`), status(`queued`/`running`/`succeeded`/`failed`/`cancelled`/`interrupted`), params（提交时冻结的业务输入）, device（冻结）, progress（阶段、done/total、消息码）, error（码 + 参数 + 日志路径）, affects（原片/采样 ID）, result, retry_of, items_total/ok/failed, background, promote_seq（§11） | 先持久化再执行（R19.1）；批量任务的逐条结果在 `job_item` |
 | `job_item` | job_id, idx, target, status, error, result_ref | 批量语音分析/批量拉平的结果表，可只重跑失败项 |
-| `export_file` | stable_key, path, kind(wav/drag-wav/video/reaper_wav/manifest), size, mtime, sha256, created_at | 按稳定键复用；被外部改过就报错不覆盖；从不自动删除 |
+| `export_file` | stable_key, path, kind(wav/drag-wav/video/drag-video/reaper_wav/manifest), size, mtime_ns, sha256, created_at | 交付路径登记、拖出复用与清理核对 |
 | `visual_binding` | id, owner_type(source/sample), mode(`sync`/`image`/`loop`/`materialized_clip`), media_file_id, clip_offset, version | 采样 > 原片 > 原片自带视频流 |
 | `user_dictionary` | version, source_text, compiled_path, created_at | 全局一份；编译成功才原子启用 |
 | `setting` | key, value, version | 走编辑通道（可撤销）；只作用于之后的操作 |
@@ -416,7 +418,7 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ## 6. 用户可见存储布局（目录名一律英文）
 
-materials.lookup 只读 WAV、工程引用和本工作区的来源索引，可回查旧 export_file 与清单。工程内仅对工程目录下的本地普通媒体做内容核对，外部引用按名称给线索。每次请求最多计算 256 MiB 文件摘要，超出预算按名称查询。
+materials.lookup 只读 WAV、工程引用和本工作区的来源索引，优先核对摘要，未命中时检查 WAV 内嵌 OT1，也可回查文件名、短码、旧 export_file 与清单。工程内仅对工程目录下的本地普通媒体做内容核对，外部引用按名称给线索。每次请求最多计算 256 MiB 文件摘要，超出预算按名称查询。
 
 2026-12-22。Exports、REAPER 和 DragOut 按需建立。设置页通过 `storage.outputFolder` 请求导出或 REAPER 目录。输出失败以 `output-directory` 返回目标和能定位到的冲突项或父目录。普通清理不删除这些目录或其中的文件。
 
@@ -434,9 +436,9 @@ materials.lookup 只读 WAV、工程引用和本工作区的来源索引，可�
 │   │       └── Reimport/            回导成品（复制进来，保持原格式）
 │   ├── Independent/
 │   │   └── <作品 集数> [<id8>]/      独立化物化：WAV 声音切片、视频片段
-│   ├── DragOut/                     拖出 WAV 缓存，仅单独手动清空
+│   ├── DragOut/                     Audio/ 和 Video/ 各自手动清理，旧 WAV 留在原位
 │   ├── Exports/
-│   │   └── 2026-10-05/              默认导出（WAV、视频片段），按导出日期分目录
+│   │   └── 2026-10-05/              CLI / Agent 省略目标时的默认目录
 │   └── REAPER/
 │       └── 2026-10-05/              REAPER 原声 WAV、交接清单、.RTrackTemplate（试验）
 ├── Models/                          可选：用户放置或下载的模型权重（pydomino/ tsqyomi/ features/ flatten/）；有同名文件时优先于随包的模型
@@ -598,7 +600,8 @@ class LanguageProfile:
 - 按区间解码：PyAV 按流时间基定位，以解码帧 PTS 对齐，直接读取 float32 PCM。索引和波形缓存按新版本重建，探测时长保留原有六位小数；MP3 正式音轨依赖 LAME/Xing 头去编码延迟，随机读预滚 2 秒再丢弃（规格 14 §14.9）。
   用 24 kHz 斜坡信号的合成测试保证首样本不错位（R21.5）。
 - MP3 V0 编码：ffmpeg + libmp3lame，写 Xing/LAME 头；编码后解码校验长度（只允许尾部 0–1152 帧填充），否则失败并保留原 PCM（规格 13 §13.3.2）。
-- 导出 WAV：PCM 24-bit，采样率/声道跟随源；文件名按模板（§7、规格 12 §12.1）；稳定键复用；被外部改动报错不覆盖。WAV 和视频的稳定键对名称字段用 NFC，查找既有导出时也尝试旧键，复用原路径与清单。
+- 主库 WAV 采用 [OT1](protocols/ot1.md)。PCM 24 位，采样率和声道跟随源。domain/ot1 计算内容版本，media/otwav 封装及校验 RIFF，core/export_audio 把已有分析映射到输出帧。export_origin 保存历史区间和完整映射，字幕候选不因交付而转正。活字声库保留原格式。
+- 正式交付由界面 state/delivery 选目录并记住位置，首个冲突弹窗决定本批后续策略。Core 接受绝对目录，缺省按日期，默认遇同名报错。导出不复用，分项写入。跨卷先暂存到目标目录。新文件独占发布，明确替换时复核文件状态。
 - 视频片段：libopenh264 质量模式、禁跳帧，目标码率 max(256000, 宽 × 高 × fps × 0.20)，MP4 + AAC。另可选 ProRes 422 HQ + PCM 24-bit；卡拍版“同映射变速”逐帧按逆映射取最近源帧（不插帧）；超出视频流的部分补黑帧并提示（规格 12 §12.5）。
   实现（阶段 9，`media/video.py`、`core/video_export.py`）：Core 算好每个输出帧要的画面时间，任务进程按区间解码源视频（直接读取解码帧的时间戳）流式选最近帧、写进编码器；
   帧数 ⌈时长 × 帧率⌉、按音频时长截断、帧率写成分数；可选 ProRes 422 HQ。
@@ -607,10 +610,10 @@ class LanguageProfile:
 
 - `useFileDrag` 供播放键、批量菜单、命中标记、分离结果标题和最近导出共用。左右键在松手时区分单击与拖动，嵌套控件只响应最内层。保留 Option/Alt 拖动行或选区。按下时冻结请求 → 移动 > 4 px 才请求 Core 生成 → 生成期间提示，Esc/松手/失焦放弃 → 完成且仍按住时由主进程启动系统拖拽。
   进入系统拖拽后 Esc 交给系统。生成失败或无法启动原生拖拽时显示错误。（阶段 2 探针验证了“生成后再发起”的时序。）
-- Core 为拖出使用独立的 ExportService 实例。稳定键加用途前缀，`export_file.kind=drag-wav`，与正式导出互不替换。仅 `storage.cleanDragOut` 按登记清理本工作区 DragOut 中的 WAV，保留未登记或外部改动文件。普通清理不扫描这个目录。
+- Core 为拖出使用独立的 ExportService 实例。主库 WAV 用完整导出 ID 和目标路径算缓存键，复用前核对内容。视频可合并相同的在途拖出。仅 storage.cleanDragOut 按 media 分开清理登记为 drag-wav 或 drag-video 的本工作区文件，保留未登记、受保护或外部改动的文件。普通清理不扫描这个目录。
 - macOS 上 Electron 的 `webContents.startDrag` 用 `CFURLCreateWithFileSystemPath` 把路径转为拖拽 URL，会分解 `が.wav` 的浊点。右键拖动或路径含可分解字符时，主进程用 Node 的 `pathToFileURL` 编码原路径，再由 `app/native/mpv-bridge/src/file-drag-mac.mm` 使用对应的左右键拖动事件将 URL 交给 AppKit。原生接收窗口实测 `public.file-url` 保留单码位假名。接收端取 `fileSystemRepresentation` 时仍可能分解，具体 DAW 待按 ROADMAP L82 验证。
   [Electron 的 macOS 拖拽实现](https://github.com/electron/electron/blob/v44.6.0/shell/browser/ui/drag_util_mac.mm#L51-L55) · [Chromium 的路径转换](https://github.com/chromium/chromium/blob/152.0.7977.130/base/apple/foundation_util.mm#L346-L374)
-- REAPER：Core 生成未烘焙原声 WAV（`Library/REAPER/<日期>/`）与 `<ITEM …>` 文本（规格 12 §12.3，12 位小数、引号选择、单调性校验；`domain/reaper.py`、`core/handoff.py`）；
+- REAPER：Core 生成未烘焙的 OT1 原声 WAV（`Library/REAPER/<日期>/`）与 `<ITEM …>` 文本（规格 12 §12.3，12 位小数、引号选择、单调性校验；`domain/reaper.py`、`core/handoff.py`）；
   主进程（`reaper:copy`）向 Core 要文本，用 Electron 44 的 `clipboard.write([new ClipboardItem({'electron application/osclipboard;format="REAPERMedia"': …})])`
   写入（NUL 分隔、双 NUL 结尾），写后 `clipboard.read()` 回读校验；页面不能往剪贴板写任意内容。Windows 实测前标“未验收”。
 
