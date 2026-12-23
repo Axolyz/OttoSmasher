@@ -29,10 +29,12 @@ from .errors import CoreError
 NATURES = sample_filter.NATURES
 CREATED_VIA = ("manual", "segment", "hint", "hit", "processed", "import", "reimport")
 SORTS = {
-    "created": "s.created_at DESC, s.rowid DESC",
-    "name": "s.name COLLATE NOCASE, s.rowid",
-    "source": "src.work COLLATE NOCASE, src.episode COLLATE NOCASE, s.src_start, s.rowid",
-    "duration": '(s."end" - s.start), s.rowid',
+    "created": ("s.created_at",),
+    "name": ("s.name COLLATE NOCASE",),
+    "source": ("src.work COLLATE NOCASE", "src.episode COLLATE NOCASE", "s.src_start"),
+    "duration": ('(s."end" - s.start)',),
+    "rating": ("s.rating",),
+    "used": ("u.last_used",),
 }
 
 
@@ -280,17 +282,22 @@ class SampleService:
     def _where(self, f: dict[str, Any]) -> tuple[str, list[Any]]:
         return sample_filter.where(self.conn, f, self.reader)
 
-    def list(self, *, offset: int = 0, limit: int = 100, sort: str = "created", **f: Any) -> dict[str, Any]:
+    def list(self, *, offset: int = 0, limit: int = 100, sort: str = "created", direction: str | None = None, **f: Any) -> dict[str, Any]:
         """一页摘要（不含分析资料，R8.9）+ 总数。条件见 ``sample_filter``：性质多选取并集，其余取交集。"""
         self._memo = {}
         cond, args = self._where(f)
-        order = SORTS.get(sort)
-        if order is None:
+        fields = SORTS.get(sort)
+        if not fields or direction not in (None, "asc", "desc"):
             raise CoreError("sample-invalid", reason="not-an-option", field="sort")
+        desc = direction == "desc" if direction else sort in ("created", "used", "rating")
+        suffix = " DESC" if desc else " ASC"
+        order = ", ".join(field + suffix + " NULLS LAST" for field in fields)
+        order += ", s.rowid" + (" DESC" if sort in ("used", "rating", "created") else "")
+        join = " LEFT JOIN sample_usage u ON u.sample_id=s.id" if sort == "used" else ""
         total = self.conn.execute(f"SELECT COUNT(*){self._FROM}{cond}", args).fetchone()[0]
         limit = max(1, min(int(limit), 500))
         rows = self.conn.execute(
-            f"SELECT {self._COLUMNS}{self._FROM}{cond} ORDER BY {order} LIMIT ? OFFSET ?", [*args, limit, max(0, int(offset))]
+            f"SELECT {self._COLUMNS}{self._FROM}{join}{cond} ORDER BY {order} LIMIT ? OFFSET ?", [*args, limit, max(0, int(offset))]
         ).fetchall()
         out = [self._row(r) for r in rows]
         translations.attach_samples(self.conn, out)

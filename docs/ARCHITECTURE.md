@@ -189,6 +189,8 @@ docs/                    开发文档；spec/（原始规格）、history/（过
 
 ## 4. 数据模型
 
+0032 新增 sample_usage 和 export_origin。前者只记最后使用时间，后者按文件名、SHA-256、采样及资产和原片区间去重，不依赖可清理的 export_file。桌面通过 exports.delivered 回报系统拖出和剪贴板回读。
+
 > 业务事实以规格 04 与 DECISIONS 为准；表结构以 `core/ottosmasher/store/migrations/` 为准（0001–0019），下面是要点。ID 一律为不透明的随机 128 位十六进制串（`uuid4().hex`），
 > 文件位置是独立字段；**不做媒体内容指纹**，文件是否被替换用“文件快照”判断（§4.1）。所有用户可编辑对象都有 `version`（乐观并发）和 `created_at`/`updated_at`；写入记来源（`actor_kind`、`actor_session`）。
 > 显示文字不入库：性质、角色、来源种类等存稳定的内部值（如 `speech`、`vocal`），界面按语言显示。

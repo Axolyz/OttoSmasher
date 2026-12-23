@@ -361,6 +361,18 @@
    }
   },
   {
+   "name": "exports.delivered",
+   "effect": "ui",
+   "layer": "library",
+   "summary": "Mark samples handed to the OS by the desktop.",
+   "params": {
+    "$ref": "#/$defs/PathsParams"
+   },
+   "result": {
+    "type": "null"
+   }
+  },
+  {
    "name": "exports.render",
    "effect": "write",
    "layer": "library",
@@ -1943,6 +1955,18 @@
     "$ref": "#/$defs/StorageCleaned"
    },
    "danger": "always"
+  },
+  {
+   "name": "storage.clearOrigins",
+   "effect": "ui",
+   "layer": "library",
+   "summary": "Clear only the lookup index after confirmation in storage settings.",
+   "params": {
+    "$ref": "#/$defs/NoParams"
+   },
+   "result": {
+    "type": "null"
+   }
   },
   {
    "name": "storage.compact",
@@ -11833,6 +11857,9 @@
    "description": "REAPER 交接（12 §12.3）：多条 = 依次排开、间隔一小节。kind：original = 原声 + 音头处的 1 倍速拉伸标记 / fitted = 原声 + 卡拍拉伸标记 /\n    不给 = 按设置 export.reaper_kind（⌘C 用）。",
    "type": "object",
    "properties": {
+    "dragOut": {
+     "type": "boolean"
+    },
     "hits": {
      "anyOf": [
       {
@@ -14634,6 +14661,12 @@
     "createdBySession": {
      "type": "string"
     },
+    "direction": {
+     "enum": [
+      "asc",
+      "desc"
+     ]
+    },
     "expr": {
      "type": "string"
     },
@@ -14687,7 +14720,9 @@
       "created",
       "duration",
       "name",
-      "source"
+      "rating",
+      "source",
+      "used"
      ]
     },
     "sourceId": {
@@ -18169,6 +18204,9 @@
       "type": "string"
      }
     },
+    "originCount": {
+     "type": "integer"
+    },
     "reusable": {
      "type": "integer"
     },
@@ -18185,6 +18223,7 @@
    "required": [
     "categories",
     "folders",
+    "originCount",
     "reusable",
     "sources",
     "total"

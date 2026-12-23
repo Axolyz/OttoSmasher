@@ -35,6 +35,7 @@ from .agent_link import CONFIRM_SECONDS, AgentLink, Confirmations, Peer
 from . import text_layer as text_layer_mod
 from . import assets as assets_mod
 from . import playback as playback_mod
+from . import provenance
 from . import sample_filter, saved_filters, text_search, translations
 from . import voicebank_edits
 from . import visuals as visuals_mod
@@ -321,7 +322,10 @@ class Core:
                                                 p.get("kind"), hits=p.get("hits")))
         r("reaper.template", "write", T.ReaperParams, T.ReaperTemplate, "Write the same items as an .RTrackTemplate file; dropping it into REAPER gives items with stretch markers.",
           lambda p: self.handoff.reaper_template(list(p["ids"]), dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")),
-                                                 p.get("kind"), hits=p.get("hits")))
+                                                 p.get("kind"), hits=p.get("hits"), drag_out=p.get("dragOut", False)))
+        r("exports.delivered", "ui", T.PathsParams, None, "Mark samples handed to the OS by the desktop.", self._delivered)
+        r("storage.clearOrigins", "ui", T.NoParams, None, "Clear only the lookup index after confirmation in storage settings.",
+          self._clear_origins)
         r("audio.export", "write", T.AudioExportParams, T.ExportedWav,
           "Publish one WAV with its mapping, selecting the sound by target.kind and destination by dragOut.", self._export_audio)
         r("tags.promoteBatch", "read", T.PromoteParams, T.PromoteInfo, "Edit batch that promotes local tags to a segment tag (apply with edits.apply).",
@@ -615,8 +619,7 @@ class Core:
           "Render a sample, music tempo or evidence-based hit for audition.", self._render_audio)
         r("exports.render", "write", T.RenderExportParams, T.VoiceLibraryWav,
           "Copy an exact rendered audition to a WAV by its render key.",
-          lambda p: (self.drag_exports if p.get("dragOut") else self.exports).export_render(
-              p["key"], Path(self.rhythm.resolve_render(p["key"])["path"]), p["content"]), layer="library")
+          self._export_render, layer="library")
         r("playback.retainRender", "write", T.RetainRenderParams, bool,
           "Protect the last successful audition from cache cleanup until replaced.",
           lambda p: self.storage.retain_render(Path(self.rhythm.resolve_render(p["key"])["path"]) if p["key"] is not None else None), layer="library")
@@ -641,6 +644,7 @@ class Core:
         self.sources = SourceService(self.conn, on_change=self._on_change, workspace_root=self.ws.root)
         self.exports = ExportService(self.conn, self.ws)
         self.drag_exports = ExportService(self.conn, self.ws, drag_out=True)
+        self.render_origins = {}
         self.reader = text_search.Reader(self.ws.dictionary)
         self.samples = SampleService(self.conn, on_change=self._on_change, reader=self.reader)
         self.subtitles = SubtitleImporter(self.conn, self.edits, on_change=self._on_change)
@@ -1035,6 +1039,13 @@ class Core:
 
     # ---------- 用户辞典（08 §8.2.4）
 
+    def _clear_origins(self, p):
+        self.conn.execute("DELETE FROM export_origin")
+
+    def _delivered(self, p):
+        provenance.used(self.conn, (sid for path in p["paths"] for dest in (self.exports, self.drag_exports)
+                                    for sid in dest.deliveries.get(path, ())))
+
     def _destination(self, p):
         return self.drag_exports if p.get("dragOut") else self.exports
 
@@ -1043,10 +1054,29 @@ class Core:
         if isinstance(target, T.MusicSound):
             if sound != "voice":
                 raise CoreError("bad-request", method="audio.render", reason="music requires voice")
-            return self.handoff.render_music(target.id, target.targetBpm if target.targetBpm is not None else self.rhythm.bpm())
+            result = self.handoff.render_music(target.id, target.targetBpm if target.targetBpm is not None else self.rhythm.bpm())
+        elif isinstance(target, T.HitSound):
+            result = self.hits.render(target.resultId, target.rank, target.index, target.version, sound)
+        else:
+            result = self.rhythm.render(target.id, target.version, sound, target.plan, target.mora, target.longVowel)
         if isinstance(target, T.HitSound):
-            return self.hits.render(target.resultId, target.rank, target.index, target.version, sound)
-        return self.rhythm.render(target.id, target.version, sound, target.plan, target.mora, target.longVowel)
+            hit = self.hits.resolve(target.resultId, target.rank, target.index)
+            origin = hit["assetId"], hit["start"], hit["end"], hit["sampleId"]
+        else:
+            row = self.samples.get(target.id)
+            origin = row["asset_id"], row["start"], row["end"], target.id
+        self.render_origins.pop(result["key"], None)
+        self.render_origins[result["key"]] = origin
+        if len(self.render_origins) > 2048:
+            self.render_origins.pop(next(iter(self.render_origins)))
+        return result
+
+    def _export_render(self, p):
+        dest = self._destination(p)
+        out = dest.export_render(p["key"], Path(self.rhythm.resolve_render(p["key"])["path"]), p["content"])
+        if origin := self.render_origins.get(p["key"]):
+            dest.trace(out["path"], out["key"], *origin)
+        return out
 
     def _export_audio(self, p: T.AudioExportParams):
         target, words, dest = p["target"], p.get("words", {}), self._destination(p)

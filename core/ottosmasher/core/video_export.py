@@ -156,6 +156,7 @@ class VideoExportService:
         ], content, suffix=(ext,))
         reuse = self.exports.find_reusable(keys)
         if reuse is not None:
+            self.exports.prepared(reuse[1], [sample_id])
             return {"reused": True, "path": reuse[1], "job": None, **extra}
         key = keys[0]
         src_row = self.conn.execute("SELECT id, path FROM source WHERE id = ?", (asset["source_id"],)).fetchone()
@@ -213,6 +214,7 @@ class VideoExportService:
         (d / f"{params['key'][:24]}.json").write_text(dumps({**params["manifest"], "file": str(target), "black": result.get("black", 0),
                                                              "createdAt": now_iso()}), encoding="utf-8")
         done = {"jobId": job["id"], "path": str(target), "black": int(result.get("black", 0)), "fps": params["fps"], "content": params["content"]}
+        self.exports.prepared(str(target), [params["manifest"].get("sample")])
         result.update({k: v for k, v in done.items() if k != "jobId"})  # 成品路径也记进任务结果：事后按任务查得到（不靠事件、不重发导出）
         if self.emit:
             self.emit("exports.videoDone", done)

@@ -22,6 +22,7 @@ export function StoragePanel() {
   const [unused, setUnused] = useState<UnusedAsset[]>([]);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  const [clearIndex, setClearIndex] = useState(false);
   const [confirmingDrag, setConfirmingDrag] = useState(false);
   const cleanDrag = async () => {
     setBusy(true);
@@ -126,6 +127,17 @@ export function StoragePanel() {
         </>}
       </ConfirmDialog>
       <StorageReview onChange={load} />
+      <div className={s.storageActions}>
+        {t("storage.origins", { n: rep.originCount })}
+        <Button variant="danger" isDisabled={busy || !rep.originCount} onPress={() => setClearIndex(true)}>{t("storage.clearOrigins")}</Button>
+      </div>
+      <ConfirmDialog isOpen={clearIndex} title={t("storage.clearOrigins")} confirmLabel={t("storage.clearOrigins")} danger busy={busy}
+        onClose={() => setClearIndex(false)} onConfirm={() => {
+          setBusy(true);
+          void call("storage.clearOrigins").catch(showFailure).finally(() => { setBusy(false); setClearIndex(false); load(); });
+        }}>
+        {t("storage.originWarning")}
+      </ConfirmDialog>
       {drag && <>
         <div className={s.label}>{t("storage.dragSummary", { n: drag.files, size: fileSize(drag.bytes) })}</div>
         <Callout tone="warn">{t("storage.dragWarning")}</Callout>

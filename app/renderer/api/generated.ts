@@ -1530,6 +1530,7 @@ export interface ReaperHandoff {
  *     不给 = 按设置 export.reaper_kind（⌘C 用）。
  */
 export interface ReaperParams {
+  dragOut?: boolean;
   hits?: HitHandoffRefParams[] | null;
   ids: string[];
   kind?: "fitted" | "original" | null;
@@ -2086,6 +2087,7 @@ export interface SamplesCreated {
 
 export interface SamplesListParams {
   createdBySession?: string;
+  direction?: "asc" | "desc";
   expr?: string;
   languages?: string[] | null;
   limit?: number;
@@ -2093,7 +2095,7 @@ export interface SamplesListParams {
   natures?: string[] | null;
   offset?: number;
   projectTag?: string;
-  sort?: "created" | "duration" | "name" | "source";
+  sort?: "created" | "duration" | "name" | "rating" | "source" | "used";
   sourceId?: string | null;
   starred?: boolean | null;
   tags?: TagScope | null;
@@ -2775,6 +2777,7 @@ export interface StorageEntry {
 export interface StorageReport {
   categories: StorageCategory[];
   folders: Record<string, string>;
+  originCount: number;
   reusable: number;
   sources: StorageSource[];
   total: number;
@@ -4152,6 +4155,8 @@ export interface Commands {
   "edits.undoOne": { params: EditIdParams; result: EditUndone; effect: "write" };
   /** Undo everything one command-line session changed, newest first; stops at the first edit changed again afterwards and reports it. */
   "edits.undoSession": { params: SessionParams; result: SessionUndone; effect: "write" };
+  /** Mark samples handed to the OS by the desktop. */
+  "exports.delivered": { params: PathsParams; result: null; effect: "ui" };
   /** Copy an exact rendered audition to a WAV by its render key. */
   "exports.render": { params: RenderExportParams; result: VoiceLibraryWav; effect: "write" };
   /** Export samples as WAV files (original, or stretched per sample); returns file paths. */
@@ -4400,6 +4405,8 @@ export interface Commands {
   "storage.cleanJobHistory": { params: HistorySelectionParams; result: StorageCleaned; effect: "write" };
   /** Remove selected obsolete measurement files from storage.review, checking current references only. */
   "storage.cleanResiduals": { params: StorageSelectionParams; result: StorageCleaned; effect: "write" };
+  /** Clear only the lookup index after confirmation in storage settings. */
+  "storage.clearOrigins": { params: NoParams; result: null; effect: "ui" };
   /** Rebuild and verify a compact database while idle. */
   "storage.compact": { params: NoParams; result: StorageReport; effect: "write" };
   /** Ensure the requested library output folder exists and return its path. */

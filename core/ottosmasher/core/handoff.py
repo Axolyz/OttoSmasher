@@ -33,6 +33,7 @@ from . import settings as settings_mod
 from .clock import new_id, now_iso
 from .edits import dumps
 from .errors import CoreError
+from . import provenance
 from .exports import ExportService, bpm_text, processing_label, track_label
 
 
@@ -61,7 +62,7 @@ class HandoffService:
     def export_original(self, sample_id, words, exports):
         row = self._sample(sample_id)
         asset = assets_mod.get(self.conn, row["asset_id"])
-        return exports.export_wav(row["asset_id"], row["start"], row["end"], content=row["name"],
+        return exports.export_wav(row["asset_id"], row["start"], row["end"], content=row["name"], sample_id=sample_id,
                                   track=track_label(asset, words), processing=processing_label(asset, words))
 
     def export_tempo(self, sample_id, words, bpm, exports):
@@ -125,7 +126,7 @@ class HandoffService:
         mapping = asset_mapping.compose(inner).to_list()
         processing = f"{words.get('tempo', 'tempo')}-{bpm_text(target)}BPM"
         return (exports or self.exports).export_generated(
-            asset["id"], start, end, version=["music", _key], make=lambda _ref, _a, _b: wavfile.load_wav24(rendered),
+            asset["id"], start, end, sample_id=row["id"], version=["music", _key], make=lambda _ref, _a, _b: wavfile.load_wav24(rendered),
             content=row["name"], track=track_label(asset, words), processing=processing,
             manifest=lambda path, key: {"kind": "music-tempo-wav", "file": path, "key": key, "sample": row["id"],
                                         "asset": asset["id"], "range": [start, end], "originalBpm": source, "targetBpm": target,
@@ -162,7 +163,7 @@ class HandoffService:
 
         return (exports or self.exports).export_generated(
             row["asset_id"], float(row["start"]), float(row["end"]),
-            version=["stretched", *resolved.identity()],
+            sample_id=sample_id, version=["stretched", *resolved.identity()],
             make=make, content=row["name"], track=track_label(asset, words), processing=processing, manifest=manifest,
         )
 
@@ -182,7 +183,7 @@ class HandoffService:
     def _reaper_dir(self) -> Path:
         return ensure_output(self.ws.library / "REAPER" / datetime.now().strftime("%Y-%m-%d"))
 
-    def _reaper_file(self, row: sqlite3.Row, pcm: np.ndarray, sr: int, media: dict[str, Any] | None, version: str) -> Path:
+    def _reaper_file(self, row: sqlite3.Row, pcm: np.ndarray, sr: int, media: dict[str, Any] | None, version: str, *, sid, asset, start, end) -> Path:
         """交接用的 WAV（PCM 24-bit）→ REAPER 目录 ``<名称>__<版本>__<内容哈希>.wav``；同名同内容复用，同名不同内容报错。"""
         self.ws.staging.mkdir(parents=True, exist_ok=True)
         staged = self.ws.staging / f"{new_id()}.wav"
@@ -201,6 +202,9 @@ class HandoffService:
                 self.exports._publish(staged, target)
         finally:
             staged.unlink(missing_ok=True)
+        mapping = Mapping.of(asset["mapping"])
+        provenance.remember(self.conn, str(target), h, sid, asset["source_id"], asset["id"],
+                            mapping.to_source(start), mapping.to_source(end))
         return target
 
     def _items(self, ids: list[str], words: dict[str, str], plan: str, mora: bool, long_vowel: bool, kind: str) -> tuple[list[reaper.Item], list[dict[str, Any]]]:
@@ -214,7 +218,7 @@ class HandoffService:
             resolved = self._scheme(sid, plan, mora, long_vowel)
             an, s, cells = resolved.analysis, resolved.scheme, list(resolved.cells)
             pcm, sr, media = self.rhythm._audio(row["asset_id"], float(row["start"]), float(row["end"]))
-            path = self._reaper_file(row, pcm, sr, media, label)
+            path = self._reaper_file(row, pcm, sr, media, label, sid=sid, asset=asset, start=row["start"], end=row["end"])
             m = s.map
             onsets = [(f, int(round((c.src - an.window[0]) * sr))) for c, f in zip(m.cps, m.onsets) if c.kind == "onset"]
             if kind == "original":
@@ -250,7 +254,7 @@ class HandoffService:
                 if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
                     row["name"] = r["name"] or ""
             pcm, sr, media = self.rhythm._audio(r["assetId"], r["start"], r["end"])
-            path = self._reaper_file(row, pcm, sr, media, label)
+            path = self._reaper_file(row, pcm, sr, media, label, sid=r["sampleId"], asset=asset, start=r["start"], end=r["end"])
             a, b = plan.cut
             off = int(round((r["start"] - plan.window[0]) * sr))
             pairs = [(f - a, int(round((c.src - plan.window[0]) * sr)) - off) for c, f in zip(s.map.cps, s.map.onsets) if c.kind == "onset" and a <= f < b]
@@ -293,10 +297,11 @@ class HandoffService:
         items, meta = self.reaper_items(hits, words, kind) if hits else self._items(ids, words, plan, mora, long_vowel, kind)
         text = reaper.clipboard(items)
         manifest = self._write_manifest(meta, "clipboard")
+        self.exports.prepared(str(manifest), [m["sample"] for m in meta], pending=True)
         return {"clipboard": text, "files": [m["file"] for m in meta], "manifest": str(manifest), "count": len(items)}
 
     def reaper_template(self, ids: list[str], words: dict[str, str], plan: str = "near_fast", mora: bool = False, long_vowel: bool = False, kind: str | None = None,
-                        hits: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                        hits: list[dict[str, Any]] | None = None, drag_out: bool = False) -> dict[str, Any]:
         """``.RTrackTemplate``：同内容的 ITEM，换行分隔；直接拖进 REAPER 就是带拉伸标记的条目。``kind=None`` = 按设置「导出 → ⌘C 复制哪种」。"""
         if not ids and not hits:
             raise CoreError("reaper-empty")
@@ -310,4 +315,5 @@ class HandoffService:
         except OSError as exc:
             raise output_failure(d) from exc
         manifest = self._write_manifest(meta, "rtracktemplate")
+        self.exports.prepared(str(p), [m["sample"] for m in meta], pending=drag_out)
         return {"path": str(p), "files": [m["file"] for m in meta], "manifest": str(manifest), "count": len(items)}

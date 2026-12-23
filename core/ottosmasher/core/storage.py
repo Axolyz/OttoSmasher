@@ -231,7 +231,7 @@ class StorageService:
         cats.append(usage("other"))
         free = self.conn.execute("SELECT page_size*freelist_count FROM pragma_page_size,pragma_freelist_count").fetchone()[0]
         return {"categories": cats, "sources": sorted(per.values(), key=lambda r: -r["bytes"]),
-                "total": total, "reusable": free,
+                "total": total, "reusable": free, "originCount": self.conn.execute("SELECT COUNT(*) FROM export_origin").fetchone()[0],
                 "folders": {"dragOut": str(lib / "DragOut"), "exports": str(lib / "Exports"),
                             "reaper": str(lib / "REAPER"), "models": str(self.ws.models), "other": str(self.ws.root),
                             "measurements": str(self.ws.data / "Measurements"), "tracks": str(lib / "Tracks"),

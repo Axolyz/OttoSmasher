@@ -133,7 +133,7 @@ class HitService:
                 if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
                     content = r["name"] or ""
         if version == "original":
-            return dest.export_wav(r["assetId"], r["start"], r["end"], content=content, track=track_label(asset, words), processing=processing_label(asset, words))
+            return dest.export_wav(r["assetId"], r["start"], r["end"], sample_id=r["sampleId"], content=content, track=track_label(asset, words), processing=processing_label(asset, words))
         stretch = f"{words.get('stretch', 'stretch')}-{bpm_text(s.bpm)}BPM"
         processing = "_".join(x for x in (processing_label(asset, words), stretch) if x)
 
@@ -149,7 +149,7 @@ class HitService:
             }
 
         return dest.export_generated(
-            r["assetId"], r["start"], r["end"], version=["stretched-hit", *plan.identity()],
+            r["assetId"], r["start"], r["end"], sample_id=r["sampleId"], version=["stretched-hit", *plan.identity()],
             make=make, content=content, track=track_label(asset, words), processing=processing, manifest=manifest,
         )
 

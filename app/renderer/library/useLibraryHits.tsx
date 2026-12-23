@@ -69,7 +69,7 @@ export function useLibraryHits(collection: ReturnType<typeof useLibraryBrowse>, 
     const hit = { ...hitRef(r, i), wholePlan: true };
     const words = trackWords();
     return async (dragOut, e) => {
-      if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", { ids: [], hits: [hit], words })).path];
+      if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", { dragOut, ids: [], hits: [hit], words })).path];
       const version = e?.right || (e?.altKey && e.shiftKey) ? "stretched" : "original";
       return [(await exportSound({ kind: "hit", ...hitRef(r, i), version, scope: "plan" }, dragOut)).path];
     };

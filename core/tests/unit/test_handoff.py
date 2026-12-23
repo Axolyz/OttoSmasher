@@ -280,3 +280,26 @@ def test_stretched_video_synced_and_original_speed(core, tmp_path):  # noqa: F81
     orig = core.video_export.sample(s, version="stretched", picture="original", words=WORDS)
     p2 = json.loads(core.conn.execute("SELECT params FROM job WHERE id = ?", (orig["job"]["id"],)).fetchone()[0])
     assert p2["duration"] == pytest.approx(3.6) and orig["stretchedWav"].endswith(".wav")
+
+
+def test_usage_sort_and_index_are_independent(core):
+    first = sample(core, name="B")
+    second = sample(core, start=2.1, name="A")
+    def order(key, direction="desc"):
+        return [r["id"] for r in core.samples.list(sort=key, direction=direction)["rows"]]
+    assert order("name", "asc") == [second, first]
+    assert order("source", "asc") == [first, second]
+    core.conn.execute("UPDATE sample SET rating=3 WHERE id=?", (first,))
+    assert order("rating", "asc") == order("rating") == [first, second]
+    wav = core.handoff.export_original(first, WORDS, core.drag_exports)
+    assert not core.conn.execute("SELECT * FROM sample_usage").fetchall()
+    core._delivered({"paths": [wav["path"]]})
+    assert order("used", "asc") == order("used") == [first, second]
+    assert core.handoff.export_original(first, WORDS, core.drag_exports)["reused"]
+    assert core.conn.execute("SELECT count(*) FROM export_origin").fetchone()[0] == 1
+    core.conn.execute("UPDATE sample_usage SET last_used='2000'")
+    core.handoff.export_original(second, WORDS, core.exports)
+    assert order("used") == [second, first]
+    core._clear_origins({})
+    assert not core.conn.execute("SELECT * FROM export_origin").fetchall()
+    assert order("used", "asc") == [first, second]

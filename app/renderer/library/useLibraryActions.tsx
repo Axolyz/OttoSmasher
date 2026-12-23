@@ -449,7 +449,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
       // Right-drag follows the corresponding audition. Legacy modifier drags keep the stage plan.
       const opts = source === "batch" || (source === "list" && e?.right) ? {} : stage;
       const params = { ids, words, ...rhythmOptions(opts) };
-      if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", params)).path];
+      if (e?.altKey && (e.metaKey || e.ctrlKey)) return [(await call("reaper.template", { ...params, dragOut })).path];
       const version = e?.right || (e?.altKey && e.shiftKey) ? "stretched" : "original";
       const versions = Object.fromEntries(ids.map((id) => [id, version] as const));
       return call("exports.samples", { ...params, versions, ...tempoParams, dragOut });

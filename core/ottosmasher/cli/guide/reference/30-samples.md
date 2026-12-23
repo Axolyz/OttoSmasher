@@ -83,4 +83,6 @@ For a task spanning multiple calls, capture the exact tag at the start to keep t
 
 `samples.metrics {"ids": [...]}` reads existing metrics with ready/stale/missing state for each sample. Use `metrics.prepare` to compute missing measures. Fields with no measured value remain null. For a pitch curve, read measure.f0 over the sample's asset range; the list's glyphs show its speech shape.
 
-`spectrum.get` returns data bytes with the scale, nyquist and row-center frequencies in Hz, useful for interpreting log/mel rows. List sorting accepts created / name / source / duration. createdBySession filters samples by their creation session and also works with samples.ids. Use IDs to identify tracks or samples with repeated names.
+`spectrum.get` returns data bytes with the scale, nyquist and row-center frequencies in Hz, useful for interpreting log/mel rows. List sorting accepts created / name / source / duration / rating / used. createdBySession filters samples by their creation session and also works with samples.ids. Use IDs to identify tracks or samples with repeated names.
+
+For `samples.list`, pass `direction` as `asc` or `desc`. `used` sorts by last use. Missing values always come last. Publishing counts as use. Preparing a drag alone does not.

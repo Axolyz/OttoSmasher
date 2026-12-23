@@ -9,8 +9,10 @@ export const PAGE = 100;
 /** 分页（07 §7.1）：一屏一页（默认，按列表高度）或固定 20 / 50 / 100 */
 export type PageSize = "fit" | 20 | 50 | 100;
 export const PAGE_SIZES: PageSize[] = ["fit", 20, 50, 100];
-export type Sort = "created" | "name" | "duration";
-export const SORTS: Sort[] = ["created", "name", "duration"];
+export const SORTS = ["created", "used", "source", "name", "duration", "rating"] as const;
+export type Sort = typeof SORTS[number];
+export type Direction = "asc" | "desc";
+export const defaultDirection = (key: Sort): Direction => ["created", "used", "rating"].includes(key) ? "desc" : "asc";
 /** 每页预留一条命中卡片带，切换当前行不改变页码。 */
 export const FIT_ROW_HEIGHT = 72;
 export const HIT_CHIPS_HEIGHT = 48;

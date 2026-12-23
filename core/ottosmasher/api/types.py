@@ -1344,7 +1344,8 @@ class FacetValues(TypedDict):
 class SamplesListParams(SampleFilter):
     offset: NotRequired[int]
     limit: NotRequired[int]
-    sort: NotRequired[Literal["created", "name", "source", "duration"]]
+    sort: NotRequired[Literal["created", "name", "source", "duration", "rating", "used"]]
+    direction: NotRequired[Literal["asc", "desc"]]
 
 
 class SuggestParams(TypedDict):
@@ -2782,6 +2783,7 @@ class ReaperParams(TypedDict):
     """REAPER 交接（12 §12.3）：多条 = 依次排开、间隔一小节。kind：original = 原声 + 音头处的 1 倍速拉伸标记 / fitted = 原声 + 卡拍拉伸标记 /
     不给 = 按设置 export.reaper_kind（⌘C 用）。"""
 
+    dragOut: NotRequired[bool]
     ids: list[str]
     words: NotRequired[dict[str, str]]
     plan: NotRequired[RhythmPlan | None]
@@ -3335,6 +3337,7 @@ class OutputFolderParams(TypedDict):
 
 
 class StorageReport(TypedDict):
+    originCount: int
     categories: list[StorageCategory]
     sources: list[StorageSource]
     total: int

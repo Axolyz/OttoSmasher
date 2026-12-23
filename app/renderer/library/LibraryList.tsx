@@ -30,7 +30,7 @@ import type { LibraryView } from "./LibraryPage";
 export function LibraryList({ collection, actions, hits }: LibraryView) {
   const {
     toast, purpose, bpm, composer, setComposer, metricsDraft, setMetricsDraft, pad, setPad, find, setFind,
-    currentTag, projectOnly, setProjectOnly, sort, setSort, pageSize, setPageSize, filters, facets, plusRef,
+    currentTag, projectOnly, setProjectOnly, sort, setSort, direction, setDirection, pageSize, setPageSize, filters, facets, plusRef,
     sampleGrid, data, glyphs, focus, setFocus, checked, setChecked, playing, playingVer, stageRhythm, metrics,
     loadFacets, results, setResultTab, hitPlaying, inResult, resPage, fit, items,
   } = collection;
@@ -130,11 +130,13 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
               items={[
                 ...SORTS.map((k) => ({ id: `sort-${k}`, label: `${sort === k ? "✓ " : ""}${t(`library.sort.${k}`)}`, run: () => setSort(k) })),
                 "-",
+                ...(["asc", "desc"] as const).map(k => ({ id: k, label: `${direction === k ? "✓ " : ""}${t(`library.sort.${k}`)}`, run: () => setDirection(k) })),
+                "-",
                 ...PAGE_SIZES.map((k) => ({ id: `size-${k}`, label: `${pageSize === k ? "✓ " : ""}${k === "fit" ? t("library.pageFit") : t("library.pageN", { n: k })}`, run: () => setPageSize(k) })),
               ]}
               trigger={
                 <Button size="sm" variant="flat" data-testid="library-sort">
-                  {t(`library.sort.${sort}`)}
+                  {t(`library.sort.${sort}`)} {direction === "desc" ? "↓" : "↑"}
                   <ChevronDown size={12} />
                 </Button>
               }

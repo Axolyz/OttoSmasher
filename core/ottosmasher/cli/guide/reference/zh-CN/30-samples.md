@@ -80,7 +80,7 @@ otto call edits.apply '{"batch": <预览里的 batch>}'
 
 ## 筛选与创建物
 
-列表用 rows/total/offset，允许的 sort 为 created、name、source、duration。`samples.ids` 与列表共用过滤器，createdBySession 可查某个会话创建的采样。不要把 samples.list 的过滤器再包进 scope；search 与 metrics 的范围才用 scope。`samples.metrics {"ids"}` 只读取已有指标，逐个返回 ready/stale/missing，不会启动测量。
+列表用 rows/total/offset，允许的 sort 为 created、name、source、duration、rating、used。`samples.ids` 与列表共用过滤器，createdBySession 可查某个会话创建的采样。不要把 samples.list 的过滤器再包进 scope；search 与 metrics 的范围才用 scope。`samples.metrics {"ids"}` 只读取已有指标，逐个返回 ready/stale/missing，不会启动测量。
 
 已有采样用相关范围和来源判断后复用；新建不可撤销。局部采样读到 partial 分析可能是有意截取，并不必然是错误。
 
@@ -89,4 +89,6 @@ otto call edits.apply '{"batch": <预览里的 batch>}'
 
 `samples.metrics {"ids": [...]}` 读取现有指标，每个采样带 ready/stale/missing 状态。缺失的测量用 metrics.prepare 计算，尚无测量值的字段保持 null。采样的音高曲线用 measure.f0 读取对应资产范围，列表的 glyphs 显示语音形状。
 
-spectrum.get 返回 data 字节、scale、nyquist 和每行中心频率 frequencies（Hz），可用来解释 log/mel 行。列表 sort 接受 created / name / source / duration；createdBySession 按创建会话筛选，samples.ids 也支持。同名的轨道或采样用 ID 区分。
+spectrum.get 返回 data 字节、scale、nyquist 和每行中心频率 frequencies（Hz），可用来解释 log/mel 行。列表 sort 接受 created / name / source / duration / rating / used；createdBySession 按创建会话筛选，samples.ids 也支持。同名的轨道或采样用 ID 区分。
+
+`samples.list` 可传 `direction` 为 `asc` 或 `desc`。`used` 按最近使用排，未知值始终在末尾。正式导出计入使用，准备拖出文件不计入。

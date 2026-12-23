@@ -27,6 +27,7 @@ from ottosmasher.domain.mapping import Mapping, check_range
 from ottosmasher.media import decode as dec
 from ottosmasher.media import wavfile
 
+from . import provenance
 from . import assets as assets_mod
 from .clock import new_id, now_iso
 from .edits import dumps, loads
@@ -54,6 +55,25 @@ class ExportService:
         self.conn = conn
         self.ws = ws
         self.drag_out = drag_out
+        # Only the OS drag / verified clipboard write counts as use, not preparation.
+        self.deliveries: dict[str, tuple[str, ...]] = {}
+
+    def prepared(self, path: str, ids, *, pending: bool = False) -> None:
+        samples = tuple(s for s in ids if s)
+        self.deliveries.pop(path, None)
+        self.deliveries[path] = samples
+        if len(self.deliveries) > 8192:
+            self.deliveries.pop(next(iter(self.deliveries)))
+        if not pending and not self.drag_out:
+            provenance.used(self.conn, samples)
+
+    def trace(self, path: str, key: str, asset_id: str, start: float, end: float, sample_id: str | None) -> None:
+        asset = assets_mod.get(self.conn, asset_id)
+        mapping = Mapping.of(asset["mapping"])
+        digest = self.conn.execute("SELECT sha256 FROM export_file WHERE stable_key=?", (key,)).fetchone()[0]
+        provenance.remember(self.conn, path, digest, sample_id, asset["source_id"], asset_id,
+                            mapping.to_source(start), mapping.to_source(end))
+        self.prepared(path, [sample_id])
 
     def target_dir(self) -> Path:
         if self.drag_out:
@@ -100,6 +120,7 @@ class ExportService:
         local_prefix: str | None = None,
         processing: str = "",
         directory: str | None = None,
+        sample_id: str | None = None,
     ) -> dict[str, Any]:
         """原声：资产区间的真实样本。"""
         if self.drag_out and directory:
@@ -110,7 +131,7 @@ class ExportService:
 
         return self.export_generated(
             asset_id, start, end, version=[VERSION_ORIGINAL], make=make, content=content, track=track, local_prefix=local_prefix,
-            processing=processing, directory=directory,
+            processing=processing, directory=directory, sample_id=sample_id,
         )
 
     def export_generated(
@@ -126,6 +147,7 @@ class ExportService:
         local_prefix: str | None = None,
         processing: str = "",
         directory: str | None = None,
+        sample_id: str | None = None,
         manifest: Any = None,
     ) -> dict[str, Any]:
         """导出一个 WAV：``make(ref, a, b) -> (pcm, 采样率)`` 生成内容（原声 = 解码；卡拍 = 渲染）。
@@ -148,6 +170,7 @@ class ExportService:
             if manifest is not None:  # 读生成时写下的清单（复用时生成函数没跑，不能再算一遍）
                 f = self.ws.data / "Manifests" / f"{key[:24]}.json"
                 m = loads(f.read_text(encoding="utf-8"))["mapping"] if f.is_file() else manifest(path, key)["mapping"]
+            self.trace(path, key, asset_id, lo, hi, sample_id)
             return {"sourceId": asset["source_id"], "assetId": asset_id, "range": [round(lo, 6), round(hi, 6)],
                     "sampleRate": rate, "frames": frames, "mapping": m}
 

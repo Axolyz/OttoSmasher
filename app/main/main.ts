@@ -317,6 +317,11 @@ app.on("will-quit", unregisterInstance);
 
 // 拖出（规格 12 §12.2）：页面生成好文件、鼠标仍按着时请求系统拖拽。只接受已存在的普通文件。
 let dragIcon: Electron.NativeImage | null = null;
+async function delivered(paths: string[]) {
+  const result = await core.request("exports.delivered", { paths });
+  if (!result.ok) logDesktopEvent("delivery-record-failed", { error: result.e.code });
+}
+
 ipcMain.on("files:startDrag", (e, files: unknown, right: unknown) => {
   if (!Array.isArray(files) || !files.length) return;
   const ok = files.filter((f): f is string => typeof f === "string" && existsSync(f) && statSync(f).isFile());
@@ -328,6 +333,7 @@ ipcMain.on("files:startDrag", (e, files: unknown, right: unknown) => {
       const bridgePath = join(app.getAppPath(), "app", "native", "mpv-bridge", "build", "Release", "mpv_bridge.node");
       const bridge = require(bridgePath) as { startFileDrag(handle: Buffer, urls: string[], right: boolean): void };
       bridge.startFileDrag(win.getNativeWindowHandle(), ok.map((path) => pathToFileURL(path).href), right === true);
+      void delivered(ok);
     } catch (err) {
       logDesktopEvent("file-drag-failed", { error: String(err) });
       dialog.showErrorBox(t("dragout.failedTitle"), t("dragout.failedDetail"));
@@ -341,6 +347,7 @@ ipcMain.on("files:startDrag", (e, files: unknown, right: unknown) => {
     dragIcon = nativeImage.createFromBitmap(Buffer.alloc(4), { width: 1, height: 1 });
   }
   e.sender.startDrag({ file: ok[0]!, files: ok, icon: dragIcon });
+  void delivered(ok);
 });
 
 // 原生剪贴板类型（Electron 44：自定义的系统格式写成 osclipboard;format=…）
@@ -373,6 +380,7 @@ async function copyMedia(method: string, params: Record<string, unknown>) {
   } catch (err) {
     return { ok: false, e: { code: "reaper-clipboard-failed", args: { reason: String(err) } } };
   }
+  if (method === "reaper.handoff") await delivered([r.r.manifest]);
   return { ok: true, r: { files: r.r.files, manifest: r.r.manifest, count: r.r.count } };
 }
 

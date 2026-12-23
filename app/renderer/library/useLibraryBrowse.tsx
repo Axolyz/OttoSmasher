@@ -15,7 +15,7 @@ import { metricFilter, newMetricsDraft, restoreMetricsDraft } from "./search/Met
 import { newPitchDraft } from "./search/PitchComposer";
 import { newSpeechDraft } from "./search/SpeechComposer";
 import { BROWSE, useResults } from "./search/useResults";
-import { PageSize, PAGE_SIZES, Sort, SORTS, FIT_ROW_HEIGHT, HIT_CHIPS_HEIGHT, Purpose, PURPOSES, SampleItem, Item, toItem } from "./libraryModel";
+import { PageSize, PAGE_SIZES, Sort, SORTS, Direction, defaultDirection, FIT_ROW_HEIGHT, HIT_CHIPS_HEIGHT, Purpose, PURPOSES, SampleItem, Item, toItem } from "./libraryModel";
 
 export function useLibraryBrowse() {
   const ready = useApp((st) => st.core.state === "ready");
@@ -40,7 +40,11 @@ export function useLibraryBrowse() {
   const currentTag = projectTag(currentProject);
   const [projectOnly, setProjectOnly] = useState(false);
   const projectFilter = projectOnly ? currentTag : undefined;
-  const [sort, setSort] = useState<Sort>("created");
+  const [sort, chooseSort] = useState<Sort>("created");
+  const [direction, setDirection] = useState<Direction>("desc");
+  function setSort(key: Sort) {
+    if (key !== sort) { chooseSort(key); setDirection(defaultDirection(key)); }
+  }
   const [pageSize, setPageSize] = useState<PageSize>("fit");
   const [fitRows, setFitRows] = useState(20);
   const [resultRows, setResultRows] = useState(20);
@@ -93,11 +97,11 @@ export function useLibraryBrowse() {
     async (off: number) => {
       const request = ++browseRequest.current;
       try {
-        let r = await call("samples.list", { ...query, sort, offset: off, limit });
+        let r = await call("samples.list", { ...query, sort, direction, offset: off, limit });
         if (request !== browseRequest.current) return;
         const last = Math.max(0, Math.ceil(r.total / limit) - 1) * limit;
         if (off > last) {
-          r = await call("samples.list", { ...query, sort, offset: last, limit });
+          r = await call("samples.list", { ...query, sort, direction, offset: last, limit });
           if (request !== browseRequest.current) return;
           setAnchor(last);
         }
@@ -107,7 +111,7 @@ export function useLibraryBrowse() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, sort, limit],
+    [query, sort, direction, limit],
   );
   const browse = useRef({ load, offset });
   browse.current = { load, offset };
@@ -128,7 +132,7 @@ export function useLibraryBrowse() {
     if (!ready || browseRestored) return;
     void call("ui.get", { page: "library" }).then(async (v) => {
       if (typeof v.split === "number") setSplit(v.split);
-      const f = v.find as Partial<FindState> & { purpose?: Purpose; sort?: Sort; pageSize?: PageSize; metricsDraft?: unknown; projectOnly?: boolean; expr?: string } | undefined;
+      const f = v.find as Partial<FindState> & { purpose?: Purpose; sort?: Sort; direction?: Direction; pageSize?: PageSize; metricsDraft?: unknown; projectOnly?: boolean; expr?: string } | undefined;
       if (f && typeof f === "object") {
         const tags = normScope(f.tags);
         let legacyExpr = f.legacyExpr ?? f.expr?.trim();
@@ -144,7 +148,10 @@ export function useLibraryBrowse() {
         setFind((current) => ({ ...EMPTY_FIND, source: current.source, text: f.text ?? "", starred: !!f.starred, tags, legacyExpr, preset: f.preset ?? null }));
         setProjectOnly(f.projectOnly === true);
         if (f.purpose && PURPOSES.includes(f.purpose)) setPurpose(f.purpose);
-        if (f.sort && SORTS.includes(f.sort)) setSort(f.sort);
+        if (f.sort && SORTS.includes(f.sort)) {
+          chooseSort(f.sort);
+          setDirection(f.direction === "asc" || f.direction === "desc" ? f.direction : defaultDirection(f.sort));
+        }
         if (f.pageSize && PAGE_SIZES.includes(f.pageSize)) setPageSize(f.pageSize);
         const savedMetrics = restoreMetricsDraft(f.metricsDraft);
         if (savedMetrics) setMetricsDraft(savedMetrics);
@@ -161,19 +168,19 @@ export function useLibraryBrowse() {
   useEffect(() => {
     if (!ready || !browseRestored || !browseStateRead.current) return;
     const { source: _s, legacyExpr, ...keep } = find;
-    void call("ui.set", { page: "library", key: "find", value: { ...keep, ...(legacyExpr ? { legacyExpr } : {}), purpose, sort, pageSize, metricsDraft, projectOnly } });
-  }, [find, purpose, sort, pageSize, metricsDraft, projectOnly, ready, browseRestored]);
+    void call("ui.set", { page: "library", key: "find", value: { ...keep, ...(legacyExpr ? { legacyExpr } : {}), purpose, sort, direction, pageSize, metricsDraft, projectOnly } });
+  }, [find, purpose, sort, direction, pageSize, metricsDraft, projectOnly, ready, browseRestored]);
 
   const refreshTick = useApp((st) => st.refreshTick);
   const libraryVisible = page === "library";
   // 只在真正更换筛选或排序时回第一页。尺寸变化、回到采样库、手动刷新都读当前位置。
-  const paging = useRef<{ key: string; sort: Sort; limit: number; refreshTick: number } | null>(null);
+  const paging = useRef<{ key: string; sort: Sort; direction: Direction; limit: number; refreshTick: number } | null>(null);
   useEffect(() => {
     if (!ready || !browseRestored || !libraryVisible) return;
     const prev = paging.current;
-    paging.current = { key: queryKey, sort, limit, refreshTick };
+    paging.current = { key: queryKey, sort, direction, limit, refreshTick };
     const changed = !!prev && prev.key !== queryKey;
-    if (!prev || changed || prev.sort !== sort) {
+    if (!prev || changed || prev.sort !== sort || prev.direction !== direction) {
       setAnchor(0);
       void load(0);
     } else if (prev.limit !== limit || prev.refreshTick !== refreshTick) {
@@ -187,7 +194,7 @@ export function useLibraryBrowse() {
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, browseRestored, queryKey, sort, limit, libraryVisible, refreshTick]);
+  }, [ready, browseRestored, queryKey, sort, direction, limit, libraryVisible, refreshTick]);
 
   // 资料变了（任务完成、后台补分析、别处的编辑）：当前页已有的行就地换成最新状态（分析标识、名称、标签……），
   // 不插入、不删除、不重排（P8；所有者 2026-11-05，DECISIONS §13）。新增的采样仍等「刷新浏览列表」。合并 400 毫秒。
@@ -256,7 +263,7 @@ export function useLibraryBrowse() {
 
   // 固定结果（04 §4.2.10）：恢复不重搜；翻页只读；检索完成 → 新标签并激活、收起浮层
   const [resultPositions, setResultPositions] = useState<Record<string, number>>({});
-  const navigationKey = JSON.stringify([page, queryKey, sort, pageSize, anchor, focus, resultPositions]);
+  const navigationKey = JSON.stringify([page, queryKey, sort, direction, pageSize, anchor, focus, resultPositions]);
   const results = useResults(ready, navigationKey, (r: ResultHeader, activated) => {
     if (activated) setComposer(null);
     if (r.stats) toast({ text: t("search.done", { n: r.stats.samples, m: r.stats.hits }) });
@@ -364,7 +371,7 @@ export function useLibraryBrowse() {
   return {
     ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
     setSpeechDraft, pitchDraft, setPitchDraft, metricsDraft, setMetricsDraft, focusHit, setFocusHit, pad,
-    setPad, find, setFind, currentTag, projectOnly, setProjectOnly, projectFilter, sort, setSort, pageSize,
+    setPad, find, setFind, currentTag, projectOnly, setProjectOnly, projectFilter, sort, setSort, direction, setDirection, pageSize,
     setPageSize, filters, facets, plusRef, sampleGrid, limit: inResult ? resultLimit : limit, setAnchor, offset, data, setData, glyphs, focus,
     setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, setFocusRow, focusRow,
     split, setSplit, scope, metrics, query, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
