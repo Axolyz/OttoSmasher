@@ -58,7 +58,7 @@
 | L64 | ⌥⌘ 拖入 REAPER：条目落在指针上面一轨、偏右。从访达拖同一个 `.RTrackTemplate` 也一样，拖 WAV 不偏，所以是 REAPER 接收这种文件的行为，不是应用的拖拽（所有者 2026-11-04 实测）；具体原因没查 | 所有者接受现状：拖入后手动挪，要精确用 ⌘C 粘贴    |
 | L65 | 2026-11-04：另一个 agent 会话跑字幕任务时，0.1.3 的界面进程约 130% CPU（开了 49 分钟累计 28 分钟），任务结束后回到 0%。界面主线程只忙约 11%，热点在一个后台线程，符号解析不出来；小工作区里用任务和外部连续建采样（约 28 次/秒）复现不了（最高 5%），可能和资料量或具体命令有关 | 再遇到卡顿时运行 `sample <界面进程 pid> 5` 留调用栈，并记下当时 agent 在跑什么 |
 | L66 | 字幕里的 `♪` 也标插入曲和卡拉 OK，正确的 CC 字幕会报 OP/ED 错误（Yuru Yuri 字幕任务的反馈：S2E06、S2E08、S3E08）。现在的办法是洗字幕时改写成音效行（skill `preparing-subtitles`）；要不要加通用的音乐标记类型，等所有者定 |  |
-| L67 | Windows 云端的 `e2e/independ.spec.ts` 偶发等不到原素材变为 `released`。0.2.0 单项诊断时 Core 在等待请求。0.4.2 的 [标签首轮](https://github.com/Axolyz/OttoSmasher/actions/runs/51247532443/attempts/1) 再次超时，任务日志为空，同提交 main 通过。 | 所有者 2026-11-08 的 Windows 实机测试通过。测试已同时检查独立化任务和媒体状态，下次复现看 `samples.independ` 的状态、错误和结果。 |
+| L67 | Windows 云端独立化偶发未释放原素材，0.4.2 标签首轮超时、重跑通过。macOS [已复现测音高占用](history/intermittent-tests-2026-12.md)，切片已登记，释放报 `source-has-active-jobs`，有模型也会发生。 | 先做可控的任务交错测试，明确冲突时如何避免部分完成。Windows 再核对冲突任务 ID。2026-11-08 实机单次通过。 |
 | L59 | 纯音频播放器（试听）在 `ao=null` 下，eof-reached 比实际停下早约 0.45 秒（新旧 mpv 一样，不是换版本引入的）；接真实音频设备时是否也这样没测                                   | 视需要                          |
 | L71 | 音高零命中的分阶段诊断：音域／八度、容差、有效窗口与未准备的分别计数，帮助选择查询范围和参数 | 2026-11-08 agent 反馈，未实现 |
 | L74 | 语音不可用原因的统一解释：speech.sample blocked、samples.list analysis:none 与预览／任务失败的关系 | 2026-11-08 部分在 flatten.alignmentIssue 透出；其余未实现 |
@@ -80,3 +80,5 @@
 | L93 | 已分发组件的源码和许可补档 | 核 v0.3.3、third-party-1 和历史二进制对应源码、OpenVPI 声明、第三方许可及换库验证。另核 Windows DirectML 及运行库、OpenH264 专利和两端动态库替换。 |
 | L94 | 新媒体引擎双平台验收 | [DECISIONS §6、§10](DECISIONS.md#6-节奏卡拍与交接) 已用 Signalsmith 和 LGPL FFmpeg。0.4.0 双端发布包冒烟通过。Windows 标签任务的三项桌面测试失败，修正测试准备步骤后[同一应用代码云端通过](https://github.com/Axolyz/OttoSmasher/actions/runs/51082232923)。待 Windows 实机及 YY1-01 真实素材复核。 |
 | L96 | Windows 存储与升级实机验收 | 验证 0018 及后续升级、解包、回收站不可用时拒绝、永久删除、文件占用和中断恢复。macOS 验证见 DEVELOPMENT。 |
+| L97 | Agent 收到握手后立即查会话可能为空。v0.3.2 Windows 标签失败，同提交 main 的 Core 通过。 | [已复现登记时序](history/intermittent-tests-2026-12.md)。测试先等匹配的会话事件再查，保留握手先于广播的保证。 |
+| L98 | Windows 字幕规则试算两次读到旧结果后找不到节点，同提交也有通过。 | [失败位置和排查计划](history/intermittent-tests-2026-12.md)。复发时记录试算输入序号、请求返回、错误及组件卸载。 |
