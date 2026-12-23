@@ -82,7 +82,8 @@ def test_local_release(tmp_path, monkeypatch):
     assert git("ls-remote", "origin", "refs/tags/" + tag).split()[0] == head
 
 
-def test_monitor(monkeypatch):
+@pytest.mark.parametrize("lost_reply", [False, True])
+def test_monitor(monkeypatch, lost_reply):
     def job(name, result="success", attempt=1, branch="v1"):
         return dict(workflowName=name, headBranch=branch, attempt=attempt, databaseId=99,
                     status="completed", conclusion=result, url="test")
@@ -92,9 +93,20 @@ def test_monitor(monkeypatch):
     files = [{"name": f"OttoSmasher-1-{os}.zip{ext}", "size": 2}
              for os in ("windows-x64", "macos-arm64") for ext in ("", ".sha256")]
     draft = dict(isDraft=True, assets=files, body="notes", url="test")
-    monkeypatch.setattr(r, "gh", lambda *cmd: next(responses) if cmd[0] == "run" else draft)
+    def query(*cmd):
+        if cmd[:2] == ("run", "view"):
+            return {"attempt": 2, "status": "queued"}
+        return next(responses) if cmd[0] == "run" else draft
+
     calls = []
-    monkeypatch.setattr(r, "run", lambda *cmd: calls.append(cmd))
+
+    def rerun(*cmd):
+        calls.append(cmd)
+        if lost_reply:
+            raise subprocess.TimeoutExpired("gh", 45)
+
+    monkeypatch.setattr(r, "gh", query)
+    monkeypatch.setattr(r, "run", rerun)
     monkeypatch.setattr(r.time, "sleep", lambda _: None)
     r.monitor("v1", "sha", Namespace(timeout=1, cloud_retries=1, status=False, open=False, retry_delay=1))
     assert calls == [("gh", "run", "rerun", "99", "--failed")]
@@ -111,3 +123,45 @@ def test_preview(monkeypatch, capsys):
     r.main()
     output = capsys.readouterr().out
     assert "仅预览" in output and output.count("重试 2") == 2
+
+
+def test_monitor_reconnect(monkeypatch, capsys):
+    now = [0]
+    waits = []
+    def sleep(seconds):
+        waits.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(r.time, "sleep", sleep)
+    monkeypatch.setattr(r.time, "monotonic", lambda: now[0])
+    jobs = [dict(headBranch="v1", workflowName=name, attempt=1, conclusion="success",
+                 status="completed", url="test") for name in r.PLATFORMS]
+    files = [{"name": f"OttoSmasher-1-{os}.zip{ext}", "size": 2}
+             for os in ("windows-x64", "macos-arm64") for ext in ("", ".sha256")]
+    offline = subprocess.CalledProcessError(1, "gh", stderr="error connecting to api.github.com")
+    responses = iter([offline] * 6 + [[], jobs, subprocess.TimeoutExpired("gh", 45),
+                                     dict(isDraft=True, url="test", assets=files, body="notes")])
+
+    def fake(*cmd):
+        if cmd[0] == "run":
+            assert cmd[:4] == ("run", "list", "--commit", "sha")
+        else:
+            assert cmd[:3] == ("release", "view", "v1")
+        data = next(responses)
+        if isinstance(data, Exception):
+            raise data
+        return data
+
+    monkeypatch.setattr(r, "gh", fake)
+    monkeypatch.setattr(r, "run", lambda *args: pytest.fail("断网不能触发构建"))
+    r.monitor("v1", "sha", Namespace(timeout=1, cloud_retries=0, status=False, open=False))
+    assert waits == [5, 10, 20, 40, 60, 60, 15, 5]
+    assert capsys.readouterr().out.count("已重新连接") == 2
+
+
+def test_auth_error_stops(monkeypatch):
+    def denied(*args):
+        raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 401: Bad credentials")
+    monkeypatch.setattr(r, "gh", denied)
+    with pytest.raises(subprocess.CalledProcessError):
+        r.monitor("v1", "sha", Namespace(timeout=1, status=False))

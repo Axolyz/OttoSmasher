@@ -17,7 +17,9 @@ PLATFORMS = ("macOS", "Windows")
 def run(*cmd, capture=False):
     if verbose:
         print("+", *cmd)
-    result = subprocess.run(cmd, check=True, text=True, stdout=subprocess.PIPE if capture else None)
+    result = subprocess.run(cmd, check=True, text=True, stdout=subprocess.PIPE if capture else None,
+                            stderr=subprocess.PIPE if cmd[0] == "gh" else None,
+                            timeout=45 if cmd[0] == "gh" else None)
     return result.stdout.strip() if capture else None
 
 
@@ -119,14 +121,24 @@ def options():
     return a
 
 
-def draft(tag, status, launch):
+def transient(error):
+    if isinstance(error, subprocess.TimeoutExpired):
+        return True
+    return bool(re.search(
+        r"error connecting to|dial tcp|no such host|network is (?:down|unreachable)|no route to host|"
+        r"connection (?:reset|refused|aborted)|timed? ?out|timeout|temporary failure|"
+        r"unexpected EOF|: EOF|HTTP 50[0234]|could not resolve host|broken pipe|context deadline exceeded",
+        error.stderr or "", re.I))
+
+
+def draft(tag, status, launch, query=None):
     if status:
         entries = gh("release", "list", "--limit", "100", "--json", "tagName")
         data = next((r for r in entries if r["tagName"] == tag), None)
         if not data:
             print("最近 100 个 Release 中尚未找到", tag)
             return
-    data = gh("release", "view", tag, "--json", "url,isDraft,assets,body")
+    data = (query or gh)("release", "view", tag, "--json", "url,isDraft,assets,body")
     print("草稿" if data["isDraft"] else "已正式发布", data["url"])
     if not status:
         require(data["isDraft"], "拒绝操作已发布版本")
@@ -142,12 +154,34 @@ def draft(tag, status, launch):
 
 def monitor(tag, sha, a):
     deadline = time.monotonic() + a.timeout * 60
+    def query(*args):
+        nonlocal deadline
+        delay = 5
+        offline = None
+        while True:
+            started = time.monotonic()
+            try:
+                data = gh(*args)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                if a.status or not transient(error):
+                    raise
+                if offline is None:
+                    offline = started
+                    print("暂时无法连接 GitHub，等待网络恢复。按 Ctrl+C 可停止等待。")
+                time.sleep(delay)
+                delay = min(60, delay * 2)
+                continue
+            if offline is not None:
+                deadline += time.monotonic() - offline
+                print(f"已重新连接 GitHub，继续同步 {tag}")
+            return data
+
     pending = {}
     retries = dict.fromkeys(PLATFORMS, 0)
     previous = None
     while True:
         require(not a.timeout or time.monotonic() < deadline, "等待超时，可用 --resume 继续")
-        runs = gh("run", "list", "--commit", sha, "--event", "push", "--limit", "100",
+        runs = query("run", "list", "--commit", sha, "--event", "push", "--limit", "100",
                   "--json", "headBranch,workflowName,databaseId,attempt,status,conclusion,url")
         current = {}
         for r in runs:
@@ -175,13 +209,24 @@ def monitor(tag, sha, a):
                 require(not a.timeout or time.monotonic() < deadline, "等待超时，可用 --resume 继续")
             retries[name] += 1
             print(f"{name} 重跑失败任务，第 {retries[name]} 次重试")
-            run("gh", "run", "rerun", str(r["databaseId"]), "--failed")
+            try:
+                run("gh", "run", "rerun", str(r["databaseId"]), "--failed")
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                if not transient(error):
+                    raise
+                # 请求可能已被 GitHub 接收。先查询原任务，避免重复发送。
+                print("重跑请求未收到确认，正在核对云端记录")
+                remote = query("run", "view", str(r["databaseId"]), "--json", "attempt,status")
+                if remote["attempt"] == r["attempt"] and remote["status"] == "completed":
+                    print("尚未看到新尝试，稍后重新检查")
+                    retries[name] -= 1
+                    continue
             pending[name] = r["attempt"]
         if lines != previous:
             print(*lines, sep="\n")
             previous = lines
         if passed == len(PLATFORMS) or a.status:
-            return draft(tag, a.status, a.open)
+            return draft(tag, a.status, a.open, query)
         time.sleep(15)
 
 
@@ -273,6 +318,8 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except subprocess.TimeoutExpired:
+        sys.exit("GitHub 请求超时，请检查网络")
     except subprocess.CalledProcessError as e:
         sys.exit(e.stderr or str(e))
     except (KeyboardInterrupt, EOFError):
