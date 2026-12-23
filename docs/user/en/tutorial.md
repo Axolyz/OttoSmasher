@@ -36,7 +36,7 @@ A reference translation is an annotation. You can read it alongside the dialogue
 
 To try one episode, download the [YuruYuri sample subtitles](../../../subtitle-sample/YuruYuri_refined_subtitles_51.zip) and use **VCB-Studio’s release of YuruYuri**. The archive contains 39 manually timed Japanese SRT files with speaker labels. Video is separate. Extract the file for your season and episode and match its name to the video as shown in step 1.
 
-**Find subtitles.** Check the video for a Japanese text track you can export as SRT. Otherwise, search [Jimaku](https://jimaku.cc/) by Japanese title (e.g. ゆるゆり). Match the season, episode and release, such as Blu-ray.
+**Find subtitles.** Check the video for a Japanese text track you can export as SRT. Otherwise, search [Jimaku](https://jimaku.cc/) by romanized or Japanese title (e.g. `YuruYuri` or `ゆるゆり`). Match the season, episode and release, such as Blu-ray.
 
 **Rough sync for browsing.** If releases differ, shift the subtitles in Aegisub or Subtitle Edit. Adjust sections separately if an ad break or opening changes the offset. You can also give the soundtrack and subtitles to a language model that accepts audio directly and ask it to sync the lines to the dialogue and export an SRT.
 
