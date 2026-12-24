@@ -25,14 +25,21 @@ def test_target_rhythm(tmp_path):
         for cmd, params in [("speech.submit", dict(entry="samples", ids=ids)), ("search.prepare", dict(mode="speech", scope={}))]:
             assert wait(c, c.call(cmd, **params)["r"]["id"])["status"] == "succeeded"
 
-        for bpm, strategy in [(180, "strict"), (180, "rank"), (None, "rank")]:
+        for bpm, strategy in [(180, "strict"), (180, "rank"), (None, "rank"), (170, "rank")]:
             assert c.call("rhythm.setBpm", bpm=bpm)["ok"]
             query = dict(blocks=[{"note": [0, 0.5]}, {"note": [1, 1.5]}, {"note": [1.5, 2]}], strategy=strategy, edge="tail")
+            if bpm == 170:
+                # 实际 2:1 骨架，故意画成 19:11。严格不匹配，相似模式须精确贴回查询。
+                query["blocks"][1]["note"] = [0.95, 1.45]
             stats, rows, rid = search(c, "search.speech", query=query, scope={})
             key = f"{strategy}-{bpm}"
             report[key] = dict(stats=stats, hits=[dict(line=ids.index(r["sampleId"])+1, first=h["first"], score=h["score"], **h["evidence"])
                                                    for r in rows for h in r["hits"]])
             assert stats["searched"] == 10 and rows
+            if bpm == 170:
+                ev = rows[0]["hits"][0]["evidence"]
+                assert not ev["strict"] and ev["targetBeats"] == [0, .95, 1.5]
+                assert 0 < ev["meanDeviation"] <= .10 and 0 < ev["maxDeviation"] <= .20
             exp = c.call("audio.export", dragOut=True, target=dict(kind="hit", resultId=rid, rank=rows[0]["rank"], index=0, version="stretched"), words={"stretch": "stretch"})
             assert exp["ok"], exp
             report[key]["wav"] = exp["r"]["path"]

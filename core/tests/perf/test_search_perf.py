@@ -1,7 +1,7 @@
 """三大搜索的性能（规格 15 §15.2、09 §9.6.5、16 R14.15、R15.8；ARCHITECTURE §9.5）。
 
 只在设置了 ``OTTO_PERF_WS``（``tools/synth_library.py`` 生成的合成工作区）时运行；真进程池、端到端（含写固定结果）。
-每个查询跑 ``OTTO_PERF_RUNS`` 次（默认 3）：第一次是冷的（进程启动、方案缓存为空），之后是热的。报告写到 ``.cache/perf/report.json``。
+每个查询跑 ``OTTO_PERF_RUNS`` 次（默认 3）：记录首轮和后续轮次中位数。报告写到 ``.cache/perf/report.json``。
 """
 
 from __future__ import annotations
@@ -82,6 +82,7 @@ def test_search_perf(core):
         times, stats = [], None
         for _ in range(RUNS):
             wall, stats = _run(core, lambda: core.search.run_speech(q, {}))
+            assert stats["searched"] == total > 0, stats
             times.append(wall)
         report["queries"].append({"query": label, "cold": times[0], "warm": sorted(times[1:])[len(times[1:]) // 2] if len(times) > 1 else None,
                                   "hits": stats["hits"], "samples": stats["samples"], "searched": stats["searched"]})

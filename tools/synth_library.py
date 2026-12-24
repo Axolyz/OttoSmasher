@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT / "core"))
 
 from ottosmasher.algo import rhythm as rh  # noqa: E402
 from ottosmasher.algo import speech_search as ss  # noqa: E402
+from ottosmasher.core import units  # noqa: E402
 from ottosmasher.core.clock import new_id, now_iso  # noqa: E402
 from ottosmasher.core.edits import dumps  # noqa: E402
 from ottosmasher.models import f0store, fcpe  # noqa: E402
@@ -148,6 +149,7 @@ def main() -> None:
                 (aid, src, mid, asset_dur, json.dumps([[0, 0], [asset_dur, asset_dur]]), ts),
             )
             conn.execute("INSERT INTO asset_storage(asset_id, range_start, range_end, media_file_id, kind) VALUES (?, 0, ?, ?, 'primary')", (aid, asset_dur, mid))
+            asset = conn.execute("SELECT * FROM sound_asset WHERE id=?", (aid,)).fetchone()
             n_here = min(PER_ASSET, args.samples - k * PER_ASSET)
             all_frames = np.zeros((f0store.total_frames(asset_dur), 3), dtype=np.float32)
             all_frames[:, 1] = 0.02
@@ -169,17 +171,19 @@ def main() -> None:
                     'INSERT INTO text_segment(id, source_id, start, "end", text, origin, created_at, updated_at) VALUES (?, ?, ?, ?, \'あ\', \'subtitle\', ?, ?)',
                     (seg, src, t0, t0 + SAMPLE_SECONDS, ts, ts),
                 )
+                unit = units.unit_id(seg, units.base_of(asset))
+                units.register(conn, unit, asset, seg)
                 sp = [p for p in phones if p["label"] != "pau"]
                 conn.execute(
                     "INSERT INTO measure_run(id, kind, owner_type, owner_id, asset_id, range_start, range_end, inputs, status, manual, result, created_at,"
                     " span_start, span_end, seg_start, seg_end, seg_text) VALUES (?, 'alignment', 'asset_text', ?, ?, ?, ?, ?, 'ok', 0, ?, ?, ?, ?, ?, ?, 'あ')",
-                    (rid, f"seg:{seg}@{aid}", aid, t0, t0 + SAMPLE_SECONDS, dumps({"audio": {"snapshot": snap}, "text": "あ"}),
+                    (rid, unit, aid, t0, t0 + SAMPLE_SECONDS, dumps({"audio": {"snapshot": snap}, "text": "あ"}),
                      dumps({"phones": phones, "morae": []}), ts, sp[0]["start"] if sp else None, sp[-1]["end"] if sp else None, t0, t0 + SAMPLE_SECONDS),
                 )
-                conn.execute("INSERT INTO measure_head(owner_type, owner_id, kind, run_id, version) VALUES ('asset_text', ?, 'alignment', ?, 1)", (f"seg:{seg}@{aid}", rid))
+                conn.execute("INSERT INTO measure_head(owner_type, owner_id, kind, run_id, version) VALUES ('asset_text', ?, 'alignment', ?, 1)", (unit, rid))
                 i0 = int(round(t0 / 0.01))
                 all_frames[i0 : i0 + 300] = frames
-                jobs.append((sid, phones, frames, t0, char, 1.0))
+                jobs.append((sid, phones, frames, t0, char, rh.DEFAULT_PENALTY))
             ident = asset_identities(conn, {aid: [(0.0, asset_dur)]}, f0_sha)[aid]["identities"][(0.0, asset_dur)]
             tmp = out / "chunk.npy"
             for c in range(math.ceil(len(all_frames) / f0store.CHUNK_FRAMES)):
@@ -195,6 +199,7 @@ def main() -> None:
     t_db = time.time()
     print(f"database + F0: {len(jobs)} samples on {n_assets} assets in {t_db - t_start:.1f} s", flush=True)
     keys = speech_keys(conn, [j[0] for j in jobs])
+    assert all(has for _, has in keys.values()), "synthetic speech analysis is not readable"
     rows = []
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         for sid, data in pool.map(build_row, jobs, chunksize=64):
