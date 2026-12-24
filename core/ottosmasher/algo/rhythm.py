@@ -548,7 +548,7 @@ def quantize_mora(
 
 @dataclass(frozen=True)
 class Beats:
-    density: float  # 每拍格数（2^k）
+    density: float  # 每拍格数（采样方案 2^k，检索按目标推导）
     onsets: list[float]  # 各块起音的目标拍
     tail: float  # 句尾控制点的目标拍
     rest_cells: list[int]

@@ -6,16 +6,9 @@
 
 1. **先邻接，后过滤**：在每个采样里枚举连续 n 块的窗口；不跨停顿时窗口内都属于同一停顿段；最大间隔 = 下一块起音 − 上一块结束；
    首尾（依据停顿段或整个采样）；逐块条件（缺失一律不命中），中间夹一个不合格的块整个窗口不合格。——全部是数组运算。
-2. **节奏证据**（只对通过的窗口）：在允许的范围（整句和/或语段）与候选方案（有 BPM：近快、近慢；无 BPM：归一化形状）里分别计算，
-   取最优（排序键 = (round(代价, 10), 速度 < 1)，即同分取近快）。三种：平移拟合（必须满足节奏 + BPM）、中位数平移（按相似度 + BPM）、
-   归一化形状（无 BPM）。
-3. 命中分 = Σ 逐块分 + 节奏代价；同一采样同一组音块只留最好的；采样内按（分数, 起点）、结果按（最佳分数, 采样）排序。
-
-开发者对规格没写细的地方的决定（QUESTIONS「阶段 7」）：
-- 形变只看窗口内的控制点（窗口各块起音到末块之后的第一个控制点），命中卡拍试听渲染的也是这一段；
-- 无 BPM 的归一化形状里“时值（拍）”条件按归一化后乘查询跨度（拍）换算；
-- 命中区 = [首块的前导辅音开始, 末块结束]（资产局部秒）；
-- 段间休止调整只改窗口内的连接（窗口前后的连接改了只是整体平移或不影响窗口），速度沿用原方案（休止都在停顿里，语音部分不变）。
+2. 在整句和语段分别以占格、休止格匹配目标骨架。通过后精确贴合查询起音，用最终映射
+   核对命中区（首块前导辅音至末块结束）的速度、持续和形变。见 DECISIONS §6。
+3. 逐块分加节奏代价，同窗口只留最优方案，按采样最佳命中排序。
 """
 
 from __future__ import annotations
@@ -322,7 +315,10 @@ class SpeechQuery:
     cross: bool = False
     max_gap: float | None = None
     scope: str = "both"
-    tolerance: float = 0.1  # 拍
+    max_error: float = 0.20
+    mean_error: float = 0.10
+    rhythm_weight: float = 1.0
+    deform_weight: float = DEFORM_WEIGHT
     speed_pref: float = SPEED_PREF_DEFAULT
     speed_range: tuple[float, float] | None = None
     rest_adjust: bool = False
@@ -356,7 +352,7 @@ _COND_KEYS = {
     "note", "pitch", "octave", "pitchTolerance", "spreadMax", "coverageMin", "vowel", "consonants", "duration", "durationMode",
     "character", "trend", "trendThreshold", "relPitch", "relPitchThreshold", "loudnessMin", "strengthMin", "beats", "sustain",
 }
-_QUERY_KEYS = {"blocks", "strategy", "edge", "edgeBasis", "cross", "maxGap", "scope", "tolerance", "speedPreference", "speedRange", "restAdjust", "length"}
+_QUERY_KEYS = {"blocks", "strategy", "edge", "edgeBasis", "cross", "maxGap", "scope", "tolerance", "maxDeviation", "meanDeviation", "rhythmWeight", "deformWeight", "speedPreference", "speedRange", "restAdjust", "length"}
 
 
 def parse_query(raw: object) -> SpeechQuery:
@@ -395,7 +391,13 @@ def parse_query(raw: object) -> SpeechQuery:
         raise CoreError("speech-query-invalid", field="cross", block=None, reason="bad-value")
     max_gap = None if raw.get("maxGap") is None else _num(raw["maxGap"], "maxGap", 0.0)
     length = None if raw.get("length") is None else _num(raw["length"], "length", 0.0)
-    tol = 0.1 if raw.get("tolerance") is None else _num(raw["tolerance"], "tolerance", 0.0, 4.0)
+    # 旧查询的 tolerance 只作兼容校验，不能用绘制网格决定新版相似度。
+    if raw.get("tolerance") is not None:
+        _num(raw["tolerance"], "tolerance", 0.0, 4.0)
+
+    def fraction(key: str, default: float) -> float:
+        return default if raw.get(key) is None else _num(raw[key], key, 0.0, 1.0)
+
     pref = SPEED_PREF_DEFAULT if raw.get("speedPreference") is None else _num(raw["speedPreference"], "speedPreference", 0.0, 1.0)
     sr = raw.get("speedRange")
     speed_range = None
@@ -407,7 +409,10 @@ def parse_query(raw: object) -> SpeechQuery:
     rest = raw.get("restAdjust", False)
     if not isinstance(rest, bool):
         raise CoreError("speech-query-invalid", field="restAdjust", block=None, reason="bad-value")
-    q = SpeechQuery(tuple(blocks), strategy, edge, basis, cross, max_gap, scope, tol, pref, speed_range, rest, length)
+    q = SpeechQuery(tuple(blocks), strategy, edge, basis, cross, max_gap, scope,
+                    max_error=fraction("maxDeviation", 0.2), mean_error=fraction("meanDeviation", 0.1),
+                    rhythm_weight=fraction("rhythmWeight", 1.0), deform_weight=fraction("deformWeight", DEFORM_WEIGHT),
+                    speed_pref=pref, speed_range=speed_range, rest_adjust=rest, length=length)
     if strategy != "free":
         prev = None
         for i, b in enumerate(q.blocks, start=1):
@@ -418,7 +423,7 @@ def parse_query(raw: object) -> SpeechQuery:
             if prev is not None:
                 if a < prev[1] - 1e-9:
                     raise CoreError("speech-query-invalid", field="note", block=i, reason="note-overlap")
-                if not a - prev[0] > 2 * tol + 1e-12:
+                if a <= prev[0] + 1e-12:
                     raise CoreError("speech-query-invalid", field="note", block=i, reason="onsets-too-close")
             prev = (a, e)
     return q
@@ -646,325 +651,179 @@ class Evidence:
     speed: float | None
     density: float | None
     bpm: float | None
-    plan: str | None  # near_fast / near_slow / None（无 BPM）
+    plan: str
     scope: int  # -1 整句 / 语段号
     shift: float  # 拍
     deform: float
     rests: tuple[int, ...] = ()  # 段间休止调整后的格数（窗口内的连接；没调整为空）
     changed: int = 0
+    offsets: tuple[float, ...] = ()
+    max_error: float = 0.0
+    mean_error: float = 0.0
 
 
-@dataclass
-class _SchemeView:
-    """一个方案在检索里要用的量（帧域精确映射 → 拍）。"""
-
-    density: float
-    bpm: float
-    speed: float
-    ratio: float
-    cps: list[st.ControlPoint]
-    tm: st.TimeMap
-    beat0: float
-    t0: int
-
-    def beat_exact(self, src: float) -> float:
-        f = self.tm.to_target((src - self.tm.w0) * self.tm.sr)
-        return self.beat0 + (f - self.t0) / (self.tm.beat_seconds * self.tm.sr)
-
-    def beat_linear(self, src: float) -> float:
-        """控制点之间线性插值（09 §9.6.4 (2)）；两端外推用首末两段的斜率。"""
-        xs = [c.src for c in self.cps]
-        ys = [c.beat for c in self.cps]
-        if len(xs) == 1:
-            return ys[0]
-        if src <= xs[0]:
-            return ys[0] + (src - xs[0]) * (ys[1] - ys[0]) / (xs[1] - xs[0])
-        if src >= xs[-1]:
-            return ys[-1] + (src - xs[-1]) * (ys[-1] - ys[-2]) / (xs[-1] - xs[-2])
-        return float(np.interp(src, xs, ys))
-
-
-def scheme_view(s: st.Scheme) -> _SchemeView:
-    m = s.map
-    return _SchemeView(s.density, s.bpm, s.speed, s.ratio, m.cps, m, m.cps[0].beat, m.onsets[0])
-
-
-SchemeCache = dict[tuple[str, int, float | None], dict[str, _SchemeView] | None]
-
-
-def schemes_for(row: SampleIndex, plan: PlanData, bpm: float, cache: SchemeCache | None) -> dict[str, _SchemeView] | None:
-    key = (row.cache_id or row.sample_id, plan.scope, bpm)
-    if cache is not None and key in cache:
-        return cache[key]
-    try:
-        cand = st.candidates(plan.plan, bpm, ("near_fast", "near_slow"))
-        out: dict[str, _SchemeView] | None = {k: scheme_view(cand[k]) for k in ("near_fast", "near_slow")}
-    except CoreError:
-        out = None
-    if cache is not None:
-        cache[key] = out
-    return out
-
-
-def _deform(sv: _SchemeView, first_onset: float, last_onset: float) -> float:
-    """形变：窗口内相邻控制点（窗口各块起音 … 末块之后的第一个控制点）的局部时长比 ÷ 整体倍率，取 |ln| 的平均。"""
-    pts = [i for i, c in enumerate(sv.cps) if first_onset - 1e-9 <= c.src <= last_onset + 1e-9]
-    if not pts:
-        return 0.0
-    hi = pts[-1] + 1 if pts[-1] + 1 < len(sv.cps) else pts[-1]
-    idx = list(range(pts[0], hi + 1))
-    vals = []
-    for a, b in zip(idx, idx[1:]):
-        ds = sv.cps[b].src - sv.cps[a].src
-        dt = (sv.cps[b].beat - sv.cps[a].beat) * sv.tm.beat_seconds
-        if ds > 0 and dt > 0:
-            vals.append(abs(math.log(dt / ds / sv.ratio)))
-    return float(np.mean(vals)) if vals else 0.0
-
-
-def _shift_fit(x: list[float], others: list[float], notes: list[tuple[float, float]], tol: float, lower: float) -> tuple[float, float, float] | None:
-    """平移拟合：可行平移里取（平均误差, 最大误差, |平移|）最小者；无可行返回 None。返回（平移, 平均误差, 最大误差）。
-    可行 = 每个起音偏差 ≤ 容差、每个音符块 [起拍, 止拍) 内没有其他起音、平移 ≥ ``lower``（持续到块尾的要求）。"""
-    d = [a - xi for (a, _b), xi in zip(notes, x)]
-    L = max(max(di - tol for di in d), lower)
-    U = min(di + tol for di in d)
-    if L > U + 1e-12:
-        return None
-    excl = [(a - y, b - y) for y in others for (a, b) in notes]  # 平移落在 [a − y, b − y) 时 y 进了这个音符块
-    cands = {L, U, 0.0, *d}
-    for i in range(len(d)):
-        for j in range(i + 1, len(d)):
-            cands.add((d[i] + d[j]) / 2)
-    for a, b in excl:
-        cands.add(b)
-        cands.add(a - 1e-9)
-    best: tuple[float, float, float, float] | None = None
-    for s in sorted(cands):
-        if not (L - 1e-12 <= s <= U + 1e-12):
-            continue
-        if any(a - 1e-12 <= s < b - 1e-12 for a, b in excl):
-            continue
-        errs = [abs(xi + s - a) for xi, (a, _b) in zip(x, notes)]
-        key = (float(np.mean(errs)), max(errs), abs(s), s)
-        if best is None or key < best:
-            best = key
-    if best is None:
-        return None
-    return best[3], best[0], best[1]
-
-
-def _conflicts(others: list[float], notes: list[tuple[float, float]], shift: float) -> int:
-    return sum(1 for y in others for a, b in notes if a - 1e-9 <= y + shift < b - 1e-9)
-
-
-def evidence_for_window(
-    row: SampleIndex, i0: int, q: SpeechQuery, bpm: float | None, cache: SchemeCache | None = None
-) -> Evidence | None:
-    """窗口（采样内首块 ``i0``）在允许的范围与候选方案里的最优证据；算不出返回 None（计入“缺少有效分析”）。"""
-    n = len(q.blocks)
-    notes = [b.note for b in q.blocks]
-    assert all(nt is not None for nt in notes)
-    notes_ = [(float(a), float(b)) for a, b in notes]  # type: ignore[misc]
-    plans = []
-    for p in row.plans:
-        if not (p.first <= i0 and i0 + n <= p.stop):
-            continue
-        if p.scope < 0 and q.scope == "segment":
-            continue
-        if p.scope >= 0 and q.scope == "sentence":
-            continue
-        plans.append(p)
-    best: tuple[tuple[float, bool], Evidence] | None = None
-    for p in plans:
-        if bpm is None:
-            ev = _shape_evidence(row, p, i0, q, notes_)
-            cands = [ev] if ev is not None else []
-        else:
-            sv = schemes_for(row, p, bpm, cache)
-            if sv is None:
-                continue
-            cands = []
-            for name in ("near_fast", "near_slow"):
-                v = sv[name]
-                if q.speed_range is not None and not (q.speed_range[0] - 1e-9 <= v.speed <= q.speed_range[1] + 1e-9):
-                    continue
-                ev = _beat_evidence(row, p, i0, q, notes_, v, name)
-                if ev is not None:
-                    cands.append(ev)
-        for ev in cands:
-            if q.strategy == "strict" and not ev.strict:
-                continue
-            key = (round(ev.cost, 10), ev.speed is not None and ev.speed < 1)
-            if best is None or key < best[0]:
-                best = (key, ev)
-    return None if best is None else best[1]
-
-
-def _beat_evidence(row: SampleIndex, p: PlanData, i0: int, q: SpeechQuery, notes: list[tuple[float, float]], sv: _SchemeView, name: str) -> Evidence | None:
-    n = len(q.blocks)
-    blocks = row.blocks
-    win = range(i0, i0 + n)
-    # 起音的拍 = 该块控制点的目标拍（精确）
-    onset_beat = {c.block + p.first: c.beat for c in sv.cps if c.kind == "onset"}
-    exact = q.strategy == "strict"
-    x = [onset_beat[k] for k in win]
-    others = [onset_beat[k] for k in range(p.first, p.stop) if k not in win]
-    to_beat = sv.beat_exact if exact else sv.beat_linear
-    # 时值（拍）：按精确映射（平移拟合）或线性插值（中位数平移）；不满足 → 这个候选作废
-    for j, k in enumerate(win):
-        cond = q.blocks[j]
-        if cond.beats is not None:
-            dur = to_beat(blocks[k].end) - (x[j] if exact else to_beat(blocks[k].onset))
-            lo, hi = cond.beats
-            if (lo is not None and dur < lo - 1e-9) or (hi is not None and dur > hi + 1e-9):
-                return None
-    sus: list[float | None] = []
-    for j, k in enumerate(win):
-        if q.blocks[j].sustain:
-            s = blocks[k].sustain
-            if s is None:
-                return None
-            sus.append(to_beat(s))
-        else:
-            sus.append(None)
-    deform = _deform(sv, blocks[i0].onset, blocks[i0 + n - 1].onset)
-    speed_cost = q.speed_pref * abs(math.log2(sv.speed)) if sv.speed > 0 else math.inf
-    rests_base: tuple[int, ...] = ()
-    combos: list[tuple[tuple[int, ...], int, list[float]]] = [((), 0, x)]
-    if q.rest_adjust and p.scope < 0:
-        combos = _rest_combos(row, p, i0, n, sv, notes, x)
-        rests_base = combos[0][0]
-    results: list[tuple[tuple[float, int, float], Evidence]] = []
-    for rests, changed, xs in combos:
-        shift_x = [xs[j] - x[j] for j in range(n)]
-        sus_ = [None if s is None else s + shift_x[j] for j, s in enumerate(sus)]
-        oth = _shift_others(others, x, xs, p, i0, n, onset_beat)
-        if exact:
-            lower = max([b - s for (a, b), s in zip(notes, sus_) if s is not None], default=-math.inf)
-            fit = _shift_fit(xs, oth, notes, q.tolerance, lower)
-            if fit is None:
-                continue
-            delta, err, _mx = fit
-            cost = err + DEFORM_WEIGHT * deform + REST_WEIGHT * changed + speed_cost
-            ev = Evidence(True, cost, err, 0, 0.0, sv.speed, sv.density, sv.bpm, name, p.scope, delta, deform, rests if rests != rests_base else (), changed)
-            rank_err = err
-        else:
-            delta = float(np.median([a - xi for (a, _b), xi in zip(notes, xs)]))
-            dev = [abs(xi + delta - a) for xi, (a, _b) in zip(xs, notes)]
-            deficit = [0.0 if s is None else max(0.0, b - (s + delta)) for (a, b), s in zip(notes, sus_)]
-            conf = _conflicts(oth, notes, delta)
-            worst = [max(dv, df) for dv, df in zip(dev, deficit)]
-            err = float(np.mean(worst))
-            cost = err + conf + REST_WEIGHT * changed + speed_cost
-            strict = max(worst) <= q.tolerance + 1e-9 and conf == 0
-            ev = Evidence(strict, cost, float(np.mean(dev)), conf, float(np.mean(deficit)), sv.speed, sv.density, sv.bpm, name, p.scope, delta, deform,
-                          rests if rests != rests_base else (), changed)
-            rank_err = err + conf
-        results.append(((rank_err, changed, cost), ev))
-        if rank_err == 0 and changed == 0:
-            break
-    if not results:
-        return None
-    results.sort(key=lambda r: r[0])
-    return results[0][1]
-
-
-def _shift_others(others: list[float], x: list[float], xs: list[float], p: PlanData, i0: int, n: int, onset_beat: dict[int, float]) -> list[float]:
-    """段间休止调整后，窗口之后的其他起音跟着末块平移（窗口之前的不动）。"""
-    if xs == x:
-        return others
-    tail = xs[-1] - x[-1]
-    out = []
-    for k in range(p.first, p.stop):
-        if i0 <= k < i0 + n:
-            continue
-        out.append(onset_beat[k] + (tail if k >= i0 + n else 0.0))
-    return out
-
-
-def _rest_combos(row: SampleIndex, p: PlanData, i0: int, n: int, sv: _SchemeView, notes: list[tuple[float, float]], x: list[float]) -> list[tuple[tuple[int, ...], int, list[float]]]:
-    """段间休止调整（09 §9.6.6）：窗口内各语段连接的休止格数组合（≤ 128 种），返回（格数, 改动格数, 调整后的起音拍）。
-    默认格数 = 方案里该连接的休止格（目标拍差 − 左段末块占格 / 密度，换成格）；范围 1 – max(32, 默认)。"""
-    seg = [row.blocks[k].seg for k in range(i0, i0 + n)]
-    joints = [j for j in range(1, n) if seg[j] != seg[j - 1]]  # 窗口内第 j 块是新语段的第一块
+def _rest_options(row: SampleIndex, p: PlanData, i0: int, gaps: list[float], rests: list[int], enabled: bool):
+    """规格 09 §9.6.6。先试原休止，每次改动后重新推导密度。键为方案内的左块序号。"""
+    yield {}, 0
+    if not enabled or p.scope >= 0:
+        return
+    joints = [j for j in range(len(gaps)) if row.blocks[i0+j].seg != row.blocks[i0+j+1].seg]
     if not joints:
-        return [((), 0, list(x))]
-    dens = sv.density
-    cells = list(p.plan.cells)
-    defaults = []
+        return
+    cells = p.plan.cells
+    fixed = [j for j in range(len(gaps)) if j not in joints] or list(range(len(gaps)))
+    estimate = sum(cells[i0+j] + rests[i0+j] for j in fixed) / sum(gaps[j] for j in fixed)
+    combos = [()]
     for j in joints:
-        k = i0 + j - 1  # 左段末块（采样内）
-        gap_beats = x[j] - x[j - 1] - cells[k - p.first] / dens
-        defaults.append(max(1, int(round(gap_beats * dens))))
-    ranges = [(1, max(REST_RANGE_MIN, d)) for d in defaults]
-    per: list[list[int]] = []
-    for jj, (j, d) in enumerate(zip(joints, defaults)):
-        want = (notes[j][0] - notes[j - 1][0]) - (x[j] - x[j - 1])  # 查询要的起音间距 − 方案的
-        need = d + int(round(want * dens))
-        lo, hi = ranges[jj]
-        vals = [d]
-        for v in (need, need - 1, need + 1, d - 1, d + 1, d - 2, d + 2):
-            v = max(lo, min(hi, v))
-            if v not in vals:
-                vals.append(v)
-        if len(joints) == 1:
-            vals = [d] + [v for v in range(lo, hi + 1) if v != d]
-        per.append(vals)
-    combos: list[tuple[int, ...]] = [()]
-    for vals in per:
-        combos = [c + (v,) for c in combos for v in vals][:REST_COMBOS_MAX]
-    out = []
-    for combo in combos[:REST_COMBOS_MAX]:
-        xs = list(x)
-        acc = 0.0
-        for j in range(n):
-            if j in joints:
-                jj = joints.index(j)
-                acc += (combo[jj] - defaults[jj]) / dens
-            xs[j] = x[j] + acc
-        changed = sum(abs(c - d) for c, d in zip(combo, defaults))
-        out.append((tuple(combo), changed, xs))
-    return out
+        d = rests[i0+j]
+        limit = max(REST_RANGE_MIN, d)
+        need = round(gaps[j] * estimate - cells[i0+j])
+        values = [d]
+        choices = range(1, limit+1) if len(joints) == 1 else [need, need-1, need+1, d-1, d+1, d-2, d+2]
+        for v in choices:
+            v = max(1, min(limit, v))
+            if v not in values:
+                values.append(v)
+            if len(values) >= REST_COMBOS_MAX:
+                break
+        combos = [c + (v,) for c in combos for v in values][:REST_COMBOS_MAX]
+    for combo in combos[1:]:
+        override = {i0+j: v for j, v in zip(joints, combo)}
+        yield override, sum(abs(v - rests[k]) for k, v in override.items())
 
 
-def _shape_evidence(row: SampleIndex, p: PlanData, i0: int, q: SpeechQuery, notes: list[tuple[float, float]]) -> Evidence | None:
-    """无 BPM：实际位置按 [首个命中起音, 末个命中块尾] 归一到 0–1，查询按 [首块起拍, 末块止拍]，容差也除以查询跨度；其余同中位数平移，没有速度项。"""
-    n = len(q.blocks)
-    blocks = row.blocks
-    t0, t1 = blocks[i0].onset, blocks[i0 + n - 1].end
-    if not t1 > t0:
-        return None
-    a0, a1 = notes[0][0], notes[-1][1]
-    span_q = a1 - a0
-    norm = lambda t: (t - t0) / (t1 - t0)  # noqa: E731
-    qn = [((a - a0) / span_q, (b - a0) / span_q) for a, b in notes]
-    tol = q.tolerance / span_q
-    x = [norm(blocks[k].onset) for k in range(i0, i0 + n)]
-    others = [norm(blocks[k].onset) for k in range(p.first, p.stop) if not i0 <= k < i0 + n]
-    for j, k in enumerate(range(i0, i0 + n)):
-        cond = q.blocks[j]
-        if cond.beats is not None:
-            dur = (norm(blocks[k].end) - x[j]) * span_q
-            lo, hi = cond.beats
-            if (lo is not None and dur < lo - 1e-9) or (hi is not None and dur > hi + 1e-9):
-                return None
-    sus: list[float | None] = []
-    for j, k in enumerate(range(i0, i0 + n)):
-        if q.blocks[j].sustain:
-            s = blocks[k].sustain
-            if s is None:
-                return None
-            sus.append(norm(s))
+def _mapped(plan: st.Plan, density: float, bpm: float | None, rests: dict[int, int],
+            target: tuple[int, tuple[float, ...]], interval: tuple[float, float]) -> st.Scheme | None:
+    """不解码音频。留空时在允许区间内求命中窗口最接近原速的 BPM。"""
+    def make(tempo: float) -> st.Scheme:
+        return st.scheme(plan, density, tempo, rests, target=target, interval=interval)
+
+    if bpm is not None:
+        return make(bpm)
+    lo, hi = st.BPM_RANGE
+    tempo = st.ORIGINAL_PROBE_BPM
+    best = None
+    for _ in range(st.BISECT_MAX):
+        try:
+            s = make(tempo)
+        except CoreError as e:
+            if e.code == "rhythm-output-too-long":
+                lo = tempo
+            elif e.code == "rhythm-map-not-monotonic":
+                hi = tempo
+            else:
+                raise
         else:
-            sus.append(None)
-    delta = float(np.median([a - xi for (a, _b), xi in zip(qn, x)]))
-    dev = [abs(xi + delta - a) for xi, (a, _b) in zip(x, qn)]
-    deficit = [0.0 if s is None else max(0.0, b - (s + delta)) for (a, b), s in zip(qn, sus)]
-    conf = _conflicts(others, qn, delta)
-    worst = [max(dv, df) for dv, df in zip(dev, deficit)]
-    err = float(np.mean(worst))
-    strict = max(worst) <= tol + 1e-9 and conf == 0
-    return Evidence(strict, err + conf, float(np.mean(dev)) * span_q, conf, float(np.mean(deficit)) * span_q, None, None, None, None, p.scope, delta * span_q, 0.0)
+            if not 0 < s.speed < math.inf:
+                return None
+            if best is None or abs(s.speed - 1) < abs(best.speed - 1):
+                best = s
+            if abs(s.speed - 1) <= st.SPEED_EPS:
+                break
+            if s.speed < 1:
+                lo = tempo
+            else:
+                hi = tempo
+            # 先按速度比例逼近，再用二分克服保护核心和停顿引起的非线性。
+            guess = min(hi, max(lo, tempo / s.speed))
+            if abs(guess - tempo) > 1e-4 and (lo < guess < hi or best is s):
+                tempo = guess
+                continue
+        if hi - lo < 1e-6:
+            break
+        tempo = (lo + hi) / 2
+    return best
+
+
+def _deform(m: st.TimeMap, interval: tuple[float, float], speed: float) -> float:
+    """命中范围内，比较局部伸缩与窗口平均伸缩。停顿不计，等速伸缩无额外代价。"""
+    a, b = ((t - m.w0) * m.sr for t in interval)
+    total = weight = 0.0
+    for piece in m.pieces:
+        if piece.kind not in ("bridge", "edge"):
+            continue
+        span = min(piece.sb, b) - max(piece.sa, a)
+        if span > 0 and piece.tb > piece.ta:
+            total += span * abs(math.log((piece.tb - piece.ta) / (piece.sb - piece.sa) * speed))
+            weight += span
+    return total / weight if weight else 0.0
+
+
+def evidence_for_window(row: SampleIndex, i0: int, q: SpeechQuery, bpm: float | None) -> Evidence | None:
+    notes = [b.note for b in q.blocks if b.note is not None]
+    n = len(notes)
+    offsets = tuple(a - notes[0][0] for a, _ in notes)
+    gaps = [b - a for a, b in zip(offsets, offsets[1:])]
+    interval = (row.blocks[i0].lead, row.blocks[i0+n-1].end)
+    best = None
+    for p in row.plans:
+        if not (p.first <= i0 and i0+n <= p.stop):
+            continue
+        if (p.scope < 0 and q.scope == "segment") or (p.scope >= 0 and q.scope == "sentence"):
+            continue
+        plan, start = p.plan, i0 - p.first
+        base = rh.target_beats(plan.cells, plan.dur, 1.0)
+        for rests, changed in _rest_options(row, p, i0, gaps, base.rest_cells, q.rest_adjust):
+            cells = [plan.cells[k] + rests.get(k, base.rest_cells[k]) for k in range(start, start+n-1)]
+            if gaps:
+                density = sum(cells) / offsets[-1]
+                errors = [abs(c / density - gap) / gap for c, gap in zip(cells, gaps)]
+            else:
+                density = plan.cells[start] / (notes[0][1] - notes[0][0])
+                errors = [0.0]
+            worst, mean = max(errors), sum(errors) / len(errors)
+            strict = worst <= 1e-9
+            if not strict and (q.strategy == "strict" or worst > q.max_error + 1e-9 or mean > q.mean_error + 1e-9):
+                continue
+            # 连续窗口的所有起音都将精确落位。唯一可能侵入音符的是末块之后的起音。
+            last = start + n - 1
+            if last+1 < len(plan.cells) and (plan.cells[last] + base.rest_cells[last]) / density < notes[-1][1] - notes[-1][0] - 1e-9:
+                continue
+            try:
+                s = _mapped(plan, density, bpm, rests, (start, offsets), interval)
+            except CoreError as e:
+                if e.code in ("rhythm-map-not-monotonic", "rhythm-output-too-long"):
+                    continue
+                raise
+            if s is None or not 0 < s.speed < math.inf:
+                continue
+            if q.speed_range and not q.speed_range[0]-1e-9 <= s.speed <= q.speed_range[1]+1e-9:
+                continue
+            if not _durations_fit(row, i0, q, notes, s):
+                continue
+            deform = _deform(s.map, interval, s.speed)
+            mean = 0.0 if strict else mean
+            cost = (q.rhythm_weight * mean + q.speed_pref * abs(math.log2(s.speed)) +
+                    q.deform_weight * deform + REST_WEIGHT * changed)
+            pos = error = 0.0
+            for j, c in enumerate(cells):
+                pos += c / density
+                error += abs(pos - offsets[j+1]) / n
+            ev = Evidence(strict, cost, error, 0, 0.0, s.speed, density, s.bpm, "target", p.scope,
+                          notes[0][0] - s.beats.onsets[start], deform, tuple(rests.values()), changed,
+                          offsets, 0.0 if strict else worst, mean)
+            if best is None or round(cost, 10) < round(best.cost, 10):
+                best = ev
+    return best
+
+
+def _durations_fit(row: SampleIndex, i0: int, q: SpeechQuery, notes: list[tuple[float, float]], s: st.Scheme) -> bool:
+    m = s.map
+    for j, cond in enumerate(q.blocks):
+        if not (cond.beats or cond.sustain):
+            continue
+        block = row.blocks[i0+j]
+        onset = m.to_target((block.onset - m.w0) * m.sr)
+        def duration(t: float) -> float:
+            return (m.to_target((t - m.w0) * m.sr) - onset) / (m.sr * m.beat_seconds)
+        if cond.beats:
+            lo, hi = cond.beats
+            d = duration(block.end)
+            if (lo is not None and d < lo-1e-9) or (hi is not None and d > hi+1e-9):
+                return False
+        if cond.sustain and (block.sustain is None or duration(block.sustain) < notes[j][1] - notes[j][0] - 1 / (m.sr * m.beat_seconds)):
+            return False
+    return True
 
 
 # ---------------------------------------------------------------- 检索
@@ -990,7 +849,7 @@ class SpeechOutcome:
     cancelled: bool = False
 
 
-def search(rows: "Batch | Sequence[SampleIndex]", q: SpeechQuery, bpm: float | None, cache: SchemeCache | None = None,
+def search(rows: "Batch | Sequence[SampleIndex]", q: SpeechQuery, bpm: float | None,
            cancel: Callable[[], bool] | None = None) -> SpeechOutcome:
     batch = rows if isinstance(rows, Batch) else Batch.of_rows(rows)
     c = batch.cols
@@ -1006,7 +865,7 @@ def search(rows: "Batch | Sequence[SampleIndex]", q: SpeechQuery, bpm: float | N
         row = batch.row(si)
         ev = None
         if q.strategy != "free":
-            ev = evidence_for_window(row, i0, q, bpm, cache)
+            ev = evidence_for_window(row, i0, q, bpm)
             if ev is None:
                 no_ev += 1
                 continue

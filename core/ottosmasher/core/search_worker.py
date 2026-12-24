@@ -32,7 +32,6 @@ def _init(db: str, f0_root: str, flags: Any) -> None:
     _STATE["f0"] = Path(f0_root)
     _STATE["flags"] = flags
     _STATE["conn"] = connect(Path(db), readonly=True)
-    _STATE["schemes"] = {}
 
 
 def _cancelled(slot: int) -> Callable[[], bool]:
@@ -56,10 +55,7 @@ def speech_shard(sample_ids: list[str], query: dict[str, Any], bpm: float | None
     q = ss.parse_query(query)
     wires = read_wires(_conn(), sample_ids)
     batch = ss.Batch.of_wires(wires)
-    cache = _STATE.setdefault("schemes", {})
-    if len(cache) > 200_000:
-        cache.clear()
-    out = ss.search(batch, q, bpm, cache=cache, cancel=_cancelled(slot))
+    out = ss.search(batch, q, bpm, cancel=_cancelled(slot))
     hits = []
     windows = {}
     for h in out.hits:

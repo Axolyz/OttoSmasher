@@ -162,7 +162,7 @@ def test_query_validation():
         {"blocks": [{"foo": 1}]},
         {"blocks": [{}], "bar": 1},
         {"blocks": [{"note": [0, 0.5]}, {"note": [0.4, 1.0]}], "strategy": "strict"},  # 重叠
-        {"blocks": [{"note": [0, 0.5]}, {"note": [0.5, 1.0]}], "strategy": "strict", "tolerance": 0.25},  # 起拍间距须 > 2 × 容差
+        {"blocks": [{"note": [0, 0.5]}, {"note": [0.5, 1.0]}], "strategy": "strict", "meanDeviation": 1.25},
         {"blocks": [{"note": [0.5, 0.5]}], "strategy": "rank"},
         {"blocks": [{"note": [0, 5]}], "strategy": "rank", "length": 4},
     ]
@@ -210,38 +210,35 @@ def test_shape_without_bpm():
     flat = row("f", [{"onset": k * 0.25, "end": k * 0.25 + 0.2} for k in range(3)])  # 等距：形状不对
     assert ss.search([flat], q, None).hits == []
     rank = ss.search([flat], Q(XXX_QUERY, strategy="rank"), None)
-    assert len(rank.hits) == 1 and not rank.hits[0].evidence.strict
-    # 占格冲突：中位数平移把窗口前一块的起音推进了第一个音符块 → 非严格
-    extra = row("e", [{"onset": 0.92, "end": 0.97}, {"onset": 1.0, "end": 1.3}, {"onset": 1.4, "end": 1.6}, {"onset": 1.65, "end": 2.0}])
-    ev = [h.evidence for h in ss.search([extra], Q(XXX_QUERY, strategy="rank"), None).hits if h.first == 1]
-    assert ev and ev[0].conflicts == 1 and not ev[0].strict
-    # 归一化：实际 [0, 0.4, 0.65]、查询 [0, 0.5, 0.75] → 平移 0.1（= 0.2 拍）、偏差 [0.1, 0, 0]；代价 = 平均 + 冲突数
-    assert ev[0].shift == pytest.approx(0.2) and ev[0].cost == pytest.approx(0.1 / 3 + 1)
+    assert not rank.hits
+    assert out.hits[0].evidence.speed == pytest.approx(1, abs=.001)
+    assert 20 <= out.hits[0].evidence.bpm <= 400
     # 要求持续但持续未知 → 不命中
     nos = row("n", [dict(b, sustain=None) for b in x_xx()])
     assert ss.search([nos], Q([dict(XXX_QUERY[0], sustain=True)] + XXX_QUERY[1:], strategy="rank"), None).hits == []
     assert ss.search([nos], Q(XXX_QUERY, strategy="rank"), None).hits
 
 
-# ---------------------------------------------------------------- R14.8 有 BPM：近快 / 近慢
+# ---------------------------------------------------------------- DECISIONS §6 目标密度
 
 
 def even_row(sid: str, n: int, d: float) -> ss.SampleIndex:
     return row(sid, [{"onset": i * d, "end": i * d + d * 0.8} for i in range(n)], cells=[1] * n, window=(0.0, n * d + 0.001))
 
 
-def test_near_fast_slow_selection():
-    r = even_row("s", 3, 0.45)  # 120 BPM：近快密度 2（速度 ≈ 1.8）、近慢密度 1（≈ 0.9）
-    one = [{"note": [0, 0.25]}]
-    sv = ss.schemes_for(r, r.plans[0], 120.0, None)
-    fast, slow = sv["near_fast"].speed, sv["near_slow"].speed
-    assert sv["near_fast"].density == 2 * sv["near_slow"].density and fast > 1.5 and 0.75 < slow < 1
-    assert abs(math.log2(slow)) < abs(math.log2(fast))
-    pick = lambda **kw: [h.evidence.plan for h in ss.search([r], Q(one, strategy="rank", **kw), 120.0).hits if h.first == 0]  # noqa: E731
-    assert pick(speedPreference=0.1) == ["near_slow"]  # 原速偏好 0.1：离 1 近的
-    assert pick(speedPreference=0.1, speedRange=[1.0, fast + 0.05]) == ["near_fast"]  # 倍速范围排除近慢
-    assert pick(speedPreference=0.1, speedRange=[1.0, fast - 0.05]) == []  # 上限低于近快：都不行
-    assert pick(speedPreference=0.0) == ["near_fast"]  # 同分取近快
+def test_single_and_pair_density_and_window_speed():
+    r = even_row("s", 3, .45)
+    one = [{"note": [0, .25]}]
+    ev = ss.search([r], Q(one, strategy="rank"), 120).hits[0].evidence
+    assert ev.density == 4 and ev.speed > 2
+    assert not ss.search([r], Q(one, strategy="rank", speedRange=[.8, 1.25]), 120).hits
+    r = row("x", chain([60, 61, 62, 63]), cells=[3, 3, 3, 20])
+    q = Q([{"note": [0, .25]}, {"note": [.5, .75]}], strategy="strict", edge="head")
+    ev = ss.search([r], q, 120).hits[0].evidence
+    s = st.scheme(r.plans[0].plan, ev.density, 120)
+    assert ev.density == 6
+    assert ev.speed == pytest.approx(st.speech_speed(s.map, [], (0, r.blocks[1].end)))
+    assert abs(s.speed - ev.speed) > .25
 
 
 def test_strict_shift_fit_and_bpm_scaling():
@@ -252,7 +249,7 @@ def test_strict_shift_fit_and_bpm_scaling():
     out = ss.search([r], q, 180.0)
     assert len(out.hits) == 1
     ev = out.hits[0].evidence
-    assert ev.strict and ev.error == pytest.approx(0.0, abs=0.02) and ev.plan in ("near_fast", "near_slow")
+    assert ev.strict and ev.error == pytest.approx(0.0, abs=0.02) and ev.plan == "target"
     # 完全拟合也计入形变与速度代价（R14.11）
     assert ev.cost >= ev.error
     assert ev.cost == pytest.approx(ev.error + ss.DEFORM_WEIGHT * ev.deform + 0.1 * abs(math.log2(ev.speed)))
@@ -276,29 +273,41 @@ def test_strict_note_blocks_half_open_and_no_extra_onsets():
     assert all(h.evidence.strict for h in ss.search([extra], q, 120.0).hits)
 
 
-def test_shift_fit_details():
-    # 平移落在 [a − y, b − y) 时 y 进了音符块；可行平移里取（平均误差, 最大误差, |平移|）最小
-    fit = ss._shift_fit([0.0, 1.0], [], [(0.0, 0.5), (1.0, 1.5)], 0.1, -math.inf)
-    assert fit == (0.0, 0.0, 0.0)
-    fit = ss._shift_fit([0.05, 1.05], [], [(0.0, 0.5), (1.0, 1.5)], 0.1, -math.inf)
-    assert fit[0] == pytest.approx(-0.05) and fit[1] == pytest.approx(0.0)
-    assert ss._shift_fit([0.0, 1.3], [], [(0.0, 0.5), (1.0, 1.5)], 0.1, -math.inf) is None
-    # 另一个起音 0.3 会落进 [0, 0.5)：除非平移把它推出去（且不超容差）→ 不可行
-    assert ss._shift_fit([0.0, 1.0], [0.3], [(0.0, 0.5), (1.0, 1.5)], 0.1, -math.inf) is None
-    # 持续到块尾的下界
-    assert ss._shift_fit([0.0], [], [(0.0, 0.5)], 0.1, 0.05)[0] == pytest.approx(0.05)
+@pytest.mark.parametrize("cells,allowed", [([13,9,9,9,10,10], False), ([8,12]*3, False), ([8,12,10,10,10,10], True)])
+def test_dual_gate_and_exact_targets(cells, allowed):
+    r = row("x", chain([60]*7), cells=cells+[10])
+    notes = [{"note": [i/2, (i+1)/2]} for i in range(7)]
+    assert not ss.search([r], Q(notes, strategy="strict"), 120).hits
+    got = ss.search([r], Q(notes, strategy="rank"), 120).hits
+    assert bool(got) == allowed
+    if got:
+        ev = got[0].evidence
+        assert not ev.strict and ev.max_error == pytest.approx(.2)
+        assert ev.mean_error == pytest.approx(.4/6)
+        plan = st.scheme(r.plans[0].plan, ev.density, ev.bpm, target=(0, ev.offsets))
+        assert plan.map.onsets[:-1] == [plan.map.onsets[0] + i*4000 for i in range(7)]
+    unrestricted = Q(notes, strategy="rank", maxDeviation=.31, meanDeviation=.21, speedPreference=0, rhythmWeight=0, deformWeight=0)
+    assert ss.search([r], unrestricted, 120).hits[0].score == 0
+
+
+@pytest.mark.parametrize("mode", ["strict", "rank"])
+def test_next_onset_at_end_only(mode):
+    r = even_row("x", 3, .25)
+    def passes(end):
+        return bool(ss.search([r], Q([{"note":[0, .5]}, {"note":[.5, end]}], strategy=mode, edge="head"), 120).hits)
+    assert passes(1) and not passes(1.01)
 
 
 def test_any_power_of_two_density_in_strict_path():
     # 极短音块：近快密度 ≥ 16 的候选照样参与（K1）
     d = 0.012
     r = row("s", [{"onset": i * d, "end": i * d + d * 0.8} for i in range(3)], cells=[1, 1, 1], window=(0.0, 3 * d + 0.001))
-    sv = ss.schemes_for(r, r.plans[0], 120.0, None)
+    sv = st.candidates(r.plans[0].plan, 120.0)
     assert sv["near_fast"].density >= 16
     dens = sv["near_fast"].density
     q = Q([{"note": [0, 0.5 / dens * 2]}, {"note": [1 / dens, 1.5 / dens]}, {"note": [2 / dens, 2.5 / dens]}], strategy="strict", tolerance=0.1 / dens)
     out = ss.search([r], q, 120.0)
-    assert [(h.first, h.evidence.plan, h.evidence.density, h.evidence.strict) for h in out.hits] == [(0, "near_fast", dens, True)]
+    assert [(h.first, h.evidence.plan, h.evidence.density, h.evidence.strict) for h in out.hits] == [(0, "target", dens, True)]
 
 
 # ---------------------------------------------------------------- 范围：整句和语段
@@ -318,11 +327,10 @@ def test_segment_scope_and_rest_adjust():
     cross = Q([{"note": [0, 0.4]}, {"note": [1.0, 1.4]}], strategy="rank", scope="sentence", cross=True)
     base = [h for h in ss.search([r], cross, 120.0).hits if h.first == 1]
     adj = [h for h in ss.search([r], Q([{"note": [0, 0.4]}, {"note": [1.0, 1.4]}], strategy="rank", scope="sentence", cross=True, restAdjust=True), 120.0).hits if h.first == 1]
-    assert base and adj
-    assert adj[0].evidence.error <= base[0].evidence.error + 1e-9
+    assert not base and adj  # 原方案的下个起音侵入末块，缩短休止后可用
     if adj[0].evidence.changed:
         assert all(1 <= v <= 32 for v in adj[0].evidence.rests)
-        assert adj[0].evidence.cost == pytest.approx(adj[0].evidence.error + adj[0].evidence.conflicts + ss.REST_WEIGHT * adj[0].evidence.changed
+        assert adj[0].evidence.cost == pytest.approx(ss.DEFORM_WEIGHT * adj[0].evidence.deform + ss.REST_WEIGHT * adj[0].evidence.changed
                                                      + 0.1 * abs(math.log2(adj[0].evidence.speed)))
 
 
@@ -331,12 +339,11 @@ def test_rest_combos_bounded_and_default_first():
     specs = [{"onset": 0.0 + 0.6 * k, "end": 0.2 + 0.6 * k} for k in range(5)]
     pauses = [(0.25 + 0.6 * k, 0.55 + 0.6 * k) for k in range(4)]
     r = row("s", specs, pauses=pauses, segments=[(k, k + 1) for k in range(5)])
-    sv = ss.schemes_for(r, r.plans[0], 120.0, None)["near_fast"]
-    onset_beat = [c.beat for c in sv.cps if c.kind == "onset"]
-    notes = [(k * 1.0, k * 1.0 + 0.4) for k in range(5)]
-    combos = ss._rest_combos(r, r.plans[0], 0, 5, sv, notes, onset_beat)
+    p = r.plans[0]
+    rests = rh.target_beats(p.plan.cells, p.plan.dur, 1).rest_cells
+    combos = list(ss._rest_options(r, p, 0, [1.0]*4, rests, True))
     assert 1 < len(combos) <= ss.REST_COMBOS_MAX
-    assert combos[0][1] == 0 and combos[0][2] == onset_beat  # 默认（不改）在第一个
+    assert combos[0] == ({}, 0)
 
 
 # ---------------------------------------------------------------- 结果顺序

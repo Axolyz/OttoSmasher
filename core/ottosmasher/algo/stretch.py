@@ -54,7 +54,10 @@ def control_points(blocks: Sequence[rh.Block], dur: rh.Durations, beats: rh.Beat
             continue  # 段尾与下一起音同拍：不加
         end = min([blocks[j].end] + [p.start for p in pauses if blocks[j].onset < p.start < blocks[c.k].onset])
         if blocks[j].onset < end < blocks[c.k].onset:
-            cps.append(ControlPoint(end, beats.onsets[j] + cells[j] / beats.density, "segment-tail", j))
+            # 近似命中调整了这一段的拍长，休止和语音仍按格数分配。
+            span = beats.onsets[j + 1] - beats.onsets[j]
+            voice = span * cells[j] / (cells[j] + beats.rest_cells[j])
+            cps.append(ControlPoint(end, beats.onsets[j] + voice, "segment-tail", j))
     cps.append(ControlPoint(dur.intervals[-1][1], beats.tail, "tail", len(blocks) - 1))
     cps.sort(key=lambda c: c.src)
     for a, b in zip(cps, cps[1:]):
@@ -206,10 +209,11 @@ def _bridge(sa: int, sb: int, ta: int, tb: int, pauses: Sequence[rh.Pause], w0: 
     return [p for p in out if p.tb > p.ta and p.sb > p.sa]
 
 
-def speech_speed(m: TimeMap, pauses: Sequence[rh.Pause]) -> float:
+def speech_speed(m: TimeMap, pauses: Sequence[rh.Pause], interval: tuple[float, float] | None = None) -> float:
     """语音播放速度 = 源语音时长 / 目标语音时长（[首个起音, 句尾控制点] 去掉停顿，按真实映射）。"""
-    a = (m.cps[0].src - m.w0) * m.sr
-    b = (m.cps[-1].src - m.w0) * m.sr
+    start, end = interval or (m.cps[0].src, m.cps[-1].src)
+    a = max(0.0, (start - m.w0) * m.sr)
+    b = min(float(m.src_frames), (end - m.w0) * m.sr)
     voiced = [(a, b)]
     for p in sorted(pauses, key=lambda p: p.start):
         pa, pb = (p.start - m.w0) * m.sr, (p.end - m.w0) * m.sr
@@ -254,14 +258,21 @@ class Plan:
     sr: int
 
 
-def scheme(plan: Plan, density: float, bpm: float, rests: dict[int, int] | None = None) -> Scheme:
+def scheme(plan: Plan, density: float, bpm: float, rests: dict[int, int] | None = None, *,
+           target: tuple[int, Sequence[float]] | None = None, interval: tuple[float, float] | None = None) -> Scheme:
     """``rests``：段间休止调整后的休止格数（块序号 → 格数；检索命中用，09 §9.6.6）。"""
     beat_s = 60.0 / bpm
     beats = rh.target_beats(plan.cells, plan.dur, density, rests)
+    if target is not None:
+        # DECISIONS §6：首末起音跨度由密度保证，只移动内部起音。拍位相对命中首音。
+        first, offsets = target
+        anchor = beats.onsets[first]
+        for i, offset in enumerate(offsets):
+            beats.onsets[first + i] = anchor + offset
     ratio = rh.overall_ratio(beats, plan.dur, beat_s)
     cps = control_points(plan.blocks, plan.dur, beats, plan.cells, plan.pauses, plan.cuts)
     m = build_map(cps, plan.window, plan.pauses, ratio, beat_s, plan.sr)
-    return Scheme(density, bpm, speech_speed(m, plan.pauses), ratio, beats, m)
+    return Scheme(density, bpm, speech_speed(m, plan.pauses, interval), ratio, beats, m)
 
 
 def check_bpm(bpm: float | None) -> float | None:
