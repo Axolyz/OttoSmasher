@@ -4,9 +4,11 @@ import { AudioButton, type AudioFile } from "../../components/AudioButton";
 // 行下一条命中时间线（绿 = 严格、琥珀 = 近似；悬停看证据；单击 = 定位）；当前行展开命中小卡：▶ 左键原声、右键卡拍（该命中证据所选的方案）+「前后 0.3 s」。
 import { Play, Square } from "lucide-react";
 import { useState } from "react";
-import type { ResultHeader, ResultHit } from "../../api/types";
+import type { PronunciationParams, ResultHeader, ResultHit } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Controls";
+import { useItemTip } from "../../components/Overlay";
+import { PronunciationTip } from "./PronunciationTip";
 import { seconds } from "../../format";
 import { t } from "../../i18n";
 import s from "./Search.module.css";
@@ -37,27 +39,48 @@ export function evidenceText(h: ResultHit, kind: ResultHeader["kind"]): string {
   return parts.join(" · ");
 }
 
-export function evidenceDetail(h: ResultHit, kind: ResultHeader["kind"]): string {
-  const ev = h.evidence;
-  if (kind === "pitch" || !ev) return evidenceText(h, kind);
-  return [
-    evidenceText(h, kind),
-    t("search.hit.error", { v: ev.error.toFixed(3) }),
-    t("search.hit.target", {
-      max: (ev.maxDeviation * 100).toFixed(2), mean: (ev.meanDeviation * 100).toFixed(2),
-      density: ev.density.toFixed(3), bpm: ev.bpm.toFixed(2), deform: ev.deform.toFixed(3),
-    }),
-    ev.speed != null ? t("search.hit.speedCost", { v: Math.abs(Math.log2(ev.speed)).toFixed(3) }) : "",
-    ev.changed ? t("search.hit.rests", { n: ev.changed }) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-export function HitLine(props: {
+type HitGroup = {
   hits: ResultHit[];
   kind: ResultHeader["kind"];
   start: number;
+  pronunciation?: PronunciationParams;
+};
+
+function hitRange(h: ResultHit, start: number) {
+  return t("search.hit.range", { a: (h.start - start).toFixed(2), b: (h.end - start).toFixed(2) });
+}
+
+function useHitTips({ hits, start, kind, pronunciation }: HitGroup) {
+  return useItemTip(hits, h => {
+    const ev = h.evidence;
+    return <div className={s.hitTip} data-testid="hit-tip">
+      <div className={s.tipHead}>
+        <strong>{evidenceText(h, kind)}</strong>
+        <span>{hitRange(h, start)} · {t("format.sec", { v: seconds(h.end - h.start) })}</span>
+      </div>
+      {h.pronunciation && pronunciation && <PronunciationTip hit={h.pronunciation} query={pronunciation} />}
+      {ev && <>
+        <div className={s.tipLine}>
+          <b>{t("rhythm.bpm", { bpm: +ev.bpm.toFixed(2) })}</b>
+          <span>{t("search.tip.density", { v: +ev.density.toFixed(3) })}</span>
+        </div>
+        <div className={s.tipLine}>
+          <span>{t("search.tip.intervals")}</span>
+          <b>{t("search.tip.deviations", { max: +(ev.maxDeviation * 100).toFixed(2), mean: +(ev.meanDeviation * 100).toFixed(2) })}</b>
+        </div>
+        <div>{t("search.hit.error", { v: ev.error.toFixed(3) })}</div>
+        <div className={s.tipLine}>
+          {ev.speed != null && <span>{t("search.hit.speedCost", { v: Math.abs(Math.log2(ev.speed)).toFixed(3) })}</span>}
+          <span>{t("search.tip.deform", { v: ev.deform.toFixed(3) })}</span>
+        </div>
+        {!!ev.changed && <div>{t("search.hit.rests", { n: ev.changed })}</div>}
+      </>}
+      {kind === "speech" && <div className={s.tipFoot}>{hitDragLabel(h, start)} · {t("search.hit.dragBoth")}</div>}
+    </div>;
+  });
+}
+
+export function HitLine(props: HitGroup & {
   duration: number;
   focusIndex: number | null;
   disabled?: boolean;
@@ -65,6 +88,7 @@ export function HitLine(props: {
   planFile?: (i: number) => AudioFile;
   onMenu: (i: number, e: { clientX: number; clientY: number }) => void;
 }) {
+  const tips = useHitTips(props);
   const d = Math.max(1e-6, props.duration);
   return (
     <div className={s.hitline} data-testid="hitline">
@@ -78,7 +102,9 @@ export function HitLine(props: {
               data-on={props.focusIndex === i || undefined}
               disabled={props.disabled}
               style={{ left: `${((h.start - props.start) / d) * 100}%`, width: `${Math.max(0.6, ((h.end - h.start) / d) * 100)}%` }}
-              title={`${t("search.hit.range", { a: (h.start - props.start).toFixed(2), b: (h.end - props.start).toFixed(2) })} · ${evidenceDetail(h, props.kind)}${props.kind === "speech" ? ` · ${hitDragLabel(h, props.start)} · ${t("search.hit.dragBoth")}` : ""}`}
+              aria-label={`${hitRange(h, props.start)} · ${evidenceText(h, props.kind)}`}
+              {...(props.kind === "pitch" ? { title: `${hitRange(h, props.start)} · ${evidenceText(h, props.kind)}` }
+                : props.disabled ? {} : tips.bind(i))}
               data-hit-drag={props.planFile ? i : undefined}
               onClick={(e) => {
                 e.stopPropagation();
@@ -94,15 +120,13 @@ export function HitLine(props: {
           </FileDrag>
         ))}
       </div>
+      {tips.tip}
       <span className={s.hitcount}>{t("search.hit.count", { n: props.hits.length })}</span>
     </div>
   );
 }
 
-export function HitChips(props: {
-  hits: ResultHit[];
-  kind: ResultHeader["kind"];
-  start: number;
+export function HitChips(props: HitGroup & {
   focusIndex: number | null;
   playing: number | null;
   pad: boolean;
@@ -114,6 +138,7 @@ export function HitChips(props: {
   onMenu: (i: number, e: { clientX: number; clientY: number }) => void;
 }) {
   // 默认列前 3 个，可展开其余（03 §3.4.4）；当前定位的那处总是列出
+  const tips = useHitTips(props);
   const [all, setAll] = useState(false);
   const shown = props.hits.map((h, i) => [h, i] as const).filter(([, i]) => all || i < CHIPS || i === props.focusIndex);
   return (
@@ -134,7 +159,6 @@ export function HitChips(props: {
             }}
             data-testid="hit-chip"
             data-hit-drag={props.planFile ? i : undefined}
-            title={props.planFile ? `${hitDragLabel(h, props.start)} · ${t("search.hit.dragBoth")}` : undefined}
           >
             <AudioButton file={props.file(i)} secondary={props.kind === "speech" ? () => props.onPlay(i, "stretched") : undefined}
               size="sm"
@@ -144,14 +168,17 @@ export function HitChips(props: {
               onPress={() => props.onPlay(i, "original")}
               data-testid="hit-play"
             />
-            <span className="num">{t("search.hit.range", { a: (h.start - props.start).toFixed(2), b: (h.end - props.start).toFixed(2) })}</span>
-            <span className={s.ev} data-approx={(props.kind === "speech" && h.evidence && !h.evidence.strict) || undefined} title={evidenceDetail(h, props.kind)}>
-              {evidenceText(h, props.kind)}
+            <span className={s.chipBody} data-testid="hit-chip-info" {...(props.kind === "pitch" ? { title: evidenceText(h, props.kind) } : tips.bind(i))}>
+              <span className="num">{hitRange(h, props.start)}</span>
+              <span className={s.ev} data-approx={(props.kind === "speech" && h.evidence && !h.evidence.strict) || undefined}>
+                {evidenceText(h, props.kind)}
+              </span>
+              {props.planFile && <DragMark />}
             </span>
-            {props.planFile && <DragMark />}
           </span>
         </FileDrag>
       ))}
+      {tips.tip}
       {props.hits.length > CHIPS ? (
         <Button size="sm" variant="flat" onPress={() => setAll((v) => !v)} data-testid="hit-more">
           {all ? t("search.hit.fewer") : t("search.hit.more", { n: props.hits.length - CHIPS })}

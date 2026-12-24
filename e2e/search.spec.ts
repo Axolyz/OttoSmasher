@@ -268,6 +268,15 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(r2.getByTestId("hit-row-drag-plan")).toContainText(/拖出 · (整条采样|语段 .* 秒) · 查询节奏/);
   const { drag } = await captureFileDrags(app, page);
   const chip = r2.getByTestId("hit-chip").first();
+  await chip.hover();
+  const tip = page.getByTestId("hit-tip");
+  await expect(tip).toContainText("BPM 180");
+  await expect(tip).toContainText("间隔偏差");
+  await expect(tip).toContainText("局部拉伸代价");
+  await expect(tip).toBeVisible();
+  await page.screenshot({ clip: (await page.getByRole("tooltip").boundingBox())!, path: `${SHOTS}/03-rhythm-tip.png` });
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
   const [fragment] = await drag(chip.getByTestId("hit-play"));
   const [whole] = await drag(chip);
   const [fit] = await drag(chip, "right");

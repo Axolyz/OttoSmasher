@@ -12,7 +12,7 @@ import { NumberField, OptionalNumber, Select, Suggest, Switch, TextArea, TextFie
 import { Menu, useContextMenu } from "../components/Menu";
 import { LogSlider } from "../components/LogSlider";
 import { NatureDot, NaturePicker } from "../components/NaturePicker";
-import { Tip } from "../components/Overlay";
+import { Tip, useItemTip } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
 import { AnchoredPanel } from "../components/Panel";
 import { SplitPane } from "../components/SplitPane";
@@ -50,6 +50,7 @@ export function Specimen() {
   const [tabs, setTabs] = useState(["1", "2"]);
   const [num, setNum] = useState(0.65);
   const [weight, setWeight] = useState(1);
+  const itemTips = useItemTip(NATURES, n => t(`nature.${n}`));
   const [speed, setSpeed] = useState(.8);
   const [sel, setSel] = useState("speech");
   const [area, setArea] = useState("");
@@ -89,12 +90,13 @@ export function Specimen() {
       <section>
         <h4>{t("specimen.natures")}</h4>
         <div className={s.row}>
-          {NATURES.map((n) => (
-            <span key={n} className={s.nat}>
+          {NATURES.map((n, i) => (
+            <span key={n} className={s.nat} {...itemTips.bind(i)}>
               <i style={{ background: `var(--nat-${n})` }} />
               {t(`nature.${n}`)}
             </span>
           ))}
+          {itemTips.tip}
         </div>
       </section>
       <section>

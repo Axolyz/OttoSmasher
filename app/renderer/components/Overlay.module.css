@@ -11,6 +11,7 @@
    measurement, but do not paint it over the window controls before anchoring. */
 .tooltip:not([data-placement]) { visibility: hidden; pointer-events: none; }
 .tooltip { background: var(--s3); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 8px; font-size: var(--fs-sm); box-shadow: var(--shadow); max-width: 320px; }
+.detailTip { max-width: min(390px, calc(100vw - 28px)); border-radius: var(--r-lg); background: var(--s2); padding: 10px 12px; pointer-events: none; }
 
 .sheetOverlay { position: fixed; top: 0; bottom: 0; right: 0; left: 68px; z-index: 40; background: transparent; }
 .sheet { position: absolute; inset: 0; background: var(--bg); display: flex; animation: rise var(--t-med) ease-out; outline: none; }

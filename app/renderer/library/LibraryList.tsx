@@ -8,7 +8,7 @@ import { VideoDrag } from "./videoFiles";
 import { MaterialLookup } from "./MaterialLookup";
 import { useThumb } from "../api/thumbs";
 import { RhythmGlyph, Sparkline } from "../components/Glyphs";
-import type { ResultHit, SampleGlyph, SampleRow } from "../api/types";
+import type { PronunciationParams, ResultHit, SampleGlyph, SampleRow } from "../api/types";
 import { BatchBar } from "../components/BatchBar";
 import { Button } from "../components/Button";
 import { CollectionList } from "../components/CollectionList";
@@ -47,6 +47,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
     hitRef, locate, playHit, prepareHit, planFile, openHitMenu, hitIndex, stageHit,
   } = hits;
   const fixed = results.activeResult;
+  const pronunciation = resPage?.result.kind === "pronunciation" ? resPage.result.query as PronunciationParams : undefined;
   const originalCount = candidates?.length ?? fixed?.stats.samples;
   const rangeText = fixed && describeScope(collection.scope, collection.tracks, results.origin);
   const queryText = fixed && describeQuery(fixed);
@@ -304,6 +305,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
                     <HitLine
                       hits={r._res.hits}
                       kind={resPage?.result.kind ?? "speech"}
+                      pronunciation={pronunciation}
                       start={r.start}
                       duration={r.duration}
                       focusIndex={focus === r.id && stageHit ? hitIndex : null}
@@ -319,6 +321,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
                     <HitChips
                       hits={r._res.hits}
                       kind={resPage?.result.kind ?? "speech"}
+                      pronunciation={pronunciation}
                       start={r.start}
                       focusIndex={focus === r.id && stageHit ? hitIndex : null}
                       playing={hitPlaying?.rank === r._res.rank ? hitPlaying.index : null}

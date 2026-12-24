@@ -152,6 +152,16 @@ test("采样音高在波形右上角固定，切换音名和无声帧不挤动�
   }
 });
 
+// 后台 Electron 可能在 400 ms 悬停期间收到系统光标移出事件，重新将鼠标移回命中。
+async function hoverPronunciation(page: Page, target: "hit" | "hit-chip-info") {
+  const tip = page.getByTestId("hit-tip");
+  await expect(async () => {
+    await page.getByTestId(target).first().hover();
+    await expect(tip).toBeVisible({ timeout: 1100 });
+  }).toPass({ timeout: 5000 });
+  return tip;
+}
+
 test("发音检索用 V 找长元音，试听从元音开始，再搜保留通配和条件", async () => {
   const { app, page } = await launch({ workspace: reviewWorkspace(true) });
   try {
@@ -167,7 +177,12 @@ test("发音检索用 V 找长元音，试听从元音开始，再搜保留通�
     const tabs = page.getByTestId("result-tab");
     await expect(tabs).toContainText("V", { timeout: 12000 });
     await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    const tip = await hoverPronunciation(page, "hit");
+    await expect(tip).toContainText("1 · a");
+    await expect(tip).toContainText("稳定段");
+    await expect(tip).toContainText("A3");
     await page.getByTestId("sample-row").first().click();
+    await expect(tip).toHaveCount(0);
     await expect(page.getByTestId("stage-play-range")).toHaveAttribute("data-start", "1.15");
     await page.getByTestId("search-again").click();
     await expect(tabs).toHaveCount(2);
@@ -182,6 +197,49 @@ test("发音检索用 V 找长元音，试听从元音开始，再搜保留通�
     await expect(page.getByText("还没有采样")).toHaveCount(0);
     await page.getByTestId("tab-browse").click();
     await expect(page.getByTestId("sample-row")).toHaveCount(2);
+  } finally {
+    await app.close();
+  }
+});
+
+test("发音命中悬停按原查询给出稳定段和升降音建议", async () => {
+  const workspace = join(mkdtempSync(join(tmpdir(), "otto-tip-")), "pitch");
+  execFileSync(python, ["-c", seed, workspace, "pitch"]);
+  const { page, app } = await launch({ workspace });
+  try {
+    await page.getByTestId("nav-library").click();
+    await page.getByTestId("hunt-open").click();
+    await page.getByTestId("composer-pronunciation").click();
+    await page.getByTestId("pron-input").fill("k V");
+    await page.getByTestId("pron-rules").getByRole("button").click();
+    await page.getByTestId("pron-targetMs-1").fill("800");
+    await page.getByTestId("pron-targetMidi-1").fill("60");
+    await page.getByTestId("pron-find").click();
+    await expect(page.getByTestId("result-tab")).toContainText("k V", { timeout: 12000 });
+    const tip = await hoverPronunciation(page, "hit");
+    await expect(tip).toContainText("2 · a");
+    // 1.15–1.80 s 连续有声，随后的 400 ms 缺测。此元音的有效帧中 MIDI 66.03 占多数。
+    await expect(tip).toContainText("稳定段 650 ms");
+    await expect(tip).toContainText("目标 800 ms · 拉长至 1.23×");
+    await expect(tip).toContainText("F♯4 +3¢");
+    await expect(tip).toContainText("C4 · 降 603¢");
+    // Electron 在后台截屏时可能重新定位指针，单独用键盘聚焦验证提示和位置。
+    const mark = page.getByTestId("hit").first();
+    await page.mouse.move(1, 1);
+    await expect(tip).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await mark.focus();
+    await expect(tip).toBeVisible();
+    const clip = (await page.getByRole("tooltip").boundingBox())!;
+    const box = (await mark.boundingBox())!;
+    expect(clip.x).toBeLessThan(box.x + box.width);
+    expect(clip.x + clip.width).toBeGreaterThan(box.x);
+    await page.screenshot({ clip, path: ".cache/compare/shots/stage7/03-pronunciation-goals-tip.png" });
+    await expect(tip).toBeVisible();
+    await page.getByTestId("hit").first().click();
+    await expect(tip).toHaveCount(0);
+    await hoverPronunciation(page, "hit-chip-info");
+    await expect(tip).toContainText("目标 800 ms · 拉长至");
   } finally {
     await app.close();
   }
@@ -224,6 +282,14 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(page.getByTestId("hit-chips")).toBeVisible();
     await expect(page.getByTestId("pron-hit").first()).toContainText("A3");
     await expect(page.getByTestId("pron-hit").first()).toContainText("稳定段");
+    const hitTip = await hoverPronunciation(page, "hit-chip-info");
+    await expect(hitTip).toContainText("2 · a");
+    await expect(hitTip).toContainText("目标 200 ms");
+    await expect(hitTip).toContainText("A3 · 吻合");
+    await expect(hitTip).toContainText("稳定段未知");
+    await expect(hitTip).toBeVisible();
+    await page.getByTestId("hit-chip").first().getByTestId("hit-play").hover();
+    await expect(hitTip).toHaveCount(0);
     const range = page.getByTestId("stage-play-range");
     await expect(range).toHaveAttribute("data-start", "1.05");
     await page.getByTestId("pron-cut").getByRole("button").click();

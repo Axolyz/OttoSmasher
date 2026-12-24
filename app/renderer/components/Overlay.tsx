@@ -1,6 +1,6 @@
 // 弹出物：提示、全屏工作台、确认框、右侧抽屉（UI_PLAN §5）。菜单在 Menu.tsx，锚定小面板在 Panel.tsx。
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type PointerEvent, type FocusEvent } from "react";
 import {
   Dialog,
   Modal,
@@ -21,6 +21,57 @@ export function Tip(props: { content: ReactNode; children: ReactNode; placement?
       </Tooltip>
     </TooltipTrigger>
   );
+}
+
+/** 密集列表共用一个提示。只在悬停或键盘聚焦后构造内容，不给每个可拖动的标记挂一套浮层。 */
+export function useItemTip<T>(items: readonly T[], render: (item: T) => ReactNode) {
+  const id = useId();
+  const anchor = useRef<HTMLElement | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  // 同一行在分页刷新时可能换成新的对象。按触发点的位置读取当前项。
+  const [active, setActive] = useState<number | null>(null);
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    setActive(null);
+  };
+  useEffect(() => {
+    if (active == null) return;
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") hide(); };
+    const scroll = (e: Event) => {
+      if (e.target instanceof Node && e.target.contains(anchor.current)) hide();
+    };
+    window.addEventListener("keydown", escape, true);
+    window.addEventListener("scroll", scroll, true);
+    return () => {
+      window.removeEventListener("keydown", escape, true);
+      window.removeEventListener("scroll", scroll, true);
+    };
+  }, [active]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const bind = (index: number) => ({
+    "aria-describedby": index === active ? id : undefined,
+    onPointerEnter(e: PointerEvent<HTMLElement>) {
+      if (e.buttons || e.pointerType === "touch") return;
+      hide();
+      anchor.current = e.currentTarget;
+      timer.current = window.setTimeout(() => setActive(index), 400);
+    },
+    onFocus(e: FocusEvent<HTMLElement>) {
+      if (e.currentTarget !== e.target || !e.currentTarget.matches(":focus-visible")) return;
+      hide();
+      anchor.current = e.currentTarget;
+      setActive(index);
+    },
+    onPointerDown: hide, onPointerLeave: hide, onBlur: hide,
+  });
+  const item = active == null ? null : items[active];
+  const tip = item != null && anchor.current?.isConnected
+    ? <TooltipTrigger isOpen onOpenChange={open => { if (!open) hide(); }}>
+        <Tooltip triggerRef={anchor} placement="bottom" offset={7} className={`${s.tooltip} ${s.detailTip}`}>
+          <div id={id}>{render(item)}</div>
+        </Tooltip>
+      </TooltipTrigger> : null;
+  return { bind, tip };
 }
 
 /** 全屏工作台：从底部升起，覆盖页面（保留左侧导航）；Esc 或“关闭”落下；同一时刻只有一个。 */
