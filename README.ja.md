@@ -281,10 +281,10 @@ OttoSmasher 独自のソースコード、スクリプト、テストは [MIT �
 
 以下は開発者向けの資料です（すべて中国語）。
 
-- [ソースからの起動、テスト、パッケージ作成](docs/DEVELOPMENT.md)
+- [ソースからの起動、テスト、パッケージ作成](docs/README.md#跨功能维护)
 - [人と AI エージェント共通の開発ルール](AGENTS.md)
-- [システム構成](docs/ARCHITECTURE.md)
-- [現在の方針と決定事項](docs/DECISIONS.md)
+- [システム構成](docs/architecture/overview.md)
+- [開発ドキュメント](docs/README.md)
 - [ロードマップ](docs/ROADMAP.md)
 
 ## 関連プロジェクト

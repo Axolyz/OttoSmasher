@@ -1,3 +1,12 @@
+# 开发与维护
+
+[隔离环境与启动](development/setup.md) · [测试](development/testing.md) · [升级与恢复](development/migration.md) · [发布](development/release.md) · [故障排查](development/troubleshooting.md)
+
+> **存档 · 重构前的接手与发布说明**。以下正文仅供追溯，含已失效的规则、命令与版本描述。维护请从[现行开发文档](README.md)进入，旧编号见[迁移对照](history/maintenance-migration.md)。
+
+<details>
+<summary>展开迁移前原文（仅供追溯）</summary>
+
 # 从源码运行、开发与测试
 
 给开发者看的；普通用户看 [README](../README.md) 和 [用户说明](user/README.md)。
@@ -157,3 +166,5 @@ Windows 还要在所有者的电脑上过一遍真实素材、DirectML、PyMSS S
   → 替换“应用程序”里的旧版。新版第一次打开日常工作区会升级数据库，升级前自动备份到 `Data/Backups/`；保留上一版 ZIP 以便换回（换回时连同备份一起恢复）。
 - **回退原始对齐结果**：只读逐条 JSON 的旧版需要先恢复 `Data/Jobs/<id>/items/<序号>.json`。新版的 `alignment-results.zip` 每个条目是一个 MessagePack `dict[int, bytes]`，键是结果序号，值是原 JSON 字节。恢复时保持已有 JSON，写回缺少的文件。也可直接还原升级前的完整工作区快照。
 
+
+</details>

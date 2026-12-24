@@ -252,10 +252,10 @@ OttoSmasher 自有程序源码、脚本和测试采用 [MIT 许可](LICENSE)，�
 
 该部分内容为开发者提供，普通用户可以跳过。
 
-- 从源码运行、测试、打包：[DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- 从源码运行、测试、打包：[开发与交付](docs/README.md#跨功能维护)
 - 开发约定（人和 AI 代理通用）：[AGENTS.md](AGENTS.md)
-- 系统结构：[ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- 现行决定：[DECISIONS.md](docs/DECISIONS.md)
+- 系统结构：[架构总览](docs/architecture/overview.md)
+- 现行设计：[开发文档](docs/README.md)
 - 计划：[ROADMAP.md](docs/ROADMAP.md)
 
 ## 友情链接

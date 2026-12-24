@@ -304,10 +304,10 @@ OttoSmasher's own source code, scripts, and tests are available under the [MIT L
 
 This section is for developers. Everyone else can skip it. These documents are in Chinese.
 
-- [Running from source, testing, and packaging](docs/DEVELOPMENT.md)
+- [Running from source, testing, and packaging](docs/README.md#跨功能维护)
 - [Development rules for people and AI agents](AGENTS.md)
-- [System architecture](docs/ARCHITECTURE.md)
-- [Current decisions](docs/DECISIONS.md)
+- [System architecture](docs/architecture/overview.md)
+- [Development handbook](docs/README.md)
 - [Roadmap](docs/ROADMAP.md)
 
 ## Friends

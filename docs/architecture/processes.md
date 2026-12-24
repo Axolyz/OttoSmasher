@@ -1,5 +1,4 @@
 # 进程、请求与取消
-> 迁移草稿，验收前沿用原开发依据。
 
 从 [main.ts](../../app/main/main.ts) 追到 [preload](../../app/preload/preload.ts)、[Core 分派](../../core/ottosmasher/core/server.py) 和 [帧协议](../../core/ottosmasher/core/rpc.py)。Electron 使用 IPC，Core 使用独立的标准输入输出通道。帧头是 4 字节大端长度，正文是 msgpack，最大 64 MiB。req 带 id、命令 m 和参数 p，res 同 id 返回 r 或 e（code、args），evt 带事件 e 和数据 d。Core 复制原始描述符后重定向系统标准流，避免 C 库日志污染和 Windows 子进程继承管道卡死。
 

@@ -1,5 +1,4 @@
 # 准备开发环境并隔离资料
-> 迁移草稿，验收前沿用原开发依据。
 
 在仓库根目录运行。新机器先核对 [.python-version](../../.python-version)、[package.json](../../package.json)、[第三方清单](../../tools/third_party.json) 和目标平台构建脚本。Python 只用 tools/uv，Node 包和脚本只用 tools/npm。不要全局安装。
 

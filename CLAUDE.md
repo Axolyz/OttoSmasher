@@ -1,4 +1,3 @@
 # CLAUDE.md
 
-开发规则全部在 [AGENTS.md](AGENTS.md)。开工先读它，再读本地的 `STATUS.md`（有的话）和 `AGENTS.local.md`（本机位置），然后 `git status`。
-收工按 AGENTS.md §2 更新 STATUS（只写现在）、DECISIONS、ROADMAP。
+开发规则和接手顺序见 [AGENTS.md](AGENTS.md)，按[开发导航](docs/README.md)选择现行主题。收工遵循 AGENTS.md §2。
