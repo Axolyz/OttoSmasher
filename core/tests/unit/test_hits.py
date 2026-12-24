@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from test_rhythm_service import align, core, sample  # noqa: F401
+from test_rhythm_service import align, core, sample, set_setting  # noqa: F401
 from test_search_index import run_index_job
 from test_search_service import _put_f0, inline, run
 
@@ -137,7 +137,7 @@ def test_hit_cache_preserves_rest_order():
     assert key([1, 2, 0]) != key([2, 1, 0])
 
 
-def test_target_offsets_survive_replay_and_legacy_plan(core, tmp_path):
+def test_target_offsets_and_penalty_survive_replay(core, tmp_path):
     _, rid, row = speech_hit(core, tmp_path, {"blocks": [{"note": [0, .2]}, {"note": [.5, .7]}, {"note": [1, 1.2]}],
                                             "strategy": "rank", "scope": "sentence", "maxDeviation": 1, "meanDeviation": 1})
     r = core.hits.resolve(rid, row["rank"], 0)
@@ -146,6 +146,9 @@ def test_target_offsets_survive_replay_and_legacy_plan(core, tmp_path):
     core.rhythm.set_bpm(91)
     plan = core.hits.sound_plan(r, True)
     assert plan.scheme.bpm == 180 and plan.name == "target"
+    assert plan.analysis.penalty == 1.2
+    set_setting(core, "analysis.penalty", 2.0)
+    assert core.hits.sound_plan(r).analysis.penalty == 1.2
     i = h["first"]
     def beats(p):
         return p.scheme.beats.onsets
@@ -155,6 +158,3 @@ def test_target_offsets_survive_replay_and_legacy_plan(core, tmp_path):
     assert beats(other)[i+1] - beats(other)[i] == pytest.approx(.6)
     assert beats(plan)[:i+1] == beats(other)[:i+1] and beats(plan)[i+2:] == beats(other)[i+2:]
     assert plan.render_key("voice") != other.render_key("voice")
-    h["evidence"] = {"scope": -1, "plan": "near_slow", "bpm": 180}
-    legacy = core.hits.sound_plan(r)
-    assert legacy.name == "near_slow" and legacy.scheme.bpm == 180

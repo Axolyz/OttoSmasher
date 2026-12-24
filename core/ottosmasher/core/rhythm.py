@@ -136,6 +136,10 @@ class RhythmService:
 
     # ------------------------------------------------------------ 全局 BPM（03 §3.1）
 
+    @staticmethod
+    def click() -> dict[str, Any]:
+        return {"sampleRate": 48000, "samples": render_mod.click(48000).tolist()}
+
     def bpm(self) -> float | None:
         return settings_mod.values(self.conn)["rhythm.bpm"]
 
@@ -200,7 +204,7 @@ class RhythmService:
         assets_mod.check_media(media)
         return media["snapshot"], ref.sample_rate, ref.channels
 
-    def analysis(self, sample_id: str) -> Analysis:
+    def analysis(self, sample_id: str, *, penalty: float | None = None) -> Analysis:
         row = self._row(sample_id)
         start, end = float(row["start"]), float(row["end"])
         view = self.speech.sample_view(sample_id)
@@ -210,7 +214,8 @@ class RhythmService:
         if head is None or head["status"] != "ok" or not head.get("result"):
             raise CoreError("rhythm-no-analysis", id=sample_id)
         params = self.params_of(row)
-        penalty = self._penalty()
+        if penalty is None:
+            penalty = self._penalty()
         snap, sr, channels = self._snapshot(row["asset_id"], start, end)
         identity = _sha([
             sample_id, row["asset_id"], start, end, head["runId"], head["version"], head.get("units"), params, penalty, snap,

@@ -29,7 +29,7 @@ A query is a list of **blocks** (one block ≈ one syllable nucleus) with option
 `pitch` (0–11) and `octave`, `duration`, `trend` (up/down), `relPitch`, `loudnessMin`, `character`, ...
 Use `strategy: "free"` for order only (default). For `strict` or `rank`, give every block an ordered, non-overlapping `note: [startBeat, endBeat]`.
 Consecutive onsets determine a common density. A single block uses its drawn length. No extra onset may occur inside a note. Set `sustain: true` to require sound through its end.
-`strict` requires proportional intervals. `rank` limits both maximum and mean relative interval errors before fitting (`maxDeviation: 0.2`, `meanDeviation: 0.1`). Both fit the exact requested onsets. Legacy `tolerance` is ignored.
+`strict` requires proportional intervals. `rank` limits both maximum and mean relative interval errors before fitting (`maxDeviation: 0.2`, `meanDeviation: 0.1`). Both fit the exact requested onsets.
 `speedRange` filters the hit window after fitting. Adjust `rhythmWeight` (1), `speedPreference` (0.1) and `deformWeight` (0.03) from 0 to 1 to rank by mean error, distance from original speed and local stretch variation. Zero disables that term. Run a new query after changes.
 Pass top-level `bpm` to set the target or null to fit each hit close to original speed. Omission uses global BPM. Hit playback and export use the saved target. Outside a hit, whole-plan exports use the inferred density. Sample settings stay unchanged.
 To rerun a fixed speech search, pass the saved query, scope and `bpm` (including null for original speed). Retired subtitle candidate hits expire.

@@ -13,6 +13,7 @@ import { PronunciationFields, type PronunciationDraft } from "./Pronunciation";
 import { MetricsBody, type MetricsDraft } from "./MetricsComposer";
 import { PitchCanvas, type PitchDraft, PitchFooter, PitchHeader, PitchInspector, usePitchCheck } from "./PitchComposer";
 import s from "./Search.module.css";
+import { RhythmEditor } from "./RhythmEditor";
 import { SpeechCanvas, type SpeechDraft, SpeechFooter, SpeechHeader, SpeechInspector, SpeechSettings, speechProblem } from "./SpeechComposer";
 
 export type ComposerMode = "pronunciation" | "speech" | "pitch" | "timbre" | "transient";
@@ -138,10 +139,10 @@ export function Composer(props: {
       {props.running ? <span className={s.muted} data-testid="search-running">{t("search.running")}</span> : null}
       {rolesOnly && mode !== "pitch" ? <span className={s.err}>{problem}</span> : mode === "speech" ? (
         <>
-          <div className={s.cv}>
+          {props.speech.strategy !== "free" ? <RhythmEditor d={props.speech} set={props.setSpeech} bpm={props.bpm} /> : <div className={s.cv}>
             <SpeechCanvas d={props.speech} set={props.setSpeech} sel={sSel} setSel={setSSel} />
             <SpeechInspector d={props.speech} set={props.setSpeech} sel={sSel} setSel={setSSel} />
-          </div>
+          </div>}
           {problem ? <span className={s.err} data-testid="speech-problem">{problem}</span> : null}
           <SpeechFooter d={props.speech} set={props.setSpeech} />
         </>

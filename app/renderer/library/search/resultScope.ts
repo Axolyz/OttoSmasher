@@ -59,6 +59,13 @@ export function describeQuery(h: Pick<ResultHeader, "kind" | "query">) {
   }
   const q = h.query as SpeechQueryInput;
   const blocks = q.blocks.map(b => [blockLabel(b, t("search.speech.add")), b.character, b.note && t("search.speech.beatsRange", { a: b.note[0]!, b: b.note[1]! })].filter(Boolean).join(" "));
-  return [kind, blocks.join(" / "), t(`search.speech.strategy.${q.strategy ?? "free"}`),
+  const weights = q.strategy === "rank" ? ["rhythmWeight", "speedPreference", "deformWeight"] as const : ["speedPreference", "deformWeight"] as const;
+  const details = q.strategy === "strict" || q.strategy === "rank" ? [
+    q.strategy === "rank" && t("search.speech.maxDeviation") + " " + +((q.maxDeviation ?? .2)*100).toFixed(4),
+    q.strategy === "rank" && t("search.speech.meanDeviation") + " " + +((q.meanDeviation ?? .1)*100).toFixed(4),
+    q.speedRange && t("search.speech.speedLimit") + " " + q.speedRange.join("–") + "×",
+    ...weights.map(k => q[k] != null && t(`search.speech.${k}`) + " " + q[k]),
+  ] : [];
+  return [kind, blocks.join(" / "), t(`search.speech.strategy.${q.strategy ?? "free"}`), ...details,
     q.edge && q.edge !== "any" && t(`search.speech.edge.${q.edge}`)].filter(Boolean).join(" · ");
 }

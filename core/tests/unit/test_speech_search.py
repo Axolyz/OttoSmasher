@@ -305,7 +305,7 @@ def test_any_power_of_two_density_in_strict_path():
     sv = st.candidates(r.plans[0].plan, 120.0)
     assert sv["near_fast"].density >= 16
     dens = sv["near_fast"].density
-    q = Q([{"note": [0, 0.5 / dens * 2]}, {"note": [1 / dens, 1.5 / dens]}, {"note": [2 / dens, 2.5 / dens]}], strategy="strict", tolerance=0.1 / dens)
+    q = Q([{"note": [0, 0.5 / dens * 2]}, {"note": [1 / dens, 1.5 / dens]}, {"note": [2 / dens, 2.5 / dens]}], strategy="strict")
     out = ss.search([r], q, 120.0)
     assert [(h.first, h.evidence.plan, h.evidence.density, h.evidence.strict) for h in out.hits] == [(0, "target", dens, True)]
 

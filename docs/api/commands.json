@@ -1081,6 +1081,18 @@
    }
   },
   {
+   "name": "rhythm.click",
+   "effect": "ui",
+   "layer": "library",
+   "summary": "Get the existing rhythm audition cue for the editor.",
+   "params": {
+    "$ref": "#/$defs/NoParams"
+   },
+   "result": {
+    "$ref": "#/$defs/RhythmClick"
+   }
+  },
+  {
    "name": "rhythm.setBpm",
    "effect": "ui",
    "layer": "library",
@@ -13664,6 +13676,25 @@
     "vowel"
    ]
   },
+  "RhythmClick": {
+   "title": "RhythmClick",
+   "type": "object",
+   "properties": {
+    "sampleRate": {
+     "type": "integer"
+    },
+    "samples": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    }
+   },
+   "required": [
+    "sampleRate",
+    "samples"
+   ]
+  },
   "RhythmCut": {
    "title": "RhythmCut",
    "type": "object",
@@ -17818,39 +17849,19 @@
    "type": "object",
    "properties": {
     "bpm": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "number"
     },
     "changed": {
      "type": "integer"
     },
-    "conflicts": {
-     "type": "integer"
-    },
     "cost": {
-     "type": "number"
-    },
-    "deficit": {
      "type": "number"
     },
     "deform": {
      "type": "number"
     },
     "density": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "number"
     },
     "error": {
      "type": "number"
@@ -17862,17 +17873,8 @@
      "type": "number"
     },
     "plan": {
-     "anyOf": [
-      {
-       "enum": [
-        "near_fast",
-        "near_slow",
-        "target"
-       ]
-      },
-      {
-       "type": "null"
-      }
+     "enum": [
+      "target"
      ]
     },
     "planEnd": {
@@ -17894,14 +17896,7 @@
      "type": "number"
     },
     "speed": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "number"
     },
     "strict": {
      "type": "boolean"
@@ -17916,18 +17911,19 @@
    "required": [
     "bpm",
     "changed",
-    "conflicts",
     "cost",
-    "deficit",
     "deform",
     "density",
     "error",
+    "maxDeviation",
+    "meanDeviation",
     "plan",
     "rests",
     "scope",
     "shift",
     "speed",
-    "strict"
+    "strict",
+    "targetBeats"
    ]
   },
   "SpeechHead": {
@@ -18407,16 +18403,6 @@
         "rank",
         "strict"
        ]
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "tolerance": {
-     "anyOf": [
-      {
-       "type": "number"
       },
       {
        "type": "null"

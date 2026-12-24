@@ -619,6 +619,7 @@ class Core:
           lambda p: self.search.close(p["id"]))
         r("results.setUi", "ui", T.ResultUiParams, None, "Remember a fixed result's UI state (active, page, selection, scroll).",
           lambda p: self.search.set_ui(p["id"], p.get("uiState")))
+        r("rhythm.click", "ui", T.NoParams, T.RhythmClick, "Get the existing rhythm audition cue for the editor.", lambda p: self.rhythm.click(), layer="library")
         r("rhythm.bpm", "read", T.NoParams, T.Bpm, "Global target BPM (null = original-speed stretch). Read only here: the user sets it in the app.", lambda p: {"bpm": self.rhythm.bpm()})
         r("rhythm.setBpm", "ui", T.BpmParams, T.Bpm, "Set the global target BPM (20-400 or null); a working parameter, not undoable; broadcast as rhythm.bpm.",
           lambda p: self.rhythm.set_bpm(p.get("bpm")))

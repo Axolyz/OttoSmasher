@@ -208,3 +208,15 @@ def test_origin_mapping_upgrade_preserves_legacy_rows(ws):
         assert tuple(conn.execute("SELECT * FROM export_origin").fetchone()) == (*old, *([None] * 7))
     finally:
         conn.close()
+
+
+def test_target_rhythm_retires_only_speech_tabs(ws):
+    conn = connect(ws.db_path)
+    migrate(conn, ws.backups, bundled_migrations()[:34])
+    for kind in ("speech", "pitch", "pronunciation"):
+        conn.execute("INSERT INTO result_set VALUES (?, ?, 't', '', '{}', '{}', '{}', '{}', '{}', 0)", (kind, kind))
+        conn.execute("INSERT INTO result_member VALUES (?,0,'sample',NULL,'{}','[]')", (kind,))
+    report = migrate(conn, ws.backups)
+    assert report.backup and report.backup.exists()
+    assert {r[0] for r in conn.execute("SELECT id FROM result_set")} == {"pitch", "pronunciation"}
+    assert {r[0] for r in conn.execute("SELECT result_id FROM result_member")} == {"pitch", "pronunciation"}

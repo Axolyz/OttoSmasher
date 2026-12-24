@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from ottosmasher.algo.rhythm import DEFAULT_PENALTY
 from ottosmasher.domain import naming, subtitle_rules
 from ottosmasher.domain.rules import defaults as rules_defaults
 
@@ -148,7 +149,7 @@ SPECS: dict[str, SettingSpec] = {
         SettingSpec("analysis.tolerance_after", 0.0, _float_range(0.0, 5.0), "analysis"),
         # 节奏（09 §9.3–§9.4、03 §3.7）：大数字惩罚度只作用于原节奏路线，改了只重建派生节奏；
         # 停顿灵敏度与语段阈值是**新采样**的默认值（创建时写进采样，之后可逐采样改；改设置不影响已有采样）
-        SettingSpec("analysis.penalty", 1.0, _float_range(0.0, 3.0), "analysis"),
+        SettingSpec("analysis.penalty", DEFAULT_PENALTY, _float_range(0.0, 3.0), "analysis"),
         SettingSpec("analysis.pause_sensitivity", 1.0, _float_range(0.5, 2.0), "analysis"),
         SettingSpec("analysis.segment_threshold", 0.28, _float_range(0.16, 2.0), "analysis"),
         # 检索的准备在后台自动做（所有者 2026-10-08）：新采样与默认轨测 F0、语音分析后建语音检索索引

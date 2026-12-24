@@ -71,7 +71,9 @@ WHERE s.id IN ({marks})
 
 def speech_keys(conn: sqlite3.Connection, sample_ids: Sequence[str], *, full_range: bool = False) -> dict[str, tuple[str, bool]]:
     """每个采样：（失效键, 有没有可用的语音分析）。没有分析的采样不需要索引（计入“缺少有效分析”）。"""
-    penalty = settings_mod.values(conn)["analysis.penalty"]
+    setting = settings_mod.read_all(conn)["analysis.penalty"]
+    # 发音与声库的完整范围签名不参与节奏量化，保留未设值时的签名。
+    penalty = 1.0 if full_range and not setting["version"] else setting["value"]
     versions = [KEY_VERSION, rh.ALGO_VERSION, st.ALGO_VERSION, ss.ALGO_VERSION, ss.INDEX_VERSION, penalty]
     out: dict[str, tuple[str, bool]] = {}
     for part in _chunks(list(dict.fromkeys(sample_ids))):
@@ -229,7 +231,7 @@ class SpeechIndex:
 
 
 def read_wires(conn: sqlite3.Connection, sample_ids: Sequence[str]) -> list[dict[str, Any]]:
-    """检索进程：按给定顺序读出可检索的行（解码 msgpack；``key`` = 失效键，方案缓存用）。"""
+    """检索进程：按给定顺序读出可检索的行（解码 msgpack；``key`` = 失效键，发音检索用于核对缓存）。"""
     dec = msgspec.msgpack.Decoder()
     by: dict[str, dict[str, Any]] = {}
     for part in _chunks(list(sample_ids)):

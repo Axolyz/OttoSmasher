@@ -70,7 +70,7 @@ def speech_shard(sample_ids: list[str], query: dict[str, Any], bpm: float | None
             "sample": batch.sample_ids[h.sample], "first": h.first, "count": h.count, "start": h.start, "end": h.end,
             "score": h.score, "blockScore": h.block_score,
             "evidence": None if ev is None else {
-                "strict": ev.strict, "cost": ev.cost, "error": ev.error, "conflicts": ev.conflicts, "deficit": ev.deficit, "speed": ev.speed,
+                "strict": ev.strict, "cost": ev.cost, "error": ev.error, "speed": ev.speed,
                 "density": ev.density, "bpm": ev.bpm, "plan": ev.plan, "scope": ev.scope, "shift": ev.shift, "deform": ev.deform,
                 "rests": list(ev.rests), "changed": ev.changed, **bounds,
                 "targetBeats": list(ev.offsets), "maxDeviation": ev.max_error, "meanDeviation": ev.mean_error,

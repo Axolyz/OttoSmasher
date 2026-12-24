@@ -43,7 +43,10 @@ export function evidenceDetail(h: ResultHit, kind: ResultHeader["kind"]): string
   return [
     evidenceText(h, kind),
     t("search.hit.error", { v: ev.error.toFixed(3) }),
-    t("search.hit.conflicts", { n: ev.conflicts }),
+    t("search.hit.target", {
+      max: (ev.maxDeviation * 100).toFixed(2), mean: (ev.meanDeviation * 100).toFixed(2),
+      density: ev.density.toFixed(3), bpm: ev.bpm.toFixed(2), deform: ev.deform.toFixed(3),
+    }),
     ev.speed != null ? t("search.hit.speedCost", { v: Math.abs(Math.log2(ev.speed)).toFixed(3) }) : "",
     ev.changed ? t("search.hit.rests", { n: ev.changed }) : "",
   ]

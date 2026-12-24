@@ -60,6 +60,7 @@ MIN_DURATION = 0.005
 ROUTES = ("raw", "mora")
 MAX_CELLS = 64
 BASE_COMPLEXITY = 0.045
+DEFAULT_PENALTY = 1.2  # DECISIONS §6
 PENALTY_RANGE = (0.0, 3.0)
 CONTINUITY = 0.25
 DRIFT = 0.055
@@ -422,15 +423,17 @@ def _beam(p: _Prepared, tick: float) -> tuple[float, tuple[int, ...]]:
         else:
             base = _round(di / tick)
             cands = sorted({1} | {_clip(base + j) for j in range(-2, 3)})
+        # 同一个音块和尺子，所有前缀共享候选的时值比与代价，不改变选格或打破平局的顺序。
+        options = [(n, math.log(n * tick / di), _block_cost(p, i, n, tick)) for n in cands]
+        continuity = 0.0 if reset else CONTINUITY * min(p.w[i], p.w[i - 1])
         best: dict[tuple[int, int], tuple[float, tuple[int, ...], float, int, float, int]] = {}
         for cost, seq, pr, cumc, cums, steps in states:
             c0, s0, st = (0, 0.0, 1) if reset else (cumc, cums, steps + 1)
-            for n in cands:
-                r = math.log(n * tick / di)
-                add = _block_cost(p, i, n, tick)
+            expected, root = (s0 + di) / tick, math.sqrt(st)
+            for n, r, add in options:
                 if not reset:
-                    add += CONTINUITY * min(p.w[i], p.w[i - 1]) * (r - pr) ** 2
-                add += DRIFT * ((c0 + n - (s0 + di) / tick) / math.sqrt(st)) ** 2
+                    add += continuity * (r - pr) ** 2
+                add += DRIFT * ((c0 + n - expected) / root) ** 2
                 key = (c0 + n, n)
                 cand = (cost + add, seq + (n,), r, c0 + n, s0 + di, st)
                 old = best.get(key)
@@ -507,7 +510,7 @@ def check_manual_cells(manual: Mapping[int, int], count: int) -> dict[int, int]:
     return out
 
 
-def quantize_raw(dur: Durations, seg: Sequence[int], manual: Mapping[int, int] | None = None, penalty: float = 1.0) -> Quantized:
+def quantize_raw(dur: Durations, seg: Sequence[int], manual: Mapping[int, int] | None = None, penalty: float = DEFAULT_PENALTY) -> Quantized:
     """原节奏 · 无 mora：只按实测时值推断，完全不依赖 mora；大数字惩罚 cw = 0.045 × 惩罚度。"""
     if not dur.dur:
         raise CoreError("rhythm-no-blocks")

@@ -207,6 +207,7 @@ def test_penalty_change_rebuilds(core):
     s = sample(core)
     align(core, s)
     a = core.rhythm.analysis(s)
+    assert a.penalty == 1.2
     set_setting(core, "analysis.penalty", 0.0)
     b = core.rhythm.analysis(s)
     assert a.identity != b.identity and b.penalty == 0.0

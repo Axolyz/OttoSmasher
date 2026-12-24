@@ -31,7 +31,7 @@ from ..store.workspace import Workspace
 
 log = logging.getLogger(__name__)
 from . import assets as assets_mod
-from . import effective_tags, sample_filter, units
+from . import effective_tags, sample_filter, settings, units
 from .clock import new_id, now_iso
 from .edits import dumps, loads
 from .errors import CoreError
@@ -273,6 +273,7 @@ class SearchService:
         workers = self._pool().workers
         shards = [(sh, query, bpm) for sh in shards_of(ready, workers) if sh]
         ctx = {
+            "penalty": settings.values(self.conn)["analysis.penalty"],
             "kind": "speech", "query": query, "scope": scope or {}, "bpm": bpm, "candidateRevision": self.candidate_revision,
             "pre": {"total": len(ids), "searched": len(ready), "noAnalysis": len(st["missing"]) + len(st["none"]), "stale": len(st["stale"])},
         }
@@ -296,7 +297,7 @@ class SearchService:
             **ctx["pre"], "samples": len(groups), "hits": sum(len(g[2]) for g in groups), "ms": ms, "windows": windows,
             "noEvidence": no_ev, "bpm": ctx["bpm"], "truncated": False, "unknownBounds": 0,
         }
-        rid = self._write_set("speech", ctx["query"], {"scope": ctx["scope"], "bpm": ctx["bpm"]}, {"bpm": ctx["bpm"]}, stats,
+        rid = self._write_set("speech", ctx["query"], {"scope": ctx["scope"], "bpm": ctx["bpm"]}, {"bpm": ctx["bpm"], "penalty": ctx["penalty"]}, stats,
                               [(sid, None, snaps.get(sid, {}), hs) for _, sid, hs in groups])
         return rid, stats
 

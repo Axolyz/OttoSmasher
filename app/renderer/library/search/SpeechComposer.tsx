@@ -1,6 +1,4 @@
-// 语音 · 节奏 / 音块检索的编辑（03 §3.4.1、09 §9.6.1、UI_PLAN §6.3；原型 renderComposer speech / drawRoll / drawInsp）：
-// - 不限节奏：一排编号音块（拖拽排序、「＋ 音块」）；节奏策略：钢琴卷帘（每拍 90 px、吸附网格）——空白处拖动画块、拖块移动、拖右缘改长度、Delete 删除；
-// - 选中一个块，在右侧就地编辑它的条件（缺失的测量一律不命中）；越界、重叠、太近就地标红并禁用查找。
+// 语音条件与不限节奏的音块排序。节奏卷帘见 RhythmEditor（DECISIONS §6）。
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { SpeechBlockCond, SpeechQueryInput } from "../../api/types";
@@ -31,7 +29,12 @@ export interface SpeechDraft {
   maxGap: number | null;
   scope: Scope;
   length: number;
-  grid: number;
+  divisions: number;
+  meter: number;
+  maxDeviation: number;
+  meanDeviation: number;
+  rhythmWeight: number;
+  deformWeight: number;
   speedLimit: boolean;
   speedLo: number;
   speedHi: number;
@@ -41,27 +44,26 @@ export interface SpeechDraft {
 }
 
 let seq = 1;
+export const freshId = () => seq++;
 export const newSpeechDraft = (): SpeechDraft => ({
-  strategy: "free", edge: "any", edgeBasis: "pause", cross: false, maxGap: null, scope: "both", length: 4, grid: 0.5,
+  strategy: "free", edge: "any", edgeBasis: "pause", cross: false, maxGap: null, scope: "both", length: 8, divisions: 2, meter: 4,
+  maxDeviation: 20, meanDeviation: 10, rhythmWeight: 1, deformWeight: 0.03,
   speedLimit: false, speedLo: 0.8, speedHi: 1.25, speedPreference: 0.1, restAdjust: false,
   blocks: [{ id: seq++, a: 0, b: 0.5, c: {} }, { id: seq++, a: 1, b: 1.5, c: {} }],
 });
 
-const BPX = 90;
-const tolOf = (d: SpeechDraft) => Math.min(0.1, d.grid / 3);
 const sorted = (d: SpeechDraft) => (d.strategy === "free" ? d.blocks : [...d.blocks].sort((x, y) => x.a - y.a));
 
-/** 就地校验（与 Core 同一规则：在查询范围内、长度为正、不重叠、相邻起拍间距 > 2 × 容差） */
 export function speechProblem(d: SpeechDraft): string | null {
+  if (d.blocks.length > 64) return t("search.speech.blockLimit");
   if (!d.blocks.length) return t("search.speech.empty");
   if (d.strategy === "free") return null;
   const bs = sorted(d);
-  const tol = tolOf(d);
+  if (d.speedLimit && d.speedLo > d.speedHi) return t("search.speech.speedInvalid");
   for (let i = 0; i < bs.length; i++) {
     const b = bs[i]!;
     if (!(b.b > b.a) || b.a < 0 || b.b > d.length + 1e-9) return t("search.speech.bounds");
     if (i > 0 && b.a < bs[i - 1]!.b - 1e-9) return t("search.speech.bounds");
-    if (i > 0 && !(b.a - bs[i - 1]!.a > 2 * tol + 1e-12)) return t("search.speech.tooClose");
   }
   return null;
 }
@@ -71,7 +73,8 @@ export function speechQuery(d: SpeechDraft): SpeechQueryInput {
   return {
     blocks: sorted(d).map((b) => ({ ...b.c, ...(rhythm ? { note: [b.a, b.b] } : {}) })),
     strategy: d.strategy, edge: d.edge, edgeBasis: d.edgeBasis, cross: d.cross, maxGap: d.maxGap, scope: d.scope,
-    tolerance: tolOf(d), speedPreference: d.speedPreference, speedRange: d.speedLimit ? [d.speedLo, d.speedHi] : null,
+    maxDeviation: d.maxDeviation / 100, meanDeviation: d.meanDeviation / 100,
+    rhythmWeight: d.rhythmWeight, deformWeight: d.deformWeight, speedPreference: d.speedPreference, speedRange: d.speedLimit ? [d.speedLo, d.speedHi] : null,
     restAdjust: d.restAdjust, length: d.length,
   };
 }
@@ -146,14 +149,6 @@ export function SpeechSettings(props: { d: SpeechDraft; set: (d: SpeechDraft) =>
         </div>
       </div>
       <div className={s.field}>
-        <span>{t("search.speech.length")}</span>
-        <OptionalNumber value={d.length} onChange={(v) => v != null && v > 0 && set({ ...d, length: v })} min={0.5} max={64} label={t("search.speech.length")} width={80} />
-      </div>
-      <div className={s.field}>
-        <span>{t("search.speech.grid")}</span>
-        <Select value={String(d.grid)} onChange={(v) => set({ ...d, grid: Number(v) })} label={t("search.speech.grid")} options={["1", "0.5", "0.25", "0.125"].map((g) => ({ id: g, label: t("search.speech.beats", { n: g }) }))} />
-      </div>
-      <div className={s.field}>
         <span>{t("search.speech.scope")}</span>
         <Segmented<Scope>
           value={d.scope}
@@ -163,14 +158,26 @@ export function SpeechSettings(props: { d: SpeechDraft; set: (d: SpeechDraft) =>
           options={(["both", "sentence", "segment"] as const).map((k) => ({ id: k, label: t(`search.speech.scope.${k}`) }))}
         />
       </div>
+      {d.strategy !== "free" && <>
+        {(["maxDeviation", "meanDeviation", "rhythmWeight", "speedPreference", "deformWeight"] as const).map(k => {
+          const pct = k === "maxDeviation" || k === "meanDeviation";
+          if (d.strategy === "strict" && (pct || k === "rhythmWeight")) return null;
+          const label = t(`search.speech.${k}`);
+          return <div key={k} className={s.row}>
+            <span className={s.grow}>{label}</span>
+            <OptionalNumber value={d[k]} onChange={v => v != null && set({ ...d, [k]: v })} min={0} max={pct ? 100 : 1} width={68} label={label} testId={`speech-${k}`} />
+          </div>;
+        })}
+        <span className={s.hint}>{t("search.speech.weightHint")}</span>
+      </>}
       <Disclosure title={t("search.advanced")}>
         <Checkbox isSelected={d.restAdjust} onChange={(v) => set({ ...d, restAdjust: v })} label={t("search.speech.restAdjust")}>
           {t("search.speech.restAdjust")}
         </Checkbox>
       </Disclosure>
-      <Button size="sm" variant="flat" onPress={() => set({ ...d, blocks: [] })}>
+      {d.strategy === "free" && <Button size="sm" variant="flat" onPress={() => set({ ...d, blocks: [] })}>
         {t("search.speech.clear")}
-      </Button>
+      </Button>}
     </AnchoredPanel>
   );
 }
@@ -180,9 +187,6 @@ export function SpeechCanvas(props: { d: SpeechDraft; set: (d: SpeechDraft) => v
   const ref = useRef<HTMLDivElement>(null);
   const dRef = useRef(d);
   dRef.current = d;
-  const snap = (x: number, g = d.grid) => Math.round(x / g) * g;
-  const free = d.strategy === "free";
-
   const onKey = (e: React.KeyboardEvent) => {
     if ((e.key === "Delete" || e.key === "Backspace") && sel != null) {
       e.preventDefault();
@@ -191,33 +195,19 @@ export function SpeechCanvas(props: { d: SpeechDraft; set: (d: SpeechDraft) => v
     }
   };
 
-  const drag = (e: React.MouseEvent, b: SBlock, mode: "move" | "resize" | "reorder") => {
+  const drag = (e: React.MouseEvent, b: SBlock) => {
     e.preventDefault();
     e.stopPropagation();
     setSel(b.id);
     ref.current?.focus();
     const x0 = e.clientX;
-    const a0 = b.a;
-    const b0 = b.b;
     const idx0 = d.blocks.findIndex((z) => z.id === b.id);
     const mv = (ev: MouseEvent) => {
-      const dx = (ev.clientX - x0) / BPX;
       const cur = dRef.current;
-      if (mode === "reorder") {
-        const to = Math.max(0, Math.min(cur.blocks.length - 1, idx0 + Math.round((ev.clientX - x0) / 118)));
-        const rest = cur.blocks.filter((z) => z.id !== b.id);
-        rest.splice(to, 0, cur.blocks.find((z) => z.id === b.id)!);
-        set({ ...cur, blocks: rest });
-        return;
-      }
-      const blocks = cur.blocks.map((z) => {
-        if (z.id !== b.id) return z;
-        if (mode === "resize") return { ...z, b: Math.max(z.a + cur.grid, Math.min(cur.length, snap(b0 + dx, cur.grid))) };
-        const len = b0 - a0;
-        const na = Math.max(0, Math.min(cur.length - len, snap(a0 + dx, cur.grid)));
-        return { ...z, a: na, b: na + len };
-      });
-      set({ ...cur, blocks });
+      const to = Math.max(0, Math.min(cur.blocks.length - 1, idx0 + Math.round((ev.clientX - x0) / 118)));
+      const rest = cur.blocks.filter((z) => z.id !== b.id);
+      rest.splice(to, 0, cur.blocks.find((z) => z.id === b.id)!);
+      set({ ...cur, blocks: rest });
     };
     const up = () => {
       window.removeEventListener("mousemove", mv);
@@ -227,69 +217,26 @@ export function SpeechCanvas(props: { d: SpeechDraft; set: (d: SpeechDraft) => v
     window.addEventListener("mouseup", up);
   };
 
-  const add = (a?: number) => {
-    const b: SBlock = free ? { id: seq++, a: 0, b: 0.5, c: {} } : { id: seq++, a: a ?? 0, b: Math.min(d.length, (a ?? 0) + d.grid), c: {} };
-    set({ ...d, blocks: [...d.blocks, b] });
+  const add = () => {
+    const a = Math.max(0, ...d.blocks.map(b => b.b));
+    const b: SBlock = { id: freshId(), a, b: a + .5, c: {} };
+    set({ ...d, blocks: [...d.blocks, b], length: Math.min(64, Math.max(d.length, Math.ceil(b.b))) });
     setSel(b.id);
     return b;
   };
 
-  if (free) {
-    return (
-      <div className={s.canvas} ref={ref} tabIndex={0} onKeyDown={onKey} data-testid="speech-canvas">
-        <div className={s.free}>
-          {d.blocks.map((b, i) => (
-            <div key={b.id} className={s.chip} data-sel={sel === b.id || undefined} onMouseDown={(e) => drag(e, b, "reorder")} data-testid="speech-block">
-              <span className={s.bt}>{i + 1}</span>
-              <span lang="ja">{blockLabel(b.c)}</span>
-            </div>
-          ))}
-          <Button size="sm" variant="flat" icon={<Plus />} onPress={() => add()} data-testid="speech-add">
-            {t("search.speech.add")}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  const bs = sorted(d);
-  const lines = [];
-  for (let k = 0; k <= d.length + 1e-9; k += d.grid) {
-    const whole = Math.abs(k - Math.round(k)) < 1e-9;
-    lines.push(
-      <div key={`g${k}`} className={s.gl} data-sub={whole ? undefined : ""} style={{ left: k * BPX }}>
-        {whole ? <span className={s.bn} style={{ left: 4 }}>{Math.round(k)}</span> : null}
-      </div>,
-    );
-  }
   return (
     <div className={s.canvas} ref={ref} tabIndex={0} onKeyDown={onKey} data-testid="speech-canvas">
-      <div
-        className={s.roll}
-        style={{ width: d.length * BPX + 40 }}
-        onMouseDown={(e) => {
-          if (e.button !== 0) return;
-          const r = e.currentTarget.getBoundingClientRect();
-          const a = Math.max(0, Math.min(d.length - d.grid, Math.floor((e.clientX - r.left) / BPX / d.grid) * d.grid));
-          const b = add(a);
-          drag(e, b, "resize");
-        }}
-        data-testid="speech-roll"
-      >
-        {lines}
-        {bs.map((b, i) => (
-          <div
-            key={b.id}
-            className={s.blk}
-            data-sel={sel === b.id || undefined}
-            style={{ left: b.a * BPX, width: Math.max(8, (b.b - b.a) * BPX - 3) }}
-            onMouseDown={(e) => drag(e, b, "move")}
-            data-testid="speech-block"
-          >
+      <div className={s.free}>
+        {d.blocks.map((b, i) => (
+          <div key={b.id} className={s.chip} data-sel={sel === b.id || undefined} onMouseDown={(e) => drag(e, b)} data-testid="speech-block">
             <span className={s.bt}>{i + 1}</span>
             <span lang="ja">{blockLabel(b.c)}</span>
-            <div className={s.rs} onMouseDown={(e) => drag(e, b, "resize")} />
           </div>
         ))}
+        <Button size="sm" variant="flat" icon={<Plus />} isDisabled={d.blocks.length >= 64} onPress={() => add()} data-testid="speech-add">
+          {t("search.speech.add")}
+        </Button>
       </div>
     </div>
   );
@@ -301,7 +248,10 @@ export function SpeechInspector(props: { d: SpeechDraft; set: (d: SpeechDraft) =
   const { d, set, sel } = props;
   const b = d.blocks.find((z) => z.id === sel);
   const [consText, setConsText] = useState("");
-  useEffect(() => setConsText(b?.c.consonants?.join(" ") ?? ""), [b?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const value = b?.c.consonants?.join(" ") ?? "";
+    setConsText(old => old.trim().split(/\s+/).join(" ") === value ? old : value);
+  }, [b?.id, b?.c.consonants]);
   if (!b) return <div className={`${s.insp} ${s.muted}`}>{t("search.speech.pick")}</div>;
   const idx = sorted(d).findIndex((z) => z.id === b.id);
   const patch = (c: Partial<SpeechBlockCond>) => set({ ...d, blocks: d.blocks.map((z) => (z.id === b.id ? { ...z, c: { ...z.c, ...c } } : z)) });
@@ -322,7 +272,7 @@ export function SpeechInspector(props: { d: SpeechDraft; set: (d: SpeechDraft) =
     <div className={s.insp} data-testid="speech-inspector">
       <div className={s.inspHead}>
         <b>{t("search.blockN", { n: idx + 1 })}</b>
-        {rhythm ? <span className={s.hint}>{t("search.speech.beatsRange", { a: b.a.toFixed(2), b: b.b.toFixed(2) })}</span> : null}
+        {rhythm ? <span className={s.hint}>{t("search.speech.beatsRange", { a: +b.a.toFixed(6), b: +b.b.toFixed(6) })}</span> : null}
       </div>
       <div className={s.field}>
         <span>{t("search.speech.consonants")}</span>
@@ -463,6 +413,7 @@ export function SpeechInspector(props: { d: SpeechDraft; set: (d: SpeechDraft) =
         <Button
           size="sm"
           variant="flat"
+          isDisabled={d.blocks.length >= 64 || (rhythm && b.b + b.b - b.a > d.length + 1e-9)}
           onPress={() => {
             const nb: SBlock = { ...b, id: seq++, a: Math.min(d.length - (b.b - b.a), b.b), b: Math.min(d.length, b.b + (b.b - b.a)) };
             set({ ...d, blocks: [...d.blocks, nb] });
@@ -500,8 +451,6 @@ export function SpeechFooter(props: { d: SpeechDraft; set: (d: SpeechDraft) => v
           <OptionalNumber value={d.speedLo} onChange={(v) => v != null && set({ ...d, speedLo: v })} min={0.05} label={t("search.speech.speedLo")} width={56} />
           –
           <OptionalNumber value={d.speedHi} onChange={(v) => v != null && set({ ...d, speedHi: v })} min={0.05} label={t("search.speech.speedHi")} width={56} />
-          <span className={s.hint}>{t("search.speech.speedPref")}</span>
-          <OptionalNumber value={d.speedPreference} onChange={(v) => v != null && set({ ...d, speedPreference: v })} min={0} max={1} label={t("search.speech.speedPref")} width={56} />
         </>
       ) : null}
     </div>

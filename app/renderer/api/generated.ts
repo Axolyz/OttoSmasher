@@ -1865,6 +1865,11 @@ export interface RhythmBlock {
   vowel: string | null;
 }
 
+export interface RhythmClick {
+  sampleRate: number;
+  samples: number[];
+}
+
 export interface RhythmCut {
   at: number;
   k: number;
@@ -2682,25 +2687,23 @@ export interface SpeechConflict {
 }
 
 export interface SpeechEvidence {
-  bpm: number | null;
+  bpm: number;
   changed: number;
-  conflicts: number;
   cost: number;
-  deficit: number;
   deform: number;
-  density: number | null;
+  density: number;
   error: number;
-  maxDeviation?: number;
-  meanDeviation?: number;
-  plan: "near_fast" | "near_slow" | "target" | null;
+  maxDeviation: number;
+  meanDeviation: number;
+  plan: "target";
   planEnd?: number;
   planStart?: number;
   rests: number[];
   scope: number;
   shift: number;
-  speed: number | null;
+  speed: number;
   strict: boolean;
-  targetBeats?: number[];
+  targetBeats: number[];
 }
 
 export interface SpeechHead {
@@ -2782,7 +2785,6 @@ export interface SpeechQueryInput {
   speedPreference?: number | null;
   speedRange?: number[] | null;
   strategy?: "free" | "rank" | "strict" | null;
-  tolerance?: number | null;
 }
 
 /** 节奏分析不可用的原因（错误码 + 参数）：rhythm-segments-missing / rhythm-segment-stale / rhythm-units-conflict。 */
@@ -4425,6 +4427,8 @@ export interface Commands {
   "results.setUi": { params: ResultUiParams; result: null; effect: "ui" };
   /** Global target BPM (null = original-speed stretch). Read only here: the user sets it in the app. */
   "rhythm.bpm": { params: NoParams; result: Bpm; effect: "read" };
+  /** Get the existing rhythm audition cue for the editor. */
+  "rhythm.click": { params: NoParams; result: RhythmClick; effect: "ui" };
   /** Set the global target BPM (20-400 or null); a working parameter, not undoable; broadcast as rhythm.bpm. */
   "rhythm.setBpm": { params: BpmParams; result: Bpm; effect: "ui" };
   /** Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, manual cells/cuts/merges); undoable. */

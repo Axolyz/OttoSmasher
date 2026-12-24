@@ -87,7 +87,6 @@ class SampleIndex:
     blocks: list[BlockAttr]
     plans: list[PlanData]  # 整句在前，然后各语段
     gaps: list[float] = field(default_factory=list)  # 语段之间的源间隙（秒），段间休止调整用
-    cache_id: str | None = None  # 方案缓存的键（检索进程里 = 采样 + 索引失效键，索引重建后不会用到旧方案）
 
 
 def sustain_end(block: rh.Block, pauses: Sequence[rh.Pause], times: np.ndarray, energy: np.ndarray, measured: np.ndarray,
@@ -228,7 +227,7 @@ def from_wire(w: dict[str, Any]) -> SampleIndex:
         plans.append(PlanData(scope, first, stop, st.Plan(sb, rh.durations(sb, sp, sw), list(cells), sp, [], sw, sr)))
         if scope > 0:
             gaps.append(blocks[first].onset - blocks[first - 1].end)
-    return SampleIndex(w["id"], attrs, plans, gaps, w.get("key"))
+    return SampleIndex(w["id"], attrs, plans, gaps)
 
 
 class Batch:
@@ -352,7 +351,7 @@ _COND_KEYS = {
     "note", "pitch", "octave", "pitchTolerance", "spreadMax", "coverageMin", "vowel", "consonants", "duration", "durationMode",
     "character", "trend", "trendThreshold", "relPitch", "relPitchThreshold", "loudnessMin", "strengthMin", "beats", "sustain",
 }
-_QUERY_KEYS = {"blocks", "strategy", "edge", "edgeBasis", "cross", "maxGap", "scope", "tolerance", "maxDeviation", "meanDeviation", "rhythmWeight", "deformWeight", "speedPreference", "speedRange", "restAdjust", "length"}
+_QUERY_KEYS = {"blocks", "strategy", "edge", "edgeBasis", "cross", "maxGap", "scope", "maxDeviation", "meanDeviation", "rhythmWeight", "deformWeight", "speedPreference", "speedRange", "restAdjust", "length"}
 
 
 def parse_query(raw: object) -> SpeechQuery:
@@ -391,9 +390,6 @@ def parse_query(raw: object) -> SpeechQuery:
         raise CoreError("speech-query-invalid", field="cross", block=None, reason="bad-value")
     max_gap = None if raw.get("maxGap") is None else _num(raw["maxGap"], "maxGap", 0.0)
     length = None if raw.get("length") is None else _num(raw["length"], "length", 0.0)
-    # 旧查询的 tolerance 只作兼容校验，不能用绘制网格决定新版相似度。
-    if raw.get("tolerance") is not None:
-        _num(raw["tolerance"], "tolerance", 0.0, 4.0)
 
     def fraction(key: str, default: float) -> float:
         return default if raw.get(key) is None else _num(raw[key], key, 0.0, 1.0)
@@ -646,11 +642,9 @@ class Evidence:
     strict: bool
     cost: float
     error: float  # 平均起音误差（拍；归一化形状下是查询拍）
-    conflicts: int
-    deficit: float  # 持续不足的平均（拍）
-    speed: float | None
-    density: float | None
-    bpm: float | None
+    speed: float
+    density: float
+    bpm: float
     plan: str
     scope: int  # -1 整句 / 语段号
     shift: float  # 拍
@@ -799,7 +793,7 @@ def evidence_for_window(row: SampleIndex, i0: int, q: SpeechQuery, bpm: float | 
             for j, c in enumerate(cells):
                 pos += c / density
                 error += abs(pos - offsets[j+1]) / n
-            ev = Evidence(strict, cost, error, 0, 0.0, s.speed, density, s.bpm, "target", p.scope,
+            ev = Evidence(strict, cost, error, s.speed, density, s.bpm, "target", p.scope,
                           notes[0][0] - s.beats.onsets[start], deform, tuple(rests.values()), changed,
                           offsets, 0.0 if strict else worst, mean)
             if best is None or round(cost, 10) < round(best.cost, 10):

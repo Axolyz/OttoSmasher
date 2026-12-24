@@ -2641,6 +2641,11 @@ class Bpm(TypedDict):
     bpm: float | None
 
 
+class RhythmClick(TypedDict):
+    sampleRate: int
+    samples: list[float]
+
+
 class RhythmViewParams(TypedDict):
     id: str
     # 临时用纯 mora（所有者 2026-10-08：只作临时试听与临时导出，不保存）与长音补格
@@ -2873,7 +2878,6 @@ class SpeechQueryInput(TypedDict):
     cross: NotRequired[bool | None]
     maxGap: NotRequired[float | None]
     scope: NotRequired[Literal["both", "sentence", "segment"] | None]
-    tolerance: NotRequired[float | None]  # legacy queries only
     maxDeviation: NotRequired[float | None]
     meanDeviation: NotRequired[float | None]
     rhythmWeight: NotRequired[float | None]
@@ -3001,21 +3005,19 @@ class SpeechEvidence(TypedDict):
     strict: bool
     cost: float
     error: float  # 平均起音误差（拍）
-    conflicts: int
-    deficit: float
-    speed: float | None
-    density: float | None
-    bpm: float | None
-    plan: Literal["near_fast", "near_slow", "target"] | None
-    targetBeats: NotRequired[list[float]]  # relative to first matched onset
-    maxDeviation: NotRequired[float]
-    meanDeviation: NotRequired[float]
+    speed: float
+    density: float
+    bpm: float
+    plan: Literal["target"]
+    targetBeats: list[float]  # relative to first matched onset
+    maxDeviation: float
+    meanDeviation: float
     scope: int  # -1 整句 / 语段号
     shift: float
     deform: float
     rests: list[int]
     changed: int
-    planStart: NotRequired[float]  # asset-local seconds; absent in older saved results
+    planStart: NotRequired[float]  # asset-local seconds for segment plans only
     planEnd: NotRequired[float]
 
 
