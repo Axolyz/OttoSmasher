@@ -44,6 +44,8 @@ In Voice Typecase, a dot in the lower-right corner of a grid cell means you've s
 
 ![Dragging the sound you just previewed from a play button](docs/images/playback-drag.png)
 
+You can drag out video clips, too. Left-drag a thumbnail in the sample list or the video preview in the details pane to get the clip at its original speed. For speech and unclassified samples, right-drag to get video synced to the beat-fitted audio. The list uses the default beat settings, while the details pane uses your current settings. Clips include audio by default. If you let go early, you can drag the finished clip from the bottom bar.
+
 ### Browse your sources
 
 Import subtitles to browse the script and jump straight to a line in the video. You can include speaker labels and search by text or pronunciation across episodes. Once you've separated the vocals for the entire episode, switch between the tracks the model produced, such as the vocals alone or the backing track.
