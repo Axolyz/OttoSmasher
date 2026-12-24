@@ -50,3 +50,5 @@
 [导出任务](../../core/ottosmasher/jobs/voicebank_export.py)缺角色归入 `unassigned`，输出 44.1 kHz 单声道 PCM16，不做峰值归一化或静音裁切。`manifest.json` 保留来源与映射。正式版隐藏原工具入口，有历史项目时保留「旧语料」及[原项目命令](../../core/ottosmasher/core/voicebanks.py)，区间、排除、独立转写可继续编辑和导出。审批记录不选材。旧 UTAU 项目、音阶别名表和 DiffSinger 专用导出不属于现行流程。
 
 回归检查[收藏身份、混音、交接与删除](../../core/tests/unit/test_voice_library.py)、[语料范围及转写](../../core/tests/unit/test_voicebanks.py)、[导出失败与重试](../../core/tests/unit/test_voicebank_export.py)，界面见[窄窗、矩阵、取音与语料](../../e2e/voicebanks.spec.ts)。
+
+旧项目还要区分独立转写和随原句核对。[verify_item](../../core/ottosmasher/core/voicebanks.py)检查资产、映射、实际介质身份和原片区间。启用文字检查且条目转写仍等于原转写时，当前关联文字不符会标记过期。独立改过的转写不因原句变化自动失效；若改回相同的字，仍会进入文字核对。

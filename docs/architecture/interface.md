@@ -62,3 +62,7 @@
   - **扑屏**。所有者“弹回后保持最高速，重新计满 2 秒就能再扑”，最终定为每秒 7 次。点击时连续满速至少 2 秒且最近 1 秒至少点了 7 次，小人扑到窗口中央再弹回。持续连点可重复触发，扑屏期间不计时，降速后重新计时。所有者提醒“考虑下这个箭头和小人身体的遮挡关系”，放大时轮子在前，两支箭头与身体用蓝边分开。
 
 [选择测试](../../app/renderer/components/CollectionList.test.tsx) · [拖出测试](../../app/renderer/dragout.test.ts) · [伪语言回归](../../e2e/pseudo.spec.ts) · [采样库](../features/sample-library.md)
+
+## 列表缓存和样式
+
+React Aria 的行会缓存。仅外部状态变化时核对 [CollectionList](../../app/renderer/components/CollectionList.tsx) 和 [ActionList](../../app/renderer/components/ActionList.tsx) 的 renderDeps 是否完整，避免漏更新或频繁重绘整表。复用 [tokens.css](../../app/renderer/styles/tokens.css) 的明暗色、字号、间距、圆角与动效，局部样式用 CSS Modules。按文本本身的语言指定日文字形。修改后同时检查宽窗、半屏、键盘焦点与输入法组词。

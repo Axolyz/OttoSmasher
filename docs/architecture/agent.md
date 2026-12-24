@@ -22,15 +22,15 @@
 
 按[命令目录](../api/commands.json)的 danger 判断总是或有条件需要确认的命令，例如删资料、改作品目录、独立化并删除来源、存储清理。外部连接能通过受控的 desktop.context 和 desktop.action 请求界面上下文和动作，不能绕过 Core 直接调用 ui / app / dev。
 
-- 外部连接调用危险命令 → Core 发 `agent.confirm`（命令、参数、影响预览、会话、秒数）→ 外壳弹确认框 → `agent.confirmReply`（ui 类，只有应用能调）。
+- 默认情况下，外部连接调用危险命令 → Core 发 `agent.confirm`（命令、参数、影响预览、会话、秒数）→ 外壳弹确认框 → `agent.confirmReply`（ui 类，只有应用能调）。
   同意才执行；拒绝 → `agent-confirm-declined`；缺省 120 秒没人回答 → `agent-confirm-timeout`（`OTTO_AGENT_CONFIRM_SECONDS` 可改，0 = 不限时）；提问的连接断了 → 作废；这两种都记进“错过的请求”（`agent.missed`，本次运行内，最多 50 条）。
-  提问时记下资料指纹（影响预览 + 涉及对象的版本），放行时重算，不同就不执行、带新预览重新问（`{"reasked": true}`）。设置 `agent.skip_confirm`（默认关）打开后普通请求直接执行，永久删除文件和删除升级备份仍要确认；这一项在 `settings.HUMAN_ONLY` 里，只有用户来源能改或撤销（否则 `setting-human-only`）。等待期间不占主线程；`agent.confirmClosed` 让其他窗口撤下框。
+  提问时记下可取得的影响预览，只有 sources.delete、samples.delete、samples.independ 另记对象版本。部分清理命令有预览，部分操作（如 assets.delete）没有，预览失败也可能继续询问。放行时重算已记录的依据，不同则带新预览重新问（`{"reasked": true}`）。设置 `agent.skip_confirm`（默认关）打开后普通请求直接执行，永久删除文件和删除升级备份仍要确认；这一项在 `settings.HUMAN_ONLY` 里，只有用户来源能改或撤销（否则 `setting-human-only`）。等待期间不占主线程；`agent.confirmClosed` 让其他窗口撤下框。
 
 ## 来源与撤回
 
 - 编辑、任务、新建的原素材 / 资产 / 采样 / 测量都记来源（agent / script + 会话，迁移 0004）。`edits.history` 按来源列编辑；`edits.undoSession` 从新到旧撤回一个会话的编辑，
   遇到之后又被改过的那条就停下报告（不跳过，免得撤出半套）。`edits.undoOne` 撤指定的一条（它改过的东西之后没被再改过才行；`edits.history` 的 `undoable`）。
-  新建的采样、资产不走编辑通道，不在撤回范围内（删除要确认）。
+  新建的采样、资产不走编辑通道，不在撤回范围内（[确认策略](#传输与权限)取决于命令、选项和用户设置）。
 
 ## 维护契约
 
@@ -46,10 +46,10 @@
 - 引擎边界：`media`、`lang`、`models`、`domain`、`algo`、`jobs/speech.py`、`jobs/primitives.py` 不引用 `store` / `core`（`core.errors` 除外）/ `api` / `cli`（测试 `test_engine_boundary`），以后要拆成独立包基本只是挪目录。
 
 - 命令行 `otto`（`core/ottosmasher/cli/`；开发期 `tools/otto` / `tools/otto.cmd`；发布包里是 `Contents/Resources/bin/otto`）：`status`、`commands`、`describe`、`errors`、`call`（`--wait` 跟到任务 / 检索 / 视频导出结束）、
-  `wait`、`events`、`run`（用应用的 Python 跑 agent 自己的脚本，`LinkClient.from_env()` 取工作区与会话）、`guide`、`session`、`setup`（`skills` / `audio`）。stdout 只写 JSON；退出码 0 成功 / 1 业务错误 / 2 用法、连接、参数 / 3 所有者拒绝或超时。导出文件名的固定词取界面同一组文案。
+  `wait`、`events`、`run`（用应用的 Python 跑 agent 自己的脚本，`LinkClient.from_env()` 取工作区与会话）、`guide`、`session`、`setup`（`skills` / `audio`）。结构化调用返回 JSON，guide 正文使用 Markdown；退出码 0 成功 / 1 业务错误 / 2 用法、连接、参数 / 3 所有者拒绝或超时。导出文件名的固定词取界面同一组文案。
 - agent 通过 `otto`／`LinkClient` 经本地端点调用 Otto Core；优先通过宿主将实际音频送入模型，按需接入外部测量工具。Otto 提供音频导出及时间映射，宿主管理音频工具的连接和依赖。
 - `LinkClient.from_env()` 优先用 OTTO_WORKSPACE，未设置时复用 CLI 的同种运行实例发现规则；工作区名称和路径由运行实例提供。
-- 返回形状沿用命令目录：speech.align 直接返回 JobSummary，separation.submit 的摘要位于 job 字段，sources.prep 是七个各含 ok 的顶层项。CLI JSON 中的二进制为 base64，Python 客户端为 bytes。
+- 返回形状沿用命令目录：speech.align 直接返回 JobSummary，separation.submit 的摘要位于 job 字段，sources.prep 的 Prep 定义有八项（语音、字幕、分离、默认人声、默认音效、OP/ED、字幕候选与台词采样）。CLI JSON 中的二进制为 base64，Python 客户端为 bytes。
 
 ## 应用内说明书与技能
 

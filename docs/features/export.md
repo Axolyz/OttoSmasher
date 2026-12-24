@@ -68,3 +68,7 @@
 - [WAV 与缓存](../../core/tests/unit/test_exports.py)、[OT1 版本和正式目标策略](../../core/tests/unit/test_ot1.py)、[反查证据](../../core/tests/unit/test_materials.py)检查同音不同身份、改名、裁切和超预算。
 - [REAPER 与卡拍交接](../../core/tests/unit/test_handoff.py)、[视频](../../core/tests/unit/test_video_export.py)、[画面绑定](../../core/tests/unit/test_visuals.py)、[回导](../../core/tests/unit/test_reimport.py)检查非线性映射、静音、越界和标记。
 - [拖出界面](../../e2e/dragout.spec.ts)检查松手、取消和多选。另用真实 REAPER、HiFiShifter 和接收程序检查中文日文路径、收集媒体、改名、重开、拖动接收及实际时间精度。Windows 未实测项单独标明。
+
+## 外部工程例子
+
+工程目录外的 WAV 只有名称线索时，另将那个文件直接交给反查，检查对应条目的内容证据和 256 MiB 预算。核实了素材身份，也不能补出工程中缺少的变速点或循环关系。仍须按每处引用的时间精度和歧义决定能否截取。

@@ -14,7 +14,7 @@
 - **撤销**：从最近一次开始，找第一个“所有对象当前状态仍等于该次修改后状态”的修改，以一次新的编辑恢复 before 值；
   找不到 → “没有仍可安全撤销的资料修改；后续编辑不会被覆盖”。没有重做。
 - 快捷编辑（星标、性质一键归类、改名、本地标签）同样产生 `edit`，只是不弹预览；界面在提示条上给“撤销”按钮。
-- 命令行与脚本（`otto call`、`otto run`）只能调用同一组公开命令，写入同样走编辑通道，并记来源，可按会话撤回。
+- 命令行与脚本（`otto call`、`otto run`）只能调用同一组公开命令，可撤销的编辑走相同通道并记来源，可按会话撤回。
 
 [edits.py](../../core/ottosmasher/core/edits.py) 处理预览、应用、撤销。[版本冲突测试](../../core/tests/unit/test_edits.py)应同时验证整批无部分写入。外部会话按[来源与权限](agent.md)撤回。
 
@@ -34,3 +34,7 @@
 默认 CPU。用户开启加速后按平台尝试 CoreML 或 DirectML，允许个别算子由 CPU 处理，要求的执行后端没进入会话直接报错。首次实际推理的 profiling、模型文件和设备配置一同决定验证范围。Studio 单独运行。设备被枚举、会话建立、已推理和实际听感是四种不同的证据。
 
 [调度实现](../../core/ottosmasher/core/scheduler.py) · [设置与范围](../../core/ottosmasher/core/settings.py) · [ONNX 工厂](../../core/ottosmasher/models/onnx.py) · [调度测试](../../core/tests/unit/test_scheduler.py) · [设备测试](../../core/tests/unit/test_onnx_factory.py)
+
+## 改设置时沿哪条路查
+
+[设置登记](../../core/ottosmasher/core/settings.py)集中定义键、默认值、类型、范围和分组。命名、字幕、分轨角色规则使用[内置规则表](../../core/ottosmasher/domain/default_rules.json)。区分未保存（使用出厂值）、显式保存和本次操作覆盖。改默认值前核实旧库未保存项，不能覆盖用户已保存的选择。全局设置变化不改写旧任务快照；有关联的派生索引按实际失效键判断。修改后核对设置页、撤销、重新启动和 [规则检查](../../e2e/settings-rules.spec.ts)。agent.skip_confirm 只能由用户来源改动或撤销。

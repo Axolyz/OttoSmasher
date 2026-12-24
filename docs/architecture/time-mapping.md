@@ -18,3 +18,5 @@
 - 例：资产控制点 (0,10)、(2,12)、(4,16)。裁出局部 [1,3)，新点为 (0,11)、(1,12)、(2,14)。显示 1.5 秒对应旧局部 2.5 和原片 13 秒；若这一段已独立成文件且从零保存，文件位置为 1.5 秒。
 
 改动后同时检查音素判定区间、独立化可读范围、默认轨、变速画面、拖出 WAV、反查区间和 REAPER 标记。[映射测试](../../core/tests/unit/test_mapping.py) · [回导](../../core/tests/unit/test_reimport.py) · [独立化](../../core/tests/unit/test_independence.py)
+
+覆盖组合案例时从 [默认轨](../../core/tests/unit/test_tracks.py)、[语音判定](../../core/tests/unit/test_speech_service.py)、[视频](../../core/tests/unit/test_video_export.py)、[交接](../../core/tests/unit/test_handoff.py)、[OT1](../../core/tests/unit/test_ot1.py) 和[反查](../../core/tests/unit/test_materials.py)选择用例。分开验证写入坐标和宿主实际接收。

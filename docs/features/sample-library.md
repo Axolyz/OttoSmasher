@@ -50,3 +50,5 @@
 ## 回归
 
 检查[标签继承](../../core/tests/unit/test_effective_tags.py)、[表达式错误位置](../../core/tests/unit/test_tagexpr.py)、[分面](../../core/tests/unit/test_sample_filter.py)、[全局标签操作](../../core/tests/unit/test_tag_ops.py)、[固定结果与范围](../../core/tests/unit/test_search_service.py)。[万条分页用例](../../core/tests/unit/test_samples.py)用 10001 条按名称排序取第 101–200 条，要求小于 3 秒且全选返回全部 ID。界面重点看[深页与项目](../../e2e/library.spec.ts)、[标签范围](../../e2e/scope.spec.ts)、[多组候选重启](../../e2e/agent.spec.ts)。
+
+验证[零命中筛选与重启](../../e2e/voicebanks.spec.ts)时，从临时页开启固定结果，筛到空、关闭原页再重启，核对原范围和可见成员仍然分开。

@@ -28,11 +28,13 @@
 
 台词段、音效提示、区段标签与 OP/ED 都在原片时钟。译文在 translation_set / translation_cue，segment_translation 依当前时间动态关联。说话人由段经人声角色参与有效标签。采样绑定一条声音的连续局部区间，通过[映射](time-mapping.md)对照原片范围。候选跟随段，实体保留明确选择，列表读取 active_sample 过滤退役项。
 
+sample 记录资产、选区、判定区间、性质与人工标记。sample_tag 保存本地选择，sample_effective_tag 汇集来源和本地标签。继承条件按段、角色和判定区间求值，勿把物化的有效标签当成全部由用户写入。详见[采样](../features/samples.md)与[标签](../features/sample-library.md)。
+
 等价换源后的 `media_file.measurement_snapshot` 保留首次换源前的逻辑测量身份。F0 与单音指标继续按该身份读取，物理快照仍用于实际文件校验、波形、缩略图和导出。采样音素归属原素材时钟。这里的等价关系由用户显式确认。
 
 | 表 / 文件 | 关键字段 | 说明 |
 |---|---|---|
-| `measure_run` | id, kind(`alignment`/`f0`/`acoustic`), owner_type(`asset_text`/`asset`), owner_id, asset_id, range（目标）, span_start/span_end（首个到末个非停顿音素，迁移 0011）, inputs（语言、文本与来源、句名、辞典版本、前端版本、模型身份与指纹、目标区间、窗口、容差、音频身份、设备）, status(`ok`/`failed`/`cancelled`/`stale`), manual(bool), result（对齐结果；F0 指向文件）, created_at | 不可变版本 |
+| `measure_run` | id, kind(`alignment`/`f0`/`acoustic`), owner_type(`asset_text`/`asset`/`sample`), owner_id, asset_id, range_start、range_end（目标）, span_start/span_end（首个到末个非停顿音素，迁移 0011）, inputs（语言、文本与来源、句名、辞典版本、前端版本、模型身份与指纹、目标区间、窗口、容差、音频身份、设备）, status(`ok`/`failed`/`cancelled`/`stale`), manual(bool), result（对齐结果；F0 指向文件）, created_at | 不可变版本 |
 | `phoneme_group` | id, source_id, content_id, seed_segment_id（可空）, enabled, lo, hi, removed_version | 0023 建组，0024 将旧 `segment_id` 改名。来源与声音的唯一键只用于普通重测去重。独立选区无来源句。触发器维护采用版本的首末非停顿音素范围（原片秒，旧数据缺跨度时取原测量目标）。 |
 | `phoneme_group_segment` | group_id, segment_id（联合主键） | 0024 回填已知来源，建组时自动关联原句。限制同一原素材。`phoneme_links` 只读未删除的台词。 |
 | `measure_head` | owner_type, owner_id, kind, run_id, version | 对齐仍用 `asset_text`，`owner_id` 为不透明的组 ID。切换、手修和停用均检查并递增组版本，停用不删除头。`phoneme_current` 连接组、头和成功测量，读取采用版本须限定 `enabled=1`。 |
@@ -52,7 +54,7 @@
 | 表 | 关键字段 | 说明 |
 |---|---|---|
 | `result_set` | id, kind(`speech`/`pitch`/`pronunciation`), created_at, title, query, scope_snapshot（标签条件（分面和高级表达式）、查找栏文字与临时条件，以及当时选用的筛选器内容）, params（含 BPM）, stats（后端耗时、缺少有效分析计数、是否截断）, ui_state（激活、页码、选中、滚动）, closed | 固定结果；重启后恢复不重搜 |
-| `result_member` | result_id, rank, sample_id 或 (asset_id, 原片模式), binding_snapshot（asset_id/start/end/分析版本/索引版本）, hits（每处命中：区间、证据、方案、分数） | 读取时只核对失效（已删除/绑定变化/索引变化），不重算不重排 |
+| `result_member` | result_id, rank, sample_id 或 (asset_id, 原片模式), binding_snapshot（asset_id/start/end/分析版本/索引版本）, hits（每处命中：区间、证据、方案、分数） | 固定排名。不同检索核对的字段不同，发音核对索引键，节奏绑定快照未覆盖全部人工占格，见 [L103](../ROADMAP.md) |
 | `segment_search`（迁移 0014） | segment_id, text, dict_version, norm, reading | 文字搜索：段的规范化原文与平假名读音（pyopenjtalk-plus + 用户辞典，不经 tsqyomi）；可重建，检索前补齐过期行、资料变化后在后台补 |
 | `saved_filter` | id, name, conditions（**只有标签条件**：分面〔作品、类型、人物、音高、其他标签〕+ 可选的标签表达式；所有者 2026-10-06：文字不能进筛选器，筛选器只放标签）, sort_order, version | 范围栏上的命名预设 |
 
@@ -62,7 +64,7 @@
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `edit` | id, created_at, label_code + args（可本地化的“这次修改”描述）, changes[(entity, id, field, before, after, version_before, version_after)], undo_of, undone_by | 统一编辑通道；没有重做 |
+| `edit` | id, seq, created_at, label_code, label_args, undo_of, undone_by；逐项变更在 edit_change（entity、entity_id、op、before、after、version_before、version_after） | 统一编辑通道；没有重做 |
 | `job` | id, kind, channel(`model`/`light`), status(`queued`/`running`/`succeeded`/`failed`/`cancelled`/`interrupted`), params（提交时冻结的业务输入）, device（冻结）, progress（阶段、done/total、消息码）, error（码 + 参数 + 日志路径）, affects（原片/采样 ID）, result, retry_of, items_total/ok/failed, background, promote_seq | 先持久化再执行（R19.1）；批量任务的逐条结果在 `job_item` |
 | `job_item` | job_id, idx, target, status, error, result_ref | 批量语音分析/批量拉平的结果表，可只重跑失败项 |
 | `export_file` | stable_key, path, kind(wav/drag-wav/video/drag-video/reaper_wav/manifest), size, mtime_ns, sha256, created_at | 交付路径登记、拖出复用与清理核对 |
