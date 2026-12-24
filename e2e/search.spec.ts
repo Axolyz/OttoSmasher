@@ -212,12 +212,30 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(composer.getByTestId("rhythm-cursor")).toBeVisible();
   await composer.getByTestId("rhythm-preview").click();
   await composer.getByTestId("speech-more").click();
-  const defaults = { maxDeviation: "30", meanDeviation: "15", rhythmWeight: "1", speedPreference: "0.4", deformWeight: "0.5" };
+  const defaults = { maxDeviation: "30", meanDeviation: "15", rhythmWeight: "1", speedPreference: "1", deformWeight: "1" };
   for (const [key, value] of Object.entries(defaults)) {
     await expect(page.getByTestId(`speech-${key}`)).toHaveValue(value);
   }
   await page.getByTestId("speech-maxDeviation").fill("15");
-  await page.getByTestId("speech-deformWeight").fill("0.05");
+  await page.getByTestId("speech-rhythmWeight-slider").press("End");
+  await expect(page.getByTestId("speech-rhythmWeight")).toHaveValue("4");
+  await page.getByTestId("speech-rhythmWeight").fill("5");
+  await page.getByTestId("speech-rhythmWeight").blur();
+  await expect(page.getByTestId("speech-rhythmWeight")).toHaveValue("4");
+  await page.getByTestId("speech-speedPreference-slider").press("Home");
+  await expect(page.getByTestId("speech-speedPreference")).toHaveValue("0");
+  await page.getByTestId("speech-speedPreference").fill("3");
+  await expect(page.getByTestId("speech-speedPreference-slider")).toHaveAttribute("aria-valuetext", "3×");
+  await page.getByTestId("speech-deformWeight").fill("0.1");
+  await page.getByTestId("speech-settings").screenshot({ path: `${SHOTS}/03-weights.png` });
+  await page.keyboard.press("Escape");
+  await composer.getByTestId("speech-speed-sliders").click();
+  const lo = page.getByTestId("speech-speedLo-slider"), hi = page.getByTestId("speech-speedHi-slider");
+  expect(Number(await lo.inputValue())).toBe(-Number(await hi.inputValue()));
+  await lo.press("Home");
+  await hi.press("End");
+  await expect(composer.getByTestId("speech-speedLo")).toHaveValue("0.5");
+  await expect(composer.getByTestId("speech-speedHi")).toHaveValue("2");
   await page.keyboard.press("Escape");
   await expect(composer).toBeVisible();
   // 120 BPM 的小节、拍与时间标尺。复制一块检查拖动时的吸附，撤销后再查找。
@@ -241,7 +259,9 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await composer.getByTestId("search-find").click();
   await expect(page.getByTestId("result-tab")).toHaveCount(2, { timeout: 30000 });
   await expect(page.getByTestId("result-query")).toContainText("最大间隔偏差 (%) 15");
-  await expect(page.getByTestId("result-query")).toContainText("局部拉伸权重 0.05");
+  await expect(page.getByTestId("result-query")).toContainText("节奏偏差权重 4×");
+  await expect(page.getByTestId("result-query")).toContainText("接近原速权重 3×");
+  await expect(page.getByTestId("result-query")).toContainText("局部拉伸权重 0.1×");
   const r2 = page.getByTestId("sample-row").filter({ hasText: "かかかかかか" });
   await r2.click();
   await expect(r2.getByTestId("hit-chip").first()).toContainText(/(严格|近似) · \d\.\d\d× · 查询节奏/);

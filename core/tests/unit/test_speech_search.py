@@ -256,8 +256,23 @@ def test_balanced_rank_defaults_and_override():
     ev = found[0].evidence
     assert (ev.max_error, ev.mean_error) == pytest.approx((.30, .15))
     assert ev.cost == pytest.approx(.15 + .4 * abs(math.log2(ev.speed)) + .5 * ev.deform)
+    boosted = Q(notes, strategy="rank", rhythmWeight=4, speedPreference=1.6, deformWeight=2)
+    assert ss.search([at_limit], boosted, 170).hits[0].evidence.cost == pytest.approx(4 * ev.cost)
+    isolated = Q(notes, strategy="rank", rhythmWeight=2, speedPreference=0, deformWeight=0)
+    assert ss.search([at_limit], isolated, 170).hits[0].evidence.cost == pytest.approx(.30)
     assert not ss.search([at_limit], Q(notes, strategy="rank", maxDeviation=.20, meanDeviation=.10), 170).hits
     assert not ss.search([at_limit], Q(notes, strategy="strict"), 170).hits
+
+
+@pytest.mark.parametrize("key,limit", [
+    ("rhythmWeight", 4), ("speedPreference", 1.6), ("deformWeight", 2),
+    ("meanDeviation", 1), ("maxDeviation", 1),
+])
+def test_weight_and_deviation_limits(key, limit):
+    for value in [-.001, limit + .001]:
+        with pytest.raises(CoreError) as exc:
+            Q([{"note": [0, 1]}], strategy="rank", **{key: value})
+        assert exc.value.args_["field"] == key
 
 
 def test_balanced_rank_can_prefer_a_near_speed_match_without_weakening_strict():

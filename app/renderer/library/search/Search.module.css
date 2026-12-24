@@ -6,6 +6,7 @@
 .grow { flex: 1; }
 .muted { color: var(--muted); font-size: var(--fs-sm); }
 .hint { color: var(--muted); font-size: var(--fs-xs); }
+.speechSettings { display: grid; gap: 8px; max-height: calc(var(--available-height, 100vh) - 68px); overflow-y: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; }
 .cv { display: flex; gap: var(--sp-3); min-height: 0; flex: 1; }
 .canvas { flex: 1; min-width: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg); position: relative; outline: none; }
 .canvas:focus-visible { border-color: var(--accent); }

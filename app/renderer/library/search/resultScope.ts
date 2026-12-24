@@ -1,7 +1,7 @@
 import type { PitchSourceScope, PronunciationParams, ResultHeader, SearchPitchParams, SpeechQueryInput, VoiceLibraryScope } from "../../api/types";
 import { t } from "../../i18n";
 import { normScope, scopeSummary } from "../FindBar";
-import { blockLabel, speechRankDefaults } from "./SpeechComposer";
+import { blockLabel, speechRankDefaults, weightMultiplier } from "./SpeechComposer";
 
 export type ScopeOrigin = { kind: "agent" | "lookup"; number: number } | { kind: "source"; name: string };
 
@@ -65,7 +65,7 @@ export function describeQuery(h: Pick<ResultHeader, "kind" | "query">) {
     q.strategy === "rank" && t("search.speech.maxDeviation") + " " + percent("maxDeviation"),
     q.strategy === "rank" && t("search.speech.meanDeviation") + " " + percent("meanDeviation"),
     q.speedRange && t("search.speech.speedLimit") + " " + q.speedRange.join("–") + "×",
-    ...weights.map(k => q[k] != null && t(`search.speech.${k}`) + " " + q[k]),
+    ...weights.map(k => t(`search.speech.${k}`) + " " + (q[k] === 0 ? t("common.off") : weightMultiplier(k, q[k] ?? speechRankDefaults[k]) + "×")),
   ] : [];
   return [kind, blocks.join(" / "), t(`search.speech.strategy.${q.strategy ?? "free"}`), ...details,
     q.edge && q.edge !== "any" && t(`search.speech.edge.${q.edge}`)].filter(Boolean).join(" · ");

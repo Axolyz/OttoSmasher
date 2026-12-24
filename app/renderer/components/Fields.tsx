@@ -282,6 +282,8 @@ export function TextArea(props: {
 export function OptionalNumber(props: {
   value: number | null;
   onChange: (v: number | null) => void;
+  /** 配对滑杆等必填项允许暂时清空，离开输入框时重新显示实际值。 */
+  required?: boolean;
   label: string;
   placeholder?: string;
   min?: number;
@@ -299,7 +301,7 @@ export function OptionalNumber(props: {
   }, [props.value]);
   const parse = (txt: string): number | null | undefined => {
     const v = txt.trim();
-    if (!v) return null;
+    if (!v) return props.required ? undefined : null;
     const n = Number(v);
     if (!Number.isFinite(n)) return undefined;
     if ((props.min != null && n < props.min) || (props.max != null && n > props.max)) return undefined;
@@ -323,7 +325,8 @@ export function OptionalNumber(props: {
       className={s.text}
       style={props.width ? { flex: "none", width: props.width } : undefined}
     >
-      <Input {...ime.events} className={`${s.textInput} num`} placeholder={props.placeholder} data-testid={props.testId} />
+      <Input {...ime.events} className={`${s.textInput} num`} placeholder={props.placeholder} data-testid={props.testId}
+        onBlur={() => { if (props.required && bad && props.value != null) setDraft(String(props.value)); }} />
     </RacTextField>
   );
 }

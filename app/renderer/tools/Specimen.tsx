@@ -10,6 +10,7 @@ import { CollectionList, type CollectionRow } from "../components/CollectionList
 import { RemovalChoice, Checkbox, Chips, type ChipItem, ClosableTabs, Disclosure, EmptyState, ProgressBar, RadioList, Segmented, StepsBar, Token } from "../components/Controls";
 import { NumberField, OptionalNumber, Select, Suggest, Switch, TextArea, TextField, TimeField } from "../components/Fields";
 import { Menu, useContextMenu } from "../components/Menu";
+import { LogSlider } from "../components/LogSlider";
 import { NatureDot, NaturePicker } from "../components/NaturePicker";
 import { Tip } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
@@ -48,6 +49,8 @@ export function Specimen() {
   const [tab, setTab] = useState("browse");
   const [tabs, setTabs] = useState(["1", "2"]);
   const [num, setNum] = useState(0.65);
+  const [weight, setWeight] = useState(1);
+  const [speed, setSpeed] = useState(.8);
   const [sel, setSel] = useState("speech");
   const [area, setArea] = useState("");
   const [cb, setCb] = useState<"none" | "some" | "all">("some");
@@ -117,6 +120,12 @@ export function Specimen() {
       </section>
       <section>
         <h4>{t("specimen.fields")}</h4>
+        <div className={s.row}>
+          <div style={{ width: 280 }}><LogSlider scale="weight" label={t("search.speech.rhythmWeight")} value={weight} onChange={setWeight} /></div>
+          <span className="num">{weight}×</span>
+          <div style={{ width: 280 }}><LogSlider scale="speed" label={t("search.speech.speedLo")} value={speed} onChange={setSpeed} /></div>
+          <span className="num">{speed}×</span>
+        </div>
         <div className={s.row}>
           <Switch isSelected={on} onChange={setOn} label={t("specimen.switch")} />
           <NumberField value={num} onChange={setNum} step={0.05} minValue={0} maxValue={5} label={t("specimen.number")} />

@@ -395,10 +395,13 @@ def parse_query(raw: object) -> SpeechQuery:
     max_gap = None if raw.get("maxGap") is None else _num(raw["maxGap"], "maxGap", 0.0)
     length = None if raw.get("length") is None else _num(raw["length"], "length", 0.0)
 
-    def fraction(key: str, default: float) -> float:
-        return default if raw.get(key) is None else _num(raw[key], key, 0.0, 1.0)
+    def bounded(key: str, default: float, upper: float) -> float:
+        return default if raw.get(key) is None else _num(raw[key], key, 0.0, upper)
 
-    pref = fraction("speedPreference", SPEED_PREF_DEFAULT)
+    # DECISIONS §7：界面按推荐值的倍率调节，查询和结果始终保存独立的实际系数。
+    def weight(key: str, default: float) -> float:
+        return bounded(key, default, 4 * default)
+
     sr = raw.get("speedRange")
     speed_range = None
     if sr is not None:
@@ -410,9 +413,9 @@ def parse_query(raw: object) -> SpeechQuery:
     if not isinstance(rest, bool):
         raise CoreError("speech-query-invalid", field="restAdjust", block=None, reason="bad-value")
     q = SpeechQuery(tuple(blocks), strategy, edge, basis, cross, max_gap, scope,
-                    max_error=fraction("maxDeviation", MAX_DEVIATION_DEFAULT), mean_error=fraction("meanDeviation", MEAN_DEVIATION_DEFAULT),
-                    rhythm_weight=fraction("rhythmWeight", RHYTHM_WEIGHT_DEFAULT), deform_weight=fraction("deformWeight", DEFORM_WEIGHT),
-                    speed_pref=pref, speed_range=speed_range, rest_adjust=rest, length=length)
+                    max_error=bounded("maxDeviation", MAX_DEVIATION_DEFAULT, 1), mean_error=bounded("meanDeviation", MEAN_DEVIATION_DEFAULT, 1),
+                    rhythm_weight=weight("rhythmWeight", RHYTHM_WEIGHT_DEFAULT), deform_weight=weight("deformWeight", DEFORM_WEIGHT),
+                    speed_pref=weight("speedPreference", SPEED_PREF_DEFAULT), speed_range=speed_range, rest_adjust=rest, length=length)
     if strategy != "free":
         prev = None
         for i, b in enumerate(q.blocks, start=1):

@@ -52,3 +52,11 @@
 /* 下拉里的分组（例：原素材页音源的“这里的局部音轨”） */
 .section { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line2); }
 .sectionHead { padding: 2px 8px 4px; color: var(--muted); font-size: var(--fs-xs); }
+
+.logSlider { min-width: 0; padding: 0 11px; }
+.logSlider input { display: block; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer; }
+.logSlider input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-md); }
+.logSlider input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+.logSlider input::-webkit-slider-thumb { appearance: none; background: var(--accent); width: 12px; height: 12px; border-radius: 50%; margin-top: -4px; }
+.logTicks { display: flex; justify-content: space-between; margin: 0 6px; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.logTicks span { display: flex; justify-content: center; width: 0; white-space: nowrap; }

@@ -1,10 +1,11 @@
 // 语音条件与不限节奏的音块排序。节奏卷帘见 RhythmEditor（DECISIONS §6）。
-import { Plus } from "lucide-react";
+import { Plus, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { SpeechBlockCond, SpeechQueryInput } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Checkbox, Disclosure, Segmented } from "../../components/Controls";
 import { OptionalNumber, Select, Switch, TextField } from "../../components/Fields";
+import { LogSlider } from "../../components/LogSlider";
 import { AnchoredPanel } from "../../components/Panel";
 import { t } from "../../i18n";
 import { NOTE_NAMES } from "../../pitch";
@@ -47,6 +48,13 @@ export interface SpeechDraft {
 export const speechRankDefaults = {
   maxDeviation: 30, meanDeviation: 15, rhythmWeight: 1, speedPreference: 0.4, deformWeight: 0.5,
 };
+
+type WeightKey = "rhythmWeight" | "speedPreference" | "deformWeight";
+
+// 查询和草稿均保留实际系数，仅在界面边界换算，避免 0.4 × 3 的浮点尾数。
+export function weightMultiplier(key: WeightKey, coefficient: number) {
+  return +(coefficient / speechRankDefaults[key]).toPrecision(15);
+}
 
 let seq = 1;
 export const freshId = () => seq++;
@@ -128,7 +136,7 @@ export function SpeechSettings(props: { d: SpeechDraft; set: (d: SpeechDraft) =>
       title={t("search.speech.settings")}
       isOpen={open}
       onOpenChange={setOpen}
-      width={340}
+      width={368}
       testId="speech-settings"
       trigger={
         <Button size="sm" variant="flat" data-testid="speech-more">
@@ -136,53 +144,67 @@ export function SpeechSettings(props: { d: SpeechDraft; set: (d: SpeechDraft) =>
         </Button>
       }
     >
-      <div className={s.field}>
-        <span>{t("search.speech.edgeBasis")}</span>
-        <Segmented
-          value={d.edgeBasis}
-          onChange={(v) => set({ ...d, edgeBasis: v })}
-          label={t("search.speech.edgeBasis")}
-          size="sm"
-          options={[{ id: "pause", label: t("search.speech.basis.pause") }, { id: "sample", label: t("search.speech.basis.sample") }]}
-        />
-      </div>
-      <div className={s.field}>
-        <span>{t("search.speech.cross")}</span>
-        <div className={s.pair}>
-          <Switch isSelected={d.cross} onChange={(v) => set({ ...d, cross: v })} label={t("search.speech.cross")} />
-          <OptionalNumber value={d.maxGap} onChange={(v) => set({ ...d, maxGap: v })} min={0} placeholder={t("search.speech.maxGap")} label={t("search.speech.maxGap")} width={110} />
+      <div className={s.speechSettings}>
+        <div className={s.field}>
+          <span>{t("search.speech.edgeBasis")}</span>
+          <Segmented
+            value={d.edgeBasis}
+            onChange={(v) => set({ ...d, edgeBasis: v })}
+            label={t("search.speech.edgeBasis")}
+            size="sm"
+            options={[{ id: "pause", label: t("search.speech.basis.pause") }, { id: "sample", label: t("search.speech.basis.sample") }]}
+          />
         </div>
+        <div className={s.field}>
+          <span>{t("search.speech.cross")}</span>
+          <div className={s.pair}>
+            <Switch isSelected={d.cross} onChange={(v) => set({ ...d, cross: v })} label={t("search.speech.cross")} />
+            <OptionalNumber value={d.maxGap} onChange={(v) => set({ ...d, maxGap: v })} min={0} placeholder={t("search.speech.maxGap")} label={t("search.speech.maxGap")} width={110} />
+          </div>
+        </div>
+        <div className={s.field}>
+          <span>{t("search.speech.scope")}</span>
+          <Segmented<Scope>
+            value={d.scope}
+            onChange={(v) => set({ ...d, scope: v })}
+            label={t("search.speech.scope")}
+            size="sm"
+            options={(["both", "sentence", "segment"] as const).map((k) => ({ id: k, label: t(`search.speech.scope.${k}`) }))}
+          />
+        </div>
+        {d.strategy !== "free" && <>
+          {d.strategy === "rank" && (["maxDeviation", "meanDeviation"] as const).map(k => {
+            const label = t(`search.speech.${k}`);
+            return <div key={k} className={s.row}>
+              <span className={s.grow}>{label}</span>
+              <OptionalNumber required value={d[k]} onChange={v => v != null && set({ ...d, [k]: v })} min={0} max={100} width={68} label={label} testId={`speech-${k}`} />
+            </div>;
+          })}
+          {(["rhythmWeight", "speedPreference", "deformWeight"] as const).map(k => {
+            if (d.strategy === "strict" && k === "rhythmWeight") return null;
+            const label = t(`search.speech.${k}`);
+            const value = weightMultiplier(k, d[k]);
+            const change = (v: number) => set({ ...d, [k]: +(v * speechRankDefaults[k]).toPrecision(15) });
+            return <div key={k} className={s.field}>
+              <div className={s.pair}>
+                <span className={s.grow}>{label}</span>
+                <OptionalNumber required value={value} onChange={v => v != null && change(v)} min={0} max={4} width={68} label={label} testId={`speech-${k}`} />
+                <span>×</span>
+              </div>
+              <LogSlider scale="weight" value={value} onChange={change} label={label} testId={`speech-${k}-slider`} />
+            </div>;
+          })}
+          <span className={s.hint}>{t("search.speech.weightHint")}</span>
+        </>}
+        <Disclosure title={t("search.advanced")}>
+          <Checkbox isSelected={d.restAdjust} onChange={(v) => set({ ...d, restAdjust: v })} label={t("search.speech.restAdjust")}>
+            {t("search.speech.restAdjust")}
+          </Checkbox>
+        </Disclosure>
+        {d.strategy === "free" && <Button size="sm" variant="flat" onPress={() => set({ ...d, blocks: [] })}>
+          {t("search.speech.clear")}
+        </Button>}
       </div>
-      <div className={s.field}>
-        <span>{t("search.speech.scope")}</span>
-        <Segmented<Scope>
-          value={d.scope}
-          onChange={(v) => set({ ...d, scope: v })}
-          label={t("search.speech.scope")}
-          size="sm"
-          options={(["both", "sentence", "segment"] as const).map((k) => ({ id: k, label: t(`search.speech.scope.${k}`) }))}
-        />
-      </div>
-      {d.strategy !== "free" && <>
-        {(["maxDeviation", "meanDeviation", "rhythmWeight", "speedPreference", "deformWeight"] as const).map(k => {
-          const pct = k === "maxDeviation" || k === "meanDeviation";
-          if (d.strategy === "strict" && (pct || k === "rhythmWeight")) return null;
-          const label = t(`search.speech.${k}`);
-          return <div key={k} className={s.row}>
-            <span className={s.grow}>{label}</span>
-            <OptionalNumber value={d[k]} onChange={v => v != null && set({ ...d, [k]: v })} min={0} max={pct ? 100 : 1} width={68} label={label} testId={`speech-${k}`} />
-          </div>;
-        })}
-        <span className={s.hint}>{t("search.speech.weightHint")}</span>
-      </>}
-      <Disclosure title={t("search.advanced")}>
-        <Checkbox isSelected={d.restAdjust} onChange={(v) => set({ ...d, restAdjust: v })} label={t("search.speech.restAdjust")}>
-          {t("search.speech.restAdjust")}
-        </Checkbox>
-      </Disclosure>
-      {d.strategy === "free" && <Button size="sm" variant="flat" onPress={() => set({ ...d, blocks: [] })}>
-        {t("search.speech.clear")}
-      </Button>}
     </AnchoredPanel>
   );
 }
@@ -453,9 +475,21 @@ export function SpeechFooter(props: { d: SpeechDraft; set: (d: SpeechDraft) => v
           <Checkbox isSelected={d.speedLimit} onChange={(v) => set({ ...d, speedLimit: v })} label={t("search.speech.speedLimit")}>
             <span className={s.hint}>{t("search.speech.speedLimit")}</span>
           </Checkbox>
-          <OptionalNumber value={d.speedLo} onChange={(v) => v != null && set({ ...d, speedLo: v })} min={0.05} label={t("search.speech.speedLo")} width={56} />
+          <OptionalNumber required value={d.speedLo} onChange={(v) => v != null && set({ ...d, speedLo: v })} min={0.05} label={t("search.speech.speedLo")} width={64} testId="speech-speedLo" />
           –
-          <OptionalNumber value={d.speedHi} onChange={(v) => v != null && set({ ...d, speedHi: v })} min={0.05} label={t("search.speech.speedHi")} width={56} />
+          <OptionalNumber required value={d.speedHi} onChange={(v) => v != null && set({ ...d, speedHi: v })} min={0.05} label={t("search.speech.speedHi")} width={64} testId="speech-speedHi" />
+          <AnchoredPanel title={t("search.speech.speedLimit")} width={328} placement="top end"
+            trigger={<Button variant="flat" size="sm" icon={<SlidersHorizontal />} aria-label={t("search.speech.speedLimit")} data-testid="speech-speed-sliders" />}>
+            {(["speedLo", "speedHi"] as const).map(k => <div key={k} className={s.field}>
+              <div className={s.row}>
+                <span className={s.grow}>{t(`search.speech.${k}`)}</span>
+                <b className="num">{d[k]}×</b>
+              </div>
+              <LogSlider scale="speed" value={d[k]} onChange={v => set({ ...d, [k]: v })} label={t(`search.speech.${k}`)} testId={`speech-${k}-slider`} />
+            </div>)}
+            {d.speedLo > d.speedHi && <span className={s.err}>{t("search.speech.speedInvalid")}</span>}
+            <span className={s.hint}>{t("search.speech.speedHint")}</span>
+          </AnchoredPanel>
         </>
       ) : null}
     </div>
