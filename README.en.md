@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-OttoSmasher is a workstation for otoMAD material. It brings dialogue, samples, and sound effects from anime, other videos, game voice lines, and sound effects packs into one library. You can cut clips, separate vocals, flatten pitch, and fit speech to a beat, all in one place. Search the entire library by rhythm, pitch, and more, then send the results to a DAW or video editor. Coding agents such as Claude Code and Codex can connect through the CLI.
+OttoSmasher is a workstation for otoMAD material. It brings dialogue, samples, and sound effects from anime, other videos, game voice lines, and sound effects packs into one library. You can cut clips, separate vocals, flatten pitch, and fit speech to a beat, all in one place. Search the entire library by rhythm, pitch, and more, then send the results to a DAW or video editor. OttoSmasher is built on an agent-native architecture. Coding agents such as Claude Code and Codex can use the CLI to access nearly all of OttoSmasher’s features and data. You and your agent can perform the same actions, and all changes stay in sync, so either of you can pick up where the other left off at any time.
 
 How you make an otoMAD is up to you. I deliberately left the creative process open and built OttoSmasher around general-purpose tools for preparing and organizing material. It takes care of the repetitive work. You and your agent decide how to arrange and produce the piece.
 
