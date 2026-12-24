@@ -15,6 +15,8 @@
 
 OttoSmasher is a workstation for otoMAD material. It brings dialogue, samples, and sound effects from anime, other videos, game voice lines, and sound effects packs into one library. You can cut clips, separate vocals, flatten pitch, and fit speech to a beat, all in one place. Search the entire library by rhythm, pitch, and more, then send the results to a DAW or video editor. OttoSmasher is built on an agent-native architecture. Coding agents such as Claude Code and Codex can use the CLI to access nearly all of OttoSmasher’s features and data. You and your agent can perform the same actions, and all changes stay in sync, so either of you can pick up where the other left off at any time.
 
+Designed for otoMAD production, OttoSmasher gives you finer control over samples than traditional sample managers. It organizes material into three levels: sources, audio tracks, and samples. You can work with an entire anime series or a full-length video, organize samples flexibly, and keep each clip in its original context while using very little additional disk space.
+
 How you make an otoMAD is up to you. I deliberately left the creative process open and built OttoSmasher around general-purpose tools for preparing and organizing material. It takes care of the repetitive work. You and your agent decide how to arrange and produce the piece.
 
 **The project is at an early stage, so expect bugs and rough edges. I mainly use macOS. Windows has had basic hands-on testing, but some bugs may remain.**
@@ -44,7 +46,7 @@ In Voice Typecase, a dot in the lower-right corner of a grid cell means you've s
 
 ![Dragging the sound you just previewed from a play button](docs/images/playback-drag.png)
 
-You can drag out video clips, too. Left-drag a thumbnail in the sample list or the video preview in the details pane to get the clip at its original speed. For speech and unclassified samples, right-drag to get video synced to the beat-fitted audio. The list uses the default beat settings, while the details pane uses your current settings. Clips include audio by default. If you let go early, you can drag the finished clip from the bottom bar.
+You can drag out video clips, too. Left-drag a thumbnail in the sample list or the video preview in the details pane to get the clip at its original speed. For speech samples, right-drag to get video synced to the beat-fitted audio. If you let go early, you can drag the finished clip from the bottom bar.
 
 ### Browse your sources
 
@@ -170,9 +172,7 @@ Ask Codex or Claude Code to find lines, analyze audio, or process samples. The r
 
 Open **Settings → Command line & agent**, or run `otto status` or `otto guide skills`, to sync the built-in skills in the current workspace's `Agent/skills/` folder. Updates preserve [files you've edited](docs/user/agents.md#修改-skill-和约定).
 
-The only skills we ship are for preparing subtitles (including adjusting timings and labeling speakers) and finding opening and ending sequences. For picking sounds or choosing lines, just tell your agent what you're after.
-
-We don't plan to ship a “generate a YTPMV” skill. OttoSmasher already gives agents all the tools they need for that. With a good harness, 6.3a can clearly make a great YTPMV entirely on its own. But a skill like that would inevitably turn my taste and creative habits into everyone else's default template.
+The only skills we ship are for preparing subtitles (including adjusting timings and labeling speakers) and finding opening and ending sequences. OttoSmasher focuses on managing source material, so we don’t plan to ship skills that tell agents how to make an otoMAD.
 
 I'll keep opening up as much of OttoSmasher as I can. What you create with those tools, and how you do it, is up to you and your agent.
 
@@ -212,12 +212,12 @@ These extra examples and results date back to 6.2a. Your mileage with 6.3 may va
 
 ## System requirements
 
-|                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| System           | macOS 15 or later (Apple silicon) or Windows 10 / 11 x64 (with DirectML GPU acceleration, or CPU without a discrete GPU)                                                                                                                                                                                                                                                                                                                                                  |
-| Disk             | About 1.2 GB for the app, including models. A full set of samples from 40 anime episodes takes about 1 GB of workspace storage, excluding the original media.                                                                                                                                                                                                                                                                                                             |
-| Language         | The interface supports Simplified Chinese, English, and Japanese (added in 0.4.4). Speech analysis currently supports Japanese only. See the [Chinese–Japanese glossary](docs/japanese-terminology.md).                                                                                                                                                                                                                                                                   |
-| Vocal separation | Start with the [latest stable release of PyMSS Studio](https://github.com/pymss-project/pymss-studio/releases/latest). For compatibility issues, switch between Worker and CLI in Settings → PyMSS Studio (Studio v0.1.6 includes the CLI). In Worker mode you can also try [v0.1.1](https://github.com/pymss-project/pymss-studio/releases/tag/v0.1.1), which we have tested. See [vocal separation](docs/user/how-to.md#分离人声) for setup and model choices (in Chinese). |
+|                  |                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| System           | macOS 15 or later (Apple silicon) or Windows 10 / 11 x64 (with DirectML GPU acceleration, or CPU without a discrete GPU)                                                                                                                                                                                                                             |
+| Disk             | About 1.2 GB for the app, including models. A full set of samples from 40 anime episodes takes about 1 GB of workspace storage, excluding the original media.                                                                                                                                                                                        |
+| Language         | The interface supports Simplified Chinese, English, and Japanese (added in 0.4.4). Speech analysis currently supports Japanese only. See the [Chinese–Japanese glossary](docs/japanese-terminology.md).                                                                                                                                              |
+| Vocal separation | Start with the [latest stable release of PyMSS Studio](https://github.com/pymss-project/pymss-studio/releases/latest). For compatibility issues, switch between Worker and CLI in Settings → PyMSS Studio (Studio v0.1.3 and later include the CLI). See [vocal separation](docs/user/how-to.md#分离人声) for setup and model choices (in Chinese). |
 
 ## Installation
 
