@@ -282,7 +282,7 @@ export function RhythmEditor({ d, set, bpm }: { d: SpeechDraft; set: (d: SpeechD
           <Button size="sm" variant="flat" icon={<Redo2 />} aria-label={t("search.speech.redo")} isDisabled={!redo.current.length} onPress={() => history(false)} />
           <Button size="sm" variant="flat" icon={<CopyPlus />} aria-label={t("search.duplicate")} isDisabled={!canAdd} onPress={() => paste(chosen,right(chosen))} />
           <Button size="sm" variant="flat" icon={<Trash2 />} aria-label={t("search.delete")} isDisabled={!count} onPress={() => replace([])} />
-          <Button size="sm" variant="flat" isDisabled={!count} onPress={() => replace(transform(chosen,left(chosen),.5))}>½×</Button>
+          <Button size="sm" variant="flat" isDisabled={!count} onPress={() => replace(transform(chosen,left(chosen),.5))}>0.5×</Button>
           <Button size="sm" variant="flat" isDisabled={!count || 2*right(chosen)-left(chosen)>64} onPress={() => replace(transform(chosen,left(chosen),2))}>2×</Button>
           <NumberField value={split} minValue={2} maxValue={64} step={1} label={t("search.speech.split")} onChange={setSplit} />
           <Button size="sm" data-testid="rhythm-split" isDisabled={!count || d.blocks.length+count*(split-1)>64} onPress={divide}>{t("search.speech.split")}</Button>
