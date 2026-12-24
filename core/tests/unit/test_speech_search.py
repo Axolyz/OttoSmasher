@@ -241,6 +241,36 @@ def test_single_and_pair_density_and_window_speed():
     assert abs(s.speed - ev.speed) > .25
 
 
+def test_balanced_rank_defaults_and_override():
+    notes = [{"note": [i / 2, (i + 1) / 2]} for i in range(7)]
+    q = Q(notes, strategy="rank")
+    assert q == ss.SpeechQuery(q.blocks, strategy="rank")
+    assert (q.max_error, q.mean_error, q.rhythm_weight, q.speed_pref, q.deform_weight) == (.30, .15, 1, .4, .5)
+    # Both limits are inclusive. The old gates still work when requested explicitly.
+    specs = chain([60] * 7, d=.18)
+    at_limit = row("a", specs, cells=[26, 23, 14, 17, 20, 20, 20])
+    over_max = row("b", specs, cells=[27, 17, 18, 18, 20, 20, 20])
+    over_mean = row("c", specs, cells=[24, 16, 24, 16, 24, 16, 20])
+    found = ss.search([at_limit, over_max, over_mean], q, 170).hits
+    assert [h.sample for h in found] == [0]
+    ev = found[0].evidence
+    assert (ev.max_error, ev.mean_error) == pytest.approx((.30, .15))
+    assert ev.cost == pytest.approx(.15 + .4 * abs(math.log2(ev.speed)) + .5 * ev.deform)
+    assert not ss.search([at_limit], Q(notes, strategy="rank", maxDeviation=.20, meanDeviation=.10), 170).hits
+    assert not ss.search([at_limit], Q(notes, strategy="strict"), 170).hits
+
+
+def test_balanced_rank_can_prefer_a_near_speed_match_without_weakening_strict():
+    notes = [{"note": [i / 2, (i + 1) / 2]} for i in range(4)]
+    exact = row("exact", chain([60] * 4, .24), cells=[10] * 4)
+    near = row("near", chain([60] * 4, 30 / 170), cells=[9, 11, 10, 10])
+    rows = [exact, near]
+    old = Q(notes, strategy="rank", speedPreference=.1, deformWeight=.03)
+    assert hits(rows, old, 170) == [("exact", 0), ("near", 0)]
+    assert hits(rows, Q(notes, strategy="rank"), 170) == [("near", 0), ("exact", 0)]
+    assert hits(rows, Q(notes, strategy="strict"), 170) == [("exact", 0)]
+
+
 def test_strict_shift_fit_and_bpm_scaling():
     # 180 BPM：半拍 = 1/6 秒；x-xx 正好落拍
     beat = 60 / 180 / 2
@@ -252,7 +282,7 @@ def test_strict_shift_fit_and_bpm_scaling():
     assert ev.strict and ev.error == pytest.approx(0.0, abs=0.02) and ev.plan == "target"
     # 完全拟合也计入形变与速度代价（R14.11）
     assert ev.cost >= ev.error
-    assert ev.cost == pytest.approx(ev.error + ss.DEFORM_WEIGHT * ev.deform + 0.1 * abs(math.log2(ev.speed)))
+    assert ev.cost == pytest.approx(ev.error + ss.DEFORM_WEIGHT * ev.deform + ss.SPEED_PREF_DEFAULT * abs(math.log2(ev.speed)))
     # BPM 只缩放秒数不改密度：同一节奏型在 90 BPM 下秒数加倍、密度不变
     r2 = row("t", x_xx(beat=2 * beat), cells=[2, 1, 1], window=(0.0, 8 * beat))
     ev2 = ss.search([r2], q, 90.0).hits[0].evidence
@@ -278,7 +308,7 @@ def test_dual_gate_and_exact_targets(cells, allowed):
     r = row("x", chain([60]*7), cells=cells+[10])
     notes = [{"note": [i/2, (i+1)/2]} for i in range(7)]
     assert not ss.search([r], Q(notes, strategy="strict"), 120).hits
-    got = ss.search([r], Q(notes, strategy="rank"), 120).hits
+    got = ss.search([r], Q(notes, strategy="rank", maxDeviation=.20, meanDeviation=.10), 120).hits
     assert bool(got) == allowed
     if got:
         ev = got[0].evidence
@@ -331,7 +361,7 @@ def test_segment_scope_and_rest_adjust():
     if adj[0].evidence.changed:
         assert all(1 <= v <= 32 for v in adj[0].evidence.rests)
         assert adj[0].evidence.cost == pytest.approx(ss.DEFORM_WEIGHT * adj[0].evidence.deform + ss.REST_WEIGHT * adj[0].evidence.changed
-                                                     + 0.1 * abs(math.log2(adj[0].evidence.speed)))
+                                                     + ss.SPEED_PREF_DEFAULT * abs(math.log2(adj[0].evidence.speed)))
 
 
 def test_rest_combos_bounded_and_default_first():

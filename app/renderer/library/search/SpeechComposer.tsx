@@ -43,12 +43,17 @@ export interface SpeechDraft {
   blocks: SBlock[];
 }
 
+// DECISIONS §7。偏差按百分数编辑，提交时转为比例。
+export const speechRankDefaults = {
+  maxDeviation: 30, meanDeviation: 15, rhythmWeight: 1, speedPreference: 0.4, deformWeight: 0.5,
+};
+
 let seq = 1;
 export const freshId = () => seq++;
 export const newSpeechDraft = (): SpeechDraft => ({
   strategy: "free", edge: "any", edgeBasis: "pause", cross: false, maxGap: null, scope: "both", length: 8, divisions: 2, meter: 4,
-  maxDeviation: 20, meanDeviation: 10, rhythmWeight: 1, deformWeight: 0.03,
-  speedLimit: false, speedLo: 0.8, speedHi: 1.25, speedPreference: 0.1, restAdjust: false,
+  ...speechRankDefaults,
+  speedLimit: false, speedLo: 0.8, speedHi: 1.25, restAdjust: false,
   blocks: [{ id: seq++, a: 0, b: 0.5, c: {} }, { id: seq++, a: 1, b: 1.5, c: {} }],
 });
 

@@ -36,12 +36,16 @@ REL_PITCHES = ("high", "low")
 VOWEL_SET = ("a", "i", "u", "e", "o")
 MAX_QUERY_BLOCKS = 64
 PITCH_TOL_RANGE = (0.0, 600.0)
-DEFORM_WEIGHT = 0.03
+# DECISIONS §7，170 BPM 联合对照。偏差用比例，界面以百分数显示。
+MAX_DEVIATION_DEFAULT = 0.30
+MEAN_DEVIATION_DEFAULT = 0.15
+RHYTHM_WEIGHT_DEFAULT = 1.0
+DEFORM_WEIGHT = 0.5
 REST_WEIGHT = 0.003
 REST_COMBOS_MAX = 128
 REST_RANGE_MIN = 32
 SPEED_RANGE_DEFAULT = (0.8, 1.25)
-SPEED_PREF_DEFAULT = 0.1
+SPEED_PREF_DEFAULT = 0.4
 SUSTAIN_TAIL = 0.005
 ACTIVE_PERCENTILE = 85
 ACTIVE_RATIO = 0.0064
@@ -314,9 +318,9 @@ class SpeechQuery:
     cross: bool = False
     max_gap: float | None = None
     scope: str = "both"
-    max_error: float = 0.20
-    mean_error: float = 0.10
-    rhythm_weight: float = 1.0
+    max_error: float = MAX_DEVIATION_DEFAULT
+    mean_error: float = MEAN_DEVIATION_DEFAULT
+    rhythm_weight: float = RHYTHM_WEIGHT_DEFAULT
     deform_weight: float = DEFORM_WEIGHT
     speed_pref: float = SPEED_PREF_DEFAULT
     speed_range: tuple[float, float] | None = None
@@ -394,7 +398,7 @@ def parse_query(raw: object) -> SpeechQuery:
     def fraction(key: str, default: float) -> float:
         return default if raw.get(key) is None else _num(raw[key], key, 0.0, 1.0)
 
-    pref = SPEED_PREF_DEFAULT if raw.get("speedPreference") is None else _num(raw["speedPreference"], "speedPreference", 0.0, 1.0)
+    pref = fraction("speedPreference", SPEED_PREF_DEFAULT)
     sr = raw.get("speedRange")
     speed_range = None
     if sr is not None:
@@ -406,8 +410,8 @@ def parse_query(raw: object) -> SpeechQuery:
     if not isinstance(rest, bool):
         raise CoreError("speech-query-invalid", field="restAdjust", block=None, reason="bad-value")
     q = SpeechQuery(tuple(blocks), strategy, edge, basis, cross, max_gap, scope,
-                    max_error=fraction("maxDeviation", 0.2), mean_error=fraction("meanDeviation", 0.1),
-                    rhythm_weight=fraction("rhythmWeight", 1.0), deform_weight=fraction("deformWeight", DEFORM_WEIGHT),
+                    max_error=fraction("maxDeviation", MAX_DEVIATION_DEFAULT), mean_error=fraction("meanDeviation", MEAN_DEVIATION_DEFAULT),
+                    rhythm_weight=fraction("rhythmWeight", RHYTHM_WEIGHT_DEFAULT), deform_weight=fraction("deformWeight", DEFORM_WEIGHT),
                     speed_pref=pref, speed_range=speed_range, rest_adjust=rest, length=length)
     if strategy != "free":
         prev = None

@@ -212,7 +212,10 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(composer.getByTestId("rhythm-cursor")).toBeVisible();
   await composer.getByTestId("rhythm-preview").click();
   await composer.getByTestId("speech-more").click();
-  await expect(page.getByTestId("speech-maxDeviation")).toBeVisible();
+  const defaults = { maxDeviation: "30", meanDeviation: "15", rhythmWeight: "1", speedPreference: "0.4", deformWeight: "0.5" };
+  for (const [key, value] of Object.entries(defaults)) {
+    await expect(page.getByTestId(`speech-${key}`)).toHaveValue(value);
+  }
   await page.getByTestId("speech-maxDeviation").fill("15");
   await page.getByTestId("speech-deformWeight").fill("0.05");
   await page.keyboard.press("Escape");

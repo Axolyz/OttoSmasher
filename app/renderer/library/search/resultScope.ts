@@ -1,7 +1,7 @@
 import type { PitchSourceScope, PronunciationParams, ResultHeader, SearchPitchParams, SpeechQueryInput, VoiceLibraryScope } from "../../api/types";
 import { t } from "../../i18n";
 import { normScope, scopeSummary } from "../FindBar";
-import { blockLabel } from "./SpeechComposer";
+import { blockLabel, speechRankDefaults } from "./SpeechComposer";
 
 export type ScopeOrigin = { kind: "agent" | "lookup"; number: number } | { kind: "source"; name: string };
 
@@ -60,9 +60,10 @@ export function describeQuery(h: Pick<ResultHeader, "kind" | "query">) {
   const q = h.query as SpeechQueryInput;
   const blocks = q.blocks.map(b => [blockLabel(b, t("search.speech.add")), b.character, b.note && t("search.speech.beatsRange", { a: b.note[0]!, b: b.note[1]! })].filter(Boolean).join(" "));
   const weights = q.strategy === "rank" ? ["rhythmWeight", "speedPreference", "deformWeight"] as const : ["speedPreference", "deformWeight"] as const;
+  const percent = (k: "maxDeviation" | "meanDeviation") => q[k] == null ? speechRankDefaults[k] : +(q[k] * 100).toFixed(4);
   const details = q.strategy === "strict" || q.strategy === "rank" ? [
-    q.strategy === "rank" && t("search.speech.maxDeviation") + " " + +((q.maxDeviation ?? .2)*100).toFixed(4),
-    q.strategy === "rank" && t("search.speech.meanDeviation") + " " + +((q.meanDeviation ?? .1)*100).toFixed(4),
+    q.strategy === "rank" && t("search.speech.maxDeviation") + " " + percent("maxDeviation"),
+    q.strategy === "rank" && t("search.speech.meanDeviation") + " " + percent("meanDeviation"),
     q.speedRange && t("search.speech.speedLimit") + " " + q.speedRange.join("–") + "×",
     ...weights.map(k => q[k] != null && t(`search.speech.${k}`) + " " + q[k]),
   ] : [];
