@@ -1820,6 +1820,7 @@
   "rhythm.clearManual": "Clear",
   "rhythm.planHead": "Beat-fit plan",
   "rhythm.planLabel": "{plan} {speed}× · {density} cells/beat",
+  "rhythm.plan.target": "Query rhythm",
   "rhythm.plan.near_fast": "Near fast",
   "rhythm.plan.near_slow": "Near slow",
   "rhythm.plan.double": "Double",

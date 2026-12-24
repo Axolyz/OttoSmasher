@@ -1820,6 +1820,7 @@
   "rhythm.clearManual": "清除",
   "rhythm.planHead": "卡拍方案",
   "rhythm.planLabel": "{plan} {speed}× · {density} 格/拍",
+  "rhythm.plan.target": "查询节奏",
   "rhythm.plan.near_fast": "近快",
   "rhythm.plan.near_slow": "近慢",
   "rhythm.plan.double": "倍快",

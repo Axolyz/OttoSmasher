@@ -8979,6 +8979,11 @@
        ]
       },
       {
+       "enum": [
+        "target"
+       ]
+      },
+      {
        "type": "null"
       }
      ]
@@ -13917,6 +13922,11 @@
        ]
       },
       {
+       "enum": [
+        "target"
+       ]
+      },
+      {
        "type": "null"
       }
      ]
@@ -17845,12 +17855,19 @@
     "error": {
      "type": "number"
     },
+    "maxDeviation": {
+     "type": "number"
+    },
+    "meanDeviation": {
+     "type": "number"
+    },
     "plan": {
      "anyOf": [
       {
        "enum": [
         "near_fast",
-        "near_slow"
+        "near_slow",
+        "target"
        ]
       },
       {
@@ -17888,6 +17905,12 @@
     },
     "strict": {
      "type": "boolean"
+    },
+    "targetBeats": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
     }
    },
    "required": [
@@ -18241,6 +18264,16 @@
       }
      ]
     },
+    "deformWeight": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "edge": {
      "anyOf": [
       {
@@ -18279,7 +18312,27 @@
       }
      ]
     },
+    "maxDeviation": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "maxGap": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "meanDeviation": {
      "anyOf": [
       {
        "type": "number"
@@ -18293,6 +18346,16 @@
      "anyOf": [
       {
        "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "rhythmWeight": {
+     "anyOf": [
+      {
+       "type": "number"
       },
       {
        "type": "null"

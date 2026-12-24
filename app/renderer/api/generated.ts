@@ -880,7 +880,7 @@ export interface HitInfo {
   bpm: number | null;
   end: number;
   kind: "pitch" | "pronunciation" | "speech";
-  plan: "double" | "near_fast" | "near_slow" | null;
+  plan: "double" | "near_fast" | "near_slow" | "target" | null;
   sampleId: string | null;
   sourceEnd: number | null;
   sourceStart: number | null;
@@ -1922,7 +1922,7 @@ export interface RhythmRendered {
   duration: number;
   key: string;
   originalSpeed: boolean;
-  plan: "double" | "near_fast" | "near_slow" | null;
+  plan: "double" | "near_fast" | "near_slow" | "target" | null;
   sound: "click" | "voice" | "voice+click";
   speed: number | null;
   version: "original" | "stretched";
@@ -2690,7 +2690,9 @@ export interface SpeechEvidence {
   deform: number;
   density: number | null;
   error: number;
-  plan: "near_fast" | "near_slow" | null;
+  maxDeviation?: number;
+  meanDeviation?: number;
+  plan: "near_fast" | "near_slow" | "target" | null;
   planEnd?: number;
   planStart?: number;
   rests: number[];
@@ -2698,6 +2700,7 @@ export interface SpeechEvidence {
   shift: number;
   speed: number | null;
   strict: boolean;
+  targetBeats?: number[];
 }
 
 export interface SpeechHead {
@@ -2766,11 +2769,15 @@ export interface SpeechPreview {
 export interface SpeechQueryInput {
   blocks: SpeechBlockCond[];
   cross?: boolean | null;
+  deformWeight?: number | null;
   edge?: "any" | "both" | "head" | "tail" | null;
   edgeBasis?: "pause" | "sample" | null;
   length?: number | null;
+  maxDeviation?: number | null;
   maxGap?: number | null;
+  meanDeviation?: number | null;
   restAdjust?: boolean | null;
+  rhythmWeight?: number | null;
   scope?: "both" | "segment" | "sentence" | null;
   speedPreference?: number | null;
   speedRange?: number[] | null;

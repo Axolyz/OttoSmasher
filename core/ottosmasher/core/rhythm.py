@@ -98,8 +98,11 @@ class SoundPlan:
     def identity(self) -> list[Any]:
         s = self.scheme
         # Positions matter: moving a pause changes the next onset even for the same total.
-        return ["plan-2", self.analysis.identity, self.window, self.cells, self.name, s.density, s.bpm,
+        key = ["plan-2", self.analysis.identity, self.window, self.cells, self.name, s.density, s.bpm,
                 tuple(s.beats.rest_cells), self.cut, render_mod.RENDER_VERSION]
+        if self.name == "target":
+            key.append(tuple(s.beats.onsets))
+        return key
 
     def render_key(self, sound: str) -> str:
         return hashlib.sha1(json.dumps([self.identity(), sound]).encode()).hexdigest()

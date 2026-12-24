@@ -48,7 +48,7 @@ def test_speech_search_end_to_end(core, tmp_path):
     core.rhythm.set_bpm(180)
     st, page = run(core, core.search.run_speech, {"blocks": [{"note": [0, 0.5]}, {"note": [1, 1.5]}], "strategy": "rank"}, {})
     ev = page["rows"][0]["hits"][0]["evidence"]
-    assert ev["plan"] in ("near_fast", "near_slow") and ev["bpm"] == 180.0 and st["stats"]["bpm"] == 180.0
+    assert ev["plan"] == "target" and ev["bpm"] == 180.0 and st["stats"]["bpm"] == 180.0
     # 查询不对：立即报错，不启动检索
     with pytest.raises(CoreError) as e:
         core.search.run_speech({"blocks": []}, {})

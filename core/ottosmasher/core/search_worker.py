@@ -1,6 +1,6 @@
 """检索进程池（ARCHITECTURE §2.1、§2.2、§9）：常驻、只读打开数据库；每次检索按分片并行；取消令牌是共享内存里的一个标志。
 
-- 进程用 spawn 启动（与平台无关），初始化时只读打开数据库；方案按（采样 + 索引失效键, 范围, BPM）缓存在进程内存里；
+- 进程用 spawn 启动（与平台无关），初始化时只读打开数据库，目标方案由每次查询独立求解；
 - 取消：置标志 → 各分片在循环里检查（每个采样 / 每个变体一次）→ 2 秒内不退出就强制结束并重建进程池（被取消的检索不写固定结果）；
 - **检索不解码、不推理、不读波形**：分片函数只读 ``speech_index`` 与 F0 测量文件（测试用“一调用就失败”的替身证明）。
 """
@@ -73,6 +73,7 @@ def speech_shard(sample_ids: list[str], query: dict[str, Any], bpm: float | None
                 "strict": ev.strict, "cost": ev.cost, "error": ev.error, "conflicts": ev.conflicts, "deficit": ev.deficit, "speed": ev.speed,
                 "density": ev.density, "bpm": ev.bpm, "plan": ev.plan, "scope": ev.scope, "shift": ev.shift, "deform": ev.deform,
                 "rests": list(ev.rests), "changed": ev.changed, **bounds,
+                "targetBeats": list(ev.offsets), "maxDeviation": ev.max_error, "meanDeviation": ev.mean_error,
             },
         })
     return {"hits": hits, "windows": out.windows, "noEvidence": out.no_evidence, "cancelled": out.cancelled, "searched": len(wires)}

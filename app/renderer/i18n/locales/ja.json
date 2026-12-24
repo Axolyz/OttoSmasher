@@ -1820,6 +1820,7 @@
   "rhythm.clearManual": "クリア",
   "rhythm.planHead": "セリフ合わせの設定",
   "rhythm.planLabel": "{plan} {speed}× · {density} マス/拍",
+  "rhythm.plan.target": "検索リズム",
   "rhythm.plan.near_fast": "速め",
   "rhythm.plan.near_slow": "遅め",
   "rhythm.plan.double": "速めの倍",

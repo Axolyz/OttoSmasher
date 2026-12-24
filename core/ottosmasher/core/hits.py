@@ -1,7 +1,7 @@
 """命中上的操作（规格 09 §9.7、10 §10.2.6、03 §3.4.4；ROADMAP L22、L25）。
 
 - 命中用（固定结果, 行, 第几处）指认；执行任何动作前先核对仍有效（采样未删、绑定未变、分析/测量没变），失效报 ``hit-stale``（“命中已失效，请重新查询”）。
-- 卡拍用**该命中证据所选的方案**（K3）：范围（整句 / 语段）、近快或近慢、检索时的 BPM（无 BPM = 原速卡拍）、段间休止调整后的格数；
+- 卡拍用**该命中证据所选的方案**（K3）：范围（整句 / 语段）、目标拍位与密度（旧命中近快或近慢）、检索时求出的 BPM、段间休止调整后的格数；
   不限节奏的命中没有证据 → 整句近快、当前全局 BPM（与列表行默认卡拍相同）。
 - 渲染：把整个范围（整句或语段窗口）按方案渲染，再按映射裁出命中段（09 §9.5.3、R13.7“裁掉空画布但保留所选音频与核心”）；结果放试听缓存。
 - 音高命中没有卡拍（10 §10.2.6）。
@@ -80,14 +80,24 @@ class HitService:
             plan = None if sg is None else ss.segment_plan(an.blocks, an.pauses, an.seg, sg, an.manual_cells, an.penalty, an.sr)
             if plan is None:
                 raise CoreError("hit-stale", state="segment")
-        cand = st.candidates(plan, bpm, (name,))[name]
         rests = None
         if ev and ev.get("changed") and ev.get("rests"):
             seg_of = {k: sg.index for sg in an.segments for k in range(sg.first, sg.stop)}
             first, count = int(h["first"]), int(h["count"])
             joints = [j for j in range(first + 1, first + count) if seg_of.get(j) != seg_of.get(j - 1)]
             rests = {j - 1: int(v) for j, v in zip(joints, ev["rests"])}
-            cand = st.scheme(plan, cand.density, cand.bpm, rests)
+        if name == "target":
+            # 新命中按搜索时的窗口和拍位重建，不能受当前 BPM 或详情选项影响。
+            first = int(h["first"]) - (sg.first if scope >= 0 else 0)
+            offsets = ev.get("targetBeats")
+            if not offsets or len(offsets) != h["count"] or first < 0 or first + len(offsets) > len(plan.cells):
+                raise CoreError("hit-stale", state="target")
+            cand = st.scheme(plan, ev["density"], bpm, rests, target=(first, offsets), interval=(r["start"], r["end"]))
+        else:
+            # 旧固定结果和不限节奏沿用采样方案。
+            cand = st.candidates(plan, bpm, (name,))[name]
+            if rests:
+                cand = st.scheme(plan, cand.density, cand.bpm, rests)
         cut = (0, cand.map.out_frames) if whole else self._slice(plan, cand, r["start"], r["end"])
         return SoundPlan(an, plan.window, tuple(plan.cells), cand, name, cut)
 

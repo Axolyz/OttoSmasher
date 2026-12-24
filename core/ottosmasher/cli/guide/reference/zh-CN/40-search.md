@@ -26,9 +26,11 @@ otto call search.speech '{"query": {"blocks": [{"vowel": "a"}, {"vowel": "i"}]},
 ```
 查询是一串**音块**（一个音块 ≈ 一个音节核），每块可选条件：`vowel`（a/e/i/o/u）、`consonants`、
 `pitch`（0–11）与 `octave`、`duration`、`trend`（up/down）、`relPitch`、`loudnessMin`、`character` 等。
-`strategy`：`free`（默认：只看顺序）、`strict` / `rank`（节奏：每块都要 `note: [起拍, 止拍]`，按顺序、
-不重叠；相邻起拍间距大于 2 × `tolerance`；`tolerance` 默认 0.1 拍）。`edge`、`scope`、`speedRange`、
-`maxGap`、`length` 进一步限定——`otto describe search.speech` 列出全部。
+默认 `strategy: "free"` 只看顺序。`strict` 和 `rank` 每块填写按顺序、不重叠的 `note: [起拍, 止拍]`。
+连续起音的间隔决定统一密度，单块用绘制长度推导。块内禁止额外起音。需要声音持续到块尾时设 `sustain: true`。
+`strict` 要求间隔成比例。`rank` 同时限制卡拍前的最大和平均相对偏差（`maxDeviation: 0.2`、`meanDeviation: 0.1`）。两者都精确对齐目标起音。旧 `tolerance` 不再参与计算。
+`speedRange` 限制卡拍后命中窗口的真实速度。平均偏差、原速偏好、局部形变的排序权重分别为 `rhythmWeight`（1）、`speedPreference`（0.1）、`deformWeight`（0.03），范围 0–1，0 关闭该项。调整后另开查询。
+顶层 `bpm` 省略时用全局 BPM，传 null 时逐命中求接近原速的 BPM。命中试听和导出使用保存的目标方案，整句其余部分沿用推导密度，采样设置保持不变。
 要重跑固定的语音检索，传回旧查询、范围和 `bpm`（null 表示原速）。退出采样库的字幕候选命中过期。
 写错的查询报 `speech-query-invalid`，指出字段和第几块。
 

@@ -2787,7 +2787,7 @@ class RhythmRendered(TypedDict):
     duration: float
     version: Literal["original", "stretched"]
     sound: RhythmSound
-    plan: RhythmPlan | None
+    plan: RhythmPlan | Literal["target"] | None
     bpm: float | None
     density: float | None
     speed: float | None
@@ -2873,7 +2873,11 @@ class SpeechQueryInput(TypedDict):
     cross: NotRequired[bool | None]
     maxGap: NotRequired[float | None]
     scope: NotRequired[Literal["both", "sentence", "segment"] | None]
-    tolerance: NotRequired[float | None]  # 拍
+    tolerance: NotRequired[float | None]  # legacy queries only
+    maxDeviation: NotRequired[float | None]
+    meanDeviation: NotRequired[float | None]
+    rhythmWeight: NotRequired[float | None]
+    deformWeight: NotRequired[float | None]
     speedPreference: NotRequired[float | None]
     speedRange: NotRequired[list[float] | None]
     restAdjust: NotRequired[bool | None]
@@ -3002,7 +3006,10 @@ class SpeechEvidence(TypedDict):
     speed: float | None
     density: float | None
     bpm: float | None
-    plan: Literal["near_fast", "near_slow"] | None
+    plan: Literal["near_fast", "near_slow", "target"] | None
+    targetBeats: NotRequired[list[float]]  # relative to first matched onset
+    maxDeviation: NotRequired[float]
+    meanDeviation: NotRequired[float]
     scope: int  # -1 整句 / 语段号
     shift: float
     deform: float
@@ -3150,7 +3157,7 @@ class HitInfo(TypedDict):
     start: float
     end: float
     stretch: bool
-    plan: RhythmPlan | None
+    plan: RhythmPlan | Literal["target"] | None
     bpm: float | None
     sourceStart: float | None
     sourceEnd: float | None

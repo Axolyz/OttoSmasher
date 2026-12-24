@@ -34,7 +34,9 @@ def test_hit_render_uses_evidence_scheme_and_cuts_the_hit(core, tmp_path):
     path = core.rhythm.resolve_render(r["key"])["path"]
     rate, _ch, _b, frames = wavfile.info(path)
     # 命中段 ≈ 原长 / 速度（只渲染命中这段，不是整句）
-    whole = core.rhythm.render(s, "stretched", "voice", h["evidence"]["plan"])["duration"]
+    plan = core.hits.sound_plan(core.hits.resolve(rid, row["rank"], 0), whole=True)
+    assert plan.name == "target" and plan.scheme.speed == pytest.approx(h["evidence"]["speed"])
+    whole = plan.scheme.map.out_frames / plan.scheme.map.sr
     assert 0 < frames / rate < whole
     assert frames / rate == pytest.approx((h["end"] - h["start"]) / h["evidence"]["speed"], rel=0.35)
     # 再要一次：复用缓存
@@ -133,3 +135,26 @@ def test_hit_cache_preserves_rest_order():
         plan = SoundPlan(Obj(identity="a"), (0, 1), (1, 1, 1), scheme, "near_fast", (0, 500))
         return plan.render_key("voice")
     assert key([1, 2, 0]) != key([2, 1, 0])
+
+
+def test_target_offsets_survive_replay_and_legacy_plan(core, tmp_path):
+    _, rid, row = speech_hit(core, tmp_path, {"blocks": [{"note": [0, .2]}, {"note": [.5, .7]}, {"note": [1, 1.2]}],
+                                            "strategy": "rank", "scope": "sentence", "maxDeviation": 1, "meanDeviation": 1})
+    r = core.hits.resolve(rid, row["rank"], 0)
+    h = r["hit"]
+    ev = h["evidence"]
+    core.rhythm.set_bpm(91)
+    plan = core.hits.sound_plan(r, True)
+    assert plan.scheme.bpm == 180 and plan.name == "target"
+    i = h["first"]
+    def beats(p):
+        return p.scheme.beats.onsets
+    assert beats(plan)[i+1] - beats(plan)[i] == pytest.approx(.5)
+    ev["targetBeats"][1] = .6
+    other = core.hits.sound_plan(r, True)
+    assert beats(other)[i+1] - beats(other)[i] == pytest.approx(.6)
+    assert beats(plan)[:i+1] == beats(other)[:i+1] and beats(plan)[i+2:] == beats(other)[i+2:]
+    assert plan.render_key("voice") != other.render_key("voice")
+    h["evidence"] = {"scope": -1, "plan": "near_slow", "bpm": 180}
+    legacy = core.hits.sound_plan(r)
+    assert legacy.name == "near_slow" and legacy.scheme.bpm == 180
