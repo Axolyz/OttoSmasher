@@ -1,6 +1,8 @@
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 import { ChevronDown, ChevronUp, Info, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { usePageChanges, usePageRead } from "../api/pageRead";
+import { segmentsChanged } from "../api/changes";
 import { messageOf, showFailure, call, useCoreEvent } from "../api/core";
 import type { SubtitleEndpoint, SubtitleQualityParams, SubtitleQualityResult, SubtitleQualityRow } from "../api/types";
 import { ActionList } from "../components/ActionList";
@@ -44,33 +46,17 @@ export function SubtitleQuality(props: {
   const [fine, setFine] = useState(false);
   const [focus, setFocus] = useState<string | null>(null);
   const [result, setResult] = useState<SubtitleQualityResult>();
-  const [revision, refresh] = useState(0);
   const [error, setError] = useState("");
-
-  const reload = () => refresh((n) => n + 1);
-  useCoreEvent("subtitleQuality.changed", (data) => {
-    if ((data as { sourceId: string }).sourceId === sourceId) reload();
+  const reload = usePageRead("sources", JSON.stringify([sourceId, level, includeOped]),
+    () => call("subtitleQuality.scan", { sourceId, level, includeOped }),
+    r => { setResult(r); setError(""); },
+    e => { setResult(undefined); setError(messageOf(e)); });
+  useCoreEvent("subtitleQuality.changed", data => {
+    if (data.sourceId === sourceId) reload();
   });
-  useCoreEvent("data.changed", (data) => {
-    const ch = data;
-    if (ch.segment || ch.oped || ch.asset || ch.source?.includes(sourceId)) reload();
+  usePageChanges("sources", ch => {
+    if (segmentsChanged(ch, sourceId) || ch.oped || ch.asset || ch.source?.includes(sourceId)) reload();
   });
-  useEffect(() => {
-    let live = true;
-    void call("subtitleQuality.scan", { sourceId, level, includeOped }).then(
-      (r) => {
-        if (!live) return;
-        setResult(r);
-        setError("");
-      },
-      (e) => {
-        if (!live) return;
-        setResult(undefined);
-        setError(messageOf(e));
-      },
-    );
-    return () => { live = false; };
-  }, [sourceId, revision, level, includeOped]);
   const fail = (e: unknown) => {
     showFailure(e);
     reload();

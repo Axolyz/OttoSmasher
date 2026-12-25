@@ -1,9 +1,11 @@
 // 准备清单（UI_PLAN §4、§8；原型 prepSteps / 「准备 ▾」）：顶栏里的分段进度，点开是锚定小面板——
 // 字幕标记、整轨人声分离、默认人声轨、默认音效轨、OP/ED、字幕候选、语音分析。每项写现状并带入口；没有顺序、不强制。
 import { ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { call, useCoreEvent } from "../api/core";
-import type { Prep, PrepAsset, SourceRow } from "../api/types";
+import { useState } from "react";
+import { usePageChanges, usePageSnapshot } from "../api/pageRead";
+import { segmentsChanged } from "../api/changes";
+import { call } from "../api/core";
+import type { PrepAsset, SourceRow } from "../api/types";
 import { Button } from "../components/Button";
 import { StepsBar } from "../components/Controls";
 import { AnchoredPanel } from "../components/Panel";
@@ -20,11 +22,17 @@ function assetText(a: AssetRef | null): string {
 }
 
 export function PrepPanel(props: { source: SourceRow; onAction: (a: PrepAction) => void }) {
-  const [prep, setPrep] = useState<Prep | null>(null);
   const [open, setOpen] = useState(false);
-  const load = useCallback(() => void call("sources.prep", { id: props.source.id }).then(setPrep, () => setPrep(null)), [props.source.id]);
-  useEffect(load, [load, props.source.version]);
-  useCoreEvent("data.changed", load);
+  const { id, version } = props.source;
+  const [revision, refresh] = useState(0);
+  usePageChanges("sources", changes => {
+    // Some asset and analysis events have no source scope. Keep those conservative.
+    const other = Object.keys(changes).some(key =>
+      !["source", "segment", "segment_source", "segment_scoped"].includes(key));
+    if (other || changes.source?.includes(id) || segmentsChanged(changes, id)) refresh(n => n + 1);
+  });
+  const prep = usePageSnapshot("sources", id, JSON.stringify([version, revision]),
+    () => call("sources.prep", { id }), () => {});
   if (!prep) return null;
   const items: Array<{ key: string; ok: boolean; name: string; state: string; action: PrepAction; label: string; disabled?: boolean }> = [
     {
