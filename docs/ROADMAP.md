@@ -80,4 +80,3 @@
 | L98 | Windows 字幕规则试算两次读到旧结果后找不到节点，同提交也有通过。 | [失败位置](history/intermittent-tests-2026-12.md)。桌面测试已输出 `subtitle-trial` 序号、请求、响应、错误码和挂载记录，待复现定位。 |
 | L100 | [Windows 切库重启测试](https://github.com/Axolyz/OttoSmasher/actions/runs/51368100383/job/158705858847)两次报 `core-not-ready`，原日志缺请求名。 | macOS 8c2f2d0c 上 `workspaces.spec.ts:35` 原样 3 次通过。只记录请求时，两次都看到退出后原素材和采样库的分栏定时器仍发 `ui.set`。Core 停止后延迟 450 ms 关窗，3 次均报同错。待处理退出时的延迟保存，复核 Windows。 |
 | L101 | 切换原素材时载入长台本仍有短暂停顿 | 2026-12-23 macOS，1536×864，从无台本切回 424 行合成台本的往返测试，最长主线程任务约 121 ms。日常库副本点句到选中约 70 ms。后续单独分析首次挂载和焦点开销，保留键盘导航、变高行和跟随定位。 |
-| L102 | 开发库克隆后的启动提示 | tools/clone_workspace.py 输出 run dev，package.json 指向缺失的 tools/dev.mjs。按[隔离环境](development/setup.md)显式指定 OTTO_WORKSPACE 并用 OTTO_DEV=1 tools/npm start。后续统一入口和提示。 |

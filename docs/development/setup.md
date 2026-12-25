@@ -44,7 +44,7 @@ tools/clone-workspace review
 OTTO_WORKSPACE="$PWD/dev-workspace-clones/review" OTTO_DEV=1 tools/npm start
 ```
 
-核对实际输出路径。如果克隆工具提示 run dev，改用以上 start，当前 dev 脚本所指文件缺失。开发版绝不直接打开日常工作区。
+核对工具打印的工作区绝对路径，再从仓库根目录运行它给出的启动命令。旧提示中的 `tools/npm run dev` 也会设置 `OTTO_DEV=1` 并调用同一个 start。开发版绝不直接打开日常工作区。
 
 - **只在身份上区分，行为一样**：源码运行叫 **OttoSmasher Dev**（窗口标题、程序坞角标 “Dev”、界面缓存在 `~/Library/Application Support/OttoSmasher Dev`），
   顶栏在页面标题旁显示当前工作区（两个版本都显示，悬停看完整路径与版本）。两者的其余差别（默认工作区、Python、模型、媒体工具的位置）

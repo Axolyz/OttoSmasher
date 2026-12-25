@@ -1,6 +1,6 @@
 #!/bin/sh
 # 项目内的 npm：所有缓存（npm、Electron 二进制、electron-builder、node-gyp 头文件）都放在仓库内（AGENTS.md §4）。
-# 用法：tools/npm install / tools/npm run dev …
+# 用法：tools/npm install / OTTO_WORKSPACE="$PWD/dev-workspace" OTTO_DEV=1 tools/npm start …
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export npm_config_cache="$ROOT/.cache/npm"
 export npm_config_logs_dir="$ROOT/.cache/npm/_logs"

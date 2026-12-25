@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -70,11 +71,12 @@ def main() -> int:
         (dest / rel).unlink(missing_ok=True)
 
     print(f"克隆好了（{time.monotonic() - t0:.1f} 秒）：{dest}")
+    path = shlex.quote(str(dest))
     print("用它启动开发版：")
-    print(f'  OTTO_WORKSPACE="{dest}" tools/npm run dev')
+    print(f"  OTTO_WORKSPACE={path} OTTO_DEV=1 tools/npm start")
     print("让 agent / otto 连它：")
-    print(f'  OTTO_WORKSPACE="{dest}" tools/otto status')
-    print(f'用完删掉：rm -rf "{dest}"')
+    print(f"  OTTO_WORKSPACE={path} tools/otto status")
+    print(f"用完删掉：rm -rf {path}")
     return 0
 
 
