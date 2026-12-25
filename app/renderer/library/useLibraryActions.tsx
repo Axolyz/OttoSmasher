@@ -268,7 +268,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
     if (!f || find.legacyExpr) return;
     try {
       await call("edits.apply", {
-        batch: { label: { code: "filter-update", args: { name: f.name } }, ops: [{ entity: "saved_filter", id: f.id, version: f.version, fields: { conditions: find.tags } }] } as never,
+        batch: { label: { code: "filter-update", args: { name: f.name } }, ops: [{ entity: "saved_filter", id: f.id, version: f.version, fields: { conditions: find.tags } }] },
       });
       toast({ text: t("scope.updated", { name: f.name }), action: { label: t("common.undo"), run: () => void undo() } });
     } catch (e) {

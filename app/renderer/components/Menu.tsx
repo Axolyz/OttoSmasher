@@ -58,6 +58,7 @@ function MenuBody(props: MenuSpec & { onClose?: () => void; closeRoot?: () => vo
   const disabled = props.items.flatMap((x) => (x !== "-" && x.disabled ? [x.id] : []));
   return (
     <RacMenu
+      aria-label={props.head}
       className={s.menu}
       disabledKeys={disabled}
       onAction={(key) => {

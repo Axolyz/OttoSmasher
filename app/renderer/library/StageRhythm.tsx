@@ -60,27 +60,22 @@ function RhythmMap(props: { scheme: RhythmScheme; window: number[] }) {
   );
 }
 
-function fail(toast: ReturnType<typeof useApp.getState>["toast"], e: unknown) {
-  showFailure(e);
-}
-
 /** 改逐采样的节奏参数（经编辑通道，可撤销） */
 async function setParams(view: RhythmView, patch: Record<string, unknown>) {
   await call("rhythm.setParams", { id: view.sampleId, version: view.version, ...patch });
 }
 
 function StaleManual(props: { view: RhythmView }) {
-  const toast = useApp((st) => st.toast);
   if (!props.view.manual?.stale) return null;
   return (
     <Callout tone="warn" testId="rhythm-stale">
       <div className={s.calloutRow}>
         <span>{t("rhythm.manualStale")}</span>
         <div className={s.grow} />
-        <Button size="sm" onPress={() => void setParams(props.view, { reapply: true }).catch((e) => fail(toast, e))} data-testid="rhythm-reapply">
+        <Button size="sm" onPress={() => void setParams(props.view, { reapply: true }).catch(showFailure)} data-testid="rhythm-reapply">
           {t("rhythm.reapply")}
         </Button>
-        <Button size="sm" variant="flat" onPress={() => void setParams(props.view, { clearManual: true }).catch((e) => fail(toast, e))}>
+        <Button size="sm" variant="flat" onPress={() => void setParams(props.view, { clearManual: true }).catch(showFailure)}>
           {t("rhythm.clearManual")}
         </Button>
       </div>
@@ -106,7 +101,7 @@ export function StageRhythm(props: { sample: SampleRow; playingKey: string | nul
   const saveCell = (i: number, n: number | null) => {
     if (!view) return;
     const cells: Record<string, number | null> = { ...manualCells, [String(i)]: n };
-    void setParams(view, { cells }).catch((e) => fail(toast, e));
+    void setParams(view, { cells }).catch(showFailure);
   };
 
   return (
@@ -160,7 +155,7 @@ export function StageRhythm(props: { sample: SampleRow; playingKey: string | nul
                         setSr({ sampleId: smp.id, mora: false, longVowel: false });
                         toast({ text: t("rhythm.moraSaved") });
                       },
-                      (e) => fail(toast, e),
+                      showFailure,
                     )
                   }
                   data-testid="rhythm-mora-save"
@@ -284,12 +279,11 @@ function trendText(v: number | null): string {
 /** 语音面板的「分组与停顿」（L20；03 §3.7：拆点、停顿灵敏度、语段阈值；改即保存，只重建派生节奏，不跑模型）。
  *  拆点：单击音素 = 在它前面拆开（只能拆开合在一起的元音/拨音）；切分：单击音块 = 在它前面切开 / 合并自动切口。 */
 export function GroupingPanel(props: { sample: SampleRow; isDisabled?: boolean }) {
-  const toast = useApp((st) => st.toast);
   const { view } = useRhythmView(props.sample.id, props.sample.version);
   const ok = view?.status === "ok";
   const applied = ok && view.manual?.applied;
   const splits = new Set(applied ? view.manual!.splits : []);
-  const save = (patch: Record<string, unknown>) => view && void setParams(view, patch).catch((e) => fail(toast, e));
+  const save = (patch: Record<string, unknown>) => view && void setParams(view, patch).catch(showFailure);
   const phones = ok ? (view.phones ?? []) : [];
   const blocks = ok ? (view.blocks ?? []) : [];
   const cuts = ok ? (view.cuts ?? []) : [];

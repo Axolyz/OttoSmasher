@@ -4,7 +4,7 @@
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { messageOf, showFailure, call } from "../api/core";
-import type { SavedFilter } from "../api/types";
+import type { EditLabel, EditOp, SavedFilter } from "../api/types";
 import { Button } from "../components/Button";
 import { TextField } from "../components/Fields";
 import { ConfirmDialog, DialogBox } from "../components/Overlay";
@@ -14,8 +14,8 @@ import { useApp } from "../state/store";
 import { type Scope, normScope, scopeSize, scopeSummary } from "./FindBar";
 import s from "./Library.module.css";
 
-async function apply(label: { code: string; args?: Record<string, unknown> }, ops: unknown[]): Promise<string | null> {
-  const r = await call("edits.apply", { batch: { label, ops } as never });
+async function apply(label: EditLabel, ops: EditOp[]): Promise<string | null> {
+  const r = await call("edits.apply", { batch: { label, ops } });
   return r.changes[0]?.id ?? null;
 }
 
@@ -85,7 +85,7 @@ export function ManageFiltersDialog(props: { isOpen: boolean; filters: SavedFilt
     if (j < 0 || j >= order.length) return;
     [order[i], order[j]] = [order[j]!, order[i]!];
     const ops = order.flatMap((f, k) => (f.sortOrder === k ? [] : [{ entity: "saved_filter", id: f.id, version: f.version, fields: { sort_order: k } }]));
-    void run(() => apply({ code: "filter-reorder" }, ops));
+    void run(() => apply({ code: "filter-reorder", args: {} }, ops));
   };
   return (
     <>

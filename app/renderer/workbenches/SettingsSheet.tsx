@@ -244,7 +244,7 @@ export function SettingsSheet() {
               }
               return (
                 <div className={s.item} key={key} data-testid={`setting-${key}`}>
-                  <div className={s.text}>
+                  <div>
                     <div className={s.label}>{t(`settings.${key}.label`)}</div>
                     <div className={s.hint}>{t(`settings.${key}.hint`)}</div>
                   </div>

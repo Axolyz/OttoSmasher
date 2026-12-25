@@ -10,6 +10,7 @@ interface Item extends CollectionRow {
   name: string;
 }
 
+const alwaysOpen = () => true;
 const ITEMS: Item[] = [
   { id: "a", name: "Alpha" },
   { id: "b", name: "Bravo" },
@@ -56,7 +57,7 @@ function Harness(props: {
       onEnter={props.spy.enter}
       onDelete={props.spy.del}
       onGroup={props.spy.group}
-      isGroupOpen={() => true}
+      isGroupOpen={alwaysOpen}
       onKey={props.spy.key ? (e) => props.spy.key!(e.key) : undefined}
       menu={(item, target): MenuSpec => {
         props.spy.menu?.(item, target);
@@ -170,7 +171,8 @@ describe("CollectionList（UI_PLAN §6.1）", () => {
     render(<Harness spy={spy} initialChecked={["a", "b"]} initialFocus="e" />);
     await u.pointer({ keys: "[MouseRight]", target: row("Alpha") });
     expect(spy.menu).toHaveBeenLastCalledWith(expect.objectContaining({ id: "a" }), { ids: ["a", "b"], multi: true });
-    expect(await screen.findByText("checked 2")).toBeTruthy();
+    expect(await screen.findByRole("menu", { name: "checked 2" })).toBeTruthy();
+    expect(screen.getByText("checked 2")).toBeTruthy();
     expect(row("Alpha").hasAttribute("data-menu")).toBe(true);
     expect(row("Bravo").hasAttribute("data-menu")).toBe(true);
     await u.keyboard("{Escape}");

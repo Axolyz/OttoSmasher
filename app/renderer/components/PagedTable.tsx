@@ -91,7 +91,7 @@ export function PagedTable<T extends { id: string }>(props: {
               </Column>
             ))}
           </TableHeader>
-          <TableBody className={s.body} renderEmptyState={() => props.empty ?? null}>
+          <TableBody renderEmptyState={() => props.empty ?? null}>
             {shown.map((r) => {
               const ok = selectable(r.id);
               return (
