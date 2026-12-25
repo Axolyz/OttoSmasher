@@ -46,7 +46,7 @@ PAGE_MAX = 100
 
 class SearchService:
     def __init__(
-        self, conn: sqlite3.Connection, ws: Workspace, jobs: Any, samples: Any, pitch: PitchMeasurements, support_dir: Path,
+        self, conn: sqlite3.Connection, ws: Workspace, *, jobs: Any, samples: Any, pitch: PitchMeasurements, support_dir: Path,
         emit: Callable[[str, Any], None] | None = None, rhythm: Any = None, post: Callable[[Callable[[], None]], None] | None = None,
     ) -> None:
         self.conn = conn
@@ -120,7 +120,7 @@ class SearchService:
             stale = self.index.status(ids)["stale"]
             if not stale:
                 raise CoreError("search-nothing-to-prepare")
-            params = {"ids": stale, "db": str(self.ws.db_path), "workspace": str(self.ws.root), "support_dir": str(self.support_dir)}
+            params = {"ids": stale, "db": str(self.ws.db_path), "workspace": str(self.ws.root)}
             return self.jobs.submit("search.index", params, {"sample": stale})
         cov = pitch_coverage(self.conn, self.ws.f0, self.sample_ranges(ids))
         plan = self.pitch.plan(cov["plan"])

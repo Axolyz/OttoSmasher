@@ -183,6 +183,30 @@ def test_cancel_kills_studio_and_registers_nothing(db, ws, env, mode):
     assert db.execute("SELECT COUNT(*) FROM sound_asset WHERE origin='separation'").fetchone()[0] == 0
 
 
+def test_late_registration_failure_rolls_back_all_ranges(db, ws, env, monkeypatch):
+    h, svc, _, aid, _ = env
+    list_models(h, svc)
+    registered = []
+    changes = []
+    svc.on_change = changes.append
+    original = svc.samples.insert_checked
+
+    def fail_second(*args, **kwargs):
+        if registered:
+            raise OSError("synthetic write failure")
+        registered.append(original(*args, **kwargs))
+        return registered[0]
+
+    monkeypatch.setattr(svc.samples, "insert_checked", fail_second)
+    before = set(ws.library.rglob("*.mp3"))
+    job = svc.submit(aid, None, None, "fake_vocals", ["Vocals"], [[0.2, 0.8], [1.0, 1.6]])["job"]
+    h.wait_status(job["id"], "failed", "succeeded", timeout=60)
+    assert h.status(job["id"]) == "failed" and len(registered) == 1
+    assert not changes and not svc.results(job["id"])
+    assert not db.execute("SELECT 1 FROM sample WHERE id=?", (registered[0],)).fetchone()
+    assert set(ws.library.rglob("*.mp3")) == before
+
+
 def test_failed_adoption_keeps_private_files(db, ws, env):
     h, svc, sid, aid, _ = env
     list_models(h, svc)

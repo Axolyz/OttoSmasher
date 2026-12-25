@@ -450,6 +450,25 @@ def test_pitch_binding_is_independent_of_order_page_and_hit_lookup(core):
     assert [r["state"] for r in core.search.page(rid)["rows"]] == ["stale", "ok"]
 
 
+def test_pitch_hit_keeps_range_from_search_start(core, monkeypatch):
+    inline(core)
+    sid = sample(core, 1, 2)
+    _put_f0(core)
+    pool = core.search._pool()
+    search = pool.run
+
+    def trim_during_search(*args):
+        core.conn.execute("UPDATE sample SET start=1.3 WHERE id=?", (sid,))
+        return search(*args)
+
+    monkeypatch.setattr(pool, "run", trim_during_search)
+    st, page = run(core, core.search.run_pitch, [{"seconds": .6, "low": "A4"}], {}, "samples", {})
+    row, = page["rows"]
+    assert row["state"] == "changed"
+    core.conn.execute("UPDATE sample SET start=1 WHERE id=?", (sid,))
+    assert core.search.page(st["resultId"])["rows"][0]["state"] == "ok"
+
+
 def test_rhythm_attributes_follow_new_measurements_without_requantizing(core):
     sid = sample(core)
     align(core, sid)

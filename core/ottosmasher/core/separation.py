@@ -17,6 +17,7 @@ import json
 import shutil
 import sqlite3
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,16 @@ from .errors import CoreError
 from .samples import checked_local_tags
 
 DEVICES = ("auto", "cpu", "cuda", "mps")
+
+
+@dataclass(frozen=True, kw_only=True)
+class _SeparationBatch:
+    asset: dict[str, Any]
+    source_duration: float | None
+    tracks_dir: Path
+    aliases: list[list[str]]
+    production: dict[str, Any]
+    local_tags: list[str] | None
 
 
 class SeparationService:
@@ -194,36 +205,45 @@ class SeparationService:
         asset = assets_mod.get(self.conn, inputs[0]["assetId"])
         tracks_dir = libdirs.track_dir(self.ws, self.conn, asset["source_id"], "Separation")  # L23：Library/Tracks/<作品 集数> [id8]/Separation/
         aliases = settings_mod.values(self.conn)["separation.role_aliases"]
-        moved: list[Path] = []
-        created: list[str] = []
-        new_samples: list[str] = []
         src_dur = self.conn.execute("SELECT duration FROM source WHERE id=?", (asset["source_id"],)).fetchone()[0]
+        production = {
+            "op": "separate",
+            "model": params["model"]["name"],
+            "modelStat": params["modelStat"],
+            "fingerprint": result["fingerprint"],
+            "studioVersion": result["studioVersion"],
+            "studioMode": params["env"].get("mode", "worker"),
+            "stems": params["stems"],
+            "device": params["device"],
+            "job": job["id"],
+        }
+        batch = _SeparationBatch(
+            asset=asset, source_duration=src_dur, tracks_dir=tracks_dir, aliases=aliases,
+            production=production, local_tags=params.get("localTags"),
+        )
+        moved: list[Path] = []
+        changes = ChangeSet()
         try:
             with transaction(self.conn):
                 for inp, item in zip(inputs, items, strict=True):
-                    self._adopt_one(job, params, result, asset, inp, item["stems"], src_dur, tracks_dir, aliases, moved, created, new_samples)
+                    self._adopt_one(batch, inp, item["stems"], moved=moved, changes=changes)
         except Exception:
             for p in moved:
                 p.unlink(missing_ok=True)
             raise
-        if self.on_change and created:
-            cs = ChangeSet()
-            for a in created:
-                cs.add("asset", a)
-            for sid in new_samples:
-                cs.add("sample", sid)
-            cs.add("source", asset["source_id"])
-            self.on_change(cs)
+        if self.on_change and changes.entities:
+            changes.add("source", asset["source_id"])
+            self.on_change(changes)
 
-    def _adopt_one(self, job: dict[str, Any], params: dict[str, Any], result: dict[str, Any], asset: dict[str, Any], inp: dict[str, Any],
-                   stems: list[dict[str, Any]], src_dur: float | None, tracks_dir: Path, aliases: Any,
-                   moved: list[Path], created: list[str], new_samples: list[str]) -> None:
+    def _adopt_one(self, batch: _SeparationBatch, inp: dict[str, Any], stems: list[dict[str, Any]],
+                   *, moved: list[Path], changes: ChangeSet) -> None:
         """一段输入的各声部：在调用方的事务里登记（任何一段失败整个任务都不登记）。"""
+        asset, src_dur = batch.asset, batch.source_duration
         mapping = Mapping.of(asset["mapping"]).crop(inp["start"], inp["end"])
         partial = src_dur is None or not mapping.is_full_track(float(src_dur))
         for st in stems:
             mid, aid, ts = new_id(), new_id(), now_iso()
-            target = tracks_dir / f"{aid}.mp3"
+            target = batch.tracks_dir / f"{aid}.mp3"
             shutil.move(st["mp3"], target)
             moved.append(target)
             pr = probe_mod.probe(target)
@@ -234,39 +254,28 @@ class SeparationService:
                 (mid, rel, dumps(probe_mod.snapshot(target, pr)), st["rate"], st["frames"], dumps(st["manifest"]), ts),
             )
             duration = st["frames"] / st["rate"]
-            production = {
-                "op": "separate",
-                "model": params["model"]["name"],
-                "modelStat": params["modelStat"],
-                "fingerprint": result["fingerprint"],
-                "studioVersion": result["studioVersion"],
-                "studioMode": params["env"].get("mode", "worker"),
-                "stems": params["stems"],
-                "device": params["device"],
-                "job": job["id"],
-            }
             self.conn.execute(
                 "INSERT INTO sound_asset(id, source_id, origin, media_file_id, duration, mapping, input_asset_id, input_start, input_end,"
                 " stem_name, production, language, created_at) VALUES (?, ?, 'separation', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     aid, asset["source_id"], mid, duration, dumps(_fit(mapping, duration).to_list()), inp["assetId"],
-                    inp["start"], inp["end"], st["stem"], dumps(production), asset["language"], ts,
+                    inp["start"], inp["end"], st["stem"], dumps(batch.production), asset["language"], ts,
                 ),
             )  # fmt: skip
             self.conn.execute(
                 "INSERT INTO asset_storage(asset_id, range_start, range_end, media_file_id, kind) VALUES (?, 0, ?, ?, 'primary')",
                 (aid, duration, mid),
             )
-            assets_mod.prefill_roles(self.conn, aid, assets_mod.roles_for_stem(st["stem"], aliases))
-            created.append(aid)
+            assets_mod.prefill_roles(self.conn, aid, assets_mod.roles_for_stem(st["stem"], batch.aliases))
+            changes.add("asset", aid)
             # 局部分离（对选区）= 某一段的另一个版本，属于采样那一侧：和拉平、回导一样自动建一个采样（所有者 2026-10-13）；
             # 整轨分离是原素材的音轨，不建采样。名称 = 这段的建议名 · 声部，性质按声部角色
             if partial and self.samples is not None:
                 name = self.samples.suggest(aid, 0.0, duration)["name"]
                 sid = self.samples.insert_checked(aid, 0.0, duration, name=f"{name} \u00b7 {st['stem']}"[:500], created_via="processed",
-                                                  local_tags=params.get("localTags"), origin={"kind": "separation", "job": job["id"], "stem": st["stem"]})
+                                                  local_tags=batch.local_tags, origin={"kind": "separation", "job": batch.production["job"], "stem": st["stem"]})
                 effective_tags.refresh(self.conn, [sid])
-                new_samples.append(sid)
+                changes.add("sample", sid)
 
     def results(self, job_id: str) -> list[dict[str, Any]]:
         """任务抽屉「打开结果」：这个分离任务登记的声音资产。"""

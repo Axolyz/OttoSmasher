@@ -180,7 +180,7 @@ class SpeechService(SpeechReader):
         uid = "ph:" + new_id()
         u = self._independent(uid, asset_id, m.to_source(start), m.to_source(end), text.strip(), memo)
         ver = self._versions()
-        item = self._build(OWNER, uid, u["name"], asset_id, *u["target"], u["txt"], ver, memo)
+        item = self._build(u, ver, memo)
         item.update(segment=None, seg=u["seg"], independent=True, baseHead=None, baseVersion=0)
         return self._submit_items([item], [], ver)
 
@@ -210,11 +210,10 @@ class SpeechService(SpeechReader):
         return out
 
 
-    def _build(
-        self, owner_type: str, owner: str, name: str, asset_id: str, start: float, end: float, txt: dict[str, Any], ver: dict[str, Any], memo: dict[str, Any] | None
-    ) -> dict[str, Any]:
-        asset, ref, win, media = self._locate(asset_id, start, end, memo)
-        snap = media["snapshot"] or {}
+    def _build(self, unit: dict[str, Any], ver: dict[str, Any], memo: dict[str, Any]) -> dict[str, Any]:
+        start, end = unit["target"]
+        txt = unit["txt"]
+        asset, ref, win, media = self._locate(unit["asset"], start, end, memo)
         before, after = ver["tolerance"]
         lo = max(0.0, win.local_start)
         hi = min(float(asset["duration"]), win.local_end)
@@ -232,7 +231,7 @@ class SpeechService(SpeechReader):
             "storage": who["storage"],
         }
         return {
-            "ownerType": owner_type, "owner": owner, "sample": owner if owner_type == "sample" else None, "asset": asset["id"], "name": name,
+            "ownerType": OWNER, "owner": unit["unitId"], "sample": None, "asset": asset["id"], "name": unit["name"],
             "text": txt["text"], "textSource": txt["source"], "textVersion": txt["version"], "equalsSubtitle": txt["equalsSubtitle"],
             "target": [start, end], "window": [w0, w1], "requested": ver["tolerance"], "actual": [round(start - w0, 6), round(w1 - end, 6)],
             "truncated": [start - before < lo - 1e-9, end + after > hi + 1e-9],
@@ -364,7 +363,7 @@ class SpeechService(SpeechReader):
         mix = 0
         for u in specs.values():
             try:
-                it = self._build(OWNER, u["unitId"], u["name"], u["asset"], u["target"][0], u["target"][1], u["txt"], ver, memo)
+                it = self._build(u, ver, memo)
             except CoreError as e:
                 blocked.append({"id": u["unitId"], "name": u["name"], "reason": e.args_.get("reason") if e.code == "speech-blocked" else e.code})
                 continue
@@ -714,7 +713,7 @@ class SpeechService(SpeechReader):
         # 只核对本次提交以来的输入变化。旧模型版本可以来自改字或改轴之前。
         try:
             now = self.segment_unit(cur, it["asset"], memo)
-            current = self._build(OWNER, owner, now["name"], now["asset"], *now["target"], now["txt"], versions, memo)
+            current = self._build(now, versions, memo)
         except CoreError:
             return "changed"
         return None if current["fingerprint"] == it["fingerprint"] else "changed"

@@ -693,7 +693,10 @@ class Core:
         self.rhythm = RhythmService(self.conn, self.ws, self.speech, self.edits, emit=self.emit)
         from .acoustic import AcousticService
 
-        self.search = SearchService(self.conn, self.ws, self.jobs, self.samples, self.speech.pitch, self.support_dir, emit=self.emit, rhythm=self.rhythm, post=self.post)
+        self.search = SearchService(
+            self.conn, self.ws, jobs=self.jobs, samples=self.samples, pitch=self.speech.pitch,
+            support_dir=self.support_dir, emit=self.emit, rhythm=self.rhythm, post=self.post,
+        )
         from .voice_library import VoiceLibrary
 
         self.voice_library = VoiceLibrary(self.conn, self.ws, self.jobs, self.samples, self.speech, self.rhythm, self.edits)
