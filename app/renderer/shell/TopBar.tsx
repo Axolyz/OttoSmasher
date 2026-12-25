@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { messageOf, showFailure, call, useCoreEvent } from "../api/core";
 import type { EditLabel } from "../api/types";
 import { Button } from "../components/Button";
-import { TextField } from "../components/Fields";
+import { DecimalField, TextField } from "../components/Fields";
 import { AnchoredPanel } from "../components/Panel";
 import { Tip } from "../components/Overlay";
 import { keys, t } from "../i18n";
@@ -80,24 +80,9 @@ export function TopBar() {
           <span className={s.tempoNote} aria-hidden>
             ♩
           </span>
-          <input
-            className="num"
-            placeholder={t("top.bpm.placeholder")}
-            aria-label={t("top.bpm")}
-            value={bpmDraft}
-            inputMode="decimal"
-            disabled={!ready}
-            onChange={(e) => setBpmDraft(e.target.value)}
-            onBlur={() => void commitBpm()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-              if (e.key === "Escape") {
-                setBpmDraft(bpm == null ? "" : String(bpm));
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-            data-testid="bpm"
-          />
+          <DecimalField value={bpmDraft} onChange={setBpmDraft} isDisabled={!ready}
+            placeholder={t("top.bpm.placeholder")} label={t("top.bpm")} testId="bpm"
+            onCommit={commitBpm} onCancel={() => setBpmDraft(bpm == null ? "" : String(bpm))} />
           <span className={s.tempoUnit}>{t("top.bpm")}</span>
         </label>
       <ProjectControl ready={ready} />

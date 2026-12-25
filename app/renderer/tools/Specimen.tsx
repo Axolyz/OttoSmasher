@@ -8,7 +8,7 @@ import { BatchBar } from "../components/BatchBar";
 import { Button } from "../components/Button";
 import { CollectionList, type CollectionRow } from "../components/CollectionList";
 import { RemovalChoice, Checkbox, Chips, type ChipItem, ClosableTabs, Disclosure, EmptyState, ProgressBar, RadioList, Segmented, StepsBar, Token } from "../components/Controls";
-import { NumberField, OptionalNumber, Select, Suggest, Switch, TextArea, TextField, TimeField } from "../components/Fields";
+import { DecimalField, NumberField, OptionalNumber, Select, Suggest, Switch, TextArea, TextField, TimeField } from "../components/Fields";
 import { Menu, useContextMenu } from "../components/Menu";
 import { LogSlider } from "../components/LogSlider";
 import { NatureDot, NaturePicker } from "../components/NaturePicker";
@@ -48,6 +48,8 @@ export function Specimen() {
   const [picked, setPicked] = useState("");
   const [tab, setTab] = useState("browse");
   const [tabs, setTabs] = useState(["1", "2"]);
+  const [decimal, setDecimal] = useState("120");
+  const [draft, setDraft] = useState(decimal);
   const [num, setNum] = useState(0.65);
   const [weight, setWeight] = useState(1);
   const itemTips = useItemTip(NATURES, n => t(`nature.${n}`));
@@ -130,6 +132,8 @@ export function Specimen() {
         </div>
         <div className={s.row}>
           <Switch isSelected={on} onChange={setOn} label={t("specimen.switch")} />
+          <DecimalField value={draft} onChange={setDraft} label={t("top.bpm")}
+            onCommit={() => setDecimal(draft)} onCancel={() => setDraft(decimal)} />
           <NumberField value={num} onChange={setNum} step={0.05} minValue={0} maxValue={5} label={t("specimen.number")} />
           <OptionalNumber value={opt} onChange={setOpt} min={0} placeholder={t("specimen.optional")} label={t("specimen.optional")} width={90} />
           <Select

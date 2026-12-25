@@ -69,6 +69,34 @@ export function NumberField(props: {
   );
 }
 
+/** Decimal draft. Enter commits via blur, Escape cancels that same blur synchronously. */
+export function DecimalField(props: {
+  value: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+  onCancel: () => void;
+  label: string;
+  placeholder?: string;
+  isDisabled?: boolean;
+  testId?: string;
+}) {
+  const ime = useComposedText(props.value, props.onChange);
+  const cancelling = useRef(false);
+  return <input className="num" inputMode="decimal" aria-label={props.label} placeholder={props.placeholder}
+    disabled={props.isDisabled} data-testid={props.testId} value={ime.value}
+    {...ime.events} onChange={e => ime.change(e.currentTarget.value)}
+    onBlur={() => { if (!cancelling.current) props.onCommit(); }}
+    onKeyDown={e => {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+      if (e.key !== "Escape" && e.key !== "Enter") return;
+      e.preventDefault();
+      cancelling.current = e.key === "Escape";
+      if (cancelling.current) props.onCancel();
+      e.currentTarget.blur();
+      cancelling.current = false;
+    }} />;
+}
+
 export function TextField(props: {
   value: string;
   onChange: (v: string) => void;
