@@ -4,17 +4,23 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import sqlite3
 from bisect import bisect_left
+from dataclasses import dataclass
+from collections.abc import Iterator, Sequence
+from typing import Any, NotRequired, TypedDict
 
 import numpy as np
 
 from ..algo import rhythm as rh, speech_search as search
+from ..api import types as T
 from ..domain import tagexpr
 from ..domain.mapping import Mapping
 from ..models import fcpe
 from .json_codec import dumps, loads
 from .errors import CoreError
 from .search_index import block_people
+from .speech_read import SpeechReader
 from .voice_library_filters import candidate_rank, matches_measure, rank_key, rank_metrics
 from .voice_library_phones import PAUSE, VOWELS, normalize, split
 from .voice_library_transitions import alignment_issues, evidence, possible_pause
@@ -22,7 +28,56 @@ from .voice_library_transitions import alignment_issues, evidence, possible_paus
 SONORANT = (*VOWELS, "N")
 
 
-def occurrence(asset: str, phones: list[dict]) -> str:
+class PhoneSpec(TypedDict):
+    labels: tuple[str, ...] | list[str]  # JSON snapshots restore tuples as lists
+    initial: bool
+    rule: T.PronunciationCondition
+
+
+class SequenceQuery(TypedDict):
+    specs: list[PhoneSpec]
+    rank: str
+    role: bool
+
+
+class SavedMatch(TypedDict):
+    hit: T.PronunciationHit
+    spans: list[int]
+    transitions: dict[str, T.VoiceLibraryTransition]
+    details: NotRequired[dict[str, dict[str, Any]]]
+    mapping: list[list[float]]
+    raw: dict[str, Any]
+    score: NotRequired[float]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ScanQuery:
+    patterns: dict[str | None, Any]
+    sequence: SequenceQuery | None
+    character: str | None
+    people: list[set[str]]
+    expressions: list[tagexpr.Node | None]
+
+    def accepts(self, names: set[str], tags: set[str]) -> bool:
+        if self.character and self.character.removeprefix("character:") not in names:
+            return False
+        if any(not (facet & names) for facet in self.people):
+            return False
+        local = tags | {f"{kind}:{name}" for name in names for kind in ("participants", "character")}
+        return all(tagexpr.matches(expr, local) for expr in self.expressions)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ScanSample:
+    sample: sqlite3.Row
+    segments: list[dict[str, Any]]
+    blocks: dict[str, list[Any]]
+    pauses: list[rh.Pause]
+    index_key: str
+    tags: set[str]
+
+
+def occurrence(asset: str, phones: Sequence[T.AlignedPhone]) -> str:
     """Identify the original occurrence independent of query, cut revisions and grouping."""
     return hashlib.sha256(dumps([asset, [[p["label"], round(p["start"] * 100), round(p["end"] * 100)] for p in phones]]).encode()).hexdigest()[:32]
 
@@ -30,7 +85,7 @@ def occurrence(asset: str, phones: list[dict]) -> str:
 class Frames:
     """Read the existing measurements once per sample. No analysis is launched."""
 
-    def __init__(self, speech, asset, start, end):
+    def __init__(self, speech: SpeechReader, asset: str, start: float, end: float) -> None:
         try:
             index, self.frames, self.have = speech.f0_frames(asset, start, end)
         except CoreError:
@@ -40,7 +95,7 @@ class Frames:
         self.measured = self.have & np.isfinite(self.energy)
         self.threshold = search.active_threshold(self.energy, self.measured)
 
-    def pitch(self, start, end):
+    def pitch(self, start: float, end: float) -> tuple[float | None, float | None]:
         mask = (self.times >= start) & (self.times <= end)
         valid = mask & self.have & (self.frames[:, 0] > 0) & (self.frames[:, 1] >= 0.5)
         if valid.sum() < 3 or valid.sum() < mask.sum() * 0.5:
@@ -49,7 +104,7 @@ class Frames:
         q10, median, q90 = np.percentile(notes, [10, 50, 90])
         return float(median), float((q90 - q10) * 100)
 
-    def voiced_run(self, start, end):
+    def voiced_run(self, start: float, end: float) -> T.VoiceVoicedRun | None:
         """Longest continuous voiced interval, in asset seconds (DECISIONS §13)."""
         if self.threshold is None or end <= start:
             return None
@@ -83,12 +138,12 @@ class Frames:
                 best = {"start": left, "end": right}
         return best
 
-    def sustain(self, start, end, pauses, manual):
+    def sustain(self, start: float, end: float, pauses: list[rh.Pause], manual: bool) -> float | None:
         return search.sustain_end(rh.Block(start, end, None, (), None), pauses, self.times,
                                   self.energy, self.measured, self.threshold, manual)
 
 
-def _block(blocks, vowel):
+def _block(blocks: dict[str, list[Any]], vowel: T.AlignedPhone) -> int | None:
     if not blocks or not vowel:
         return None
     onsets = blocks["onset"]
@@ -99,14 +154,14 @@ def _block(blocks, vowel):
                  or blocks["vowel"][i] == vowel["label"].lower()), None)
 
 
-def invalid():
+def invalid() -> CoreError:
     return CoreError("voice-library-invalid", reason="search-options")
 
 
-def query(p):
+def query(p: T.PronunciationParams) -> SequenceQuery:
     tokens = p["phones"].split()
     conditions = p.get("conditions", [])
-    specs = []
+    specs: list[PhoneSpec] = []
     initial = False
     for token in tokens:
         if token == "-" and not initial:
@@ -131,7 +186,7 @@ def query(p):
     return dict(specs=specs, rank=rank, role=bool(p.get("roleId")))
 
 
-def compile_patterns(keys, sequence):
+def compile_patterns(keys: list[str], sequence: SequenceQuery | None) -> dict[str | None, Any]:
     """Share prefixes across a whole grid. Only accept matches at measured phone boundaries."""
     root = {}
 
@@ -154,7 +209,8 @@ def compile_patterns(keys, sequence):
     return root
 
 
-def windows(phones, labels, patterns, lo, hi):
+def windows(phones: Sequence[T.AlignedPhone], labels: list[tuple[str, ...]], patterns: dict[str | None, Any],
+            lo: float, hi: float) -> Iterator[tuple[int, int, str | None, str | None, float]]:
     for i in range(len(phones)):
         node = patterns
         for j in range(i, len(phones)):
@@ -184,11 +240,11 @@ def windows(phones, labels, patterns, lo, hi):
                 yield i, j+1, key, front, start
 
 
-def _tail(phone):
+def _tail(phone: T.AlignedPhone) -> float:
     return max(phone["start"], phone["end"] - 0.080)
 
 
-def _measure(part, f, blocks, pauses, manual):
+def _measure(part: T.AlignedPhone, f: Frames, blocks: dict[str, list[Any]], pauses: list[rh.Pause], manual: bool) -> T.PronunciationMeasure:
     a, b = part["start"], part["end"]
     voiced = normalize(part["label"])[-1] in SONORANT
     ix = _block(blocks, part) if voiced else None
@@ -205,7 +261,7 @@ def _measure(part, f, blocks, pauses, manual):
     return result
 
 
-def score(sounds, q):
+def score(sounds: list[T.PronunciationMeasure], q: SequenceQuery) -> tuple[int, float] | None:
     metrics = []
     measures = [s for s in sounds for _ in normalize(s["label"])]
     pos = 0
@@ -226,7 +282,8 @@ def score(sounds, q):
     return rank_metrics(q["rank"], metrics)
 
 
-def _target_cut(parts, left, n, key, front):
+def _target_cut(parts: list[T.PronunciationMeasure], left: int, n: int, key: str,
+                front: str | None) -> T.PronunciationCut | None:
     if alignment_issues(parts[left:n+1], transition=bool(front)) is None:
         return None
     first, last = parts[left], parts[n]
@@ -241,7 +298,8 @@ def _target_cut(parts, left, n, key, front):
     return dict(kind="transition" if front else "sound", start=start, onset=onset, end=end, index=n, key=key)
 
 
-def _cuts(all_phones, p, i, j, lo, hi):
+def _cuts(all_phones: Sequence[T.AlignedPhone], p: list[T.PronunciationMeasure], i: int, j: int,
+          lo: float, hi: float) -> tuple[list[T.PronunciationCut], list[int]]:
     cuts, spans = [], []
     def add(kind, start, onset, end, index, key=None, left=0):
         if lo-1e-7 <= start <= onset < end <= hi+1e-7:
@@ -277,7 +335,8 @@ def _cuts(all_phones, p, i, j, lo, hi):
     return cuts, spans
 
 
-def _transition(region, cut, pauses, frames):
+def _transition(region: list[T.PronunciationMeasure], cut: T.PronunciationCut, pauses: list[rh.Pause],
+                frames: Frames) -> tuple[T.VoiceLibraryTransition, float | None, tuple[str, ...]]:
     voiced = normalize(region[-1]["label"])[-1] in SONORANT
     detail = evidence(region, cut["start"], voiced, pauses, frames)
     previous, spread = frames.pitch(cut["start"], region[0]["end"])
@@ -291,27 +350,26 @@ def _transition(region, cut, pauses, frames):
                 alignedConsonantMs=aligned if kind != "vv" else None), spread, detail.issues
 
 
-def scan(conn, speech, sample, segments, blocks, pauses, index_key, patterns, sequence, character,
-         people, expressions, tags, db):
+def scan(conn: sqlite3.Connection, speech: SpeechReader, source: ScanSample, request: ScanQuery,
+         db: sqlite3.Connection) -> None:
+    sample, blocks, pauses = source.sample, source.blocks, source.pauses
+    sequence = request.sequence
     sid, asset = sample["id"], sample["asset_id"]
     lo, hi = sample["start"], sample["end"]
     frames = None
     mapping = loads(sample["mapping"])
-    for segment in segments:
+    for segment in source.segments:
         phones = segment["phones"]
         labels = [normalize(p["label"]) for p in phones]
-        matches = list(windows(phones, labels, patterns, lo, hi))
+        matches = list(windows(phones, labels, request.patterns, lo, hi))
         if not matches:
             continue
         groups = block_people(conn, sid, [rh.Block(start, phones[j-1]["end"], None, (), None)
                                          for _, j, _, _, start in matches], [segment["unitId"]]*len(matches))
-        measured = {}
+        measured: dict[int, T.PronunciationMeasure] = {}
         for (i, j, key, front, start), found in zip(matches, groups):
             names = {tag.split(":", 1)[1] for tag in found}
-            if character and character.removeprefix("character:") not in names or any(not (a & names) for a in people):
-                continue
-            local = tags | {f"{kind}:{name}" for name in names for kind in ("participants", "character")}
-            if any(not tagexpr.matches(e, local) for e in expressions):
+            if not request.accepts(names, source.tags):
                 continue
             speaker = next(iter(names)) if len(found) == 1 and next(iter(found)).startswith("character:") else None
             if frames is None:
@@ -327,6 +385,7 @@ def scan(conn, speech, sample, segments, blocks, pauses, index_key, patterns, se
                     continue
                 cuts, spans = [cut], [0]
             else:
+                assert sequence is not None
                 order = score(sounds, sequence)
                 if order is None:
                     continue
@@ -358,11 +417,11 @@ def scan(conn, speech, sample, segments, blocks, pauses, index_key, patterns, se
                 details[str(idx)] = info
             uid = occurrence(asset, sounds)
             identity = uid if key or sequence["role"] else sid + ":" + uid
-            hit = dict(id=identity, sampleId=sid, assetId=asset, name=sample["name"], speaker=speaker,
+            hit: T.PronunciationHit = dict(id=identity, sampleId=sid, assetId=asset, name=sample["name"], speaker=speaker,
                        issues=list(dict.fromkeys(issues)), sounds=sounds, cuts=cuts)
-            data = dict(hit=hit, spans=spans, transitions=transitions, details=details, mapping=mapping,
+            data: SavedMatch = dict(hit=hit, spans=spans, transitions=transitions, details=details, mapping=mapping,
                         raw=dict(assetVersion=sample["asset_version"], sampleVersion=sample["version"], sourceId=sample["source_id"],
-                                 segmentId=segment["segmentId"], runId=segment["runId"], indexKey=index_key,
+                                 segmentId=segment["segmentId"], runId=segment["runId"], indexKey=source.index_key,
                                  contextStart=lo, contextEnd=hi, evidence="indexed" if _block(blocks, sounds[-1]) is not None else "alignment"))
             if key:
                 raw = resolve(data, 0)
@@ -378,12 +437,12 @@ def scan(conn, speech, sample, segments, blocks, pauses, index_key, patterns, se
                            (identity, bucket, rank, dumps(data)))
 
 
-def default_fixed(onset, end):
+def default_fixed(onset: float, end: float) -> float:
     """Initial fixed-region end in asset seconds (DECISIONS §13)."""
     return onset + min(0.025, (end - onset) / 2)
 
 
-def resolve(data, index, key=None):
+def resolve(data: SavedMatch, index: int, key: str | None = None) -> T.VoiceLibraryRaw:
     hit = data["hit"]
     if not 0 <= index < len(hit["cuts"]):
         raise invalid()

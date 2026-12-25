@@ -8,10 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from ..algo import rhythm as rh
+from ..api import types as T
 from ..domain import tagexpr
 from ..store.db import connect
 from ..store.workspace import Workspace
-from .pronunciation import compile_patterns, scan
+from .pronunciation import ScanQuery, ScanSample, SequenceQuery, compile_patterns, scan
 from .search_index import read_wires, speech_keys
 from .speech_read import SpeechReader
 
@@ -44,7 +45,7 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
             """)
         batch_size = 128
         for group, samples in zip(groups, scans, strict=True):
-            patterns = compile_patterns(group["keys"], sequence)
+            request = _query(group["keys"], sequence, params.get("character"), group.get("scope", {}))
             coverage = {"included": len(samples), "unavailable": 0, "fallback": 0, "changed": 0}
             reports.append(coverage)
             items = list(samples.items())
@@ -53,7 +54,7 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
                 batch = dict(items[pos:pos + batch_size])
                 conn.execute("BEGIN")
                 try:
-                    _scan(conn, speech, batch, patterns, params.get("character"), group.get("scope", {}), sequence, coverage, result)
+                    _scan(conn, speech, batch, request, coverage, result)
                 finally:
                     conn.execute("ROLLBACK")
                 progress += len(batch)
@@ -68,11 +69,17 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
         conn.close()
 
 
-def _scan(conn, speech, batch, patterns, character, scope, sequence, coverage, result):
+def _query(keys: list[str], sequence: SequenceQuery | None, character: str | None, scope: T.VoiceLibraryScope) -> ScanQuery:
     filters = scope.get("filters") or {}
     tags = filters.get("tags") or {}
     expressions = [tagexpr.parse(expr) for expr in (filters.get("expr"), tags.get("expr")) if expr]
     people = [set(facet["values"]) for facet in tags.get("facets", ()) if facet["facet"] == "person"]
+    return ScanQuery(patterns=compile_patterns(keys, sequence), sequence=sequence, character=character,
+                     people=people, expressions=expressions)
+
+
+def _scan(conn: sqlite3.Connection, speech: SpeechReader, batch: dict[str, str], request: ScanQuery,
+          coverage: T.VoiceLibraryCoverage, result: sqlite3.Connection) -> None:
     current = speech_keys(conn, list(batch), full_range=True)
     cache_keys = speech_keys(conn, list(batch))
     wires = {w["id"]: w for w in read_wires(conn, list(batch))}
@@ -99,6 +106,7 @@ def _scan(conn, speech, batch, patterns, character, scope, sequence, coverage, r
         if not fresh:
             coverage["fallback"] += 1
         effective_tags = {row[0] for row in conn.execute("SELECT tag FROM sample_effective_tag WHERE sample_id=?", (sid,))
-                          if not row[0].startswith(("character:", "participants:"))} if expressions else set()
-        scan(conn, speech, s, segments, blocks, pauses, known[0], patterns, sequence, character,
-             people, expressions, effective_tags, result)
+                          if not row[0].startswith(("character:", "participants:"))} if request.expressions else set()
+        source = ScanSample(sample=s, segments=segments, blocks=blocks, pauses=pauses,
+                            index_key=known[0], tags=effective_tags)
+        scan(conn, speech, source, request, result)

@@ -146,7 +146,7 @@ class VideoExportService:
             duration = target.targetDuration
             if not 0 < duration <= MAX_OUTPUT_SECONDS:
                 raise CoreError("video-export-invalid", reason="duration")
-            pcm, sr, media = rhythm._audio(target.assetId, start, end)
+            pcm, sr, media = rhythm.read_audio(target.assetId, start, end)
             frames = round(duration * sr)
             if frames < 1 or not len(pcm):
                 raise CoreError("video-export-invalid", reason="empty")

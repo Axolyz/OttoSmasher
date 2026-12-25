@@ -92,7 +92,7 @@ class HandoffService:
             duration = (row["end"] - row["start"]) * source / target
             if duration > MAX_OUTPUT_SECONDS:
                 raise CoreError("rhythm-output-too-long", seconds=duration, max=MAX_OUTPUT_SECONDS)
-            pcm, sr, media = self.rhythm._audio(asset["id"], row["start"], row["end"])
+            pcm, sr, media = self.rhythm.read_audio(asset["id"], row["start"], row["end"])
             frames = max(1, round(len(pcm) * source / target))
             stretched = render_mod.uniform(pcm, frames, sr)
             assets_mod.check_media(media)
@@ -210,7 +210,7 @@ class HandoffService:
             asset = assets_mod.get(self.conn, row["asset_id"])
             resolved = self._scheme(sid, plan, mora, long_vowel)
             an, s, cells = resolved.analysis, resolved.scheme, list(resolved.cells)
-            pcm, sr, media = self.rhythm._audio(row["asset_id"], float(row["start"]), float(row["end"]))
+            pcm, sr, media = self.rhythm.read_audio(row["asset_id"], float(row["start"]), float(row["end"]))
             path = self._reaper_file(row, pcm, sr, media, words, sid=sid, asset=asset, start=row["start"], end=row["end"])
             m = s.map
             onsets = [(f, int(round((c.src - an.window[0]) * sr))) for c, f in zip(m.cps, m.onsets) if c.kind == "onset"]
@@ -245,7 +245,7 @@ class HandoffService:
                 r.update(start=plan.window[0], end=plan.window[1])
                 if (r["hit"].get("evidence") or {}).get("scope", -1) < 0:
                     row["name"] = r["name"] or ""
-            pcm, sr, media = self.rhythm._audio(r["assetId"], r["start"], r["end"])
+            pcm, sr, media = self.rhythm.read_audio(r["assetId"], r["start"], r["end"])
             path = self._reaper_file(row, pcm, sr, media, words, sid=r["sampleId"], asset=asset, start=r["start"], end=r["end"])
             a, b = plan.cut
             off = int(round((r["start"] - plan.window[0]) * sr))

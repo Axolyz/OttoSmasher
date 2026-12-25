@@ -187,7 +187,7 @@ class RhythmService:
     def _penalty(self) -> float:
         return float(settings_mod.values(self.conn)["analysis.penalty"])
 
-    def _audio(self, asset_id: str, start: float, end: float) -> tuple[np.ndarray, int, dict[str, Any]]:
+    def read_audio(self, asset_id: str, start: float, end: float) -> tuple[np.ndarray, int, dict[str, Any]]:
         """采样范围的音频 [帧, 声道]（帧 0 = start）与文件快照；文件缺失或被改动 → 明确报错（不换别的轨）。
         ``preload`` 解码过的一段（同一资产、同一存储）覆盖这段时直接切片：区间解码与整段解码逐样本相同（media/decode），结果不变。"""
         asset = assets_mod.get(self.conn, asset_id)
@@ -266,7 +266,7 @@ class RhythmService:
         if not blocks:
             raise CoreError("rhythm-no-blocks")
         window = (start, end)
-        pcm, sr, _media = self._audio(row["asset_id"], start, end)
+        pcm, sr, _media = self.read_audio(row["asset_id"], start, end)
         mono = pcm.mean(axis=1) if pcm.ndim == 2 else pcm
         pauses = rh.detect_pauses(mono, sr, start, phones, params["sensitivity"])
         seg = rh.pause_segments(blocks, pauses)
@@ -508,7 +508,7 @@ class RhythmService:
         path = self.render_dir / f"{key}.wav"
         if path.is_file():
             return key, path
-        pcm, sr, media = self._audio(asset_id, *window)
+        pcm, sr, media = self.read_audio(asset_id, *window)
         if plan:
             m = plan.scheme.map
             a, b = plan.cut

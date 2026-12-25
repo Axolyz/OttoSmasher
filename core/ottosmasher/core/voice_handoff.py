@@ -11,14 +11,14 @@ from ..domain import reaper
 from ..media import wavfile
 from . import assets
 from .clock import new_id
-from .voice_library import invalid
+from .errors import CoreError
 
 
 def _read(library, take):
     raw = take["raw"]
     if raw:
-        library._validate_raw(raw, media=True, retained=True)
-        pcm, rate, media = library.rhythm._audio(raw["assetId"], raw["start"], raw["end"])
+        library.validate_retained(raw, media=True)
+        pcm, rate, media = library.rhythm.read_audio(raw["assetId"], raw["start"], raw["end"])
         assets.check_media(media)
         parts = [(raw, 0)]
     else:
@@ -44,13 +44,13 @@ def _read(library, take):
 
 def export(library, role, key, chosen):
     if not chosen or (len(chosen) > 1 and sys.platform != "darwin"):
-        raise invalid("recording")
+        raise CoreError("voice-library-invalid", reason="recording")
     sounds = []
     for take, delta in chosen:
         pcm, rate, saved, fixed, phones = _read(library, take)
         beat = saved + delta / 1000
         if not 0 <= beat < len(pcm) / rate:
-            raise invalid("markers")
+            raise CoreError("voice-library-invalid", reason="markers")
         sounds.append((take, pcm, rate, saved, beat, fixed, phones))
     lead = max(s[4] for s in sounds)
     tail = max(len(s[1]) / s[2] - s[4] for s in sounds)
