@@ -297,14 +297,14 @@ def test_usage_sort_and_index_are_independent(core):
     assert order("rating", "asc") == order("rating") == [first, second]
     wav = core.handoff.export_original(first, WORDS, core.drag_exports)
     assert not core.conn.execute("SELECT * FROM sample_usage").fetchall()
-    core._delivered({"paths": [wav["path"]]})
+    core.output.delivered({"paths": [wav["path"]]})
     assert order("used", "asc") == order("used") == [first, second]
     assert core.handoff.export_original(first, WORDS, core.drag_exports)["reused"]
     assert core.conn.execute("SELECT count(*) FROM export_origin").fetchone()[0] == 1
     core.conn.execute("UPDATE sample_usage SET last_used='2000'")
     core.handoff.export_original(second, WORDS, core.exports)
     assert order("used") == [second, first]
-    core._clear_origins({})
+    core.output.clear_origins({})
     assert not core.conn.execute("SELECT * FROM export_origin").fetchall()
     assert order("used", "asc") == [first, second]
 

@@ -9,7 +9,7 @@ Core 用 `SoundPlan` 固定分析身份、资产局部秒窗口、有序占格�
 - 算法：`algo/rhythm.py`（音块、停顿、语段、时值、原节奏束搜索、纯 mora、目标拍、逐音属性）、`algo/stretch.py`（控制点、帧域时间映射、语音速度、候选密度、原速二分）；纯函数。
 - 渲染：`media/stretch.py`，桥与弹性停顿片分别用 Signalsmith Stretch exact 处理平面 float32 缓冲区，窗口取 120 ms、输入半长、输出半长的最小值，步长为窗口的四分之一。任一端短于 64 帧沿用线性插值，核心逐样本复制，桥两端 3 ms 交叉淡化。
 - Core：`core/rhythm.py`（逐采样参数 `sample.rhythm`、节奏视图、方案按需计算、试听渲染缓存 `Data/Cache/rhythm/<键>.wav`、全局 BPM 设置 `rhythm.bpm`），
-  试听播放器按键解析渲染结果（`playback.resolveRender`），不接受路径。导出与交接在 `core/handoff.py`（卡拍 WAV 的清单写 `Data/Manifests/`，组合两层映射）。
+  `core/output.py` 接收采样或命中试听返回的声音与来源，二者出自同一次方案解析，记录来源时不再重算。试听播放器按键解析渲染结果（`playback.resolveRender`），不接受路径。导出与交接在 `core/handoff.py`（卡拍 WAV 的清单写 `Data/Manifests/`，组合两层映射）。
 
 ## 播放和画面
 

@@ -23,7 +23,7 @@ from . import assets as assets_mod
 from .clock import now_iso
 from .errors import CoreError
 from .exports import bpm_text, processing_label, track_label
-from .rhythm import SOUNDS, SoundPlan
+from .rhythm import SOUNDS, Audition, SoundPlan
 
 
 class HitService:
@@ -111,20 +111,23 @@ class HitService:
 
     # ------------------------------------------------------------ 试听
 
-    def render(self, result_id: str, rank: int, index: int, version: str, sound: str) -> dict[str, Any]:
+    def render(self, result_id: str, rank: int, index: int, version: str, sound: str) -> Audition:
         if version not in ("original", "stretched") or sound not in SOUNDS:
             raise CoreError("rhythm-param-invalid", field="version" if version not in ("original", "stretched") else "sound", min=None, max=None)
         r = self.resolve(result_id, rank, index)
-        if version == "stretched":
-            key, path = self.rhythm.render_plan(self.sound_plan(r), sound)
+        plan = self.sound_plan(r) if version == "stretched" else None
+        if plan is not None:
+            key, path = self.rhythm.render_plan(plan, sound)
         else:
             an = self.rhythm.analysis(r["sampleId"]) if r["sampleId"] and r["stretch"] else None
             key, path = self.rhythm.render_original(r["assetId"], (r["start"], r["end"]), sound, an, r["sampleId"])
         rate, _ch, _bits, frames = wavfile.info(path)
         ev = r["hit"].get("evidence") or {}
-        return {"key": key, "duration": frames / rate, "version": version, "sound": sound, "plan": ev.get("plan") if version == "stretched" else None,
+        result = {"key": key, "duration": frames / rate, "version": version, "sound": sound, "plan": ev.get("plan") if version == "stretched" else None,
                 "bpm": ev.get("bpm") if version == "stretched" else None, "density": ev.get("density") if version == "stretched" else None,
                 "speed": ev.get("speed") if version == "stretched" else None, "originalSpeed": version == "stretched" and ev.get("bpm") is None}
+
+        return Audition(result, r["assetId"], r["sampleId"], (r["start"], r["end"]), plan)
 
     # ------------------------------------------------------------ 导出
 

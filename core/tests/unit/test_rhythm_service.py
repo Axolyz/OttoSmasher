@@ -169,17 +169,17 @@ def test_render_cache_and_playback_handle(core):
     s = sample(core)
     align(core, s)
     core.rhythm.set_bpm(150)
-    r = core.rhythm.render(s, "stretched", "voice")
+    r = core.rhythm.render(s, "stretched", "voice").result
     v = core.rhythm.view(s)
     assert r["plan"] == "near_fast" and r["bpm"] == 150 and r["duration"] == pytest.approx(v["schemes"]["near_fast"]["outSeconds"], abs=1e-3)
     path = core.rhythm.render_dir / f"{r['key']}.wav"
     mt = path.stat().st_mtime_ns
-    assert core.rhythm.render(s, "stretched", "voice")["key"] == r["key"] and path.stat().st_mtime_ns == mt  # 复用
+    assert core.rhythm.render(s, "stretched", "voice").result["key"] == r["key"] and path.stat().st_mtime_ns == mt  # 复用
     h = core.rhythm.resolve_render(r["key"])
     assert h["path"] == str(path) and h["fileEnd"] == pytest.approx(r["duration"])
     # 换方案 / 声音 → 不同的文件；不卡拍 + 纯咔哒 = 原长
-    assert core.rhythm.render(s, "stretched", "voice", "near_slow")["key"] != r["key"]
-    c = core.rhythm.render(s, "original", "click")
+    assert core.rhythm.render(s, "stretched", "voice", "near_slow").result["key"] != r["key"]
+    c = core.rhythm.render(s, "original", "click").result
     assert c["duration"] == pytest.approx(3.6, abs=1e-3) and c["plan"] is None
     pcm, _ = load(core.rhythm.render_dir / f"{c['key']}.wav")
     assert np.abs(pcm[: int(0.09 * SR)]).max() == 0 and np.abs(pcm[int(0.1 * SR) : int(0.11 * SR)]).max() > 0.1  # 第一个起音 2.1 处有咔哒

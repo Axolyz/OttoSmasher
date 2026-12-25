@@ -93,7 +93,7 @@ def test_delivery_identity_and_marker_time(core):
     assert abs(meta["onsets"][0]["frame"]-Mapping.of(out["mapping"]).to_local(2.1)*SR) <= 1
     r = core.dispatch({"id":1,"m":"audio.render","p":{"target":{"kind":"sample","id":sid,"version":"stretched"}}})
     assert r["ok"], r
-    again = core._export_render({"key":r["r"]["key"],"content":"unused","dragOut": True})
+    again = core.output.export_render({"key":r["r"]["key"],"content":"unused","dragOut": True})
     assert again["path"] == out["path"]
 
 
@@ -133,7 +133,7 @@ def test_original_frame_boundaries_identical_across_routes(core):
     result = core.dispatch({"id": 1, "m": "audio.render", "p": {
         "target": {"kind": "sample", "id": sid, "version": "original"}}})
     assert result["ok"], result
-    again = core._export_render({"key": result["r"]["key"], "content": "ignored", "dragOut": True})
+    again = core.output.export_render({"key": result["r"]["key"], "content": "ignored", "dragOut": True})
     assert again["path"] == str(path) and again["reused"]
     [item], _ = core.handoff._items([sid], {}, "near_fast", False, False, "original")
     assert Path(item.path).name == path.name

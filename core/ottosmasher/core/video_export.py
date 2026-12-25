@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 import math
 import sqlite3
 from pathlib import Path
@@ -39,6 +40,27 @@ JOB_KIND = "export.video"
 VERSIONS = ("original", "stretched")
 PICTURES = ("synced", "original")  # 卡拍版的画面：同映射变速 / 原速画面
 IMAGE_FPS = 30.0
+
+
+@dataclass(frozen=True, kw_only=True)
+class VideoClip:
+    """Source interval in asset-local seconds, including the optional loop anchor."""
+    asset_id: str
+    start: float
+    end: float
+    binding: dict[str, Any]
+    content: str
+    sample_id: str | None
+    loop_start: float | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class VideoOptions:
+    version: str
+    picture: str
+    audio: bool
+    words: dict[str, str]
+    delivery: str = "export"
 
 
 class VideoExportService:
@@ -94,7 +116,6 @@ class VideoExportService:
             raise CoreError("visual-none", id=sample_id)  # Q8：不生成黑屏，界面给「画面绑定…」
         stretched = None
         if version == "stretched":
-            start = float(row["start"])
             resolved = self.handoff.rhythm.sound_plan(sample_id, plan, mora, long_vowel)
             pcm, sr = self.handoff.rhythm.plan_pcm(resolved)
             stretched = {
@@ -102,8 +123,10 @@ class VideoExportService:
                 "inner": resolved.inner(),
                 "wav": lambda dest: self.handoff.export_stretched(sample_id, words, plan, mora, long_vowel, exports=dest),
             }
-        return self._plan(row["asset_id"], float(row["start"]), float(row["end"]), b, content=row["name"], version=version, picture=picture,
-                          audio=audio, words=words, sample_id=sample_id, stretched=stretched, delivery=delivery)
+        clip = VideoClip(asset_id=row["asset_id"], start=float(row["start"]), end=float(row["end"]),
+                         binding=b, content=row["name"], sample_id=sample_id)
+        options = VideoOptions(version=version, picture=picture, audio=audio, words=words, delivery=delivery)
+        return self._plan(clip, options, stretched)
 
     def segment(self, target, words, picture, audio, delivery):
         """Asset-local cut. Project timing is a single uniform stretch (DECISIONS §10)."""
@@ -140,9 +163,10 @@ class VideoExportService:
                 raise CoreError("video-export-invalid", reason="empty")
             stretched = dict(pcm=pcm[a:b], sr=sr, inner=inner.crop(a / sr, b / sr),
                              bpm=plan.scheme.bpm, key=["segment", *plan.identity(), a, b])
-        return self._plan(target.assetId, start, end, binding, content=row["name"] + words.get("fragment", ""),
-                          version=target.version, picture=picture, audio=audio, words=words, range_sample=target.sampleId,
-                          stretched=stretched, delivery=delivery, loop_start=row["start"])
+        clip = VideoClip(asset_id=target.assetId, start=start, end=end, binding=binding, sample_id=target.sampleId,
+                         content=row["name"] + words.get("fragment", ""), loop_start=row["start"])
+        options = VideoOptions(version=target.version, picture=picture, audio=audio, words=words, delivery=delivery)
+        return self._plan(clip, options, stretched)
 
     def range(self, asset_id: str, start: float, end: float, content: str, *, audio: bool = True, words: dict[str, str] | None = None,
               sample_id: str | None = None, version: str = "original", picture: str = "synced", stretched: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -154,13 +178,16 @@ class VideoExportService:
         b = visuals.resolve(self.conn, sample_id=sample_id, root=self.ws.root) if sample_id else visuals.resolve(self.conn, source_id=asset["source_id"], root=self.ws.root)
         if b is None:
             raise CoreError("visual-none", id=sample_id or asset["source_id"])
-        return self._plan(asset_id, start, end, b, content=content, version=version, picture=picture, audio=audio, words=words or {},
-                          range_sample=sample_id, stretched=stretched)
+        clip = VideoClip(asset_id=asset_id, start=start, end=end, binding=b, content=content, sample_id=sample_id)
+        return self._plan(clip, VideoOptions(version=version, picture=picture, audio=audio, words=words or {}), stretched)
 
-    def _plan(self, asset_id: str, start: float, end: float, b: dict[str, Any], *, content: str, version: str, picture: str, audio: bool,
-              words: dict[str, str], sample_id: str | None = None, range_sample: str | None = None, loop_start: float | None = None, delivery: str = "export", stretched: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _plan(self, clip: VideoClip, options: VideoOptions, stretched: dict[str, Any] | None) -> dict[str, Any]:
         """``stretched``（卡拍版）：``pcm``/``sr`` 卡拍音频、``inner`` 输出秒 → 资产局部秒的映射、``bpm``、``key`` 稳定键里的方案部分、
         ``wav()`` 另存卡拍 WAV（原速画面用）。"""
+        asset_id, start, end, b = clip.asset_id, clip.start, clip.end, clip.binding
+        content, owner, loop_start = clip.content, clip.sample_id, clip.loop_start
+        version, picture, audio = options.version, options.picture, options.audio
+        words, delivery = options.words, options.delivery
         asset = assets_mod.get(self.conn, asset_id)
         mapping = Mapping.of(asset["mapping"])
         pic, fps, size = self._picture(b)
@@ -213,7 +240,7 @@ class VideoExportService:
         assets_mod.check_media(media)
         snap = _stat_key(b["path"])
         keys = export_keys([
-            "video", sample_id or range_sample, asset_id, media["media_file_id"], media["snapshot"], round(start, 6), round(end, 6), *ver_key, b["mode"], b["path"], snap,
+            "video", owner, asset_id, media["media_file_id"], media["snapshot"], round(start, 6), round(end, 6), *ver_key, b["mode"], b["path"], snap,
             b["offset"], audio, codec, "pyav-9-openh264-1",
         ], content, suffix=(ext,))
         points = (mapping.compose(stretched["inner"]) if stretched and picture == "synced"
@@ -226,10 +253,9 @@ class VideoExportService:
         keys = export_keys(["video-path", str(folder), drag, display_key], track_label(asset, words), processing, words.get("video", "video"))
         reuse = self.exports.find_reusable(keys, folder) if drag else None
         if reuse is not None:
-            self.exports.trace(reuse[1], reuse[0], asset_id, start, end, sample_id or range_sample, points=points, pending=delivery == "drag")
+            self.exports.trace(reuse[1], reuse[0], asset_id, start, end, owner, points=points, pending=delivery == "drag")
             return {"reused": True, "path": reuse[1], "job": None, **extra}
         key = keys[0]
-        owner = sample_id or range_sample
         # Join an identical encode, including jobs started from another window or the CLI.
         for jid, raw in self.conn.execute("SELECT id,params FROM job WHERE kind=? AND status IN ('queued','running')", (JOB_KIND,)):
             if drag and loads(raw)["key"] in keys:

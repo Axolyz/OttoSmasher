@@ -71,7 +71,7 @@ def test_hit_render_uses_evidence_scheme_and_cuts_the_hit(core, tmp_path):
     info = core.hits.wire(rid, row["rank"], 0)
     assert info["stretch"] and info["plan"] == h["evidence"]["plan"] and info["bpm"] == 180.0
     assert (info["start"], info["end"]) == (h["start"], h["end"])
-    r = core.hits.render(rid, row["rank"], 0, "stretched", "voice")
+    r = core.hits.render(rid, row["rank"], 0, "stretched", "voice").result
     assert r["plan"] == h["evidence"]["plan"] and r["bpm"] == 180.0
     path = core.rhythm.resolve_render(r["key"])["path"]
     rate, _ch, _b, frames = wavfile.info(path)
@@ -82,8 +82,8 @@ def test_hit_render_uses_evidence_scheme_and_cuts_the_hit(core, tmp_path):
     assert 0 < frames / rate < whole
     assert frames / rate == pytest.approx((h["end"] - h["start"]) / h["evidence"]["speed"], rel=0.35)
     # 再要一次：复用缓存
-    assert core.hits.render(rid, row["rank"], 0, "stretched", "voice")["key"] == r["key"]
-    o = core.hits.render(rid, row["rank"], 0, "original", "voice+click")
+    assert core.hits.render(rid, row["rank"], 0, "stretched", "voice").result["key"] == r["key"]
+    o = core.hits.render(rid, row["rank"], 0, "original", "voice+click").result
     assert o["duration"] == pytest.approx(h["end"] - h["start"], abs=1e-3)
     # 导出：原声与卡拍；REAPER 两种
     p0 = core.hits.export(rid, row["rank"], 0, "original", WORDS)["path"]
@@ -152,7 +152,7 @@ def test_hit_stretched_video_uses_the_hit_scheme(core, tmp_path):
     r, bundle = core.hits.stretched_video(rid, row["rank"], 0, WORDS)
     out = core.video_export.range(r["assetId"], h["start"], h["end"], "台词", words=WORDS, sample_id=s, version="stretched", picture="synced", stretched=bundle)
     params = json.loads(core.conn.execute("SELECT params FROM job WHERE id = ?", (out["job"]["id"],)).fetchone()[0])
-    heard = core.hits.render(rid, row["rank"], 0, "stretched", "voice")["duration"]
+    heard = core.hits.render(rid, row["rank"], 0, "stretched", "voice").result["duration"]
     assert params["duration"] == pytest.approx(heard, abs=1e-3)
     assert params["frames"] == pytest.approx(heard * 25, abs=1)
     times = params["times"]
@@ -200,3 +200,20 @@ def test_target_offsets_and_penalty_survive_replay(core, tmp_path):
     assert beats(other)[i+1] - beats(other)[i] == pytest.approx(.6)
     assert beats(plan)[:i+1] == beats(other)[:i+1] and beats(plan)[i+2:] == beats(other)[i+2:]
     assert plan.render_key("voice") != other.render_key("voice")
+
+
+@pytest.mark.parametrize("kind", ["sample", "hit"])
+def test_audio_render_keeps_the_exact_plan_for_origin(core, tmp_path, kind):
+    from unittest.mock import patch
+
+    sid, rid, row = speech_hit(core, tmp_path, {"blocks": [{"vowel": "a"}]})
+    ref = {"id": sid} if kind == "sample" else {"resultId": rid, "rank": row["rank"], "index": 0}
+    service = core.rhythm if kind == "sample" else core.hits
+    with patch.object(service, "sound_plan", wraps=service.sound_plan) as plan, \
+         patch.object(core.hits, "resolve", wraps=core.hits.resolve) as resolve:
+        result = core.dispatch({"id": 1, "m": "audio.render", "p": {
+            "target": {"kind": kind, "version": "stretched", **ref}}})
+    assert result["ok"], result
+    assert plan.call_count == 1
+    assert resolve.call_count == int(kind == "hit")
+    assert core.output.render_origins[result["r"]["key"]].sample_id == sid

@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 import os
 import queue
-import shutil
 import sqlite3
 import threading
 import time
@@ -37,11 +36,11 @@ from .agent_link import CONFIRM_SECONDS, AgentLink, Confirmations, Peer
 from . import text_layer as text_layer_mod
 from . import assets as assets_mod
 from . import playback as playback_mod
-from . import materials, provenance
+from . import materials
 from . import sample_filter, saved_filters, text_search, translations
 from . import voicebank_edits
 from . import visuals as visuals_mod
-from .exports import ExportService, original_mapping, export_range, track_label, processing_label, bpm_text
+from .exports import ExportService
 from .samples import SampleService
 from .tag_ops import TagOps
 from .reimport import ReimportService
@@ -50,7 +49,9 @@ from .oped import OpedService
 from .subtitle_import import SubtitleImporter
 from .flatten import FlattenService
 from .separation import SeparationService
-from .probes import record_probes
+from .tracks import TrackService
+from .model_setup import ModelSetup
+from .output import OutputService
 from .rhythm import RhythmService
 from .search import SearchService
 from .handoff import HandoffService
@@ -119,21 +120,21 @@ class Core:
           lambda p: settings_mod.read_all(self.conn))
         r("sources.inferTest", "read", T.InferTestParams, T.InferTest, "Try the work/episode inference rules (draft or current) on a file name.", self._infer_test)
         r("subtitles.ruleTest", "read", T.RuleTestParams, T.Classified, "Try the subtitle rules (draft or current) on one subtitle text.", self._subtitle_rule_test, layer="primitive")
-        r("models.status", "read", T.NoParams, T.ModelsStatus, "Model files, ONNX Runtime and inference probe status.", self._models_status)
-        r("models.verify", "job", T.NoParams, T.JobSummary, "Submit a job that hashes the model files.", self._models_verify)
+        r("models.status", "read", T.NoParams, T.ModelsStatus, "Model files, ONNX Runtime and inference probe status.", lambda p: self.model_setup.models_status(p))
+        r("models.verify", "job", T.NoParams, T.JobSummary, "Submit a job that hashes the model files.", lambda p: self.model_setup.models_verify(p))
         r("models.downloadPlan", "read", T.ModelsDownloadParams, list[T.ModelDownloadItem],
-          "Model weights that a download would fetch (missing or mismatching; unverified files are not replaced).", self._models_download_plan)
+          "Model weights that a download would fetch (missing or mismatching; unverified files are not replaced).", lambda p: self.model_setup.models_download_plan(p))
         r("models.download", "job", T.ModelsDownloadParams, list[T.ModelDownloadStarted],
-          "Explicitly download missing model weights from their pinned URLs (one job per model; SHA-256 checked before placing).", self._models_download)
+          "Explicitly download missing model weights from their pinned URLs (one job per model; SHA-256 checked before placing).", lambda p: self.model_setup.models_download(p))
         r("models.import", "job", T.ModelsImportParams, T.JobSummary,
-          "Copy model weights the user obtained elsewhere into place, recognised by SHA-256 (files or folders).", self._models_import)
-        r("dictionary.check", "read", T.DictionaryTextParams, T.DictionaryCheck, "Validate user dictionary text line by line (no compiling).", self._dictionary_check, layer="primitive")
+          "Copy model weights the user obtained elsewhere into place, recognised by SHA-256 (files or folders).", lambda p: self.model_setup.models_import(p))
+        r("dictionary.check", "read", T.DictionaryTextParams, T.DictionaryCheck, "Validate user dictionary text line by line (no compiling).", lambda p: self.model_setup.dictionary_check(p), layer="primitive")
         r("dictionary.save", "job", T.DictionarySaveParams, T.JobSummary,
-          "Compile the user dictionary in a job; on success it becomes active atomically (undoable, rejected if changed meanwhile).", self._dictionary_save)
+          "Compile the user dictionary in a job; on success it becomes active atomically (undoable, rejected if changed meanwhile).", lambda p: self.model_setup.dictionary_save(p))
         r("dictionary.preview", "job", T.DictionaryPreviewParams, T.JobSummary, "Phonemes and readings of one sentence with a draft (or the current) dictionary.",
-          self._dictionary_preview)
+          lambda p: self.model_setup.dictionary_preview(p))
         r("models.probe", "job", T.NoParams, T.JobSummary, "Submit a job that runs one minimal inference per model under the current device setting.",
-          self._models_probe)
+          lambda p: self.model_setup.models_probe(p))
         r("workflow.context", "read", T.NoParams, T.WorkflowContext, "Read the current desktop project, its exact tag and the target BPM.",
           lambda p: self._workflow_context())
         r("ui.get", "ui", T.UiGetParams, dict[str, Any], "Restore UI state of one page.", self._ui_get)
@@ -225,19 +226,19 @@ class Core:
           lambda p: self.sources.delete_assets(list(p["ids"]), permanent=p.get("permanent") is True), danger=True)
         r("tracks.originalAsVocal", "write", T.SourceIdsParams, T.OriginalAsVocal,
           "For sources without a default vocal track: give the original mix the vocal role and make it the default vocal track (one undoable edit).",
-          self._tracks_original_as_vocal)
+          lambda p: self.tracks.original_as_vocal(p))
         r("tracks.separatedVocals", "read", T.SourceIdsParams, list[T.SeparatedVocalOption],
           "Full-track vocal stems that exist among these sources, by model and stem, with how many sources have each (most first).",
-          self._tracks_separated_vocals)
+          lambda p: self.tracks.separated_vocals(p))
         r("tracks.defaultFromSeparation", "write", T.TrackDefaultFromSeparationParams, T.OriginalAsVocal,
           "Make one model's vocal stem the default vocal track of every given source that has it (one undoable edit); others are left alone and counted as skipped.",
-          self._tracks_default_from_separation)
+          lambda p: self.tracks.default_from_separation(p))
         r("tracks.setDefault", "write", T.TrackDefaultParams, T.EditApplied,
           "Make a track the default track of a role (gives it the role if it lacks it), or clear the default with null; one undoable edit.",
-          self._tracks_set_default)
+          lambda p: self.tracks.set_default(p))
         r("tracks.setRole", "write", T.TrackRoleParams, T.EditApplied,
           "Turn a role on or off for a track; turning off the role of the current default track also clears that default (one undoable edit).",
-          self._tracks_set_role)
+          lambda p: self.tracks.set_role(p))
         r("tracks.addExternal", "write", T.RelocateParams, T.ExternalTrackAdded, "Attach one zero-aligned external audio file of exactly the source's decoded duration.",
           lambda p: self.sources.add_external_track(p["id"], p["path"]))
         r("assets.tracks", "read", T.SourceIdParams, T.Tracks, "Tracks that can be default tracks, with roles and current defaults.",
@@ -320,11 +321,11 @@ class Core:
         r("samples.delete", "write", T.IdsParams, T.Deleted, "Delete samples (assets, measurements and exports stay; not undoable).",
           lambda p: self.samples.delete(list(p["ids"])), danger=True)
         r("exports.batch", "write", T.ExportSamplesParams, list[T.BatchDelivery],
-          "Export each sample independently and report written, skipped and failed items.", self._export_batch)
+          "Export each sample independently and report written, skipped and failed items.", lambda p: self.output.export_batch(p))
         r("exports.samples", "write", T.ExportSamplesParams, list[str],
           "Export samples as WAV files (original, or stretched per sample); returns file paths.",
           lambda p: self.handoff.export_samples(list(p["ids"]), dict(p.get("words", {})), dict(p.get("versions") or {}),
-                                                p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")), target_bpm=p.get("targetBpm"), exports=self._destination(p)))
+                                                p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")), target_bpm=p.get("targetBpm"), exports=self.output.destination(p)))
         r("reaper.handoff", "write", T.ReaperParams, T.ReaperHandoff,
           "Copy the original WAVs to the REAPER folder and build the REAPERMedia clipboard text: kind=original puts 1x stretch markers on the onsets, kind=fitted beat-fits with stretch markers.",
           lambda p: self.handoff.reaper_handoff(list(p["ids"]), dict(p.get("words", {})), p.get("plan") or "near_fast", bool(p.get("mora")), bool(p.get("longVowel")),
@@ -335,11 +336,11 @@ class Core:
         r("materials.lookup", "read", T.MaterialQuery, T.MaterialReport,
           "Trace WAVs, directories, REAPER and HiFiShifter projects or text to source intervals, sample segments and individual project uses.",
           lambda p: materials.Lookup(self.conn, self.ws).run(p))
-        r("exports.delivered", "ui", T.PathsParams, None, "Mark samples handed to the OS by the desktop.", self._delivered)
+        r("exports.delivered", "ui", T.PathsParams, None, "Mark samples handed to the OS by the desktop.", lambda p: self.output.delivered(p))
         r("storage.clearOrigins", "ui", T.NoParams, None, "Clear only the lookup index after confirmation in storage settings.",
-          self._clear_origins)
+          lambda p: self.output.clear_origins(p))
         r("audio.export", "write", T.AudioExportParams, T.ExportedWav,
-          "Publish one WAV with its mapping, selecting the sound by target.kind and destination by dragOut.", self._export_audio)
+          "Publish one WAV with its mapping, selecting the sound by target.kind and destination by dragOut.", lambda p: self.output.export_audio(p))
         r("tags.promoteBatch", "read", T.PromoteParams, T.PromoteInfo, "Edit batch that promotes local tags to a segment tag (apply with edits.apply).",
           lambda p: text_layer_mod.promote_batch(self.conn, p["sampleId"], list(p["tags"]), role=p.get("role"), start=p.get("start"), end=p.get("end")))
         # ---- 字幕导入、文本层、音效提示、区段标签、OP/ED（所有者 2026-10-09）
@@ -581,7 +582,7 @@ class Core:
         r("video.cancelDrag", "ui", T.IdParams, bool, "Cancel a video prepared exclusively for a drag gesture.",
           lambda p: self.video_export.cancel_drag(p["id"]))
         r("video.export", "write", T.VideoExportParams, T.VideoExportStarted,
-          "Publish sample, hit or range video. Sample ranges support current stretch or uniform project duration.", self._export_video)
+          "Publish sample, hit or range video. Sample ranges support current stretch or uniform project duration.", lambda p: self.output.export_video(p))
         r("reimport.preview", "read", T.ReimportParams, T.ReimportPreview, "Reimport preview: file duration and the end it would land on (start fixed, end by file length).",
           lambda p: self.reimport.preview(p["assetId"], float(p["start"]), p["path"]))
         r("reimport.commit", "write", T.ReimportCommitParams, T.SampleRow,
@@ -631,10 +632,10 @@ class Core:
           "Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, manual cells/cuts/merges); undoable.",
           lambda p: self.rhythm.set_params(p["id"], int(p["version"]), {k: v for k, v in p.items() if k not in ("id", "version")}))
         r("audio.render", "write", T.AudioRenderParams, T.RhythmRendered,
-          "Render a sample, music tempo or evidence-based hit for audition.", self._render_audio)
+          "Render a sample, music tempo or evidence-based hit for audition.", lambda p: self.output.render_audio(p))
         r("exports.render", "write", T.RenderExportParams, T.VoiceLibraryWav,
           "Copy an exact rendered audition to a WAV by its render key.",
-          self._export_render, layer="library")
+          lambda p: self.output.export_render(p), layer="library")
         r("playback.retainRender", "write", T.RetainRenderParams, bool,
           "Protect the last successful audition from cache cleanup until replaced.",
           lambda p: self.storage.retain_render(Path(self.rhythm.resolve_render(p["key"])["path"]) if p["key"] is not None else None), layer="library")
@@ -659,7 +660,6 @@ class Core:
         self.sources = SourceService(self.conn, on_change=self._on_change, workspace_root=self.ws.root)
         self.exports = ExportService(self.conn, self.ws)
         self.drag_exports = ExportService(self.conn, self.ws, drag_out=True)
-        self.render_origins = {}
         self.reader = text_search.Reader(self.ws.dictionary)
         self.samples = SampleService(self.conn, on_change=self._on_change, reader=self.reader)
         self.subtitles = SubtitleImporter(self.conn, self.edits, on_change=self._on_change)
@@ -679,12 +679,8 @@ class Core:
             emit=self.emit,
             dev=self.dev,
         )
-        self.jobs.adopters["models.verify"] = self._adopt_hashes
-        self.jobs.adopters["models.download"] = self._adopt_hashes
-        self.jobs.adopters["models.import"] = self._adopt_hashes
-        self.jobs.adopters["models.probe"] = self._adopt_probes
-        self.jobs.adopters["dictionary.compile"] = self._adopt_dictionary
-        self.jobs.adopters["dictionary.preview"] = self._adopt_probes
+        self.tracks = TrackService(self.conn, self.edits)
+        self.model_setup = ModelSetup(self.conn, self.ws, self.support_dir, self.jobs, self.edits, self.emit)
         self.separation = SeparationService(self.conn, self.ws, self.jobs, on_change=self._on_change, samples=self.samples)
         self.imports = ImportService(self.conn, self.ws, self.jobs, self.sources, on_change=self._on_change)
         self.speech = SpeechService(self.conn, self.ws, self.jobs, self.support_dir, on_change=self._on_change)
@@ -731,6 +727,7 @@ class Core:
         from .storage import StorageService
 
         self.storage = StorageService(self.conn, self.ws, self.jobs)
+        self.output = OutputService(self.samples, self.handoff, self.video_export, self.drag_exports, self.storage)
 
     def _upgrade_steps(self) -> None:
         """迁移后在 Python 里补做的步骤（``upgrade_pending``；做完就删，失败下次打开再做）。"""
@@ -1039,207 +1036,6 @@ class Core:
             "hasCorpusProjects": self.conn.execute("SELECT 1 FROM voicebank_project WHERE kind='corpus' LIMIT 1").fetchone() is not None,
         }
 
-    def _cached_hashes(self) -> dict[str, tuple[int, int, str]]:
-        return {r[0]: (r[1], r[2], r[3]) for r in self.conn.execute("SELECT path, size, mtime_ns, sha256 FROM file_hash_cache")}
-
-    def _models_status(self, p: dict[str, Any]) -> dict[str, Any]:
-        """文件、运行库、实测三者分开（R19.7）；实测只列当前设备设置下的记录。"""
-        device = settings_mod.device_snapshot(settings_mod.values(self.conn))
-        probes = [
-            {"model": r["model"], "device": loads(r["device_setting"]), "status": r["status"], "nodes": loads(r["ep_node_counts"]) if r["ep_node_counts"] else None,
-             "error": r["error"], "tested_at": r["tested_at"]}
-            for r in self.conn.execute("SELECT * FROM model_probe WHERE device_setting=? ORDER BY model", (dumps(device),))
-        ]
-        return {
-            "models_dir": str(self.ws.models),
-            "support_dir": str(self.support_dir),
-            "files": registry.file_status(self.ws.models, self.support_dir, self._cached_hashes()),
-            "runtime": registry.runtime_status(),
-            "device": device,
-            "probes": probes,
-            "downloading": self._downloading(),
-        }
-
-    def _models_download_plan(self, p: dict[str, Any]) -> list[dict[str, Any]]:
-        from ..models import download
-
-        return download.plan(self.ws.models, self.support_dir, self._cached_hashes(), p.get("models"))
-
-    def _models_download(self, p: dict[str, Any]) -> list[dict[str, Any]]:
-        """显式下载（14 §14.1：模型准备是显式动作）：每个模型一个任务；同一个模型已经在下载就不重复提交。"""
-        items = self._models_download_plan(p)
-        busy = self._downloading()
-        items = [it for it in items if it["model"] not in busy]
-        if not items:
-            raise CoreError("models-nothing-to-download")
-        return [{"model": it["model"], "job": self.jobs.submit("models.download", {"item": it, "tag": new_id()[:8]})} for it in items]
-
-    def _downloading(self) -> dict[str, str]:
-        """正在下载（排队或运行）的模型 → 任务 ID。"""
-        out = {}
-        for jid, params in self.conn.execute("SELECT id, params FROM job WHERE kind='models.download' AND status IN ('queued', 'running')"):
-            m = (loads(params).get("item") or {}).get("model")
-            if m:
-                out[m] = jid
-        return out
-
-    def _models_import(self, p: dict[str, Any]) -> dict[str, Any]:
-        return self.jobs.submit("models.import", {"paths": [str(x) for x in p["paths"]], "models_dir": str(self.ws.models), "support_dir": str(self.support_dir)})
-
-    def _models_verify(self, p: dict[str, Any]) -> dict[str, Any]:
-        paths = [str(x) for x in registry.all_files(self.ws.models, self.support_dir) if x.exists()]
-        return self.jobs.submit("models.verify", {"paths": paths})
-
-    # ---------- 用户辞典（08 §8.2.4）
-
-    def _clear_origins(self, p):
-        self.conn.execute("DELETE FROM export_origin")
-
-    def _delivered(self, p):
-        provenance.used(self.conn, (sid for path in p["paths"] for dest in (self.exports, self.drag_exports)
-                                    for sid in dest.deliveries.get(path, ())))
-
-    def _destination(self, p):
-        from copy import copy
-        drag = p.get("dragOut") or p.get("delivery") == "drag"
-        if drag:
-            if "directory" in p or "onConflict" in p:
-                raise CoreError("bad-request", method="export", reason="drag owns its destination")
-            return self.drag_exports
-        dest = copy(self.exports)
-        dest.directory = p.get("directory")
-        if dest.directory is not None and not Path(dest.directory).is_absolute():
-            raise CoreError("bad-request", method="export", reason="absolute directory required")
-        dest.conflict = p.get("onConflict", "error")
-        return dest
-
-    def _export_batch(self, p):
-        if p.get("dragOut"):
-            raise CoreError("bad-request", method="exports.batch", reason="formal exports only")
-        results = []
-        for sid in dict.fromkeys(p["ids"]):
-            try:
-                version = (p.get("versions") or {}).get(sid, "original")
-                dest = self._destination(p)
-                words = p.get("words", {})
-                result = (self.handoff.export_original(sid, words, dest) if version == "original" else
-                          self.handoff.export_stretched(sid, words, p.get("plan") or "near_fast", bool(p.get("mora")),
-                                                       bool(p.get("longVowel")), target_bpm=p.get("targetBpm"), exports=dest))
-                results.append(dict(sampleId=sid, status="skipped" if result.get("skipped") else "written",
-                                    path=result["path"], error=None))
-            except CoreError as exc:
-                results.append(dict(sampleId=sid, status="failed", path=None, error=exc.to_wire()))
-        return results
-
-    def _render_audio(self, p: T.AudioRenderParams):
-        target, sound = p["target"], p.get("sound", "voice")
-        if isinstance(target, T.MusicSound):
-            if sound != "voice":
-                raise CoreError("bad-request", method="audio.render", reason="music requires voice")
-            result = self.handoff.render_music(target.id, target.targetBpm if target.targetBpm is not None else self.rhythm.bpm())
-        elif isinstance(target, T.HitSound):
-            result = self.hits.render(target.resultId, target.rank, target.index, target.version, sound)
-        else:
-            result = self.rhythm.render(target.id, target.version, sound, target.plan, target.mora, target.longVowel)
-        if isinstance(target, T.HitSound):
-            hit = self.hits.resolve(target.resultId, target.rank, target.index)
-            origin = hit["assetId"], hit["start"], hit["end"], hit["sampleId"]
-        else:
-            row = self.samples.get(target.id)
-            origin = row["asset_id"], row["start"], row["end"], target.id
-        from ..domain.mapping import Mapping
-        aid, start, end, sid = origin
-        asset = assets_mod.get(self.conn, aid)
-        if isinstance(target, T.HitSound) and target.version == "stretched":
-            inner = self.hits.sound_plan(hit).inner()
-        elif isinstance(target, T.SampleSound) and target.version == "stretched":
-            inner = self.rhythm.sound_plan(sid, target.plan, target.mora, target.longVowel).inner()
-        elif isinstance(target, T.MusicSound):
-            inner = Mapping.of([(0, start), (result["duration"], end)])
-        else:
-            inner = None
-        points = (Mapping.of(asset["mapping"]).compose(inner).to_list() if inner
-                  else original_mapping(self.conn, self.ws, asset, start, end))
-        origin = (aid, sid, points, provenance.context(self.conn, sid, aid), dict(result), isinstance(target, T.MusicSound))
-        self.render_origins.pop(result["key"], None)
-        self.render_origins[result["key"]] = origin
-        if len(self.render_origins) > 2048:
-            retained = self.storage.retained_render
-            oldest = next(k for k in self.render_origins if not retained or k != retained.stem)
-            self.render_origins.pop(oldest)
-        return result
-
-    def _export_render(self, p):
-        dest = self._destination(p)
-        from ..media.wavfile import load_wav24
-        path = Path(self.rhythm.resolve_render(p["key"])["path"])
-        origin = self.render_origins.get(p["key"])
-        if p.get("voiceLibrary"):
-            return dest.export_render(p["key"], path, p["content"])
-        if not origin:
-            raise CoreError("bad-request", method="exports.render", reason="render origin expired; request audio.render again")
-        aid, sid, points, ctx, result, music = origin
-        asset = assets_mod.get(self.conn, aid)
-        words = p.get("words", {})
-        processing = [processing_label(asset, words)]
-        if result.get("bpm") and result.get("speed"):
-            tag = "tempo" if music else "stretch"
-            processing.append(f"{words.get(tag, tag)}-{bpm_text(result['bpm'])}BPM_{bpm_text(result['speed'])}x")
-        sound = result.get("sound", "voice")
-        if sound != "voice":
-            processing.append(words.get(sound, sound))
-        pcm, rate = load_wav24(path)
-        out = dest.deliver_audio(asset, sid, pcm, rate, points, p["content"], "_".join(filter(None, processing)),
-                                 track_label(asset, words), snapshot=provenance.context(self.conn, sid, aid) or ctx)
-        return {k: out[k] for k in ("path", "key", "reused", "skipped") if k in out}
-
-    def _export_audio(self, p: T.AudioExportParams):
-        target, words, dest = p["target"], p.get("words", {}), self._destination(p)
-        if p.get("voiceLibrary") and isinstance(target, T.RangeWav):
-            asset = assets_mod.get(self.conn, target.assetId)
-            return dest.export_wav(target.assetId, target.start, target.end, content=target.content or "audio",
-                                   track=track_label(asset, words), legacy=True)
-        if isinstance(target, T.NamedWav):
-            return dest.export_wav(target.assetId, target.start, target.end, content=target.content, track=target.track,
-                                   local_prefix=target.localPrefix, processing=target.processing, directory=target.directory)
-        if isinstance(target, T.RangeWav):
-            return export_range(dest, self.samples.suggest, target.assetId, target.start, target.end, words, target.content, target.sampleId)
-        if isinstance(target, T.HitWav):
-            return self.hits.export(target.resultId, target.rank, target.index, target.version, words,
-                                    whole_plan=target.scope == "plan", exports=dest)
-        if isinstance(target, T.MusicSound):
-            return self.handoff.export_tempo(target.id, words, target.targetBpm, dest)
-        if target.version == "original":
-            return self.handoff.export_original(target.id, words, dest)
-        return self.handoff.export_stretched(target.id, words, target.plan, target.mora, target.longVowel, exports=dest)
-
-    def _export_video(self, p: T.VideoExportParams):
-        from copy import copy
-        video = copy(self.video_export)
-        video.destination = self._destination(p)
-        target, words = p["target"], p.get("words", {})
-        picture, audio = p.get("picture", "synced"), p.get("audio", True)
-        if isinstance(target, T.SampleSound):
-            return video.sample(target.id, version=target.version, picture=picture, audio=audio, words=words,
-                                            plan=target.plan, mora=target.mora, long_vowel=target.longVowel, delivery=p.get("delivery", "export"))
-        if isinstance(target, T.RangeVideo) and target.sampleId:
-            return video.segment(target, words, picture, audio, p.get("delivery", "export"))
-        if p.get("delivery", "export") != "export":
-            raise CoreError("video-export-invalid", reason="delivery-needs-sample")
-        if isinstance(target, T.RangeVideo):
-            if target.version != "original" or target.targetDuration is not None:
-                raise CoreError("video-export-invalid", reason="range-needs-sample")
-            name = self.samples.suggest(target.assetId, target.start, target.end, local_marker=words.get("local", ""))["name"]
-            return video.range(target.assetId, target.start, target.end, name + words.get("fragment", ""), audio=audio, words=words)
-        ref = target.resultId, target.rank, target.index
-        if target.version == "stretched":
-            h, stretched = self.hits.stretched_video(*ref, words)
-        else:
-            h, stretched = self.hits.resolve(*ref), None
-        name = (h["name"] or self.samples.suggest(h["assetId"], h["start"], h["end"])["name"]) + words.get("fragment", "")
-        return video.range(h["assetId"], h["start"], h["end"], name, audio=audio, words=words, sample_id=h["sampleId"],
-                                       version=target.version, picture=picture, stretched=stretched)
-
     def _delete_voice_role(self, p):
         self.voice_library.delete_role(p)
         self.emit("voiceLibrary.changed", {"id": p["id"]})
@@ -1268,97 +1064,6 @@ class Core:
         self._on_change(cs)
         return {"edit_id": edit_id, "changes": [{"index": 0, "entity": owner, "id": oid, "op": "update", "diffs": []}]}
 
-    def _tracks_original_as_vocal(self, p: dict[str, Any]) -> dict[str, Any]:
-        """批量「原混音设为人声与默认人声轨」（所有者 2026-10-10：游戏语音、已经是干声的素材一次上千个，逐个开「人声 / 音效与默认轨」做不完）。
-        已经有默认人声轨的不动（例如分离出的人声）；媒体已释放的跳过；整批一个编辑、可撤销。"""
-        ops: list[dict[str, Any]] = []
-        skipped = 0
-        for sid in dict.fromkeys(p["sourceIds"]):
-            src = self.conn.execute("SELECT version, default_audio_stream, media_state FROM source WHERE id=?", (sid,)).fetchone()
-            if src is None:
-                raise CoreError("source-not-found", id=sid)
-            has = self.conn.execute("SELECT 1 FROM default_track WHERE source_id=? AND role='vocal'", (sid,)).fetchone()
-            a = self.conn.execute(
-                "SELECT id, version FROM sound_asset WHERE source_id=? AND origin='stream' AND stream_ordinal IS ?", (sid, src["default_audio_stream"])
-            ).fetchone()
-            if has or a is None or src["media_state"] != "available":
-                skipped += 1
-                continue
-            roles = [r[0] for r in self.conn.execute("SELECT role FROM asset_role WHERE asset_id=? AND state='on'", (a["id"],))]
-            if "vocal" not in roles:
-                ops.append({"entity": "asset", "id": a["id"], "version": a["version"], "fields": {"roles": sorted({*roles, "vocal"})}})
-            ops.append({"entity": "source", "id": sid, "version": src["version"], "fields": {"default_vocal": a["id"]}})
-        n = sum(1 for o in ops if o["entity"] == "source")
-        if not n:
-            return {"edit_id": None, "applied": 0, "skipped": skipped}
-        res = self.edits.apply({"label": {"code": "tracks-original-vocal", "args": {"n": n}}, "ops": ops})
-        return {"edit_id": res["edit_id"], "applied": n, "skipped": skipped}
-
-    def _separated_vocals_of(self, source_id: str) -> list[dict[str, Any]]:
-        """这个原素材的整轨人声声部（分离来的、带人声角色）。"""
-        if self.conn.execute("SELECT 1 FROM source WHERE id=?", (source_id,)).fetchone() is None:
-            raise CoreError("source-not-found", id=source_id)
-        return [
-            tr for tr in assets_mod.tracks(self.conn, source_id)["tracks"]
-            if tr["origin"] == "separation" and "vocal" in tr["roles"] and (tr["production"] or {}).get("model") and tr["stemName"]
-        ]
-
-    def _tracks_separated_vocals(self, p: dict[str, Any]) -> list[dict[str, Any]]:
-        counts: dict[tuple[str, str], int] = {}
-        for sid in dict.fromkeys(p["sourceIds"]):
-            for key in {(tr["production"]["model"], tr["stemName"]) for tr in self._separated_vocals_of(sid)}:
-                counts[key] = counts.get(key, 0) + 1
-        ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-        return [{"model": model, "stem": stem, "sources": n} for (model, stem), n in ordered]
-
-    def _tracks_default_from_separation(self, p: dict[str, Any]) -> dict[str, Any]:
-        """批量设默认人声轨（所有者 2026-11-03）：分离不自动设默认轨，这是用户明确点的那一步；已经是它的、没有它的都不动。"""
-        ops: list[dict[str, Any]] = []
-        skipped = 0
-        for sid in dict.fromkeys(p["sourceIds"]):
-            hit = next((tr for tr in reversed(self._separated_vocals_of(sid)) if tr["production"]["model"] == p["model"] and tr["stemName"] == p["stem"]), None)  # 同名的取最新（不做自动复用，可能有好几条）
-            cur = self.conn.execute("SELECT asset_id FROM default_track WHERE source_id=? AND role='vocal'", (sid,)).fetchone()
-            if hit is None or (cur is not None and cur[0] == hit["id"]):
-                skipped += 1
-                continue
-            version = self.conn.execute("SELECT version FROM source WHERE id=?", (sid,)).fetchone()[0]
-            ops.append({"entity": "source", "id": sid, "version": version, "fields": {"default_vocal": hit["id"]}})
-        if not ops:
-            return {"edit_id": None, "applied": 0, "skipped": skipped}
-        res = self.edits.apply({"label": {"code": "tracks-default-separation", "args": {"n": len(ops)}}, "ops": ops})
-        return {"edit_id": res["edit_id"], "applied": len(ops), "skipped": skipped}
-
-    def _tracks_set_default(self, p: dict[str, Any]) -> dict[str, Any]:
-        """就地指定默认轨（原来在界面里拼：NewSamplesSheet、TracksDialog）：没有该角色的整轨 = 同时赋予角色并设为默认。"""
-        sid, role, aid = p["sourceId"], p["role"], p.get("assetId")
-        src = self.conn.execute("SELECT version FROM source WHERE id=?", (sid,)).fetchone()
-        if src is None:
-            raise CoreError("source-not-found", id=sid)
-        ops: list[dict[str, Any]] = []
-        if aid is not None:
-            tr = next((t for t in assets_mod.tracks(self.conn, sid)["tracks"] if t["id"] == aid), None)
-            if tr is None:
-                raise CoreError("asset-not-found", id=aid)
-            if role not in tr["roles"]:
-                ops.append({"entity": "asset", "id": aid, "version": tr["version"], "fields": {"roles": [*tr["roles"], role]}})
-        ops.append({"entity": "source", "id": sid, "version": src[0], "fields": {f"default_{role}": aid}})
-        return self.edits.apply({"label": {"code": "tracks", "args": {}}, "ops": ops})
-
-    def _tracks_set_role(self, p: dict[str, Any]) -> dict[str, Any]:
-        a = self.conn.execute("SELECT source_id, version FROM sound_asset WHERE id=?", (p["assetId"],)).fetchone()
-        if a is None:
-            raise CoreError("asset-not-found", id=p["assetId"])
-        role = p["role"]
-        roles = [r[0] for r in self.conn.execute("SELECT role FROM asset_role WHERE asset_id=? AND state='on'", (p["assetId"],))]
-        new = sorted({*roles, role}) if p["on"] else [r for r in roles if r != role]
-        ops: list[dict[str, Any]] = [{"entity": "asset", "id": p["assetId"], "version": a["version"], "fields": {"roles": new}}]
-        # 去掉默认轨的角色 = 同时取消这个默认轨
-        is_default = self.conn.execute("SELECT 1 FROM default_track WHERE source_id=? AND role=? AND asset_id=?", (a["source_id"], role, p["assetId"])).fetchone()
-        if not p["on"] and is_default:
-            ver = self.conn.execute("SELECT version FROM source WHERE id=?", (a["source_id"],)).fetchone()[0]
-            ops.append({"entity": "source", "id": a["source_id"], "version": ver, "fields": {f"default_{role}": None}})
-        return self.edits.apply({"label": {"code": "tracks", "args": {}}, "ops": ops})
-
     def _visual_match_apply(self, p: dict[str, Any]) -> dict[str, Any]:
         """匹配同名画面：登记画面文件并在一次编辑里挂到原片上（可撤销；撤销只摘下绑定，登记的记录留着无害）。"""
         ops = []
@@ -1376,69 +1081,6 @@ class Core:
             edit_id, cs = self.edits.apply_within({"label": {"code": "visuals-match", "args": {"n": len(ops)}}, "ops": ops})
         self._on_change(cs)
         return {"edit_id": edit_id, "changes": [{"index": i, "entity": "source", "id": o["id"], "op": "update", "diffs": []} for i, o in enumerate(ops)]}
-
-    def _dictionary_check(self, p: dict[str, Any]) -> dict[str, Any]:
-        from ..lang.ja import dictionary
-
-        entries, errors = dictionary.parse(str(p["text"]))
-        return {"entries": len(entries), "errors": errors}
-
-    def _dictionary_save(self, p: dict[str, Any]) -> dict[str, Any]:
-        from ..lang.ja import dictionary
-
-        dictionary.check(str(p["text"]))
-        return self.jobs.submit("dictionary.compile", {"text": str(p["text"]), "base_version": int(p["version"])})
-
-    def _dictionary_preview(self, p: dict[str, Any]) -> dict[str, Any]:
-        from ..lang.ja import dictionary
-
-        text = p.get("text")
-        if text is not None:
-            dictionary.check(str(text))
-        cur = settings_mod.values(self.conn)["frontend.user_dictionary"]["compiled"]
-        return self.jobs.submit("dictionary.preview", {
-            "sentence": str(p["sentence"]), "text": text, "current": str(self.ws.dictionary / cur) if cur else None,
-            "models_dir": str(self.ws.models), "support_dir": str(self.support_dir),
-        })
-
-    def _adopt_dictionary(self, job: dict[str, Any], result: dict[str, Any]) -> None:
-        """编译成功：产物按内容名放进 Data/Dictionary（已有同名就是同一份内容），再经编辑通道启用；期间辞典被改过 → edit-conflict，任务失败。"""
-        params = loads(job["params"])
-        name = result.get("name")
-        if name:
-            dst = self.ws.dictionary / name
-            if not dst.exists():
-                self.ws.dictionary.mkdir(parents=True, exist_ok=True)
-                tmp = self.ws.staging / f"{name}.{job['id'][:8]}.tmp"
-                tmp.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(result["path"], tmp)
-                os.replace(tmp, dst)
-        self.edits.apply(
-            {
-                "label": {"code": "dictionary-save", "args": {"n": int(result.get("entries", 0))}},
-                "ops": [{"entity": "setting", "id": "frontend.user_dictionary", "version": params["base_version"], "fields": {"value": {"text": params["text"], "compiled": name}}}],
-            }
-        )
-
-    def _models_probe(self, p: dict[str, Any]) -> dict[str, Any]:
-        return self.jobs.submit("models.probe", {"models_dir": str(self.ws.models), "support_dir": str(self.support_dir)})
-
-    def _adopt_probes(self, job: dict[str, Any], result: dict[str, Any]) -> None:
-        """实测记录按（模型、设备设置）保存（14 §14.7）；任何带模型推理的任务都可以交回 probes。"""
-        record_probes(self.conn, result.get("probes") or [])
-        self.emit("models.changed", {})
-
-    def _adopt_hashes(self, job: dict[str, Any], result: dict[str, Any]) -> None:
-        ts = now_iso()
-        with transaction(self.conn):
-            for path, h in result.get("hashes", {}).items():
-                self.conn.execute(
-                    "INSERT INTO file_hash_cache(path, size, mtime_ns, sha256, computed_at) VALUES (?, ?, ?, ?, ?)"
-                    " ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns,"
-                    " sha256=excluded.sha256, computed_at=excluded.computed_at",
-                    (path, h["size"], h["mtime_ns"], h["sha256"], ts),
-                )
-        self.emit("models.changed", {})
 
     def _infer_test(self, p: dict[str, Any]) -> dict[str, Any]:
         """设置里的试算框：用草稿规则（未保存，先做保存时的同样校验）或当前设置推断一个文件名。"""

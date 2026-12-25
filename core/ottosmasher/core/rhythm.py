@@ -122,6 +122,16 @@ class SoundPlan:
         return Mapping.of([[(t - a) / m.sr, self.window[0] + src / m.sr] for src, t in knots])
 
 
+@dataclass(frozen=True)
+class Audition:
+    """Public result plus the exact asset-local window and plan used to produce it."""
+    result: dict[str, Any]
+    asset_id: str
+    sample_id: str | None
+    window: tuple[float, float]
+    plan: SoundPlan | None
+
+
 class RhythmService:
     def __init__(self, conn: sqlite3.Connection, ws: Workspace, speech: Any, edits: Any, emit: Callable[[str, Any], None] | None = None) -> None:
         self.conn = conn
@@ -448,7 +458,7 @@ class RhythmService:
         scheme = self.schemes(an, cells, self.bpm())[plan]
         return SoundPlan(an, an.window, tuple(cells), scheme, plan, (0, scheme.map.out_frames))
 
-    def render(self, sample_id: str, version: str, sound: str, plan: str = "near_fast", mora: bool = False, long_vowel: bool = False) -> dict[str, Any]:
+    def render(self, sample_id: str, version: str, sound: str, plan: str = "near_fast", mora: bool = False, long_vowel: bool = False) -> Audition:
         if version not in VERSIONS:
             raise CoreError("rhythm-param-invalid", field="version", min=None, max=None)
         if sound not in SOUNDS:
@@ -456,6 +466,7 @@ class RhythmService:
         if plan not in PLANS:
             raise CoreError("rhythm-param-invalid", field="plan", min=None, max=None)
         bpm = self.bpm()
+        resolved = None
         if version == "stretched":
             resolved = self.sound_plan(sample_id, plan, mora, long_vowel)
             an, s = resolved.analysis, resolved.scheme
@@ -467,10 +478,11 @@ class RhythmService:
             self.cells_for(an, mora, long_vowel)
             key, path = self.render_original(an.asset_id, an.window, sound, an)
         frames = wavfile.info(path)[3]
-        return {
+        result = {
             "key": key, "duration": frames / an.sr, "version": version, "sound": sound, "plan": plan if s else None,
             "bpm": s.bpm if s else None, "density": s.density if s else None, "speed": s.speed if s else None, "originalSpeed": bpm is None,
         }
+        return Audition(result, an.asset_id, sample_id, an.window, resolved)
 
     def render_plan(self, plan: SoundPlan, sound: str) -> tuple[str, Path]:
         return self._render_clip(plan.render_key(sound), plan.analysis.asset_id, plan.window, sound, plan.analysis, plan)

@@ -28,7 +28,7 @@ def test_wav_identity_and_fallback(core, tmp_path):
     core.samples.delete([sid])
     candidate = lookup(core, paths=[str(renamed)])["rows"][0]["candidates"][0]
     assert candidate["sampleId"] is None and candidate["start"] == pytest.approx(2)
-    core._clear_origins({})
+    core.output.clear_origins({})
     assert lookup(core, text=file.name)["rows"][0]["evidence"] == "interval"
 
 
@@ -37,7 +37,7 @@ def test_duplicate_origins_and_legacy_manifest(core):
     for sid in ids:
         out = core.handoff.export_original(sid, {}, core.exports)
     assert {r["sampleId"] for r in lookup(core, paths=[out["path"]])["rows"][0]["candidates"]} == {ids[-1]}
-    core._clear_origins({})
+    core.output.clear_origins({})
     folder = core.ws.library / "REAPER" / "test"
     folder.mkdir(parents=True)
     (folder / "handoff-old.json").write_text(json.dumps({"items": [{"file": "a/old.wav", "sample": ids[0]}]}))
@@ -152,7 +152,7 @@ def test_ot1_rename_clear_and_crop(core, tmp_path):
     wavfile.save_wav24(file, pcm, sr)
     stripped = lookup(core, paths=[str(file)])["rows"][0]
     assert stripped["evidence"] == "interval" and stripped["candidates"][0]["sampleId"] == sid
-    core._clear_origins({})
+    core.output.clear_origins({})
     project = tmp_path / "demo.rpp"
     project.write_text('<REAPER_PROJECT\n<TRACK\n<ITEM\nLENGTH 0.3\nSOFFS 0.5\n<SOURCE WAVE\nFILE "collected.wav"\n>\n>\n>\n>')
     row, = lookup(core, paths=[str(project)])["rows"]
