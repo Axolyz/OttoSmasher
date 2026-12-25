@@ -7,8 +7,10 @@
 | 应用启动进错库 | OTTO_WORKSPACE、该版本的 userData 与最近成功目录 | 用[隔离启动](setup.md)显式指定，确认 CLI status 的路径 |
 | 打不开旧库 | 结构号、剩余空间、进程锁、Data/Backups 和文件系统 | [迁移](migration.md)，拒写不能靠删日志或空库重建解决 |
 | 图像消失或声音错轨 | 文件快照、媒体可读区间、默认角色、当前播放句柄 | [播放](../architecture/sound-rendering.md)，区分 libmpv 与交付的 PyAV |
-| 已分析却无法卡拍 | 判定区间内的组、真实发音起止、非停顿重叠 | [标注](../features/speech-analysis.md)，检查冲突段号并试缩小区间 |
-| 搜不到、次序变了 | 页签原范围和当前筛选、缺失覆盖、模式与参数快照 | [采样库](../features/sample-library.md)，区分未准备、无命中和旧绑定失效 |
+| 已分析却无法卡拍 | 判定区间内的组、真实发音起止、非停顿重叠 | [核对读取、合并与方案](../features/speech-analysis.md#已分析却不能卡拍)，先查具体失败原因 |
+| 搜不到、次序变了 | 页签原范围和当前筛选、缺失覆盖、模式与参数快照 | [采样库](../features/sample-library.md#四种标签页)，区分未准备、无命中和旧绑定失效 |
+| 画了相同拍位却搜不到 | 相邻起音的整数占格、压缩或拉伸后的速度限制 | [对照三个例子](../features/rhythm-search.md#按查询反推密度)，再查末音和持续条件 |
+| 改 BPM 后再听旧命中 | 先确认从命中、详情区还是最近试听发起 | [核对命中策略与取用依据](../features/rhythm-search.md#固定结果与重放) |
 | 任务停顿或批次部分失败 | Data/Jobs/<id>/log.txt、摘要、逐项结果、设备、依赖 | [调度](../architecture/tasks.md)，确认重试范围与设备变化 |
 | CLI 无响应 | 同一工作区应用、端点、会话与待确认操作 | [本机端点](../architecture/agent.md)，勿复制端点文件或暴露密钥 |
 | 交接时间偏移 | 原片、局部、文件与显示秒，检查选区和映射折点 | [时间换算](../architecture/time-mapping.md)与真实工程重开 |
