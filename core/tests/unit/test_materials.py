@@ -152,6 +152,9 @@ def test_ot1_rename_clear_and_crop(core, tmp_path):
     wavfile.save_wav24(file, pcm, sr)
     stripped = lookup(core, paths=[str(file)])["rows"][0]
     assert stripped["evidence"] == "interval" and stripped["candidates"][0]["sampleId"] == sid
+    assert "exportId" not in stripped["candidates"][0]
+    segment, = stripped["candidates"][0]["segments"]
+    assert segment["precision"] == "sample" and segment["localStart"] is None
     core.output.clear_origins({})
     project = tmp_path / "demo.rpp"
     project.write_text('<REAPER_PROJECT\n<TRACK\n<ITEM\nLENGTH 0.3\nSOFFS 0.5\n<SOURCE WAVE\nFILE "collected.wav"\n>\n>\n>\n>')

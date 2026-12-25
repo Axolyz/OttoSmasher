@@ -7,15 +7,20 @@ import math
 import os
 import posixpath
 import re
+import sqlite3
 import unicodedata
 from collections import defaultdict
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 import msgspec
 
+from ..api import types as T
 from ..domain.mapping import Mapping
 from ..domain.filename import short_key, parse_ot1
 from ..media import otwav
+from ..store.workspace import Workspace
 from . import assets
 from .errors import CoreError
 
@@ -27,11 +32,11 @@ _KEY = re.compile(r"(?<![0-9a-f])(?:E)?([0-9a-f]{12})(?![0-9a-f])", re.I)
 _FILE = re.compile(r"""^FILE\s+(?:(["'`])(.*?)\1|(\S+))""", re.I)
 
 
-def normal(value):
+def normal(value: str) -> str:
     return unicodedata.normalize("NFC", value.replace("\\", "/"))
 
 
-def number(value):
+def number(value: Any) -> float | None:
     try:
         n = float(value)
         return n if math.isfinite(n) else None
@@ -120,7 +125,7 @@ def project_references(path: Path):
                     take.get("source_start_sec", 0), rate, reason, number(take.get("source_end_sec")))
 
 
-def pasted(text):
+def pasted(text: str) -> Iterator[str]:
     for line in text.splitlines():
         line = line.strip(" \t\"'`")
         if not line:
@@ -135,21 +140,24 @@ def pasted(text):
             yield line
 
 
-def seconds(h, m, s):
+def seconds(h: str, m: str, s: str) -> float:
     return int(h)*3600 + int(m)*60 + float(s)
 
 
+Origin = sqlite3.Row | dict[str, Any]
+
+
 class Lookup:
-    def __init__(self, conn, ws):
+    def __init__(self, conn: sqlite3.Connection, ws: Workspace) -> None:
         self.conn, self.ws = conn, ws
-        self.inputs = {}
-        self.uses = defaultdict(list)
+        self.inputs: dict[str, tuple[str, Path | None]] = {}
+        self.uses: dict[str, list[T.MaterialUse]] = defaultdict(list)
         self.projects = set()
         self.errors = []
         self.budget = 256 * 1024**2
-        self.legacy = None
+        self.legacy: dict[str, set[str]] | None = None
 
-    def origins(self, name=None, key=None):
+    def origins(self, *, name: str | None = None, key: str | None = None) -> list[sqlite3.Row]:
         if name is not None:
             rows = self.conn.execute("SELECT * FROM export_origin WHERE lower(filename)=lower(?)", (name,)).fetchall()
             if not rows and not name.isascii():
@@ -161,7 +169,7 @@ class Lookup:
             "SELECT * FROM export_origin WHERE substr(export_id,1,12)=? OR lower(substr(filename,-16,12))=?",
             (key, key)).fetchall()
 
-    def add(self, ref, file=None, use=None):
+    def add(self, ref: str, file: Path | None = None, use: T.MaterialUse | None = None) -> None:
         ref = normal(ref)
         key = posixpath.normpath(ref)
         if os.name == "nt" or re.match("^[a-zA-Z]:/", key):
@@ -171,7 +179,7 @@ class Lookup:
         if key not in self.inputs or file is not None:
             self.inputs[key] = ref, file
 
-    def project(self, path):
+    def project(self, path: Path) -> None:
         # Project files are untrusted. Do not follow arbitrary external or network
         # paths. Only hash regular media below the project root, or explicit inputs.
         resolved = path.resolve()
@@ -206,7 +214,7 @@ class Lookup:
             else:
                 self.add(ref, use=use)
 
-    def files(self, value):
+    def files(self, value: str) -> None:
         p = Path(value)
         if p.is_dir():
             for base, dirs, files in os.walk(p):
@@ -226,7 +234,7 @@ class Lookup:
         else:
             self.errors.append(value)
 
-    def old_manifests(self):
+    def old_manifests(self) -> dict[str, set[str]]:
         result = defaultdict(set)
         for folder, glob in [(self.ws.data / "Manifests", "*.json"), (self.ws.library / "REAPER", "*/handoff-*.json")]:
             for p in folder.glob(glob):
@@ -241,7 +249,8 @@ class Lookup:
                     continue
         return result
 
-    def locate(self, sample, source=None, start=None, end=None):
+    def locate(self, sample: str | None, source: str | None = None,
+               start: float | None = None, end: float | None = None) -> T.MaterialOrigin | None:
         row = self.conn.execute(
             "SELECT s.name, a.source_id, s.src_start, s.src_end FROM active_sample s JOIN sound_asset a ON s.asset_id=a.id WHERE s.id=?",
             (sample,)).fetchone() if sample else None
@@ -252,9 +261,10 @@ class Lookup:
         src = self.conn.execute("SELECT path, media_state FROM source WHERE id=?", (source,)).fetchone()
         online = bool(src and src[1] != "released" and Path(src[0]).is_file())
         return dict(sampleId=sample if row else None, name=row[0] if row else Path(src[0]).name if src else "",
-                    sourceId=source, start=start, end=end, online=online)
+                    sourceId=source, start=start, end=end, online=online, segments=[])
 
-    def segments(self, hit, row, uses):
+    def segments(self, hit: T.MaterialOrigin, row: Origin | None,
+                 uses: Sequence[T.MaterialUse]) -> list[T.MaterialSegment]:
         aid = row["asset_id"] if row else None
         sample = self.conn.execute('SELECT asset_id, start, "end" FROM active_sample WHERE id=?', (hit["sampleId"],)).fetchone()
         local = None
@@ -292,147 +302,21 @@ class Lookup:
                 groups[key]["uses"].append(use)
         return list(groups.values())
 
-    def match(self, ref, file, uses=()):
-        name = ref.split("/")[-1].casefold()
-        key = short_key(name) or (m[1] if (m := _KEY.search(name)) else None)
-        digest = None
-        ot = parse_ot1(name)
-        if file:
-            try:
-                size = file.stat().st_size
-                if size <= self.budget:
-                    self.budget -= size
-                    with file.open("rb") as stream:
-                        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            except OSError:
-                self.errors.append(str(file))
-        hits = {}
+    def digest(self, file: Path) -> str | None:
+        try:
+            size = file.stat().st_size
+            if size <= self.budget:
+                self.budget -= size
+                with file.open("rb") as stream:
+                    return hashlib.file_digest(stream, "sha256").hexdigest()
+        except OSError:
+            self.errors.append(str(file))
+        return None
 
-        def put(*args, origin=None):
-            if hit := self.locate(*args):
-                if origin:
-                    hit.update(originalSampleId=origin["sample_id"] or None, originalAssetId=origin["asset_id"],
-                               originalName=origin["sample_name"], segmentId=origin["segment_id"],
-                               sampleRange=[origin["sample_start"], origin["sample_end"]] if origin["sample_start"] is not None else None,
-                               exportId=origin["export_id"])
-                    if not hit["sampleId"] and hit["originalName"]:
-                        hit["name"] = hit["originalName"]
-                hit["segments"] = self.segments(hit, origin, uses)
-                hits[(hit["sampleId"], hit["sourceId"], hit["start"], hit["end"], hit.get("originalSampleId"),
-                      hit.get("originalAssetId"), hit.get("exportId"))] = hit
+    def match(self, ref: str, file: Path | None, uses: Sequence[T.MaterialUse] = ()) -> T.MaterialMatch:
+        return _Match(self, ref, uses).resolve(file)
 
-        def collect(rows):
-            for r in rows:
-                put(r["sample_id"], r["source_id"], r["src_start"], r["src_end"], origin=r)
-
-        def result(method):
-            return dict(input=ref, uses=list(uses), evidence=method, candidates=list(hits.values()))
-
-        def consistent(row):
-            return (not ot or (row["source_id"].startswith(ot["source"])
-                    and (not ot["sample"] or row["sample_id"].startswith(ot["sample"]))
-                    and (row["export_id"] or "").startswith(ot["version"])
-                    and (ot["local"] or (round(row["src_start"]*1000) == round(ot["start"]*1000)
-                                         and round(row["src_end"]*1000) == round(ot["end"]*1000)))))
-
-        if digest:
-            known = self.conn.execute("SELECT * FROM export_origin WHERE sha256=?", (digest,)).fetchall()
-            if known:
-                named = [r for r in known if normal(r["filename"]).casefold() == name]
-                collect(named or known)
-                return result("digest" if any(map(consistent, known)) else "conflict")
-            if file.suffix.lower() in (".wav", ".wave"):
-                try:
-                    if ot:
-                        with file.open("rb") as stream:
-                            if stream.read(4) != b"RIFF":
-                                return result("conflict")
-                    embedded = otwav.read(file)
-                except (OSError, ValueError, TypeError, IndexError, KeyError, OverflowError, RecursionError, CoreError):
-                    return result("conflict")
-                if embedded:
-                    points = embedded["mapping"]
-                    sample_range = embedded.get("sampleRange") or [None, None]
-                    origin = dict(sample_id=embedded.get("sampleId") or "", source_id=embedded["sourceId"],
-                                  asset_id=embedded["assetId"], segment_id=embedded.get("segmentId"),
-                                  src_start=points[0][1], src_end=points[-1][1], file_mapping=json.dumps(points),
-                                  sample_name=None, sample_start=sample_range[0], sample_end=sample_range[1],
-                                  export_id=embedded["exportId"])
-                    if origin["sample_id"]:
-                        identity = self.conn.execute("SELECT s.asset_id,a.source_id FROM active_sample s "
-                                                     "JOIN sound_asset a ON a.id=s.asset_id WHERE s.id=?",
-                                                     (origin["sample_id"],)).fetchone()
-                        if identity and tuple(identity) != (origin["asset_id"], origin["source_id"]):
-                            return result("conflict")
-                    collect([origin])
-                    return result("embedded" if consistent(origin) else "conflict")
-        exact = self.origins(name=ref.split("/")[-1])
-        rows = exact or (self.origins(key=key) if key else [])
-        if rows:
-            valid = [r for r in rows if consistent(r)]
-            if not valid or (digest and not ot):
-                return result("conflict")
-            if digest:
-                # Metadata stripped or transcoded. Never apply a historical map to an unverified file.
-                for r in valid:
-                    put(r["sample_id"], r["source_id"], r["src_start"], r["src_end"])
-                return result("interval")
-            collect(valid)
-            return result("filename" if exact else "key")
-        if ot:
-            if not ot["local"]:
-                for src in self.conn.execute("SELECT id,duration FROM source WHERE id LIKE ?", (ot["source"]+"%",)):
-                    if ot["end"] <= src[1]+.001:
-                        ids = self.conn.execute("SELECT s.id FROM active_sample s JOIN sound_asset a ON s.asset_id=a.id "
-                                                "WHERE a.source_id=? AND s.id LIKE ?", (src[0], ot["sample"]+"%")).fetchall() if ot["sample"] else []
-                        for sid in ids or [(None,)]:
-                            put(sid[0], src[0], ot["start"], ot["end"])
-            return result("interval" if hits else "unknown")
-        # Before 0032 the reusable file table already stored digests and full names.
-        if digest:
-            old = self.conn.execute("SELECT path FROM export_file WHERE sha256=?", (digest,)).fetchall()
-            if old:
-                for path, in old:
-                    old_name = normal(path).split("/")[-1]
-                    if old_name.casefold() == name:
-                        continue
-                    for hit in self.match(old_name, None, uses)["candidates"]:
-                        hits[(hit["sampleId"], hit["sourceId"], hit["start"], hit["end"])] = hit
-                if hits:
-                    return result("legacy")
-        if self.legacy is None:
-            self.legacy = self.old_manifests()
-        for sid in sorted(self.legacy.get(name, ())):
-            put(sid)
-        if not hits and key:
-            for filename, ids in self.legacy.items():
-                if key in filename:
-                    for sid in sorted(ids):
-                        put(sid)
-        if hits:
-            return result("manifest")
-        if span := _SPAN.search(name):
-            start, end = seconds(*span.groups()[1:4]), seconds(*span.groups()[4:])
-            for src in self.conn.execute("SELECT id, duration FROM source WHERE id LIKE ?", (span[1]+"%",)):
-                if not start < end <= src[1]+0.001:
-                    continue
-                ids = self.conn.execute(
-                    "SELECT s.id FROM active_sample s JOIN sound_asset a ON s.asset_id=a.id WHERE a.source_id=? "
-                    "AND abs(s.src_start-?)<=0.001 AND abs(s.src_end-?)<=0.001", (src[0], start, end)).fetchall()
-                for sid in ids or [(None,)]:
-                    put(sid[0], src[0], start, end)
-            if hits:
-                return result("interval")
-        if not file and name and not key:
-            collect(self.conn.execute("SELECT * FROM export_origin WHERE instr(lower(filename),?)>0 LIMIT 51", (name,)))
-            if not hits:
-                for sid, in self.conn.execute("SELECT id FROM active_sample WHERE instr(lower(name),?)>0 LIMIT 51", (name,)):
-                    put(sid)
-            if len(hits) > 50:
-                return dict(input=ref, uses=list(uses), evidence="broad", candidates=[])
-        return result("partial" if hits else "unknown")
-
-    def run(self, p):
+    def run(self, p: T.MaterialQuery) -> T.MaterialReport:
         for item in p.get("paths", []):
             try:
                 self.files(item)
@@ -441,3 +325,180 @@ class Lookup:
         for item in pasted(p.get("text", "")):
             self.add(item)
         return {"rows": [self.match(*args, self.uses[key]) for key, args in self.inputs.items()], "errors": self.errors}
+
+
+class _Match:
+    """Evidence and candidates for one reference. A conflict ends the search."""
+
+    def __init__(self, lookup: Lookup, ref: str, uses: Sequence[T.MaterialUse]) -> None:
+        self.lookup = lookup
+        self.conn = lookup.conn
+        self.ref = ref
+        self.uses = uses
+        self.filename = ref.split("/")[-1]
+        self.name = self.filename.casefold()
+        self.key = short_key(self.name) or (m[1] if (m := _KEY.search(self.name)) else None)
+        self.ot = parse_ot1(self.name)
+        self.hits: dict[tuple[Any, ...], T.MaterialOrigin] = {}
+
+    def resolve(self, file: Path | None) -> T.MaterialMatch:
+        digest = self.lookup.digest(file) if file else None
+        if digest and file:
+            verified = self.by_content(file, digest)
+            if verified is not None:
+                return verified
+        named = self.by_name(digest)
+        if named is not None:
+            return named
+        if self.ot:
+            return self.ot_interval(self.ot)
+        if digest and self.legacy_digest(digest):
+            return self.result("legacy")
+        if self.manifest():
+            return self.result("manifest")
+        if (span := _SPAN.search(self.name)) and self.legacy_interval(span):
+            return self.result("interval")
+        if not file and self.name and not self.key:
+            return self.partial()
+        return self.result("unknown")
+
+    def result(self, method: str) -> T.MaterialMatch:
+        return dict(input=self.ref, uses=list(self.uses), evidence=method, candidates=list(self.hits.values()))
+
+    def put(self, sample: str | None, source: str | None = None, start: float | None = None,
+            end: float | None = None, *, origin: Origin | None = None) -> None:
+        hit = self.lookup.locate(sample, source, start, end)
+        if hit is None:
+            return
+        if origin:
+            hit.update(originalSampleId=origin["sample_id"] or None, originalAssetId=origin["asset_id"],
+                       originalName=origin["sample_name"], segmentId=origin["segment_id"],
+                       sampleRange=[origin["sample_start"], origin["sample_end"]] if origin["sample_start"] is not None else None,
+                       exportId=origin["export_id"])
+            if not hit["sampleId"] and hit["originalName"]:
+                hit["name"] = hit["originalName"]
+        hit["segments"] = self.lookup.segments(hit, origin, self.uses)
+        self.hits[(hit["sampleId"], hit["sourceId"], hit["start"], hit["end"], hit.get("originalSampleId"),
+                   hit.get("originalAssetId"), hit.get("exportId"))] = hit
+
+    def collect(self, rows: Iterable[Origin]) -> None:
+        for r in rows:
+            self.put(r["sample_id"], r["source_id"], r["src_start"], r["src_end"], origin=r)
+
+    def consistent(self, row: Origin) -> bool:
+        ot = self.ot
+        if not ot:
+            return True
+        if not row["source_id"].startswith(ot["source"]) or not (row["export_id"] or "").startswith(ot["version"]):
+            return False
+        if ot["sample"] and not row["sample_id"].startswith(ot["sample"]):
+            return False
+        return ot["local"] or (round(row["src_start"] * 1000) == round(ot["start"] * 1000)
+                               and round(row["src_end"] * 1000) == round(ot["end"] * 1000))
+
+    def by_content(self, file: Path, digest: str) -> T.MaterialMatch | None:
+        known = self.conn.execute("SELECT * FROM export_origin WHERE sha256=?", (digest,)).fetchall()
+        if known:
+            named = [r for r in known if normal(r["filename"]).casefold() == self.name]
+            self.collect(named or known)
+            return self.result("digest" if any(map(self.consistent, known)) else "conflict")
+        if file.suffix.lower() not in (".wav", ".wave"):
+            return None
+        try:
+            if self.ot:
+                with file.open("rb") as stream:
+                    if stream.read(4) != b"RIFF":
+                        return self.result("conflict")
+            embedded = otwav.read(file)
+        except (OSError, ValueError, TypeError, IndexError, KeyError, OverflowError, RecursionError, CoreError):
+            return self.result("conflict")
+        return self.embedded(embedded) if embedded else None
+
+    def embedded(self, embedded: dict[str, Any]) -> T.MaterialMatch:
+        points = embedded["mapping"]
+        sample_range = embedded.get("sampleRange") or [None, None]
+        origin = dict(sample_id=embedded.get("sampleId") or "", source_id=embedded["sourceId"],
+                      asset_id=embedded["assetId"], segment_id=embedded.get("segmentId"),
+                      src_start=points[0][1], src_end=points[-1][1], file_mapping=json.dumps(points),
+                      sample_name=None, sample_start=sample_range[0], sample_end=sample_range[1],
+                      export_id=embedded["exportId"])
+        if origin["sample_id"]:
+            identity = self.conn.execute("SELECT s.asset_id,a.source_id FROM active_sample s "
+                                         "JOIN sound_asset a ON a.id=s.asset_id WHERE s.id=?",
+                                         (origin["sample_id"],)).fetchone()
+            if identity and tuple(identity) != (origin["asset_id"], origin["source_id"]):
+                return self.result("conflict")
+        self.collect([origin])
+        return self.result("embedded" if self.consistent(origin) else "conflict")
+
+    def by_name(self, digest: str | None) -> T.MaterialMatch | None:
+        exact = self.lookup.origins(name=self.filename)
+        rows = exact or (self.lookup.origins(key=self.key) if self.key else [])
+        if not rows:
+            return None
+        valid = [r for r in rows if self.consistent(r)]
+        if not valid or (digest and not self.ot):
+            return self.result("conflict")
+        if digest:
+            # Metadata stripped or transcoded. Never apply a historical map to an unverified file.
+            for r in valid:
+                self.put(r["sample_id"], r["source_id"], r["src_start"], r["src_end"])
+            return self.result("interval")
+        self.collect(valid)
+        return self.result("filename" if exact else "key")
+
+    def ot_interval(self, ot: dict[str, Any]) -> T.MaterialMatch:
+        if not ot["local"]:
+            for src in self.conn.execute("SELECT id,duration FROM source WHERE id LIKE ?", (ot["source"]+"%",)):
+                if ot["end"] <= src[1]+.001:
+                    ids = self.conn.execute("SELECT s.id FROM active_sample s JOIN sound_asset a ON s.asset_id=a.id "
+                                            "WHERE a.source_id=? AND s.id LIKE ?", (src[0], ot["sample"]+"%")).fetchall() if ot["sample"] else []
+                    for sid in ids or [(None,)]:
+                        self.put(sid[0], src[0], ot["start"], ot["end"])
+        return self.result("interval" if self.hits else "unknown")
+
+    def legacy_digest(self, digest: str) -> bool:
+        # Before 0032 the reusable file table already stored digests and full names.
+        rows = self.conn.execute("SELECT path FROM export_file WHERE sha256=?", (digest,))
+        for path, in rows:
+            old_name = normal(path).split("/")[-1]
+            if old_name.casefold() == self.name:
+                continue
+            for hit in self.lookup.match(old_name, None, self.uses)["candidates"]:
+                self.hits[(hit["sampleId"], hit["sourceId"], hit["start"], hit["end"])] = hit
+        return bool(self.hits)
+
+    def manifest(self) -> bool:
+        name, key = self.name, self.key
+        if self.lookup.legacy is None:
+            self.lookup.legacy = self.lookup.old_manifests()
+        for sid in sorted(self.lookup.legacy.get(name, ())):
+            self.put(sid)
+        if not self.hits and key:
+            for filename, ids in self.lookup.legacy.items():
+                if key in filename:
+                    for sid in sorted(ids):
+                        self.put(sid)
+        return bool(self.hits)
+
+    def legacy_interval(self, span: re.Match[str]) -> bool:
+        start, end = seconds(*span.groups()[1:4]), seconds(*span.groups()[4:])
+        for src in self.conn.execute("SELECT id, duration FROM source WHERE id LIKE ?", (span[1]+"%",)):
+            if not start < end <= src[1]+0.001:
+                continue
+            ids = self.conn.execute(
+                "SELECT s.id FROM active_sample s JOIN sound_asset a ON s.asset_id=a.id WHERE a.source_id=? "
+                "AND abs(s.src_start-?)<=0.001 AND abs(s.src_end-?)<=0.001", (src[0], start, end)).fetchall()
+            for sid in ids or [(None,)]:
+                self.put(sid[0], src[0], start, end)
+        return bool(self.hits)
+
+    def partial(self) -> T.MaterialMatch:
+        name = self.name
+        self.collect(self.conn.execute("SELECT * FROM export_origin WHERE instr(lower(filename),?)>0 LIMIT 51", (name,)))
+        if not self.hits:
+            for sid, in self.conn.execute("SELECT id FROM active_sample WHERE instr(lower(name),?)>0 LIMIT 51", (name,)):
+                self.put(sid)
+        if len(self.hits) > 50:
+            return dict(input=self.ref, uses=list(self.uses), evidence="broad", candidates=[])
+        return self.result("partial" if self.hits else "unknown")
