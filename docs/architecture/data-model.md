@@ -12,7 +12,7 @@
 | 缩短[判定区间](../features/samples.md#有三个范围) | 核对标签、读到的音素组和节奏索引 | 声音选区没变。[发音检索](../features/pronunciation-search.md#先看命中资格)仍按完整采样选组，旧结果是否有效还要核对索引键 |
 | [重测或手修](../features/speech-analysis.md#复用候选与手修) | 先看测量是否被采用，再查哪些采样实际读到这个组 | 只留候选不会切换当前头。更换采用版本后核对人工节奏编辑、索引和旧命中。任务当时的登记结果保留 |
 | 改人工占格或切分 | 检查该采样的节奏参数、准备状态和[旧命中](../features/rhythm-search.md#固定结果与重放) | 跨采样共享的音素组不随之改写。固定页保留排名不保证能取用 |
-| 删除音轨或释放媒体 | 先按[删除预览](../features/sources.md#找回等价替换与删除)检查引用、在途任务和独立切片 | 删除测量轨会移除该轨的测量版本。释放原素材媒体、再次删除已释放记录是不同操作。收藏引用本身不提供媒体副本 |
+| 删除音轨或释放媒体 | 先按[删除预览](../features/sources.md#删除音轨还是释放原素材)检查引用、在途任务和独立切片 | [直接删除测量轨](../../core/tests/unit/test_timeline_phonemes.py)会移除该轨的测量版本。[保留独立采样并释放媒体](../features/samples.md#外部回导与释放媒体)能保留标注，即使原测量轨只剩记录。收藏本身不提供媒体副本 |
 
 ## 从来源到资产
 
@@ -42,7 +42,7 @@
 | 最初从哪来 | `phoneme_group` 的 `seed_segment_id`、`content_id`、`enabled`、`lo`、`hi` | 0023 建组，0024 将旧 `segment_id` 改名。独立选区无来源句。来源与声音的唯一键用于普通重测去重 |
 | 现在关联谁 | `phoneme_group_segment` 的 `group_id` 与 `segment_id` | 同一原素材内多对多，建组时关联原句。`phoneme_links` 只读未删除的句 |
 | 哪个版本生效 | `measure_head` 的 `owner_type`、`owner_id`、`kind`、`run_id`、`version` | 对齐沿用 `asset_text`，所有者 ID 是组 ID。手修、切换和停用核对并递增版本。停用保留头，查 `phoneme_current` 还要限定 `enabled=1` |
-| 这次测了什么 | `measure_run` 的 `asset_id`、`inputs`、`status`、`manual`、`result` | 版本记录测量轨和输入快照。目标区间看 `range_start/end`，实际非停顿发音跨度看 `span_start/end`。触发器据采用版本更新组的原片秒范围，旧数据缺跨度时取测量目标 |
+| 这次测了什么 | `measure_run` 的 `asset_id`、`inputs`、`status`、`manual`、`result` | 版本记录测量轨和输入快照。目标区间看 `range_start` 和 `range_end`，实际非停顿发音跨度看 `span_start` 和 `span_end`。触发器据采用版本更新组的原片秒范围，旧数据缺跨度时取测量目标 |
 
 ### 哪些测量可以复用
 
@@ -74,7 +74,20 @@
 | [发音](../features/pronunciation-search.md#先看命中资格) | 按完整采样选组计算的索引键。使用 `full_range=True` 时，键中仍有判定区间和节奏参数 |
 | [音高](../features/pitch.md#完整检索与排名) | 采样范围的 F0 身份。整轨模式的成员按资产定位，不能直接套用采样判断 |
 
-另外，`segment_search` 是按辞典版本准备的文字索引，保存规范化原文及平假名读音（pyopenjtalk-plus，不经 tsqyomi）。`saved_filter` 只保存标签分面和表达式，不含查找文字（2026-10-06）。
+**对照同一条采样的两种旧命中。** 假设开始时两页都能取用，每次只改一项，其余输入不变。这里的“有效”只表示旧命中能取用，不预测新查询是否还会找到它。
+
+| 单独改动 | 节奏页 | 发音页 |
+|---|---|---|
+| 加普通本地标签，不含角色 | 有效 | 有效 |
+| 改人工占格 | 失效 | 失效 |
+| 缩判定区间，读到的组、版本和说话人都没变 | 有效 | 失效 |
+| 重测只留候选，测量身份和覆盖也没变 | 有效 | 有效 |
+
+重测还可能[同时补测 F0](../../core/ottosmasher/core/speech.py)。如果身份或本范围所需分段的覆盖变化，须另查发音页的键。检索期间改动再撤销时，核对[节奏分片实际读到的索引](../../core/tests/unit/test_search_service.py)和[发音扫描时跳过的成员](../../core/ottosmasher/core/voice_library_search.py)。撤销不能补回没写入结果的命中。
+
+### 文字和筛选条件
+
+`segment_search` 是按辞典版本准备的文字索引，保存规范化原文及平假名读音（pyopenjtalk-plus，不经 tsqyomi）。`saved_filter` 只保存标签分面和表达式，不含查找文字（2026-10-06）。
 
 ### 离开结果页后
 
@@ -86,13 +99,13 @@
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `edit` | id, seq, created_at, label_code, label_args, undo_of, undone_by；逐项变更在 edit_change（entity、entity_id、op、before、after、version_before、version_after） | 统一编辑通道；没有重做 |
-| `job` | id, kind, channel(`model`/`light`), status(`queued`/`running`/`succeeded`/`failed`/`cancelled`/`interrupted`), params（提交时冻结的业务输入）, device（冻结）, progress（阶段、done/total、消息码）, error（码 + 参数 + 日志路径）, affects（原片/采样 ID）, result, retry_of, items_total/ok/failed, background, promote_seq | 先持久化再执行（R19.1）；批量任务的逐条结果在 `job_item` |
-| `job_item` | job_id, idx, target, status, error, result_ref | 批量语音分析/批量拉平的结果表，可只重跑失败项 |
+| `edit`、`edit_change` | `seq`、`undo_of`、`undone_by`。逐项查实体 ID、操作、变更前后的值与版本 | [同一批编辑](tasks.md#编辑事务)一起应用。撤销要核对当前状态，没有重做 |
+| `job` | `kind`、`channel`、`status`、`params`、`device`、`affects`、`progress`、`error`、`result`、`retry_of` | [先登记再执行](tasks.md#队列与采纳)。核对提交时的参数与设备、模型或轻量通道、后台标志和重试来源 |
+| `job_item` | `job_id`、`idx`、`target`、`status`、`error`、`result_ref` | 批量语音分析和拉平逐项看失败与登记结果，不能仅凭任务总状态判断每一项 |
 | `export_file` | stable_key, path, kind(wav/drag-wav/video/drag-video/reaper_wav/manifest), size, mtime_ns, sha256, created_at | 交付路径登记、拖出复用与清理核对 |
 | `visual_binding` | id, owner_type(source/sample), mode(`sync`/`image`/`loop`/`materialized_clip`), media_file_id, clip_offset, version | 采样 > 原片 > 原片自带视频流 |
 | `user_dictionary` | version, source_text, compiled_path, created_at | 全局一份；编译成功才原子启用 |
-| `setting` | key, value, version | 走编辑通道（可撤销）；只作用于之后的操作 |
+| `setting` | key, value, version | [设置编辑](tasks.md#改设置时沿哪条路查)与直接保存的工作参数分开。例，[`rhythm.bpm`](../../core/ottosmasher/core/rhythm.py) 重启保留，但不进撤销 |
 | `ui_state` | window, page, key, value | 重启恢复（勾选集合不恢复）。顶栏的当前项目和桌面自动加入开关存在 `main/shell` 的 `currentProject`、`projectAutoJoin`。`workflow.context` 向 CLI 提供项目和 BPM 的只读快照 |
 | `model_probe` | model, file_sha, device_setting, status, ep_node_counts, error, tested_at | “文件就位 / 运行库可加载 / 实测通过”分开记 |
 
