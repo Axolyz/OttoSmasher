@@ -16,7 +16,7 @@ import pytest
 from analysis_helpers import add_analysis, add_segment
 from ottosmasher.core import lineage, text_layer, units
 from ottosmasher.core.clock import new_id, now_iso
-from ottosmasher.core.edits import dumps, loads
+from ottosmasher.core.json_codec import dumps, loads
 from ottosmasher.core.server import Core
 from ottosmasher.domain import naming
 from ottosmasher.store.db import bundled_migrations, connect, migrate

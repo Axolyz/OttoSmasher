@@ -12,7 +12,7 @@ from ..algo import rhythm as rh, speech_search as search
 from ..domain import tagexpr
 from ..domain.mapping import Mapping
 from ..models import fcpe
-from .edits import dumps, loads
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .search_index import block_people
 from .voice_library_filters import candidate_rank, matches_measure, rank_key, rank_metrics

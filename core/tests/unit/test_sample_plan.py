@@ -4,7 +4,8 @@
 import pytest
 
 from conftest import make_source
-from ottosmasher.core.edits import EditService, loads
+from ottosmasher.core.edits import EditService
+from ottosmasher.core.json_codec import loads
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.sample_plan import SamplePlanner
 from ottosmasher.core.samples import SampleService

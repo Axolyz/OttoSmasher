@@ -24,7 +24,8 @@ from ottosmasher.store.db import transaction
 from . import assets as assets_mod
 from . import effective_tags, lineage, sample_filter, translations, units
 from .clock import new_id, now_iso
-from .edits import ChangeSet, _Invalid, dumps, loads, validate_local_tags
+from .edits import ChangeSet, _Invalid, validate_local_tags
+from .json_codec import dumps, loads
 from .errors import CoreError
 
 NATURES = sample_filter.NATURES

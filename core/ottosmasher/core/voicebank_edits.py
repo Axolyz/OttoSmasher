@@ -5,7 +5,7 @@ from __future__ import annotations
 from hashlib import sha256
 from typing import TYPE_CHECKING, Any
 
-from .edits import dumps, loads
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .voicebanks import public_clip
 

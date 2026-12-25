@@ -11,7 +11,8 @@ from uuid import NAMESPACE_URL, uuid5
 
 from ..domain.mapping import FULL_TRACK_TOLERANCE, Mapping
 from ..domain.phonemes import EPS, merge as merge, span_of as span_of
-from .edits import SEGMENT_MAX, loads
+from .edits import SEGMENT_MAX
+from .json_codec import loads
 from .errors import CoreError
 
 OWNER = "asset_text"

@@ -30,7 +30,8 @@ from ..store.workspace import Workspace
 from . import assets as assets_mod
 from . import libdirs, visuals
 from .clock import new_id, now_iso
-from .edits import ChangeSet, dumps, loads
+from .edits import ChangeSet
+from .json_codec import dumps, loads
 from .errors import CoreError
 
 JOB_KIND = "samples.independ"

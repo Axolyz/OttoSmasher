@@ -60,7 +60,7 @@ def test_segment_geometry_change_leaves_saved_clip(db, env):
 
 
 def test_retirement_keeps_frozen_job_reference_until_completion(db, env):
-    from ottosmasher.core.edits import dumps
+    from ottosmasher.core.json_codec import dumps
 
     sid, edits, _ = env
     vocal = asset(db, sid, origin="separation", stem="vocals", snapshot="v", roles=["vocal"])

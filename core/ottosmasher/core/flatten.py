@@ -37,7 +37,8 @@ from . import effective_tags
 from . import settings as settings_mod
 from . import units
 from .clock import new_id, now_iso
-from .edits import ChangeSet, dumps, loads
+from .edits import ChangeSet
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .probes import record_probes
 from .samples import checked_local_tags, insert_local_tags

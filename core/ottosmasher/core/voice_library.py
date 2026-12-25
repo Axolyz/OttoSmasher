@@ -13,8 +13,8 @@ from ..domain.mapping import Mapping
 from ..media import wavfile
 from ..store.db import connect, transaction
 from . import actor, assets as asset_store
-from .clock import now_iso
-from .edits import dumps, loads, new_id
+from .clock import new_id, now_iso
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .search_index import speech_keys
 from .voice_library_filters import candidate_rank, needs_rescan, passes, ranking_for, validate_filter

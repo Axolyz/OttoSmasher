@@ -10,7 +10,7 @@ from typing import Any
 from ..jobs.voicebank_export import JOB_KIND, TARGETS, export_issues, freeze_audio, path_component, publish
 from ..media import probe
 from ..store.workspace import Workspace
-from .edits import dumps, loads
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .scheduler import Scheduler
 

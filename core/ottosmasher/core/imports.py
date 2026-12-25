@@ -33,7 +33,8 @@ from ottosmasher.store.db import transaction
 from . import effective_tags
 from . import settings as settings_mod
 from .clock import new_id, now_iso
-from .edits import ChangeSet, dumps, loads
+from .edits import ChangeSet
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .samples import NATURES
 from .sources import SubtitleLookup, path_key, prepare

@@ -15,7 +15,7 @@ from ottosmasher.domain.mapping import Mapping
 
 from . import assets as assets_mod
 from . import units
-from .edits import loads
+from .json_codec import loads
 from .errors import CoreError
 
 CHAIN_MAX = 32

@@ -28,7 +28,7 @@ from ..models import f0store, fcpe
 from . import settings as settings_mod
 from . import units
 from .clock import now_iso
-from .edits import loads
+from .json_codec import loads
 from .errors import CoreError
 
 KEY_VERSION = "speech-index-4"  # 4：音素属于原素材时间线（所有者 2026-10-12），不含人声的轨不读

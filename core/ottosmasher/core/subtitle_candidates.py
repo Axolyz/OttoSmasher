@@ -7,7 +7,8 @@ from collections import defaultdict
 from typing import Any
 
 from . import settings
-from .edits import ChangeSet, loads
+from .edits import ChangeSet
+from .json_codec import loads
 from .errors import CoreError
 from .sample_plan import SamplePlanner
 from .samples import SampleService

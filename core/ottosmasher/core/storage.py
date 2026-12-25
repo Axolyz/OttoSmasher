@@ -17,7 +17,7 @@ from ..jobs.artifacts import INTERMEDIATE_JOBS, archive_alignment, cache_file, i
 from ..store import db, upgrade
 from ..store.removal import removal, dispose
 from . import storage_review as review
-from .edits import loads
+from .json_codec import loads
 from .errors import CoreError
 
 RECENT = 15 * 60

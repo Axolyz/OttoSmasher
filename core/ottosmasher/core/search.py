@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 from . import assets as assets_mod
 from . import effective_tags, sample_filter, settings, units
 from .clock import new_id, now_iso
-from .edits import dumps, loads
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .probes import record_probes
 from .search_index import SpeechBindings, SpeechIndex, asset_identities, pitch_coverage, sample_identities, speech_binding, speech_keys

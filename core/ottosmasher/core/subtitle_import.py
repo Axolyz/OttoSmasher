@@ -27,7 +27,8 @@ from ottosmasher.store.db import transaction
 
 from . import settings as settings_mod
 from .clock import now_iso
-from .edits import SEGMENT_MAX, ChangeSet, EditService, dumps, loads
+from .edits import SEGMENT_MAX, ChangeSet, EditService
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .text_layer import MANUAL_SQL, USED_BY_SQL
 from .units import SEGMENT_OWNER_SQL

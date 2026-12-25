@@ -19,7 +19,7 @@ from typing import Any
 
 from ..models import f0store
 from . import settings as settings_mod
-from .edits import loads
+from .json_codec import loads
 from .errors import CoreError
 from .search_index import asset_identities, pitch_coverage
 from .units import analysis_track

@@ -16,7 +16,7 @@ from ottosmasher.media import decode as dec
 from ottosmasher.media import probe as probe_mod
 
 from .clock import new_id, now_iso
-from .edits import dumps, loads
+from .json_codec import dumps, loads
 from .errors import CoreError
 
 

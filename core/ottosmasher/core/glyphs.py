@@ -16,7 +16,7 @@ import numpy as np
 
 from ..algo import flatten as fl
 from . import acoustic as ac_core
-from .edits import loads
+from .json_codec import loads
 from .errors import CoreError
 from .search_index import speech_keys
 

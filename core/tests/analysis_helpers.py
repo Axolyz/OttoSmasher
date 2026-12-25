@@ -7,7 +7,7 @@ from typing import Any
 
 from ottosmasher.core import units
 from ottosmasher.core.clock import new_id, now_iso
-from ottosmasher.core.edits import dumps, loads
+from ottosmasher.core.json_codec import dumps, loads
 from ottosmasher.domain.mapping import Mapping
 
 

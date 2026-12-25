@@ -9,7 +9,7 @@ from ..domain.mapping import Mapping, check_range
 from ..store.db import transaction
 from . import assets, sample_filter, units
 from .clock import new_id, now_iso
-from .edits import dumps, loads
+from .json_codec import dumps, loads
 from .errors import CoreError
 
 Dict = dict[str, Any]

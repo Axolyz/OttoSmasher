@@ -341,7 +341,7 @@ def test_retired_subtitle_hit_and_inflight_search(core):
 
 def test_sample_scope_from_api_to_jobs_and_fixed_results(core, tmp_path):
     from test_agent_commands import call, ok
-    from ottosmasher.core.edits import loads
+    from ottosmasher.core.json_codec import loads
 
     inline(core)
     core.strict_api = True

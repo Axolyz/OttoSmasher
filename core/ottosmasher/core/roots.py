@@ -27,7 +27,8 @@ from ottosmasher.store.db import transaction
 from . import rootpaths
 from . import settings as settings_mod
 from .clock import new_id, now_iso
-from .edits import ChangeSet, loads
+from .edits import ChangeSet
+from .json_codec import loads
 from .errors import CoreError
 from .imports import _probe_of, adopt_scan_cache, bind_picture, collect, scan
 from .sources import SubtitleLookup, move_source, path_key

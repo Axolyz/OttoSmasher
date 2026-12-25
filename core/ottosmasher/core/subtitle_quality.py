@@ -17,7 +17,8 @@ from ..domain.mapping import FileWindow, Mapping
 from ..domain.overlap import contains, overlaps
 from ..store.db import transaction
 from . import assets
-from .edits import EditService, dumps, loads
+from .edits import EditService
+from .json_codec import dumps, loads
 from .errors import CoreError
 
 

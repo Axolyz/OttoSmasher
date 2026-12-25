@@ -22,7 +22,8 @@ from ottosmasher.domain.overlap import overlaps
 from ottosmasher.store.db import transaction
 
 from . import settings as settings_mod
-from .edits import SEGMENT_MAX, ChangeSet, EditService, loads
+from .edits import SEGMENT_MAX, ChangeSet, EditService
+from .json_codec import loads
 from . import assets as assets_mod
 from . import translations, units
 from .errors import CoreError

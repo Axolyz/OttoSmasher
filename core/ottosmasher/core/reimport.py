@@ -24,7 +24,8 @@ from ..store.workspace import Workspace
 from . import assets as assets_mod
 from . import effective_tags, libdirs
 from .clock import new_id, now_iso
-from .edits import ChangeSet, dumps
+from .edits import ChangeSet
+from .json_codec import dumps
 from .errors import CoreError
 
 

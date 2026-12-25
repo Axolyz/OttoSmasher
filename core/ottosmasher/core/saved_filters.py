@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from .edits import loads
+from .json_codec import loads
 
 
 def list_filters(conn: sqlite3.Connection) -> list[dict[str, Any]]:

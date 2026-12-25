@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from ottosmasher.algo import subtitle_quality as qc
-from ottosmasher.core.edits import dumps
+from ottosmasher.core.json_codec import dumps
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.subtitle_quality import SubtitleQuality
 from test_text_layer import setup

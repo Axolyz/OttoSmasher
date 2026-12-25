@@ -31,7 +31,7 @@ from ..media import otwav
 from ..domain import ot1
 from . import assets as assets_mod
 from .clock import new_id, now_iso
-from .edits import dumps, loads
+from .json_codec import dumps, loads
 from .errors import CoreError
 
 VERSION_ORIGINAL = "original"

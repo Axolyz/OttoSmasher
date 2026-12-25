@@ -7,7 +7,8 @@ from hypothesis import strategies as st
 from conftest import make_source
 from ottosmasher.core import effective_tags as eff
 from ottosmasher.core.clock import new_id, now_iso
-from ottosmasher.core.edits import EditService, dumps
+from ottosmasher.core.edits import EditService
+from ottosmasher.core.json_codec import dumps
 from ottosmasher.core.samples import SampleService
 from test_tracks import asset
 

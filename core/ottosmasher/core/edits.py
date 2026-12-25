@@ -18,28 +18,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-import msgspec
-
 from ..algo.stretch import BPM_RANGE
 from ..store.db import transaction
 from . import actor as actor_mod
 from . import settings as settings_mod
 from .clock import new_id, now_iso
 from .errors import CoreError
+from .json_codec import dumps, loads
 
 Validator = Callable[[Any], Any]
-
-_json_enc = msgspec.json.Encoder()
-_json_dec = msgspec.json.Decoder()
-
-
-def dumps(v: Any) -> str:
-    return _json_enc.encode(v).decode()
-
-
-def loads(s: str | None) -> Any:
-    return None if s is None else _json_dec.decode(s)
-
 
 # ---------------------------------------------------------------- 校验器
 
@@ -462,7 +449,6 @@ class EditService:
     def __init__(self, conn: sqlite3.Connection, on_change: Callable[[ChangeSet], None] | None = None) -> None:
         self.conn = conn
         self.on_change = on_change
-        self._pending_roles: dict[str, list[str]] = {}
 
     # ---------- 读
 
@@ -545,12 +531,12 @@ class EditService:
         plan: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
         # 同一批次里先改角色、再设默认轨（「人声／音效与默认轨」里给原混音加人声角色并设为默认，一次撤销）
-        self._pending_roles: dict[str, list[str]] = {}
+        pending_roles: dict[str, list[str]] = {}
         for op in ops:
             f = op.get("fields") if isinstance(op, dict) else None
             if isinstance(f, dict) and op.get("entity") == "asset" and isinstance(op.get("id"), str) and "roles" in f:
                 try:
-                    self._pending_roles[op["id"]] = v_roles(f["roles"])
+                    pending_roles[op["id"]] = v_roles(f["roles"])
                 except _Invalid:
                     pass  # 下面逐项校验时会报出具体错误
         for i, op in enumerate(ops):
@@ -573,69 +559,73 @@ class EditService:
             if (entity, entity_id) in seen:
                 raise CoreError("edit-duplicate-object", index=i, entity=entity, id=entity_id)
             seen.add((entity, entity_id))
-            new: dict[str, Any] = {}
-            for name, value in fields.items():
-                fspec = spec.fields.get(name)
-                if fspec is None:
-                    raise CoreError("edit-unknown-field", index=i, entity=entity, field=name)
-                new[name] = self._validate(i, spec, entity_id, name, fspec, value)
-            try:
-                cur = self._read(spec, entity_id, list(new))
-            except CoreError as exc:
-                raise CoreError("edit-not-found", index=i, entity=entity, id=entity_id) from exc
-            if cur is None:
-                raise CoreError("edit-not-found", index=i, entity=entity, id=entity_id)
-            before, version = cur
-            if entity == "source" and "subtitle_candidates" in new:
-                from .subtitle_candidates import configuration
-
-                enabled = new["subtitle_candidates"]
-                if not isinstance(enabled, bool):
-                    raise CoreError("edit-invalid", index=i, entity=entity, field="subtitle_candidates", reason="not-an-option")
-                new["subtitle_candidates"] = (before["subtitle_candidates"] or configuration(self.conn, entity_id)) if enabled else None
-            expected = op.get("version")
-            if expected != version:
-                raise CoreError("edit-conflict", index=i, entity=entity, id=entity_id, expected=expected, actual=version)
-            diffs = {n: (before[n], v) for n, v in new.items() if before[n] != v}
-            if entity == "sample":
-                state = self._read(spec, entity_id, ["candidate_state"])[0]["candidate_state"]
-                if "candidate_state" in new and new["candidate_state"] is None:
-                    raise CoreError("edit-invalid", index=i, entity=entity, field="candidate_state", reason="not-an-option")
-                if state == 2:
-                    raise CoreError("sample-not-found", id=entity_id)
-                if state == 1 and diffs:
-                    diffs["candidate_state"] = (1, 0)
-            # 用户改过的自动标记（撤销时随修改一起恢复）：段 / 音效提示改文本或边界 → edited；段改说话人 → speaker_edited；OP/ED 改边界 → edited
-            for flag, names in _AUTO_FLAGS.get(spec.name, ()):
-                if flag not in new and set(diffs) & names:
-                    cur_flag = self._read(spec, entity_id, [flag])
-                    if cur_flag and not cur_flag[0][flag]:
-                        diffs[flag] = (False, True)
-            if spec.name in ("segment", "sfx_hint", "range_tag", "oped") and ("start" in new or "end" in new):
-                self._check_range(i, spec, entity_id, new)
-            if spec.name == "range_tag" and ({"scope", "scope_role"} & set(new)):
-                self._check_scope(i, entity_id, new)
-            if spec.name == "sample" and "judge" in new:
-                self._check_judge(i, entity_id, new["judge"])
-            if spec.name in ("sample", "source") and new.get("visual_binding_id"):
-                own = self.conn.execute("SELECT owner_type, owner_id FROM visual_binding WHERE id = ?", (new["visual_binding_id"],)).fetchone()
-                if own is None or tuple(own) != (spec.name, entity_id):
-                    raise CoreError("edit-invalid", index=i, entity=spec.name, field="visual_binding_id", reason="not-an-option")
-            if spec.name == "source":
-                self._check_source(i, entity_id, new)
-            plan.append(
-                {"index": i, "entity": entity, "id": entity_id, "op": "update", "version": version, "diffs": diffs}
-            )
-            if entity == "segment" and not internal and ALIGNMENT_FIELDS.intersection(diffs):
-                from . import units
-
-                impact = units.edit_impact(self.conn, entity_id, new)
-                expected_heads = op.get("alignmentVersions")
-                if expected_heads is not None and expected_heads != impact["alignmentVersions"]:
-                    raise CoreError("speech-edit-conflict", expected=expected_heads, actual=impact["alignmentVersions"])
-                plan[-1]["impact"] = impact
+            plan.append(self._plan_update(i, spec, entity_id, op, fields, pending_roles, internal=internal))
         self._check_defaults_keep_roles(plan)
         return plan
+
+    def _plan_update(self, i: int, spec: EntitySpec, entity_id: str, op: dict[str, Any],
+                     fields: dict[str, Any], pending_roles: dict[str, list[str]], *, internal: bool) -> dict[str, Any]:
+        entity = spec.name
+        new: dict[str, Any] = {}
+        for name, value in fields.items():
+            fspec = spec.fields.get(name)
+            if fspec is None:
+                raise CoreError("edit-unknown-field", index=i, entity=entity, field=name)
+            new[name] = self._validate(i, spec, entity_id, name, fspec, value)
+        try:
+            cur = self._read(spec, entity_id, list(new))
+        except CoreError as exc:
+            raise CoreError("edit-not-found", index=i, entity=entity, id=entity_id) from exc
+        if cur is None:
+            raise CoreError("edit-not-found", index=i, entity=entity, id=entity_id)
+        before, version = cur
+        if entity == "source" and "subtitle_candidates" in new:
+            from .subtitle_candidates import configuration
+
+            enabled = new["subtitle_candidates"]
+            if not isinstance(enabled, bool):
+                raise CoreError("edit-invalid", index=i, entity=entity, field="subtitle_candidates", reason="not-an-option")
+            new["subtitle_candidates"] = (before["subtitle_candidates"] or configuration(self.conn, entity_id)) if enabled else None
+        expected = op.get("version")
+        if expected != version:
+            raise CoreError("edit-conflict", index=i, entity=entity, id=entity_id, expected=expected, actual=version)
+        diffs = {n: (before[n], v) for n, v in new.items() if before[n] != v}
+        if entity == "sample":
+            state = self._read(spec, entity_id, ["candidate_state"])[0]["candidate_state"]
+            if "candidate_state" in new and new["candidate_state"] is None:
+                raise CoreError("edit-invalid", index=i, entity=entity, field="candidate_state", reason="not-an-option")
+            if state == 2:
+                raise CoreError("sample-not-found", id=entity_id)
+            if state == 1 and diffs:
+                diffs["candidate_state"] = (1, 0)
+        # 用户改过的自动标记（撤销时随修改一起恢复）：段 / 音效提示改文本或边界 → edited；段改说话人 → speaker_edited；OP/ED 改边界 → edited
+        for flag, names in _AUTO_FLAGS.get(spec.name, ()):
+            if flag not in new and set(diffs) & names:
+                cur_flag = self._read(spec, entity_id, [flag])
+                if cur_flag and not cur_flag[0][flag]:
+                    diffs[flag] = (False, True)
+        if spec.name in ("segment", "sfx_hint", "range_tag", "oped") and ("start" in new or "end" in new):
+            self._check_range(i, spec, entity_id, new)
+        if spec.name == "range_tag" and ({"scope", "scope_role"} & set(new)):
+            self._check_scope(i, entity_id, new)
+        if spec.name == "sample" and "judge" in new:
+            self._check_judge(i, entity_id, new["judge"])
+        if spec.name in ("sample", "source") and new.get("visual_binding_id"):
+            own = self.conn.execute("SELECT owner_type, owner_id FROM visual_binding WHERE id = ?", (new["visual_binding_id"],)).fetchone()
+            if own is None or tuple(own) != (spec.name, entity_id):
+                raise CoreError("edit-invalid", index=i, entity=spec.name, field="visual_binding_id", reason="not-an-option")
+        if spec.name == "source":
+            self._check_source(i, entity_id, new, pending_roles)
+        update = {"index": i, "entity": entity, "id": entity_id, "op": "update", "version": version, "diffs": diffs}
+        if entity == "segment" and not internal and ALIGNMENT_FIELDS.intersection(diffs):
+            from . import units
+
+            impact = units.edit_impact(self.conn, entity_id, new)
+            expected_heads = op.get("alignmentVersions")
+            if expected_heads is not None and expected_heads != impact["alignmentVersions"]:
+                raise CoreError("speech-edit-conflict", expected=expected_heads, actual=impact["alignmentVersions"])
+            update["impact"] = impact
+        return update
 
     def _check_defaults_keep_roles(self, plan: list[dict[str, Any]]) -> None:
         """移除某资产的角色时，它若是该角色的默认轨，同一批次必须同时改掉那个默认轨（默认轨必须带该角色）。"""
@@ -667,7 +657,7 @@ class EditService:
         except _Invalid as bad:
             raise CoreError("edit-invalid", index=i, entity=spec.name, field=name, reason=bad.reason, **bad.args_) from None
 
-    def _check_source(self, i: int, source_id: str, new: dict[str, Any]) -> None:
+    def _check_source(self, i: int, source_id: str, new: dict[str, Any], pending_roles: dict[str, list[str]]) -> None:
         if "work" in new:
             r = self.conn.execute("SELECT root_id, work FROM source WHERE id=?", (source_id,)).fetchone()
             if r is not None and r["root_id"] is not None and new["work"] != r["work"]:
@@ -680,7 +670,7 @@ class EditService:
             from . import assets as assets_mod  # 避免循环导入
 
             try:
-                assets_mod.check_default_track(self.conn, source_id, aid, role, roles=self._pending_roles.get(aid))
+                assets_mod.check_default_track(self.conn, source_id, aid, role, roles=pending_roles.get(aid))
             except CoreError as exc:
                 raise CoreError("edit-invalid", index=i, entity="source", field=f"default_{role}", **exc.args_) from None
         if "default_audio_stream" in new:

@@ -23,7 +23,8 @@ from ottosmasher.store.workspace import Workspace
 
 from . import assets as assets_mod
 from . import settings as settings_mod
-from .edits import SEGMENT_MAX, loads
+from .edits import SEGMENT_MAX
+from .json_codec import loads
 from .errors import CoreError
 
 KINDS = {"speech.align": "align", "text.analyze": "text", "f0.track": "f0"}

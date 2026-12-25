@@ -30,7 +30,8 @@ from ottosmasher.store.db import transaction
 
 from . import assets as assets_mod
 from . import settings as settings_mod
-from .edits import ChangeSet, dumps, loads
+from .edits import ChangeSet
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .samples import checked_local_tags
 

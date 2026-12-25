@@ -31,7 +31,7 @@ from ..platform.proc import ProcessTree, spawn_tree
 from ..store.db import transaction
 from . import actor as actor_mod
 from .clock import new_id, now_iso
-from .edits import dumps, loads
+from .json_codec import dumps, loads
 from .errors import CoreError
 
 log = logging.getLogger(__name__)

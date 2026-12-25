@@ -35,7 +35,7 @@ from ..store.workspace import Workspace
 from . import assets as assets_mod
 from . import settings as settings_mod
 from .clock import new_id, now_iso
-from .edits import loads
+from .json_codec import loads
 from .errors import CoreError
 
 PLANS = ("near_fast", "near_slow", "double")

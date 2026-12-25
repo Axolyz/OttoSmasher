@@ -31,7 +31,8 @@ from . import assets as assets_mod
 from . import rootpaths
 from . import settings as settings_mod
 from .clock import new_id, now_iso
-from .edits import ChangeSet, dumps, loads
+from .edits import ChangeSet
+from .json_codec import dumps, loads
 from .errors import CoreError
 
 SUBTITLE_EXTS = (".srt", ".ass")

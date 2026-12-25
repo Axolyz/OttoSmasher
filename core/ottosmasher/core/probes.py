@@ -7,7 +7,7 @@ from typing import Any
 
 from ..store.db import transaction
 from .clock import now_iso
-from .edits import dumps
+from .json_codec import dumps
 
 
 def record_probes(conn: sqlite3.Connection, probes: list[dict[str, Any]]) -> None:

@@ -11,7 +11,7 @@ import pytest
 
 from analysis_helpers import add_analysis
 from ottosmasher.core.clock import new_id, now_iso
-from ottosmasher.core.edits import dumps, loads
+from ottosmasher.core.json_codec import dumps, loads
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.server import Core
 from ottosmasher.media import wavfile

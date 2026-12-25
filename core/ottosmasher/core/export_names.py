@@ -3,7 +3,7 @@
 from ..domain import filename, naming
 from ..domain.mapping import Mapping
 from . import units
-from .edits import loads
+from .json_codec import loads
 from .samples import source_display_name
 
 

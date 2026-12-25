@@ -17,7 +17,7 @@ from ..store.db import transaction
 from ..store.workspace import Workspace
 from . import assets as assets_mod
 from .clock import now_iso
-from .edits import dumps
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .probes import record_probes
 from .search_index import STORAGE_SIG_SQL, f0_sha, pitch_coverage
@@ -67,8 +67,6 @@ class AcousticService:
         """范围里：已准备（有有效指标行）的数量、未准备的数量、每个指标缺失（未准备或未知）的数量。"""
         ids = self.search.scope_ids(scope)
         ready: dict[str, dict[str, Any]] = {}
-        from .edits import loads
-
         tag = algo_tag()
         for i in range(0, len(ids), 900):
             part = ids[i : i + 900]
@@ -81,8 +79,6 @@ class AcousticService:
         return {"total": len(ids), "ready": len(ready), "stale": len(ids) - len(ready), "missing": missing}
 
     def read(self, ids: list[str]) -> list[dict[str, Any]]:
-        from .edits import loads
-
         out = []
         tag = algo_tag()
         for sid in dict.fromkeys(ids):

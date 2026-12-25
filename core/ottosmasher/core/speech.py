@@ -36,7 +36,8 @@ from . import assets as assets_mod
 from . import settings as settings_mod
 from . import units
 from .clock import new_id, now_iso
-from .edits import SEGMENT_MAX, ChangeSet, dumps, loads
+from .edits import SEGMENT_MAX, ChangeSet
+from .json_codec import dumps, loads
 from .probes import record_probes
 from .errors import CoreError
 

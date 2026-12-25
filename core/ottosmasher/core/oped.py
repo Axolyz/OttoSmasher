@@ -21,7 +21,8 @@ from ottosmasher.domain.overlap import overlaps
 from ottosmasher.store.db import transaction
 
 from . import settings as settings_mod
-from .edits import ChangeSet, EditService, loads
+from .edits import ChangeSet, EditService
+from .json_codec import loads
 from .errors import CoreError
 
 MAX_MARKERS = 8

@@ -13,7 +13,7 @@ import pytest
 
 from ottosmasher.core import settings, units
 from ottosmasher.core.clock import new_id, now_iso
-from ottosmasher.core.edits import dumps
+from ottosmasher.core.json_codec import dumps
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.server import Core
 from ottosmasher.store.db import bundled_migrations, connect, current_version, migrate

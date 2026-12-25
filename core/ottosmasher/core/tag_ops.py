@@ -16,7 +16,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from .edits import EditService, facet_of, loads
+from .edits import EditService, facet_of
+from .json_codec import loads
 from .errors import CoreError
 
 PERSON = ("character:", "participants:")

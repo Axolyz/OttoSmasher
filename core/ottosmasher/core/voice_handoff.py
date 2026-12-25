@@ -10,7 +10,7 @@ from ..store.workspace import ensure_output
 from ..domain import reaper
 from ..media import wavfile
 from . import assets
-from .edits import new_id
+from .clock import new_id
 from .voice_library import invalid
 
 

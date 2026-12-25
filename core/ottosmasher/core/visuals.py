@@ -19,7 +19,7 @@ from typing import Any
 from ..domain.mapping import Mapping
 from ..media import probe as probe_mod
 from .clock import new_id, now_iso
-from .edits import dumps, loads
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .imports import IMAGE_EXT, ANIM_EXT, VIDEO_EXT, _Pictures
 

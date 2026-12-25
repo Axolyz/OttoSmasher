@@ -15,7 +15,7 @@ from ottosmasher.domain.mapping import check_range, hang_offset
 from ottosmasher.media import probe as probe_mod
 
 from . import assets as assets_mod
-from .edits import loads
+from .json_codec import loads
 from .errors import CoreError
 
 

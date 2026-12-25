@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..algo import rhythm
 from ..domain.mapping import Mapping
 from . import units
-from .edits import loads
+from .json_codec import loads
 
 
 def annotations(conn, asset, sid, mapping, rate, frames, speech):

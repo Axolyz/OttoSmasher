@@ -176,7 +176,7 @@ def test_drag_reuse_counts_only_when_delivered(env, db):
 
 def test_video_conflict_retry_uses_frozen_audio(env, db, ws):
     from ottosmasher.core.scheduler import Scheduler, _Running
-    from ottosmasher.core.edits import loads
+    from ottosmasher.core.json_codec import loads
 
     _, _, aid, samples, _ = env
     jobs = Scheduler(db, ws.jobs, get_setting=lambda k: 1, device_snapshot=dict,

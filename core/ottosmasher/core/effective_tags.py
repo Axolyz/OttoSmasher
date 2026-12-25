@@ -27,7 +27,8 @@ from typing import Any
 from ottosmasher.domain.mapping import Mapping
 from ottosmasher.domain.overlap import overlaps
 
-from .edits import SEGMENT_MAX, facet_of, loads
+from .edits import SEGMENT_MAX, facet_of
+from .json_codec import loads
 from .errors import CoreError
 
 _PRIORITY = {"local": 0, "source": 1, "segment": 2, "auto": 3}

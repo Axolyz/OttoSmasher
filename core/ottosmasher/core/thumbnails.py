@@ -25,7 +25,7 @@ from ottosmasher.media import thumbs as thumbs_mod
 from ottosmasher.store.workspace import Workspace
 
 from . import visuals as visuals_mod
-from .edits import loads
+from .json_codec import loads
 from .errors import CoreError
 
 log = logging.getLogger(__name__)

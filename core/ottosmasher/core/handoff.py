@@ -31,7 +31,7 @@ from ..media import wavfile
 from . import assets as assets_mod
 from . import settings as settings_mod
 from .clock import new_id, now_iso
-from .edits import dumps
+from .json_codec import dumps
 from .errors import CoreError
 from copy import copy
 from .exports import ExportService, original_mapping, bpm_text, processing_label, track_label

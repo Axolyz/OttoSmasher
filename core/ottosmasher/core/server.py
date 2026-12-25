@@ -27,7 +27,8 @@ from ..store.db import current_version, transaction
 from ..store.workspace import Workspace, WorkspaceLock
 from . import settings as settings_mod
 from .clock import new_id, now_iso
-from .edits import ChangeSet, EditService, dumps, loads
+from .edits import ChangeSet, EditService
+from .json_codec import dumps, loads
 from .errors import CoreError
 from .rpc import FrameWriter, read_frame
 from .scheduler import Scheduler

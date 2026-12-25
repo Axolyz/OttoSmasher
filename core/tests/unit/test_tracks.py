@@ -5,7 +5,8 @@ import pytest
 from conftest import make_source
 from ottosmasher.core import assets as assets_mod
 from ottosmasher.core.clock import new_id, now_iso
-from ottosmasher.core.edits import EditService, dumps
+from ottosmasher.core.edits import EditService
+from ottosmasher.core.json_codec import dumps
 from ottosmasher.core.errors import CoreError
 
 DUR = 100.0
