@@ -1,0 +1,199 @@
+"""Shared F0 measurement identity, coverage, planning, adoption and frame access."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from ..domain.mapping import FileWindow
+from ..models import f0store, fcpe
+from ..store.workspace import Workspace
+from . import assets as assets_mod
+from .clock import new_id
+from .errors import CoreError
+from .json_codec import dumps, loads
+
+
+def f0_sha() -> str:
+    from ..models import registry
+
+    return next(f.sha256 for f in registry.spec(fcpe.MODEL_ID).files if f.rel_path == fcpe.MODEL_FILE)
+
+
+def asset_identities(conn: sqlite3.Connection, ranges: dict[str, list[tuple[float, float]]], sha: str | None = None) -> dict[str, dict[str, Any]]:
+    """Resolve each asset-local interval using stored file identities, without probing media."""
+    sha = sha or f0_sha()
+    out: dict[str, dict[str, Any]] = {}
+    ids = list(ranges)
+    for offset in range(0, len(ids), 900):
+        part = ids[offset:offset + 900]
+        rows = conn.execute(
+            f"SELECT a.id, a.origin, a.stream_ordinal, a.mapping, a.duration FROM sound_asset a WHERE a.id IN ({','.join('?' * len(part))})", part
+        ).fetchall()
+        storage: dict[str, list[sqlite3.Row]] = {}
+        for r in conn.execute(
+            "SELECT st.asset_id, st.range_start, st.range_end, st.kind, m.id AS mid, COALESCE(m.measurement_snapshot, m.file_snapshot) AS file_snapshot FROM asset_storage st"
+            f" JOIN media_file m ON m.id = st.media_file_id WHERE st.asset_id IN ({','.join('?' * len(part))}) ORDER BY st.kind = 'primary' DESC",
+            part,
+        ):
+            storage.setdefault(r["asset_id"], []).append(r)
+        for a in rows:
+            idents: dict[tuple[float, float], str | None] = {}
+            for rg in ranges[a["id"]]:
+                ident = None
+                for s in storage.get(a["id"], []):
+                    if s["range_start"] - 1e-6 <= rg[0] and rg[1] <= s["range_end"] + 1e-6:
+                        snap = loads(s["file_snapshot"]) if s["file_snapshot"] else {}
+                        media = {
+                            "media_file_id": s["mid"], "snapshot": snap,
+                            "origin": snap.get("from") if s["kind"] == "materialized_slice" else None,
+                            "ordinal": a["stream_ordinal"] if a["origin"] == "stream" else 0,
+                        }
+                        win = FileWindow(s["range_start"], s["range_end"])
+                        audio = {"asset": a["id"], "mapping": loads(a["mapping"]), **assets_mod.measured_as(media, win)}
+                        ident = f0store.identity(audio, sha)
+                        break
+                idents[rg] = ident
+            out[a["id"]] = {"duration": float(a["duration"]), "identities": idents}
+    return out
+
+
+def sample_identities(conn: sqlite3.Connection, samples: Sequence[tuple[str, str, float, float]]) -> dict[str, dict[str, Any]]:
+    ranges: dict[str, list[tuple[float, float]]] = {}
+    for _sid, aid, a, b in samples:
+        ranges.setdefault(aid, []).append((a, b))
+    return asset_identities(conn, ranges)
+
+
+def pitch_coverage(conn: sqlite3.Connection, f0_root: Path, samples: Sequence[tuple[str, str, float, float]]) -> dict[str, Any]:
+    """采样（id, 资产, 起, 止）的覆盖：范围内的 F0 段是否都已测（当前身份）。返回 {"ready": [...], "pending": [...], "plan": {资产: {身份, 时长, 缺的段}}}。"""
+    idents = sample_identities(conn, samples)
+    present_cache: dict[tuple[str, str], set[int]] = {}
+    ready, pending = [], []
+    plan: dict[str, dict[str, Any]] = {}
+    for sid, aid, a, b in samples:
+        info = idents.get(aid)
+        ident = info["identities"].get((a, b)) if info else None
+        if ident is None:
+            pending.append(sid)
+            continue
+        key = (aid, ident)
+        if key not in present_cache:
+            present_cache[key] = f0store.present(f0_root, aid, ident)
+        need = set(f0store.chunks_for(a, b, info["duration"])) - present_cache[key]
+        if need:
+            pending.append(sid)
+            p = plan.setdefault(f"{aid}|{ident}", {"asset": aid, "identity": ident, "duration": info["duration"], "chunks": set()})
+            p["chunks"] |= need
+        else:
+            ready.append(sid)
+    return {"ready": ready, "pending": pending, "plan": plan, "identities": idents}
+
+
+class PitchMeasurements:
+    def __init__(self, conn: sqlite3.Connection, ws: Workspace) -> None:
+        self.conn = conn
+        self.ws = ws
+
+    def plan(self, missing: dict[str, Any]) -> list[dict[str, Any]]:
+        """覆盖缺口 → F0 测量计划（与语音分析里测 F0 同一格式：资产、身份、时长、文件、存储窗口、段号）。"""
+        out = []
+        for p in missing.values():
+            asset = assets_mod.get(self.conn, p["asset"])
+            chunks = sorted(p["chunks"])
+            # 用第一段所在的存储定位文件（身份已按同一存储算出）
+            cp = f0store.chunk_plan(chunks[0], p["duration"])
+            t0 = min(max(0.0, cp["decode"][0]), float(asset["duration"]))
+            t1 = min(float(asset["duration"]), max(t0 + 1e-3, cp["decode"][1]))
+            try:
+                ref, win, media = assets_mod.locate(self.conn, self.ws.root, asset, t0, t1)
+                assets_mod.check_media(media)
+            except CoreError:
+                continue  # 文件缺失或被改动：不测（覆盖里仍是“未就绪”）
+            out.append({
+                "asset": p["asset"], "identity": p["identity"], "duration": p["duration"], "chunks": chunks,
+                "file": {"path": ref.path, "ordinal": ref.ordinal, "sample_rate": ref.sample_rate, "channels": ref.channels, "codec": ref.codec, "format": ref.format_name},
+                "storage": [win.local_start, win.local_end, win.file_start],
+            })
+        return out
+
+    def plan_alignment(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        by_asset: dict[tuple[str, str], dict[str, Any]] = {}
+        for it in items:
+            ident = f0store.identity(it["audio"], f0_sha())
+            key = (it["asset"], ident)
+            a = by_asset.get(key)
+            if a is None:
+                dur = float(self.conn.execute("SELECT duration FROM sound_asset WHERE id=?", (it["asset"],)).fetchone()[0])
+                a = by_asset[key] = {
+                    "asset": it["asset"], "identity": ident, "duration": dur, "file": it["file"], "storage": it["audio"]["storage"],
+                    "have": f0store.present(self.ws.f0, it["asset"], ident), "chunks": set(),
+                }
+            a["chunks"] |= set(f0store.chunks_for(it["target"][0], it["target"][1], a["duration"])) - a["have"]
+        return [
+            {k: v for k, v in a.items() if k != "have"} | {"chunks": sorted(a["chunks"])} for a in by_asset.values() if a["chunks"]
+        ]
+
+    def adopt(self, job_id: str, entries: list[dict[str, Any]], ts: str) -> None:
+        self._adopt_files(job_id, entries, ts, {})
+
+    def _adopt_files(self, job_id: str, entries: list[dict[str, Any]], ts: str, files: dict[str, dict[int, Path]]) -> None:
+        """``files``：资产 → {段号: 文件}；没给的按语音分析任务的布局（任务目录/f0/<资产>/<段号>.npy）。"""
+        for e in entries:
+            src = self.ws.jobs / job_id / "f0" / e["asset"]
+            if self.conn.execute("SELECT 1 FROM sound_asset WHERE id=?", (e["asset"],)).fetchone() is None:
+                continue
+            given = files.get(e["asset"], {})
+            for k in e["chunks"]:
+                f0store.adopt_chunk(
+                    self.ws.f0, e["asset"], e["identity"], int(k), given.get(int(k), src / f"{k}.npy"), {"model": f0_sha(), "frontend": fcpe.FRONTEND_VERSION}
+                )
+            have = sorted(f0store.present(self.ws.f0, e["asset"], e["identity"]))
+            rid = new_id()
+            self.conn.execute(
+                "INSERT INTO measure_run(id, kind, owner_type, owner_id, asset_id, inputs, status, manual, result, created_at)"
+                " VALUES (?, 'f0', 'asset', ?, ?, ?, 'ok', 0, ?, ?)",
+                (rid, e["asset"], e["asset"], dumps({"identity": e["identity"], "model": f0_sha(), "frontend": fcpe.FRONTEND_VERSION, "job": job_id}),
+                 dumps({"identity": e["identity"], "chunks": have}), ts),
+            )
+            head = self.conn.execute("SELECT 1 FROM measure_head WHERE owner_type='asset' AND owner_id=? AND kind='f0'", (e["asset"],)).fetchone()
+            if head is None:
+                self.conn.execute("INSERT INTO measure_head(owner_type, owner_id, kind, run_id, version) VALUES ('asset', ?, 'f0', ?, 1)", (e["asset"], rid))
+            else:
+                self.conn.execute("UPDATE measure_head SET run_id=?, version=version+1 WHERE owner_type='asset' AND owner_id=? AND kind='f0'", (rid, e["asset"]))
+
+    def identity(self, asset_id: str, start: float, end: float) -> tuple[dict[str, Any], str]:
+        """存放 [start, end) 的那段声音的 F0 测量身份（f0store.identity）；读取与登记（拉平成品）共用。"""
+        asset = assets_mod.get(self.conn, asset_id)
+        ref, win, media = assets_mod.locate(self.conn, self.ws.root, asset, start, end)
+        who = assets_mod.measured_as(media, win)  # 独立化切片 = 原存储的同一段声音：F0 测量照常可读（L32）
+        audio = {
+            "asset": asset["id"], "mapping": asset["mapping"], "media": who["media"],
+            "snapshot": who["snapshot"], "ordinal": who["ordinal"] if who["ordinal"] is not None else ref.ordinal,
+            "storage": who["storage"],
+        }
+        return asset, f0store.identity(audio, f0_sha())
+
+    def frames(self, asset_id: str, start: float, end: float) -> tuple[int, Any, Any]:
+        """资产区间的 F0 帧（第一帧序号、[n, 3]、是否已测）；读取没有副作用。"""
+        asset = assets_mod.get(self.conn, asset_id)
+        dur = float(asset["duration"])
+        if not (0 <= start < end <= dur + 1e-6):
+            raise CoreError("range-invalid", reason="out-of-bounds", start=start, end=end, duration=dur)
+        _, ident = self.identity(asset_id, start, min(end, dur))
+        return f0store.read(self.ws.f0, asset_id, ident, start, min(end, dur), dur)
+
+    def record(self, asset_id: str, identity: str, chunks: dict[int, Path], job_id: str, ts: str) -> None:
+        """把任务测好的 F0 段放进测量目录，并写测量记录（kind=f0、归属资产）。在调用方事务里执行。"""
+        self._adopt_files(job_id, [{"asset": asset_id, "identity": identity, "chunks": sorted(chunks)}], ts, {asset_id: chunks})
+
+    def view(self, asset_id: str, start: float, end: float) -> dict[str, Any]:
+        """资产区间的 F0 帧（读取没有副作用）；没测的帧标 missing。时间：资产局部秒，第一帧的中心为 ``t0``。"""
+        i0, frames, have = self.frames(asset_id, start, end)
+        return {
+            "t0": (i0 * fcpe.HOP + fcpe.HOP / 2) / fcpe.SR, "step": fcpe.HOP / fcpe.SR, "count": len(frames),
+            "f0": frames[:, 0].astype("<f4").tobytes(), "confidence": frames[:, 1].astype("<f4").tobytes(), "energy": frames[:, 2].astype("<f4").tobytes(),
+            "measured": int(have.sum()),
+        }

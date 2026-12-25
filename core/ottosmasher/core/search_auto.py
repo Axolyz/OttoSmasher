@@ -21,7 +21,7 @@ from ..models import f0store
 from . import settings as settings_mod
 from .json_codec import loads
 from .errors import CoreError
-from .search_index import asset_identities, pitch_coverage
+from .pitch import asset_identities, pitch_coverage
 from .units import analysis_track
 
 log = logging.getLogger(__name__)
@@ -216,7 +216,7 @@ class AutoPrepare:
             for p, k in b:
                 e = sub.setdefault(f"{p['asset']}|{p['identity']}", {**{x: p[x] for x in ("asset", "identity", "duration")}, "chunks": set()})
                 e["chunks"].add(k)
-            entries = self.search._f0_plan({"plan": sub})
+            entries = self.search.pitch.plan(sub)
             if not entries:
                 continue
             ws = self.search.ws
@@ -227,7 +227,7 @@ class AutoPrepare:
     def _sample_f0(self, ids: list[str]) -> None:
         if not ids:
             return
-        cov = pitch_coverage(self.conn, self.search.ws.f0, self.search._sample_ranges(ids))
+        cov = pitch_coverage(self.conn, self.search.ws.f0, self.search.sample_ranges(ids))
         self._submit_f0(cov["plan"])
 
     def _track_f0(self, sources: list[str]) -> None:

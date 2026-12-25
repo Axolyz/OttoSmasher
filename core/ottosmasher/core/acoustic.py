@@ -20,7 +20,8 @@ from .clock import now_iso
 from .json_codec import dumps, loads
 from .errors import CoreError
 from .probes import record_probes
-from .search_index import STORAGE_SIG_SQL, f0_sha, pitch_coverage
+from .pitch import PitchMeasurements, f0_sha, pitch_coverage
+from .search_index import STORAGE_SIG_SQL
 
 JOB_KIND = "acoustic.measure"
 
@@ -53,12 +54,12 @@ def filter_sql(conds: list[tuple[str, float | None, float | None]], alias: str =
 
 
 class AcousticService:
-    def __init__(self, conn: sqlite3.Connection, ws: Workspace, jobs: Any, search: Any, speech: Any, support_dir: Path, emit: Any = None) -> None:
+    def __init__(self, conn: sqlite3.Connection, ws: Workspace, jobs: Any, search: Any, pitch: PitchMeasurements, support_dir: Path, emit: Any = None) -> None:
         self.conn = conn
         self.ws = ws
         self.jobs = jobs
         self.search = search
-        self.speech = speech
+        self.pitch = pitch
         self.support_dir = support_dir
         self.emit = emit
         jobs.adopters[JOB_KIND] = self._adopt
@@ -99,11 +100,11 @@ class AcousticService:
             part = ids[i : i + 900]
             have |= {r[0] for r in self.conn.execute(
                 f"SELECT s.id FROM sample s JOIN acoustic_metric m ON {valid_clause('s')} WHERE s.id IN ({','.join('?' * len(part))})", [tag, *part])}
-        todo = [r for r in self.search._sample_ranges(ids) if r[0] not in have]
+        todo = [r for r in self.search.sample_ranges(ids) if r[0] not in have]
         if not todo:
             raise CoreError("search-nothing-to-prepare")
         cov = pitch_coverage(self.conn, self.ws.f0, todo)
-        plan = self.search._f0_plan(cov)
+        plan = self.pitch.plan(cov["plan"])
         items = []
         for sid, aid, a, b in todo:
             ident = cov["identities"].get(aid, {}).get("identities", {}).get((a, b))
@@ -128,7 +129,7 @@ class AcousticService:
         ts = now_iso()
         n = 0
         with transaction(self.conn):
-            self.speech._adopt_f0(job["id"], result.get("f0") or [], ts)
+            self.pitch.adopt(job["id"], result.get("f0") or [], ts)
             import json
 
             rows = json.loads((self.jobs.jobs_dir / job["id"] / result["rows"]).read_text(encoding="utf-8")) if result.get("rows") else []

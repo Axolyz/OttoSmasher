@@ -9,7 +9,7 @@ import pytest
 from test_rhythm_service import ONSETS, align, core, sample, set_setting  # noqa: F401 — 复用夹具
 
 from ottosmasher.algo import speech_search as ss
-from ottosmasher.core import search_index as si
+from ottosmasher.core import pitch, search_index as si
 from ottosmasher.core.errors import CoreError
 from ottosmasher.jobs import search as search_jobs
 from ottosmasher.models import f0store
@@ -134,7 +134,7 @@ def test_parallel_build_equals_serial(core, tmp_path, monkeypatch):
         s = sample(core, name=f"s{i}")
         align(core, s)
         ids.append(s)
-    serial = search_jobs.build_batch(str(core.ws.db_path), str(core.ws.root), str(core.support_dir), [(s, si.speech_keys(core.conn, [s])[s][0]) for s in ids])
+    serial = search_jobs.build_batch(str(core.ws.db_path), str(core.ws.root), [(s, si.speech_keys(core.conn, [s])[s][0]) for s in ids])
     monkeypatch.setattr(search_jobs, "PARALLEL_MIN", 2)
     monkeypatch.setattr(search_jobs, "BATCH", 2)
     run_index_job(core, ids, tmp_path, workers=3)
@@ -144,12 +144,12 @@ def test_parallel_build_equals_serial(core, tmp_path, monkeypatch):
 
 def test_f0_identity_from_db_equals_service_and_pitch_coverage(core):
     s = sample(core, start=2.0, end=5.6)
-    ident_db = si.asset_identities(core.conn, {core.aid: [(2.0, 5.6)]})[core.aid]["identities"][(2.0, 5.6)]
-    _, ident = core.speech.f0_identity(core.aid, 2.0, 5.6)
+    ident_db = pitch.asset_identities(core.conn, {core.aid: [(2.0, 5.6)]})[core.aid]["identities"][(2.0, 5.6)]
+    _, ident = core.speech.pitch.identity(core.aid, 2.0, 5.6)
     assert ident_db == ident
     cov = core.search.coverage("pitch", {})
     assert (cov["total"], cov["ready"], cov["stale"]) == (1, 0, 1)
-    plan = core.search._f0_plan(si.pitch_coverage(core.conn, core.ws.f0, [(s, core.aid, 2.0, 5.6)]))
+    plan = core.search.pitch.plan(pitch.pitch_coverage(core.conn, core.ws.f0, [(s, core.aid, 2.0, 5.6)])["plan"])
     assert [(p["asset"], p["chunks"]) for p in plan] == [(core.aid, [0])]
     # 放进一段 F0（就像任务测好了）→ 已索引
     src = core.ws.root / "chunk.npy"
@@ -170,8 +170,8 @@ def test_preloaded_decode_gives_identical_rows(core):
     for k, (a, b) in enumerate([(2.0, 3.5), (3.5, 5.6), (2.3, 4.9)]):
         ids.append(sample(core, start=a, end=b, name=f"p{k}"))
     keys = si.speech_keys(core.conn, ids)
-    batch = search_jobs.build_batch(str(core.ws.db_path), str(core.ws.root), str(core.support_dir), [(s, keys[s][0]) for s in ids])
-    conn, rhythm = _services(str(core.ws.db_path), str(core.ws.root), str(core.support_dir))
+    batch = search_jobs.build_batch(str(core.ws.db_path), str(core.ws.root), [(s, keys[s][0]) for s in ids])
+    conn, rhythm = _services(str(core.ws.db_path), str(core.ws.root))
     try:
         single = [si.build_row(rhythm, conn, s) for s in ids]
     finally:

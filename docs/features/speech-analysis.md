@@ -9,7 +9,7 @@
 | 要确认什么 | 到哪里看 | 怎样判断 |
 |---|---|---|
 | 采样能读到标注吗 | [列表](../../app/renderer/library/LibraryList.tsx)的 `analysis`，由 [state_sql](../../core/ottosmasher/core/units.py) 计算 | 有可读标注时，`ok` 在列表省略文字，`partial` 表示采样只覆盖部分发音，`manual` 表示读到了手修。部分覆盖仍可能合并成功 |
-| 选中了哪些发音，能合并吗 | [speech.sample](../../core/ottosmasher/core/speech.py) 的 `judge`、`units`、`head` | 没有合并结果时查 `reason` 和 `blocked`。遇到 `rhythm-units-conflict`，按 `conflict` 的段号和原片秒定位重叠。已有标注时，单有 `unmatchedSegments` 不阻止合并 |
+| 选中了哪些发音，能合并吗 | [speech.sample](../../core/ottosmasher/core/speech_read.py) 的 `judge`、`units`、`head` | 没有合并结果时查 `reason` 和 `blocked`。遇到 `rhythm-units-conflict`，按 `conflict` 的段号和原片秒定位重叠。已有标注时，单有 `unmatchedSegments` 不阻止合并 |
 | 能生成卡拍方案吗 | [rhythm.view](../../core/ottosmasher/core/rhythm.py) 的 `status`、`reason` 和 `schemes` | `none` 时按原因区分缺标注、冲突和无音块。`ok` 时仍要查 `routeError` 和 `schemeError`。确认[采样类型与卡拍方式](rhythm.md#从界面到数据)，两类单音不支持语音卡拍 |
 | 重新分析会改变什么 | [复用、候选与手修](#复用候选与手修) | 先核对是否会跳过、只留候选或替换当前版本。重测可能影响共享该组的其他采样 |
 

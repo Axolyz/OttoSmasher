@@ -403,8 +403,8 @@ class FlattenService:
                 # 成品 F0（身份依赖实际文件的快照，所以在资产与文件都就位之后算）
                 for aid, chunks in f0_pending:
                     a = assets_mod.get(self.conn, aid)
-                    _, ident = self.speech.f0_identity(aid, 0.0, float(a["duration"]))
-                    self.speech.record_f0(aid, ident, chunks, job["id"], ts)
+                    _, ident = self.speech.pitch.identity(aid, 0.0, float(a["duration"]))
+                    self.speech.pitch.record(aid, ident, chunks, job["id"], ts)
         except Exception:
             for p in moved:
                 p.unlink(missing_ok=True)

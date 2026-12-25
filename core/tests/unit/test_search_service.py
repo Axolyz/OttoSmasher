@@ -202,7 +202,7 @@ def test_fixed_result_paging_restore_and_invalidation(core, tmp_path):
 
 def _put_f0(c, sid=None, midi=69.0, seconds=10.0, conf=0.9):
     """把整条资产的 F0 放进测量目录（就像任务测好了）：A4 稳定音。"""
-    _, ident = c.speech.f0_identity(c.aid, 0.0, seconds)
+    _, ident = c.speech.pitch.identity(c.aid, 0.0, seconds)
     n = f0store.total_frames(seconds)
     arr = np.zeros((n, 3), dtype=np.float32)
     arr[:, 0] = 440.0 * 2 ** ((midi - 69) / 12)
@@ -455,7 +455,7 @@ def test_rhythm_attributes_follow_new_measurements_without_requantizing(core):
     align(core, sid)
     assert core.rhythm.view(sid)["blocks"][0]["midi"] is None
     raw = core.rhythm.analysis(sid).raw
-    _, ident = core.speech.f0_identity(core.aid, 0., 10.)
+    _, ident = core.speech.pitch.identity(core.aid, 0., 10.)
     directory = core.ws.jobs / "test" / "f0" / core.aid
     directory.mkdir(parents=True)
     np.save(directory / "0.npy", np.tile([440., .98, .001], (1000, 1)).astype(np.float32))

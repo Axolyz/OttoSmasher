@@ -30,13 +30,13 @@ from ..store.db import connect, transaction
 from ..store.workspace import Workspace
 
 log = logging.getLogger(__name__)
-from . import assets as assets_mod
 from . import effective_tags, sample_filter, settings, units
 from .clock import new_id, now_iso
 from .json_codec import dumps, loads
 from .errors import CoreError
 from .probes import record_probes
-from .search_index import SpeechBindings, SpeechIndex, asset_identities, pitch_coverage, sample_identities, speech_binding, speech_keys
+from .pitch import PitchMeasurements, asset_identities, pitch_coverage, sample_identities
+from .search_index import SpeechBindings, SpeechIndex, speech_binding, speech_keys
 from .search_worker import SearchPool, pitch_shard, shards_of, speech_shard
 
 MODES = ("speech", "pitch", "pitchSources")
@@ -46,14 +46,14 @@ PAGE_MAX = 100
 
 class SearchService:
     def __init__(
-        self, conn: sqlite3.Connection, ws: Workspace, jobs: Any, samples: Any, speech: Any, support_dir: Path,
+        self, conn: sqlite3.Connection, ws: Workspace, jobs: Any, samples: Any, pitch: PitchMeasurements, support_dir: Path,
         emit: Callable[[str, Any], None] | None = None, rhythm: Any = None, post: Callable[[Callable[[], None]], None] | None = None,
     ) -> None:
         self.conn = conn
         self.ws = ws
         self.jobs = jobs
         self.samples = samples
-        self.speech = speech
+        self.pitch = pitch
         self.support_dir = support_dir
         self.emit = emit
         self.rhythm = rhythm
@@ -76,7 +76,7 @@ class SearchService:
         sc = {k: v for k, v in (scope or {}).items() if k not in ("metrics", "roles")}
         return self.samples.ids(**sc)
 
-    def _sample_ranges(self, ids: list[str]) -> list[tuple[str, str, float, float]]:
+    def sample_ranges(self, ids: list[str]) -> list[tuple[str, str, float, float]]:
         out = []
         for i in range(0, len(ids), 900):
             part = ids[i : i + 900]
@@ -100,7 +100,7 @@ class SearchService:
         if mode == "speech":
             s = self.index.status(ids)
             return {"mode": mode, "total": len(ids), "ready": len(s["ready"]), "stale": len(s["stale"]), "noAnalysis": len(s["missing"]) + len(s["none"])}
-        cov = pitch_coverage(self.conn, self.ws.f0, self._sample_ranges(ids))
+        cov = pitch_coverage(self.conn, self.ws.f0, self.sample_ranges(ids))
         return {"mode": mode, "total": len(ids), "ready": len(cov["ready"]), "stale": len(cov["pending"]), "noAnalysis": 0}
 
     # ------------------------------------------------------------ 准备当前范围索引
@@ -110,7 +110,7 @@ class SearchService:
             raise CoreError("search-invalid", field="mode")
         if mode == "pitchSources":
             _tracks, tplan = self._track_plan(scope)
-            plan = self._f0_plan({"plan": tplan})
+            plan = self.pitch.plan(tplan)
             if not plan:
                 raise CoreError("search-nothing-to-prepare")
             params = {"plan": plan, "models_dir": str(self.ws.models), "support_dir": str(self.support_dir)}
@@ -122,36 +122,12 @@ class SearchService:
                 raise CoreError("search-nothing-to-prepare")
             params = {"ids": stale, "db": str(self.ws.db_path), "workspace": str(self.ws.root), "support_dir": str(self.support_dir)}
             return self.jobs.submit("search.index", params, {"sample": stale})
-        cov = pitch_coverage(self.conn, self.ws.f0, self._sample_ranges(ids))
-        plan = self._f0_plan(cov)
+        cov = pitch_coverage(self.conn, self.ws.f0, self.sample_ranges(ids))
+        plan = self.pitch.plan(cov["plan"])
         if not plan:
             raise CoreError("search-nothing-to-prepare")
         params = {"plan": plan, "models_dir": str(self.ws.models), "support_dir": str(self.support_dir)}
         return self.jobs.submit("f0.measure", params, {"asset": sorted({p["asset"] for p in plan})})
-
-    def _f0_plan(self, cov: dict[str, Any]) -> list[dict[str, Any]]:
-        """覆盖缺口 → F0 测量计划（与语音分析里测 F0 同一格式：资产、身份、时长、文件、存储窗口、段号）。"""
-        out = []
-        for p in cov["plan"].values():
-            asset = assets_mod.get(self.conn, p["asset"])
-            chunks = sorted(p["chunks"])
-            # 用第一段所在的存储定位文件（身份已按同一存储算出）
-            from ..models import f0store
-
-            cp = f0store.chunk_plan(chunks[0], p["duration"])
-            t0 = min(max(0.0, cp["decode"][0]), float(asset["duration"]))
-            t1 = min(float(asset["duration"]), max(t0 + 1e-3, cp["decode"][1]))
-            try:
-                ref, win, media = assets_mod.locate(self.conn, self.ws.root, asset, t0, t1)
-                assets_mod.check_media(media)
-            except CoreError:
-                continue  # 文件缺失或被改动：不测（覆盖里仍是“未就绪”）
-            out.append({
-                "asset": p["asset"], "identity": p["identity"], "duration": p["duration"], "chunks": chunks,
-                "file": {"path": ref.path, "ordinal": ref.ordinal, "sample_rate": ref.sample_rate, "channels": ref.channels, "codec": ref.codec, "format": ref.format_name},
-                "storage": [win.local_start, win.local_end, win.file_start],
-            })
-        return out
 
     # ------------------------------------------------------------ 采纳
 
@@ -164,7 +140,7 @@ class SearchService:
 
     def _adopt_f0(self, job: dict[str, Any], result: dict[str, Any]) -> None:
         with transaction(self.conn):
-            self.speech._adopt_f0(job["id"], result.get("f0") or [], now_iso())
+            self.pitch.adopt(job["id"], result.get("f0") or [], now_iso())
         record_probes(self.conn, result.get("probes") or [])
         if self.emit:
             self.emit("search.coverage", {"mode": "pitch", "adopted": len(result.get("f0") or [])})
@@ -362,7 +338,7 @@ class SearchService:
         q = ps.parse_query(blocks)
         if mode == "samples":
             ids = self.scope_ids(scope)
-            ranges = self._sample_ranges(ids)
+            ranges = self.sample_ranges(ids)
             cov = pitch_coverage(self.conn, self.ws.f0, ranges)
             ready = set(cov["ready"])
             entries: dict[str, dict[str, Any]] = {}
@@ -510,7 +486,7 @@ class SearchService:
 
     def _pitch_snapshots(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
-        rng = self._sample_ranges(ids)
+        rng = self.sample_ranges(ids)
         idents = sample_identities(self.conn, rng)
         for sid, aid, a, b in rng:
             out[sid] = {"assetId": aid, "start": a, "end": b, "f0": idents.get(aid, {}).get("identities", {}).get((a, b))}

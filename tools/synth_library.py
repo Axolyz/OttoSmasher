@@ -130,7 +130,8 @@ def main() -> None:
     ts = now_iso()
     jobs = []
     f0_sha = None
-    from ottosmasher.core.search_index import asset_identities, f0_sha as sha_of, speech_keys
+    from ottosmasher.core.pitch import asset_identities, f0_sha as sha_of
+    from ottosmasher.core.search_index import speech_keys
 
     f0_sha = sha_of()
     with transaction(conn):

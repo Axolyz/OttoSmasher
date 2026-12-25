@@ -440,7 +440,7 @@ class Core:
         r("speech.forAsset", "read", T.AssetRangeParams, list[T.AssetAlignment], "Adopted phoneme groups on an asset range, in that track's time (none on tracks without voice).",
           lambda p: self.speech.for_asset(p["assetId"], float(p["start"]), float(p["end"])))
         r("measure.f0", "read", T.AssetRangeParams, T.F0Frames, "FCPE pitch/confidence/energy frames of an asset range (unmeasured frames are NaN).",
-          lambda p: self.speech.f0(p["assetId"], float(p["start"]), float(p["end"])))
+          lambda p: self.speech.pitch.view(p["assetId"], float(p["start"]), float(p["end"])))
         r("speech.results", "read", T.JobIdParams, list[T.SpeechResultRow], "Per-item speech analysis results. candidateReason reports why a version was not activated at completion.", lambda p: self.speech.results(p["jobId"]))
         # ---- Voicebank workbenches
         r("voiceLibrary.roles", "read", T.NoParams, list[T.VoiceLibraryRole], "List role libraries and their default sample scopes.",
@@ -697,7 +697,7 @@ class Core:
         self.rhythm = RhythmService(self.conn, self.ws, self.speech, self.edits, emit=self.emit)
         from .acoustic import AcousticService
 
-        self.search = SearchService(self.conn, self.ws, self.jobs, self.samples, self.speech, self.support_dir, emit=self.emit, rhythm=self.rhythm, post=self.post)
+        self.search = SearchService(self.conn, self.ws, self.jobs, self.samples, self.speech.pitch, self.support_dir, emit=self.emit, rhythm=self.rhythm, post=self.post)
         from .voice_library import VoiceLibrary
 
         self.voice_library = VoiceLibrary(self.conn, self.ws, self.jobs, self.samples, self.speech, self.rhythm, self.edits)
@@ -721,7 +721,7 @@ class Core:
         self.quality = SubtitleQuality(self.conn, self.ws.root, self.post, self.emit)
         self.auto = AutoPrepare(self.conn, self.search, self.jobs, self.post, speech=self.speech)
         self.auto.quality = self.quality
-        self.acoustic = AcousticService(self.conn, self.ws, self.jobs, self.search, self.speech, self.support_dir, emit=self.emit)
+        self.acoustic = AcousticService(self.conn, self.ws, self.jobs, self.search, self.speech.pitch, self.support_dir, emit=self.emit)
         self.roots = RootService(self.conn, self.ws, self.jobs, self.sources, on_change=self._on_change, emit=self.emit)
         self.interrupted_on_start = self.jobs.recover()
         self._collect_subtitle_candidates()

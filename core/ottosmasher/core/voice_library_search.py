@@ -5,7 +5,6 @@ from __future__ import annotations
 import sqlite3
 import time
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from ..algo import rhythm as rh
@@ -14,7 +13,7 @@ from ..store.db import connect
 from ..store.workspace import Workspace
 from .pronunciation import compile_patterns, scan
 from .search_index import read_wires, speech_keys
-from .speech import SpeechService
+from .speech_read import SpeechReader
 
 KIND = "voiceLibrary.search"
 RESULT_DB = "suggestions.sqlite3"
@@ -30,7 +29,7 @@ def run(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
     reports = []
     db = Path(params["db"])
     conn = connect(db, readonly=True)
-    speech = SpeechService(conn, Workspace(db.parent.parent), SimpleNamespace(adopters={}), Path(params["supportDir"]))
+    speech = SpeechReader(conn, Workspace(db.parent.parent))
     result = sqlite3.connect(ctx.job_dir / RESULT_DB)
     try:
         if sequence:

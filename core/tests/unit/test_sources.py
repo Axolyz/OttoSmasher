@@ -19,7 +19,8 @@ from ottosmasher.core import assets, playback
 from ottosmasher.core.edits import EditService
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.sources import SourceService, path_key
-from ottosmasher.core.search_index import STORAGE_SIG_SQL, asset_identities
+from ottosmasher.core.search_index import STORAGE_SIG_SQL
+from ottosmasher.core.pitch import asset_identities
 from ottosmasher.media import probe as probe_mod
 
 FFMPEG = shutil.which("ffmpeg")

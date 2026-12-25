@@ -4,7 +4,7 @@
   由「准备检索索引」任务构建（要解码音频算停顿，所以不在检索时现场做：检索不读波形）。失效键全部来自数据库（不探测文件），
   检索前对整个范围一次查询算出；改采样名称、星标、标签等不失效（R14.14）。
 - **音高检索的覆盖**：音高索引就是 F0 测量（``Data/Measurements/f0``，不是缓存）。采样“已索引” = 它的范围所在的 F0 段都已测（当前声音身份）。
-  身份只用数据库里的记录算（与 ``SpeechService.f0_identity`` 相同的结果，不探测文件）。
+  身份只用数据库里的记录算（与 ``PitchMeasurements.identity`` 相同的结果，不探测文件）。
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Iterable, Sequence
-from pathlib import Path
 from typing import Any
 
 import msgspec
@@ -24,7 +23,7 @@ from ..algo import speech_search as ss
 from ..algo import stretch as st
 from ..domain.mapping import Mapping
 from ..domain.overlap import overlaps
-from ..models import f0store, fcpe
+from ..models import f0store
 from . import settings as settings_mod
 from . import units
 from .clock import now_iso
@@ -256,86 +255,3 @@ def read_wires(conn: sqlite3.Connection, sample_ids: Sequence[str]) -> list[dict
             w["key"] = _wire_key(sid, key)
             by[sid] = w
     return [by[s] for s in sample_ids if s in by]
-
-
-# ---------------------------------------------------------------- 音高检索：F0 身份与覆盖（只用数据库）
-
-
-def f0_sha() -> str:
-    from ..models import registry
-
-    return next(f.sha256 for f in registry.spec(fcpe.MODEL_ID).files if f.rel_path == fcpe.MODEL_FILE)
-
-
-def asset_identities(conn: sqlite3.Connection, ranges: dict[str, list[tuple[float, float]]], sha: str | None = None) -> dict[str, dict[str, Any]]:
-    """每个资产：存放这些区间的那段存储上的 F0 身份（与 ``SpeechService.f0_identity`` 同一算法）、时长；
-    区间跨了不同存储时按第一个区间（同一资产的采样几乎总在同一存储里；跨存储的区间单独记 ``mixed``）。"""
-    sha = sha or f0_sha()
-    out: dict[str, dict[str, Any]] = {}
-    ids = list(ranges)
-    for part in _chunks(ids):
-        rows = conn.execute(
-            f"SELECT a.id, a.origin, a.stream_ordinal, a.mapping, a.duration FROM sound_asset a WHERE a.id IN ({','.join('?' * len(part))})", part
-        ).fetchall()
-        storage: dict[str, list[sqlite3.Row]] = {}
-        for r in conn.execute(
-            "SELECT st.asset_id, st.range_start, st.range_end, st.kind, m.id AS mid, COALESCE(m.measurement_snapshot, m.file_snapshot) AS file_snapshot FROM asset_storage st"
-            f" JOIN media_file m ON m.id = st.media_file_id WHERE st.asset_id IN ({','.join('?' * len(part))}) ORDER BY st.kind = 'primary' DESC",
-            part,
-        ):
-            storage.setdefault(r["asset_id"], []).append(r)
-        for a in rows:
-            idents: dict[tuple[float, float], str | None] = {}
-            for rg in ranges[a["id"]]:
-                ident = None
-                for s in storage.get(a["id"], []):
-                    if s["range_start"] - 1e-6 <= rg[0] and rg[1] <= s["range_end"] + 1e-6:
-                        snap = loads(s["file_snapshot"]) if s["file_snapshot"] else {}
-                        fr = snap.get("from") if s["kind"] == "materialized_slice" else None
-                        if fr:  # 独立化切片 = 原存储的同一段声音（L32）
-                            audio = {"asset": a["id"], "mapping": loads(a["mapping"]), "media": fr["media_file_id"], "snapshot": fr["snapshot"],
-                                     "ordinal": fr["ordinal"], "storage": fr["storage"]}
-                        else:
-                            audio = {
-                                "asset": a["id"], "mapping": loads(a["mapping"]), "media": s["mid"],
-                                "snapshot": {k: snap.get(k) for k in ("size", "mtime_ns")},
-                                "ordinal": a["stream_ordinal"] if a["origin"] == "stream" else 0,
-                                "storage": [s["range_start"], s["range_end"], 0.0],
-                            }
-                        ident = f0store.identity(audio, sha)
-                        break
-                idents[rg] = ident
-            out[a["id"]] = {"duration": float(a["duration"]), "identities": idents}
-    return out
-
-
-def sample_identities(conn: sqlite3.Connection, samples: Sequence[tuple[str, str, float, float]]) -> dict[str, dict[str, Any]]:
-    ranges: dict[str, list[tuple[float, float]]] = {}
-    for _sid, aid, a, b in samples:
-        ranges.setdefault(aid, []).append((a, b))
-    return asset_identities(conn, ranges)
-
-
-def pitch_coverage(conn: sqlite3.Connection, f0_root: Path, samples: Sequence[tuple[str, str, float, float]]) -> dict[str, Any]:
-    """采样（id, 资产, 起, 止）的覆盖：范围内的 F0 段是否都已测（当前身份）。返回 {"ready": [...], "pending": [...], "plan": {资产: {身份, 时长, 缺的段}}}。"""
-    idents = sample_identities(conn, samples)
-    present_cache: dict[tuple[str, str], set[int]] = {}
-    ready, pending = [], []
-    plan: dict[str, dict[str, Any]] = {}
-    for sid, aid, a, b in samples:
-        info = idents.get(aid)
-        ident = info["identities"].get((a, b)) if info else None
-        if ident is None:
-            pending.append(sid)
-            continue
-        key = (aid, ident)
-        if key not in present_cache:
-            present_cache[key] = f0store.present(f0_root, aid, ident)
-        need = set(f0store.chunks_for(a, b, info["duration"])) - present_cache[key]
-        if need:
-            pending.append(sid)
-            p = plan.setdefault(f"{aid}|{ident}", {"asset": aid, "identity": ident, "duration": info["duration"], "chunks": set()})
-            p["chunks"] |= need
-        else:
-            ready.append(sid)
-    return {"ready": ready, "pending": pending, "plan": plan, "identities": idents}

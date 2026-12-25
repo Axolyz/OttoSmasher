@@ -105,7 +105,7 @@ def test_alignment_must_cover_the_selection_and_be_the_same_physical_sound(core)
 def test_estimate_reads_cached_f0_only(core):
     s = sample(core, 1.0, 2.0)
     alignment(core, s, 1.0, 2.0)
-    _, ident = core.speech.f0_identity(core.aid, 0.0, 20.0)
+    _, ident = core.speech.pitch.identity(core.aid, 0.0, 20.0)
     n = f0store.total_frames(20.0)
     t = (np.arange(n) * 160 + 80) / 16000
     fr = np.zeros((n, 3), dtype=np.float32)

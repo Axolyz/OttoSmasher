@@ -19,31 +19,24 @@ PARALLEL_MIN = 64
 BATCH = 32
 
 
-class _NoJobs:
-    """只读服务不登记任务结果。"""
-
-    adopters: dict[str, Any] = {}
-    jobs_dir = Path(".")
-
-
-def _services(db: str, workspace: str, support_dir: str) -> tuple[Any, Any]:
+def _services(db: str, workspace: str) -> tuple[Any, Any]:
     from ..core.rhythm import RhythmService
-    from ..core.speech import SpeechService
+    from ..core.speech_read import SpeechReader
     from ..store.db import connect
     from ..store.workspace import Workspace
 
     conn = connect(Path(db), readonly=True)
     ws = Workspace(Path(workspace))
-    speech = SpeechService(conn, ws, _NoJobs(), Path(support_dir))
+    speech = SpeechReader(conn, ws)
     return conn, RhythmService(conn, ws, speech, edits=None)
 
 
-def build_batch(db: str, workspace: str, support_dir: str, items: list[tuple[str, str]]) -> list[list[Any]]:
+def build_batch(db: str, workspace: str, items: list[tuple[str, str]]) -> list[list[Any]]:
     """[(采样, 键)] → [[采样, 键, status, reason, data]]。进程池里跑（顶层函数，可 pickle）。"""
     from ..core.errors import CoreError
     from ..core.search_index import build_row
 
-    conn, rhythm = _services(db, workspace, support_dir)
+    conn, rhythm = _services(db, workspace)
     out: list[list[Any]] = []
     try:
         ranges = {r[0]: (r[1], float(r[2]), float(r[3])) for r in conn.execute(
@@ -97,7 +90,7 @@ def index(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
     from ..core.search_index import speech_keys
     from ..store.db import connect
 
-    db, workspace, support = params["db"], params["workspace"], params["support_dir"]
+    db, workspace = params["db"], params["workspace"]
     conn = connect(Path(db), readonly=True)
     try:
         keys = speech_keys(conn, list(params["ids"]))  # 先算键再构建：构建期间资料变了，采纳时键对不上就丢掉（不会把新状态记成旧键）
@@ -122,13 +115,13 @@ def index(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
     if total >= PARALLEL_MIN and workers > 1:
         batches = [todo[i : i + BATCH] for i in range(0, total, BATCH)]
         with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn")) as pool:
-            futs = [pool.submit(build_batch, db, workspace, support, b) for b in batches]
+            futs = [pool.submit(build_batch, db, workspace, b) for b in batches]
             for f in as_completed(futs):
                 rows += f.result()
                 ctx.progress("index", len(rows), total, "search-indexing")
     else:
         for i in range(0, total, BATCH):
-            rows += build_batch(db, workspace, support, todo[i : i + BATCH])
+            rows += build_batch(db, workspace, todo[i : i + BATCH])
             ctx.progress("index", len(rows), total, "search-indexing")
     (ctx.job_dir / "rows.msgpack").write_bytes(msgspec.msgpack.encode(rows))
     return {"rows": "rows.msgpack", "built": sum(1 for r in rows if r[2] == "ok"), "none": sum(1 for r in rows if r[2] != "ok")}
