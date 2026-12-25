@@ -2,7 +2,7 @@ import { EMPTY_VIEW, listFilters, restoreView, sampleFilters, type SampleView } 
 import { resultScope } from "./search/resultScope";
 import { blockWaveSwitch } from "../state/waveEdit";
 import { timelineChanged } from "../api/changes";
-import { usePageChanges, usePageRead } from "../api/pageRead";
+import { usePageChanges, usePageRead, usePageSnapshot } from "../api/pageRead";
 import { takeSample } from "../state/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { showFailure, call } from "../api/core";
@@ -18,7 +18,10 @@ import type { MetricsDraft } from "./search/MetricsComposer";
 import { newPitchDraft } from "./search/PitchComposer";
 import { newSpeechDraft } from "./search/SpeechComposer";
 import { BROWSE, useResults } from "./search/useResults";
+import { useLibrarySelection } from "./useLibrarySelection";
 import { PageSize, PAGE_SIZES, Sort, SORTS, Direction, defaultDirection, FIT_ROW_HEIGHT, HIT_CHIPS_HEIGHT, Purpose, SampleItem, Item, toItem } from "./libraryModel";
+
+const NO_GLYPHS: Record<string, SampleGlyph> = {};
 
 export function useLibraryBrowse() {
   const ready = useApp((st) => st.core.state === "ready");
@@ -56,14 +59,10 @@ export function useLibraryBrowse() {
   const limit = pageSize === "fit" ? fitRows : pageSize;
   const setAnchor = (anchor: number) => updateBrowse(v => ({ ...v, anchor }));
   const offset = Math.floor(anchor / limit) * limit;
-  const [data, setData] = useState<SamplePage | null>(null);
-  /** 列表行的副信息（用途视图）：每次换页 / 刷新后按本页的采样取一次 */
-  const [glyphs, setGlyphs] = useState<Record<string, SampleGlyph>>({});
   const [focus, updateFocus] = useState<string | null>(null);
   const setFocus = useCallback((next: string | null) => {
     if (!blockWaveSwitch()) updateFocus(next);
   }, []);
-  const [checked, setChecked] = useState<Set<string>>(new Set());
   const auditionRequest = useAudition((st) => st.current?.request);
   const playing = auditionRequest?.target.kind === "sample" ? auditionRequest.target.sampleId : null;
   const playingVer = playing != null && auditionRequest ? `${auditionRequest.version}:${auditionRequest.sound}` : null;
@@ -76,7 +75,8 @@ export function useLibraryBrowse() {
 
   const query = useMemo(() => listFilters(browseView, currentTag), [browseView, currentTag]);
   const queryKey = JSON.stringify(query);
-  const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<{ query: string; page: SamplePage } | null>(null);
+  const data = loaded?.query === queryKey ? loaded.page : null;
 
   const browseRequest = useRef(0);
   const load = useCallback(
@@ -91,8 +91,7 @@ export function useLibraryBrowse() {
           if (request !== browseRequest.current) return;
           setAnchor(last);
         }
-        setData(r);
-        setLoadedQuery(queryKey);
+        setLoaded({ query: queryKey, page: r });
       } catch (e) {
         if (request === browseRequest.current) showFailure(e);
       }
@@ -197,7 +196,8 @@ export function useLibraryBrowse() {
       void call("samples.rows", { ids: page0.rows.map((r) => r.id) }).then((fresh) => {
         const byId = new Map(fresh.map((r) => [r.id, r]));
         // 期间整页重读过（换页、换条件、刷新）就不再合并：那份已经是最新的
-        setData((cur) => (cur !== page0 ? cur : cur && { ...cur, rows: cur.rows.map((r) => byId.get(r.id) ?? r) }));
+        setLoaded(cur => cur?.page === page0
+          ? { ...cur, page: { ...page0, rows: page0.rows.map(r => byId.get(r.id) ?? r) } } : cur);
       }, () => {});
     }, 400);
   });
@@ -362,14 +362,11 @@ export function useLibraryBrowse() {
       else setLoadedTab({ key: tabKey!, data: page });
     });
   useEffect(() => setFocusHit(null), [results.active]);
-  useEffect(() => {
-    setChecked((c) => {
-      if (c.size) toast({ text: t("library.checkCleared", { n: c.size }) });
-      return new Set();
-    });
-  }, [selectionKey, toast]);
+  const { checked, setChecked, checkAllMatching } = useLibrarySelection(selectionKey, sampleQuery, inResult ? resultParams : null);
+  const [glyphRevision, refreshGlyphs] = useState(0);
   usePageChanges("library", (event) => {
     const changes = event;
+    if (changes.measure || changes.asset || changes.range_tag || changes.segment) refreshGlyphs(n => n + 1);
     if ((temporary || (inResult && filtered)) && (changes.sample || changes.measure || changes.source || changes.asset || changes.range_tag)) reloadActiveResult();
     else if (activeResult?.kind === "speech" && timelineChanged(changes)) reloadActiveResult();
     if (changes.translation || changes.setting?.some((key) => key.startsWith("subtitle.translation_"))) {
@@ -392,28 +389,40 @@ export function useLibraryBrowse() {
   const samplePage = temporary ? temporaryPage : data;
   const items: Item[] = inResult ? (resPage?.rows ?? []).map(toItem) : (samplePage?.rows ?? []);
   const rows = items.filter((r): r is SampleItem => !r.other);
-  const glyphKey = items.map((x) => x.id).join(",");
-  useEffect(() => {
-    const ids = items.filter((x) => !x.dead && !x.other).map((x) => x.id);
-    if (!ready || !ids.length) return setGlyphs({});
-    let live = true;
-    void call("samples.glyphs", { ids }).then((g) => live && setGlyphs(g), () => {});
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [glyphKey, ready, refreshTick]);
+  const glyphRows = rows.filter(r => !r.dead);
+  const glyphKey = ready && glyphRows.length
+    ? JSON.stringify(glyphRows.map(r => [r.id, r.version, r.nature, r.analysis])) : null;
+  const glyphs = usePageSnapshot("library", glyphKey, JSON.stringify([refreshTick, glyphRevision]),
+    () => call("samples.glyphs", { ids: glyphRows.map(r => r.id) }), () => {}) ?? NO_GLYPHS;
+
+  const applyEdit = (ids: string[], fields: Record<string, unknown>) => {
+    const patch = (r: SampleRow) => ids.includes(r.id) ? { ...r, ...fields, version: r.version + 1 } : r;
+    setLoaded(cur => cur && { ...cur, page: { ...cur.page, rows: cur.page.rows.map(patch) } });
+    setFocusRow(row => row && patch(row));
+    reloadActiveResult();
+  };
+  const total = inResult ? (resPage?.total ?? 0) : (samplePage?.total ?? 0);
+  const size = browsing ? limit : tabLimit;
+  const pageOffset = browsing ? offset : tabOffset;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const pageNo = Math.floor(pageOffset / size) + 1;
+  const goto = (p: number) => {
+    const off = (Math.max(1, Math.min(pages, p)) - 1) * size;
+    if (!browsing) return moveTab(off);
+    setAnchor(off);
+    void load(off);
+  };
   return {
-    candidates, openTemporary, temporaryPage, browseRestored: browseRestored && results.restored, browseLoaded: loadedQuery === queryKey,
+    candidates, openTemporary, temporaryPage, browseRestored: browseRestored && results.restored, browseLoaded: data !== null,
     ready, page, toast, purpose, setPurpose, importPurpose: browseView.purpose, bpm, composer, setComposer, pronDraft, setPronDraft, speechDraft,
     setSpeechDraft, pitchDraft, setPitchDraft, metricsDraft, setMetricsDraft, focusHit, setFocusHit, pad,
     setPad, find, setFind, currentTag, projectOnly, setProjectOnly, tracks, filtered, replaceBrowse,
-    sampleQuery, resultParams, selectionKey, sort, setSort, direction, setDirection, pageSize,
-    setPageSize, filters, facets, plusRef, sampleGrid, limit: browsing ? limit : tabLimit,
-    setAnchor, offset: browsing ? offset : tabOffset, data: samplePage, setData, glyphs, focus,
-    setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, setFocusRow, focusRow,
-    split, setSplit, scope: activeScope, metrics: pageFilters.metrics, query: browsing ? query : activeScope, load, browse, reloadBrowse, loadFilters, loadFacets, refreshTick,
-    reloadFocus, playRange, moveTab, results, setResultTab, hitPlaying, inResult, resPage,
+    sort, setSort, direction, setDirection, pageSize,
+    setPageSize, filters, facets, plusRef, sampleGrid, total, pages, pageNo, goto,
+    offset: pageOffset, data: samplePage, applyEdit, glyphs, focus,
+    setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, checkAllMatching, focusRow,
+    split, setSplit, scope: activeScope, metrics: pageFilters.metrics, query: browsing ? query : activeScope, reloadBrowse, loadFilters, loadFacets, refreshTick,
+    reloadFocus, playRange, results, setResultTab, hitPlaying, inResult, resPage,
     fit, reloadActiveResult, items, rows,
   };
 }

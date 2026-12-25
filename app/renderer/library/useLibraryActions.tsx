@@ -28,18 +28,17 @@ import { searchEntryLabel } from "./search/Composer";
 import { pronunciationQuery } from "./search/Pronunciation";
 import { pitchBlocks, pitchParams } from "./search/PitchComposer";
 import { speechQuery } from "./search/SpeechComposer";
-import { PAGE, trackWords, PURPOSES, KEY_OF, isSingle, Item, AuditionOpts, facetValue } from "./libraryModel";
+import { trackWords, PURPOSES, KEY_OF, isSingle, Item, AuditionOpts, facetValue } from "./libraryModel";
 
-import { BROWSE } from "./search/useResults";
 import type { useLibraryBrowse } from "./useLibraryBrowse";
 
 export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse>) {
   const {
     ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, speechDraft, pitchDraft,
-    find, setFind, currentTag, filtered, filters, limit, setAnchor, offset, data, setData, focus,
-    setFocus, checked, setChecked, playing, playingVer, stageRhythm, setFocusRow, focusRow, scope,
-    sampleQuery, resultParams, selectionKey, load, reloadBrowse, loadFilters, refreshTick, reloadFocus, playRange, moveTab, results,
-    inResult, resPage, reloadActiveResult, rows,
+    find, setFind, currentTag, filters, applyEdit, focus,
+    setFocus, checked, setChecked, playing, playingVer, stageRhythm, focusRow, scope,
+    reloadBrowse, loadFilters, refreshTick, reloadFocus, playRange, results,
+    reloadActiveResult, rows,
   } = collection;
   const requestSpeech = useApp((st) => st.requestSpeech);
   const requestFlatten = useApp((st) => st.requestFlatten);
@@ -186,16 +185,14 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
   const edit = async (ids: string[], fields: Record<string, unknown>, label: string) => {
     const targets = rows.filter((r) => ids.includes(r.id));
     const missing = ids.filter((id) => !targets.some((r) => r.id === id));
-    const extra = await Promise.all(missing.map((id) => call("samples.get", { id })));
-    const all = [...targets, ...extra];
     try {
+      const extra = await Promise.all(missing.map((id) => call("samples.get", { id })));
+      const all = [...targets, ...extra];
       await call("edits.apply", {
         batch: { label: { code: label, args: { n: all.length } }, ops: all.map((r) => ({ entity: "sample", id: r.id, version: r.version, fields })) },
       });
       // 就地更新，不重排（改完该行留在原位，刷新后按新条件归位）
-      setData((d) => d && { ...d, rows: d.rows.map((r) => (ids.includes(r.id) ? { ...r, ...fields, version: r.version + 1 } : r)) });
-      reloadActiveResult();
-      setFocusRow((f) => (f && ids.includes(f.id) ? { ...f, ...fields, version: f.version + 1 } : f));
+      applyEdit(ids, fields);
       toast({ text: t("library.edited", { n: all.length }), action: { label: t("common.undo"), run: () => void undo() } });
     } catch (e) {
       showFailure(e);
@@ -265,28 +262,6 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
       ],
     });
   };
-  // A cross-page selection may finish after the user has changed tabs or filters.
-  const selection = useRef(selectionKey);
-  selection.current = selectionKey;
-  const checkAllMatching = async () => {
-    if (!inResult) {
-      const available = new Set(await call("samples.ids", sampleQuery));
-      if (selection.current !== selectionKey) return;
-      setChecked(sampleQuery.orderedIds ? new Set(sampleQuery.orderedIds.filter(id => available.has(id))) : available);
-      return;
-    }
-    // 固定结果：全部成员（跨页），失效的不勾
-    const ids: string[] = [];
-    for (let off = 0; ; off += PAGE) {
-      const p = await call("results.page", { ...resultParams, offset: off, limit: PAGE });
-      if (selection.current !== selectionKey) return;
-      ids.push(...p.rows.filter((r) => r.state !== "deleted" && r.state !== "changed" && r.sample && r.sampleId).map((r) => r.sampleId!));
-      if (off + PAGE >= p.total) break;
-    }
-    setChecked(new Set(ids));
-  };
-
-  const total = inResult ? (resPage?.total ?? 0) : (data?.total ?? 0);
   /** 「更新」：把范围行写回当前选用的筛选器（可撤销） */
   const updatePreset = async () => {
     const f = filters.find((x) => x.id === find.preset);
@@ -301,15 +276,6 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
     }
     loadFilters();
   };
-  const pages = Math.max(1, Math.ceil(total / limit));
-  const pageNo = Math.floor(offset / limit) + 1;
-  const goto = (p: number) => {
-    const off = (Math.max(1, Math.min(pages, p)) - 1) * limit;
-    if (results.active !== BROWSE) return moveTab(off);
-    setAnchor(off);
-    void load(off);
-  };
-
   // ---- 检索
   const runSearch = async () => {
     if (composer === "pronunciation") await results.pronounce({ ...pronunciationQuery(pronDraft), scope: { filters: scope } });
@@ -581,7 +547,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
     setVisualFor, replaceFor, setReplaceFor, sourceSettings, setSourceSettings, videoFor, setVideoFor,
     independFor, setIndependFor, picWide, setPicWide, deleteIds, setDeleteIds, audition, prepareSample,
     reveal, fail, musicTempoLabel, corpusIds, closeCorpus, requestSpeech, edit, addLocalTag, tagMenu, tagAt,
-    openTagMenu, checkAllMatching, total, filtered, updatePreset, pages, pageNo, goto, runSearch, again,
+    openTagMenu, updatePreset, runSearch, again,
     resultTitle, removeConfirmed, backToSource, natureItems, members, projectButton, groupItems, stageOpts,
     sampleFile, sampleMenu, onKey,
   };

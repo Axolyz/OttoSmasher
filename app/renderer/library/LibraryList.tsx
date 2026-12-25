@@ -37,10 +37,11 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
     currentTag, projectOnly, setProjectOnly, sort, setSort, direction, setDirection, pageSize, setPageSize, filters, facets, plusRef,
     sampleGrid, data, glyphs, focus, setFocus, checked, setChecked, playing, playingVer, stageRhythm, metrics,
     loadFacets, results, hitPlaying, inResult, resPage, fit, items,
+    checkAllMatching, total, filtered, pages, pageNo, goto,
   } = collection;
   const {
-    setFilterDialog, setDeleteIds, audition, edit, checkAllMatching, total, filtered,
-    updatePreset, pages, pageNo, goto, again, resultTitle, members, projectButton, groupItems, sampleFile,
+    setFilterDialog, setDeleteIds, audition, edit,
+    updatePreset, again, resultTitle, members, projectButton, groupItems, sampleFile,
     sampleMenu, onKey,
   } = actions;
   const {
@@ -201,7 +202,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
         fixedRowHeight={fit ? FIT_ROW_HEIGHT : undefined}
         rowTestId="sample-row"
         // 行里的试听按钮跟着这些状态变（所有者 2026-10-30：播完按钮停在“停止”，因为行被缓存、没重画）
-        renderDeps={[candidates, playing, playingVer, hitPlaying, bpm, pad, stageRhythm, currentTag, members]}
+        renderDeps={[candidates, glyphs, purpose, playing, playingVer, hitPlaying, bpm, pad, stageRhythm, currentTag, members]}
         rowData={(r): Record<string, string> => (r.other ? { "data-top": "" } : r._res ? { "data-nature": r.nature, "data-top": "" } : { "data-nature": r.nature })}
         onRowPointerDown={(e, r) => {
           if (!e.altKey || e.button !== 0 || r.dead || r.other) return;
