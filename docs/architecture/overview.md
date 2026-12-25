@@ -7,7 +7,7 @@
 | 哪里收集意图、维护选择 | [React 界面](../../app/renderer)，页面用共享控件，所有语言走同一交互逻辑。见[界面约定](interface.md) |
 | 谁能访问系统与播放器 | [Electron 主进程](../../app/main/main.ts)管理窗口、工作区、IPC、拖出和 Core 生命周期。[preload](../../app/preload)提供受限桥接。[进程与检索](processes.md) |
 | 如何从应用或外部调用 | [命令登记](../../core/ottosmasher/core/server.py)统一分派。参数、返回值、错误与 CLI 权限见[命令与 Agent](agent.md) |
-| 数据保存在什么地方 | [数据关系](data-model.md)、[存储与删除](storage.md)。SQLite 单写，测量版本与可重建缓存分开 |
+| 数据保存在什么地方 | [数据关系与修改影响](data-model.md#按改动查影响)、[存储与删除](storage.md)。SQLite 单写，测量版本与可重建缓存分开 |
 | 谁执行写操作 | [编辑与任务](tasks.md)，Core 检查对象版本和依赖，事务写库，工作进程不自行采纳 |
 | 声音时间在哪换算 | [时间映射](time-mapping.md)和[声音渲染](sound-rendering.md)。分析、画面、WAV、下游标记沿用同一份来源依据 |
 

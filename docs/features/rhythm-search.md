@@ -7,8 +7,8 @@
 ## 范围与准备
 
 - [采样标签页](../../app/renderer/library/search/resultScope.ts) 的原范围供新查询、预检和准备共用，见[采样库](sample-library.md#四种标签页)。浏览看当前筛选，临时候选和反查按该组全部采样 ID，固定结果沿用最初的范围。页内筛选保留原排名，既不把上次命中变成新查询范围，也不改变索引准备范围。「按原条件重搜」还沿用原查询与当时 BPM，按最新资料另开一页。
-- `search.coverage` 区分已就绪、过期、无分析。只检索就绪项。可用 `search.prepare` 的 speech 模式补索引。缺语音分析须先对齐。[后台准备](../../core/ottosmasher/core/search_auto.py) 默认在启动时补齐一次，变化合并 1.5 秒再排队，用户任务优先。另为新采样和默认人声整轨（没有则原混音）补 F0。用 `analysis.auto_prepare` 关闭。
-- [索引](../../core/ottosmasher/core/search_index.py) 以采样为单位。准备时才解码算停顿，按列把逐块属性、音素成员、语段、切口、停顿、窗口、源采样率及整句和各段的占格存入 `speech_index`。采纳时复查失效键。键含算法、格式、实际大数字惩罚度、绑定与范围、节奏参数、读到的音素组版本与说话人、相关角色标签、音高测量和存储身份。改标题不失效。重建索引无需重跑语音模型。
+- `search.coverage` 报告就绪、待准备及缺少有效分析的数量。只检索就绪项。待准备时用 `search.prepare` 的 speech 模式补索引。遇到 `noAnalysis` 先[区分缺标注和无法建索引](speech-analysis.md#已分析却不计入可检索范围)。[后台准备](../../core/ottosmasher/core/search_auto.py) 默认在启动时补齐一次，变化合并 1.5 秒再排队，用户任务优先。另为新采样和默认人声整轨（没有则原混音）补 F0。用 `analysis.auto_prepare` 关闭。
+- 准备索引时按采样解码并计算停顿，查询时只读准备好的数据。重建索引无需重跑语音模型。[索引的输入和失效条件](../architecture/data-model.md#准备新检索)与[旧命中能否重放](#固定结果与重放)分开判断。
 
 ## 画查询
 

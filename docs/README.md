@@ -19,7 +19,7 @@
 
 ## 跨功能维护
 
-- 改资料或并发路径，先查[数据关系](architecture/data-model.md)、[编辑与任务](architecture/tasks.md)和[存储与删除](architecture/storage.md)。
+- 改轨、改字、重测或删除前，先[按改动查影响](architecture/data-model.md#按改动查影响)，再看[哪些测量可以复用](architecture/data-model.md#哪些测量可以复用)、[固定结果取用条件](architecture/data-model.md#取用已有结果)、[编辑与任务](architecture/tasks.md)和[存储与删除](architecture/storage.md)。
 - 改页面先看[通用交互](architecture/interface.md)和[术语表](japanese-terminology.md)。改 Core 调用先看[命令与 Agent](architecture/agent.md)和[生成目录](api/commands.json)。
 - 开发与交付依次查[隔离环境](development/setup.md)、[相关测试](development/testing.md)、[故障定位](development/troubleshooting.md)、[升级与还原](development/migration.md)、[发布](development/release.md)及[第三方清单](THIRD_PARTY.md)。
 - 当前未结事项见[路线图](ROADMAP.md)。操作说明见[用户指南](user/README.md)。应用中的 Agent 任务技能与[开发审查技能](../.agents/skills/docs-audit/SKILL.md)用途不同。
