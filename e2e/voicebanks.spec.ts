@@ -59,7 +59,7 @@ try:
     if many or "pitch" in sys.argv:
         from ottosmasher.models import f0store
         duration = 55. if many else 4.
-        _, identity = core.speech.f0_identity(core.aid, 0., duration)
+        _, identity = core.speech.pitch.identity(core.aid, 0., duration)
         frames = np.tile(np.array([220., .9, .01], np.float32), (f0store.total_frames(duration), 1))
         if many:
             frames[430:460, 2] = .001

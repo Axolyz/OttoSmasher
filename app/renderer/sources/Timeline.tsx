@@ -4,10 +4,11 @@
 //   滚轮以指针为中心缩放，Shift+滚轮平移；总览条点击/拖动跳到该处。
 // - 两层画布：波形与刻度（视口或峰值变化时重画）、选区与播放头（每帧）。
 import { type ReactNode, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { messageOf, call, useCoreEvent } from "../api/core";
+import { useTimelinePeaks, type Peaks } from "./useTimelinePeaks";
+import { messageOf, call } from "../api/core";
 import { beginDragOut } from "../dragout";
 import { clock } from "../format";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useSettingValue } from "../state/settings";
 import { type Boundary, type EditBand, boundaries, boundaryNear, limits, moveBoundary } from "./bounds";
 import { midiOf, noteName } from "../pitch";
@@ -15,6 +16,18 @@ import { type LabelIn, type LabelOut, layoutLabels } from "./labels";
 import { pitchGrid, pitchRange } from "./pitchGrid";
 import { bandAt, bandsAt, snapExtend } from "./snap";
 import s from "./Sources.module.css";
+
+function prepareLayer(canvas: HTMLCanvasElement, size: { w: number; h: number }) {
+  const dpr = window.devicePixelRatio || 1;
+  const width = Math.floor(size.w * dpr);
+  const height = Math.floor(size.h * dpr);
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size.w, size.h);
+  return ctx;
+}
 
 /** 图层上的一个区间（原片秒） */
 export interface LayerBand {
@@ -44,13 +57,6 @@ export interface Curve {
 export interface Sel {
   a: number;
   b: number;
-}
-
-interface Peaks {
-  start: number;
-  step: number;
-  min: Float32Array;
-  max: Float32Array;
 }
 
 export interface TimelineHandle {
@@ -126,21 +132,8 @@ function markerLabel(ctx: CanvasRenderingContext2D, label: string, x: number, wa
   return { left: x > waveWidth / 2 ? x - width : x, top: waveTop + 4 + row * 17, width };
 }
 
-function toFloats(b: Uint8Array | undefined): Float32Array {
-  if (!b) return new Float32Array(0);
-  const copy = new Uint8Array(b.byteLength);
-  copy.set(b);
-  return new Float32Array(copy.buffer);
-}
-
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
-}
-
-async function fetchPeaks(assetId: string, a: number, b: number, points: number): Promise<Peaks | "pending"> {
-  const r = await call("peaks.get", { assetId, start: a, end: b, points: Math.max(1, Math.min(32000, Math.round(points))) });
-  if (r.state !== "ready") return "pending";
-  return { start: r.start!, step: r.step!, min: toFloats(r.min), max: toFloats(r.max) };
 }
 
 /** 画 [from, to]（原片秒，默认整个视口）里的峰值 */
@@ -227,16 +220,11 @@ export const Timeline = forwardRef<
   const lo = Math.max(0, props.bounds?.[0] ?? 0);
   const hi = Math.min(duration, props.bounds?.[1] ?? duration);
   const extent = Math.max(hi - lo, MIN_SPAN);
-  // 峰值按资产局部秒取，起点平移到原片秒
-  const shifted = (p: Peaks): Peaks => ({ ...p, start: p.start + offset });
   const wrap = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<[number, number]>([lo, lo + extent]);
-  const [whole, setWhole] = useState<Peaks | null>(null);
-  const [detail, setDetail] = useState<Peaks | null>(null);
-  const [status, setStatus] = useState<"ok" | "pending" | string>("ok");
   const viewRef = useRef(view);
   viewRef.current = view;
   const propsRef = useRef(props);
@@ -267,12 +255,6 @@ export const Timeline = forwardRef<
     [clampView, lo, hi],
   );
 
-  // 换资产 / 时长重取峰值；视图身份、时长或可视范围变化时回到整段。
-  // 两件事分开：详情区换到同一条轨上的另一个采样只换可视范围，峰值不能丢（丢了不会重取，波形就没了）
-  useEffect(() => {
-    setWhole(null);
-    setDetail(null);
-  }, [assetId, duration]);
   useEffect(() => {
     setView(clampView(lo, hi));
   }, [props.viewKey ?? assetId, duration, clampView]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -287,79 +269,7 @@ export const Timeline = forwardRef<
     return () => ro.disconnect();
   }, []);
 
-  // 峰值：整段（粗）与视口（细）
-  const [nonce, setNonce] = useState(0);
-  useCoreEvent("data.changed", (d) => {
-    if (!assetId || !(d as { asset?: string[] }).asset?.includes(assetId)) return;
-    setWhole(null);
-    setDetail(null);
-    setNonce((n) => n + 1);
-  });
-  useCoreEvent("peaks.ready", (d) => {
-    if (assetId && (d as { assetIds: string[] }).assetIds.includes(assetId)) setNonce((n) => n + 1);
-  });
-  useCoreEvent("peaks.failed", (d) => {
-    const ev = d as { assetIds: string[]; error: { code: string; args: Record<string, unknown> } };
-    if (assetId && ev.assetIds.includes(assetId)) setStatus(errorText(ev.error));
-  });
-  useEffect(() => {
-    if (!assetId || !size.w || duration <= 0) return;
-    let live = true;
-    fetchPeaks(assetId, 0, assetDur, size.w * Math.min(1, assetDur / duration))
-      .then((p) => {
-        if (!live) return;
-        if (p === "pending") setStatus("pending");
-        else {
-          setWhole(shifted(p));
-          setStatus("ok");
-        }
-      })
-      .catch((e) => live && setStatus(messageOf(e)));
-    return () => {
-      live = false;
-    };
-  }, [assetId, duration, assetDur, offset, size.w, nonce]);
-  // 细峰值：取视口左右各多一个视口宽的范围（平移时不用马上重取）；已有的细峰值覆盖视口且精度合适就不取；
-  // 拖动中最多每 150 ms 取一次（不是等停下来才取）
-  const lastDetailAt = useRef(0);
-  const detailRef = useRef(detail);
-  detailRef.current = detail;
-  // 拖动中视口每帧都在变：不能因为视口变了就丢掉在途的结果，只丢“比已采用的更旧的”和换了资产的
-  const detailSeq = useRef({ sent: 0, applied: 0 });
-  const assetRef = useRef(assetId);
-  assetRef.current = assetId;
-  useEffect(() => {
-    if (!assetId || !size.w || !whole) return;
-    const dpr = window.devicePixelRatio || 1;
-    const span = view[1] - view[0];
-    const perPx = span / (size.w * dpr);
-    const cur = detailRef.current;
-    if (cur) {
-      const c0 = cur.start;
-      const c1 = cur.start + cur.step * cur.min.length;
-      const vis0 = Math.max(view[0], covered[0]);
-      const vis1 = Math.min(view[1], duration, covered[1]);
-      if (c0 <= vis0 + 1e-9 && c1 >= vis1 - 1e-9 && cur.step <= perPx * 1.5 && cur.step >= perPx / 3) return;
-    }
-    const run = () => {
-      lastDetailAt.current = performance.now();
-      const a = Math.max(view[0] - span, covered[0]) - offset;
-      const b = Math.min(view[1] + span, duration, covered[1]) - offset;
-      if (!(b > a)) return setDetail(null);
-      const my = ++detailSeq.current.sent;
-      const forAsset = assetId;
-      fetchPeaks(assetId, a, b, (b - a) / perPx)
-        .then((p) => {
-          if (p === "pending" || assetRef.current !== forAsset || my < detailSeq.current.applied) return;
-          detailSeq.current.applied = my;
-          setDetail(shifted(p));
-        })
-        .catch(() => {});
-    };
-    const wait = Math.max(0, Math.min(60, 150 - (performance.now() - lastDetailAt.current)));
-    const timer = setTimeout(run, wait);
-    return () => clearTimeout(timer);
-  }, [assetId, view, size.w, whole, duration, offset, assetDur]);
+  const { whole, detail, status } = useTimelinePeaks(assetId, duration, assetDur, offset, size.w, view);
 
   // 频谱：视口（≤30 秒、在资产覆盖范围里的部分）实算；视口变了合并 120 ms 再取
   const [spec, setSpec] = useState<{ a: number; b: number; img: HTMLCanvasElement } | null>(null);
@@ -439,12 +349,8 @@ export const Timeline = forwardRef<
   useEffect(() => {
     const c = base.current;
     if (!c || !size.w) return;
-    const dpr = window.devicePixelRatio || 1;
-    c.width = size.w * dpr;
-    c.height = size.h * dpr;
-    const ctx = c.getContext("2d")!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size.w, size.h);
+    const ctx = prepareLayer(c, size);
+    ctx.save();
     const [v0, v1] = view;
     const span = v1 - v0;
     // 刻度
@@ -670,6 +576,7 @@ export const Timeline = forwardRef<
     ctx.strokeStyle = cssVar("--accent");
     ctx.lineWidth = 1;
     ctx.strokeRect(((v0 - lo) / extent) * size.w + 0.5, oy + 0.5, Math.max(3, (span / extent) * size.w) - 1, OVERVIEW_H - 1);
+    ctx.restore();
   }, [size, view, whole, detail, duration, waveTop, waveH, covered[0], covered[1], props.overlay, props.overlayLabelsInLane, props.curve, props.lanes, props.editing, props.independentEdges, props.editFocus, spec, props.spectrum, props.focus?.a, props.focus?.b, lo, extent, laneLayouts, maxLines, props.pitchTarget]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 上层：选区 + 播放头（每帧），播放时视口跟随
@@ -679,14 +586,7 @@ export const Timeline = forwardRef<
       const c = over.current;
       const p = propsRef.current;
       if (c && size.w) {
-        const dpr = window.devicePixelRatio || 1;
-        if (c.width !== size.w * dpr) {
-          c.width = size.w * dpr;
-          c.height = size.h * dpr;
-        }
-        const ctx = c.getContext("2d")!;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, size.w, size.h);
+        const ctx = prepareLayer(c, size);
         const [v0, v1] = viewRef.current;
         const x = (tt: number) => ((tt - v0) / (v1 - v0)) * size.w;
         if (p.selection) {
