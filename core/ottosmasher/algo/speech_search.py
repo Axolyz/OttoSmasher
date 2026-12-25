@@ -137,25 +137,27 @@ def segment_plan(
     return None if sc is None else st.Plan(sb, sd, list(sc), sp, [], sw, sr)
 
 
+@dataclass(frozen=True, kw_only=True)
+class IndexAnalysis:
+    plan: st.Plan
+    phones: Sequence[rh.Phone]
+    pseg: Sequence[int]
+    segments: Sequence[rh.Segment]
+    manual_cells: dict[int, int]
+    penalty: float
+
+
 def build_index(
     sample_id: str,
-    phones: Sequence[rh.Phone],
-    blocks: Sequence[rh.Block],
-    pauses: Sequence[rh.Pause],
-    pseg: Sequence[int],
-    cuts: Sequence[rh.Cut],
-    segments: Sequence[rh.Segment],
-    dur: rh.Durations,
-    cells: Sequence[int],
-    window: tuple[float, float],
-    sr: int,
+    analysis: IndexAnalysis,
+    *,
     attrs: Sequence[dict[str, Any]],
     sustain: Sequence[float | None],
     characters: Sequence[str | None],
-    manual_cells: dict[int, int],
-    penalty: float,
 ) -> SampleIndex:
     """一个采样的检索索引：逐块属性 + 整句方案输入 + 各语段方案输入（语段的块单独量化：durations + quantize_raw）。"""
+    plan = analysis.plan
+    blocks, segments = plan.blocks, analysis.segments
     seg_of = [-1] * len(blocks)
     for sg in segments:
         for k in range(sg.first, sg.stop):
@@ -164,15 +166,14 @@ def build_index(
     for k, b in enumerate(blocks):
         a = attrs[k]
         out_blocks.append(BlockAttr(
-            onset=b.onset, end=b.end, lead=rh.leading_consonant_start(phones, b), vowel=b.vowel, consonants=tuple(a["consonants"]),
+            onset=b.onset, end=b.end, lead=rh.leading_consonant_start(analysis.phones, b), vowel=b.vowel, consonants=tuple(a["consonants"]),
             midi=a["midi"], spread=a["spreadCents"], coverage=a["coverage"], trend=a["trend"], rel_pitch=a["relPitch"], rel_loud=a["relLoudness"],
-            strength=b.strength, sustain=sustain[k], character=characters[k], pseg=pseg[k], seg=seg_of[k],
+            strength=b.strength, sustain=sustain[k], character=characters[k], pseg=analysis.pseg[k], seg=seg_of[k],
         ))
-    live = [c for c in cuts if not c.merged]
-    plans = [PlanData(-1, 0, len(blocks), st.Plan(list(blocks), dur, list(cells), list(pauses), live, window, sr))]
+    plans = [PlanData(-1, 0, len(blocks), plan)]
     gaps = []
     for sg in segments:
-        sp = segment_plan(blocks, pauses, pseg, sg, manual_cells, penalty, sr)
+        sp = segment_plan(blocks, plan.pauses, analysis.pseg, sg, analysis.manual_cells, analysis.penalty, plan.sr)
         if sp is not None:
             plans.append(PlanData(sg.index, sg.first, sg.stop, sp))
         if sg.index > 0:
@@ -644,7 +645,7 @@ def windows(c: _Cols, q: SpeechQuery) -> tuple[np.ndarray, np.ndarray]:
 # ---------------------------------------------------------------- 节奏证据
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Evidence:
     strict: bool
     cost: float
@@ -800,9 +801,12 @@ def evidence_for_window(row: SampleIndex, i0: int, q: SpeechQuery, bpm: float | 
             for j, c in enumerate(cells):
                 pos += c / density
                 error += abs(pos - offsets[j+1]) / n
-            ev = Evidence(strict, cost, error, s.speed, density, s.bpm, "target", p.scope,
-                          notes[0][0] - s.beats.onsets[start], deform, tuple(rests.values()), changed,
-                          offsets, 0.0 if strict else worst, mean)
+            ev = Evidence(
+                strict=strict, cost=cost, error=error, speed=s.speed, density=density, bpm=s.bpm,
+                plan="target", scope=p.scope, shift=notes[0][0] - s.beats.onsets[start],
+                deform=deform, rests=tuple(rests.values()), changed=changed, offsets=offsets,
+                max_error=0.0 if strict else worst, mean_error=mean,
+            )
             if best is None or round(cost, 10) < round(best.cost, 10):
                 best = ev
     return best

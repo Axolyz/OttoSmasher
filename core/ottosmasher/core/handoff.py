@@ -156,7 +156,7 @@ class HandoffService:
                 "kind": "stretched-wav", "file": path, "key": key, "sample": sample_id, "asset": row["asset_id"], "range": [row["start"], row["end"]],
                 "scheme": {"plan": plan, "density": s.density, "bpm": s.bpm, "speed": s.speed, "cells": cells, "route": "mora" if mora else "raw",
                            "originalSpeed": self.rhythm.bpm() is None},
-                "analysis": {"run": an.run, "identity": an.identity},
+                "analysis": {"run": an.alignment.run, "identity": an.identity},
                 "mapping": composed.to_list(),  # 卡拍输出秒 → 原片秒
                 "createdAt": now_iso(),
             }
@@ -227,7 +227,7 @@ class HandoffService:
             beat = 60.0 / s.bpm
             items.append(reaper.Item(0.0, first_onset if snap_mode == "onset" else 0.0, length, beat, row["name"], markers, str(path)))
             meta.append({"sample": sid, "file": str(path), "kind": kind, "plan": plan, "density": s.density, "bpm": s.bpm, "speed": s.speed, "cells": cells,
-                         "route": "mora" if mora else "raw", "analysis": an.run, "markers": len(markers)})
+                         "route": "mora" if mora else "raw", "analysis": an.alignment.run, "markers": len(markers)})
         pos = reaper.lay_out([it.length for it in items], [it.beat for it in items])
         items = [reaper.Item(p, it.snap, it.length, it.beat, it.name, it.markers, it.path) for p, it in zip(pos, items)]
         return items, meta
@@ -263,7 +263,7 @@ class HandoffService:
             first_onset = (min(onsets) / sr) if onsets else 0.0
             items.append(reaper.Item(0.0, first_onset if snap_mode == "onset" else 0.0, length, 60.0 / s.bpm, row["name"], markers, str(path)))
             meta.append({"hit": ref, "sample": r["sampleId"], "file": str(path), "kind": kind, "plan": name, "density": s.density, "bpm": s.bpm,
-                         "speed": s.speed, "range": [r["start"], r["end"]], "analysis": an.run, "markers": len(markers)})
+                         "speed": s.speed, "range": [r["start"], r["end"]], "analysis": an.alignment.run, "markers": len(markers)})
         pos = reaper.lay_out([it.length for it in items], [it.beat for it in items])
         return [reaper.Item(p, it.snap, it.length, it.beat, it.name, it.markers, it.path) for p, it in zip(pos, items)], meta
 

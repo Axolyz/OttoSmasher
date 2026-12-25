@@ -1,7 +1,7 @@
 """节奏与卡拍（规格 09 §9.2–§9.5、03 §3.3「节奏与卡拍」）：Core 侧——逐采样参数、节奏分析视图、方案按需计算、试听渲染、全局 BPM。
 
-- 分析 = 采样读到的音素（属于原素材时间线，换到采样绑定的声音上；所有者 2026-10-12）+ 采样范围内的音频能量（停顿）+ F0（逐音属性）；
-  不跑模型。结果按“采样 + 范围 + 分析版本 + 参数 + 惩罚度 + 文件快照 + 算法版本”在内存里缓存，任一项变了就重算（方案身份，09 §9.5.3）。
+- 分析 = 采样读到的音素（属于原素材时间线，换到采样绑定的声音上；所有者 2026-10-12）+ 采样范围内的音频能量（停顿）。
+  F0 等逐音属性在构造视图或索引时另读，不跑模型，不进入节奏缓存。节奏结果按“采样 + 范围 + 分析版本 + 参数 + 惩罚度 + 文件快照 + 算法版本”在内存里缓存，任一项变了就重算（方案身份，09 §9.5.3）。
 - 量化只有「原节奏 · 无 mora」（加人工占格）；纯 mora 只作舞台上的临时试听与临时导出（所有者 2026-10-08，``mora=True`` 时临时使用，不保存）。
 - 方案在需要时自动计算（不要求先打开节奏面板）：近快 / 近慢 / 倍快；全局 BPM 为空 = 原速卡拍。
 - 试听渲染是普通命令（几秒的采样即时完成），结果放可清理缓存 ``Data/Cache/rhythm/<键>.wav``，按键复用。
@@ -50,28 +50,35 @@ def _sha(obj: Any) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8")).hexdigest()
 
 
-@dataclass
+@dataclass(frozen=True, kw_only=True)
+class ManualEdits:
+    applied: bool
+    stale: bool
+    ignored: list[str]
+    cells: dict[int, int]
+
+
+@dataclass(frozen=True, kw_only=True)
+class AlignedPhones:
+    run: str
+    units: list[str]
+    partial: bool  # 有被采样范围裁掉一部分的非停顿音素
+    phones: list[rh.Phone]
+    phone_units: list[str | None]  # 每个音素来自哪一段，供检索取角色
+    morae: list[str]
+
+
+@dataclass(kw_only=True)
 class Analysis:
-    sample_id: str
-    name: str
     nature: str
     version: int
     asset_id: str
     window: tuple[float, float]
     sr: int
-    channels: int
     identity: str
-    run: str
-    run_version: int
-    units: list[str]  # 读到的“段 + 原素材 / 回导成品”（所有者 2026-10-12）
-    partial: bool  # 有被采样范围裁掉一部分的非停顿音素（◐）
+    alignment: AlignedPhones
     params: dict[str, Any]
-    manual_applied: bool
-    manual_stale: bool
-    ignored: list[str]
-    phones: list[rh.Phone]
-    phone_units: list[str | None]  # 每个音素来自哪一段（语音检索每块的角色取产生该块的那一段）
-    morae: list[str]
+    manual: ManualEdits
     blocks: list[rh.Block]
     pauses: list[rh.Pause]
     seg: list[int]
@@ -80,7 +87,6 @@ class Analysis:
     dur: rh.Durations
     raw: rh.Quantized
     mora_cells: list[int | None]
-    manual_cells: dict[int, int]
     penalty: float
 
 
@@ -233,7 +239,7 @@ class RhythmService:
         hit = self._cache.get(identity)
         if hit is not None:
             self._cache.move_to_end(identity)
-            hit.name, hit.version, hit.nature = row["name"], int(row["version"]), row["nature"]
+            hit.version, hit.nature = int(row["version"]), row["nature"]
             return hit
         res = head["result"]
         phones: list[rh.Phone] = []
@@ -276,12 +282,16 @@ class RhythmService:
         dur = rh.durations(blocks, pauses, window)
         raw = rh.quantize_raw(dur, seg, m_cells, penalty)
         mc = rh.mora_cells(phones, blocks, rh.mora_span(phones, window, strict=False))
+        alignment = AlignedPhones(
+            run=head["runId"], units=head_units, partial=bool(head.get("partial")),
+            phones=phones, phone_units=phone_units, morae=list(res.get("morae") or []),
+        )
         an = Analysis(
-            sample_id=sample_id, name=row["name"], nature=row["nature"], version=int(row["version"]), asset_id=row["asset_id"], window=window,
-            sr=sr, channels=pcm.shape[1] if pcm.ndim == 2 else 1, identity=identity, run=head["runId"], run_version=int(head["version"]),
-            units=list(head.get("units") or []), partial=bool(head.get("partial")), params=params, manual_applied=applied, manual_stale=stale, ignored=ignored,
-            phones=phones, phone_units=phone_units, morae=list(res.get("morae") or []), blocks=blocks, pauses=pauses, seg=seg, cuts=cuts, segments=segs, dur=dur, raw=raw,
-            mora_cells=mc, manual_cells=m_cells, penalty=penalty,
+            nature=row["nature"], version=int(row["version"]), asset_id=row["asset_id"],
+            window=window, sr=sr, identity=identity, alignment=alignment, params=params,
+            manual=ManualEdits(applied=applied, stale=stale, ignored=ignored, cells=m_cells),
+            blocks=blocks, pauses=pauses, seg=seg, cuts=cuts, segments=segs, dur=dur,
+            raw=raw, mora_cells=mc, penalty=penalty,
         )
         self._cache[identity] = an
         while len(self._cache) > CACHE_MAX:
@@ -298,7 +308,7 @@ class RhythmService:
         times = ((i0 + np.arange(len(frames))) * fcpe.HOP + fcpe.HOP / 2) / fcpe.SR
         frames = np.asarray(frames, dtype=np.float64)
         have = np.asarray(have, dtype=bool)
-        attrs = rh.block_attributes(an.blocks, an.phones, an.seg, times, frames, have)
+        attrs = rh.block_attributes(an.blocks, an.alignment.phones, an.seg, times, frames, have)
         return attrs, times, frames[:, 2], have
 
     # ------------------------------------------------------------ 方案
@@ -308,7 +318,7 @@ class RhythmService:
         if not mora:
             assert an.raw.cells is not None
             return list(an.raw.cells)
-        q = rh.quantize_mora(an.dur, an.blocks, an.phones, an.pauses, an.mora_cells, an.manual_cells, long_vowel)
+        q = rh.quantize_mora(an.dur, an.blocks, an.alignment.phones, an.pauses, an.mora_cells, an.manual.cells, long_vowel)
         if q.cells is None:
             raise CoreError("rhythm-mora-unavailable", blocks=[i + 1 for i in q.missing])
         return q.cells
@@ -335,12 +345,12 @@ class RhythmService:
                 return {"sampleId": sample_id, "status": "none", "reason": e.to_wire(), "bpm": bpm, "version": int(row["version"])}
             raise
         out: dict[str, Any] = {
-            "sampleId": sample_id, "status": "ok", "reason": None, "bpm": bpm, "version": an.version, "run": an.run,
-            "units": an.units, "partial": an.partial, "window": list(an.window),
+            "sampleId": sample_id, "status": "ok", "reason": None, "bpm": bpm, "version": an.version, "run": an.alignment.run,
+            "units": an.alignment.units, "partial": an.alignment.partial, "window": list(an.window),
             "params": {"sensitivity": an.params["sensitivity"], "segmentThreshold": an.params["segmentThreshold"]},
-            "manual": {**an.params["manual"], "applied": an.manual_applied, "stale": an.manual_stale, "ignored": an.ignored},
+            "manual": {**an.params["manual"], "applied": an.manual.applied, "stale": an.manual.stale, "ignored": an.manual.ignored},
             "penalty": an.penalty,
-            "phones": [{"label": p.label, "start": p.start, "end": p.end} for p in an.phones],
+            "phones": [{"label": p.label, "start": p.start, "end": p.end} for p in an.alignment.phones],
             "pauses": [[p.start, p.end] for p in an.pauses],
             "cuts": [{"k": c.k, "kind": c.kind, "at": c.left_end, "rightStart": c.right_start, "merged": c.merged} for c in an.cuts],
             "segments": [[s.start, s.end] for s in an.segments],
@@ -360,7 +370,7 @@ class RhythmService:
         out["blocks"] = [
             {
                 "onset": b.onset, "end": b.end, "vowel": b.vowel, "text": self._block_text(an, i), "strength": b.strength, "pauseSegment": an.seg[i],
-                "cells": cells[i], "manual": i in an.manual_cells, "duration": an.dur.dur[i], "rest": an.dur.rest[i],
+                "cells": cells[i], "manual": i in an.manual.cells, "duration": an.dur.dur[i], "rest": an.dur.rest[i],
                 "firstPhone": b.members[0], **attrs[i],
             }
             for i, b in enumerate(an.blocks)
@@ -379,16 +389,16 @@ class RhythmService:
 
     def _block_text(self, an: Analysis, i: int) -> str:
         """块的读音（显示用）：本块首 mora 到下一块首 mora 之前的假名；缺 mora 时用首元音。"""
-        ms = [an.phones[k].mora for k in an.blocks[i].members if an.phones[k].mora is not None]
-        if not ms or not an.morae:
+        ms = [an.alignment.phones[k].mora for k in an.blocks[i].members if an.alignment.phones[k].mora is not None]
+        if not ms or not an.alignment.morae:
             return an.blocks[i].vowel or "N"
         a = min(ms)
         nxt = None
         if i + 1 < len(an.blocks):
-            n2 = [an.phones[k].mora for k in an.blocks[i + 1].members if an.phones[k].mora is not None]
+            n2 = [an.alignment.phones[k].mora for k in an.blocks[i + 1].members if an.alignment.phones[k].mora is not None]
             nxt = min(n2) if n2 else None
         b = nxt if nxt is not None and nxt > a else max(ms) + 1
-        return "".join(an.morae[a:b])
+        return "".join(an.alignment.morae[a:b])
 
     @staticmethod
     def _scheme_wire(an: Analysis, s: st.Scheme) -> dict[str, Any]:

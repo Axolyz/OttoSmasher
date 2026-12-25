@@ -180,12 +180,14 @@ def build_row(rhythm: Any, conn: sqlite3.Connection, sample_id: str) -> tuple[st
     manual = bool(head and head.get("manual"))
     thr = ss.active_threshold(energy, measured)
     sustain = [ss.sustain_end(b, an.pauses, times, energy, measured, thr, manual) for b in an.blocks]
-    chars = block_characters(conn, sample_id, an.blocks, [an.phone_units[b.members[0]] if b.members[0] < len(an.phone_units) else None for b in an.blocks])
+    units = an.alignment.phone_units
+    chars = block_characters(conn, sample_id, an.blocks, [units[b.members[0]] if b.members[0] < len(units) else None for b in an.blocks])
     cells = list(an.raw.cells or [])
-    idx = ss.build_index(
-        sample_id, an.phones, an.blocks, an.pauses, an.seg, an.cuts, an.segments, an.dur, cells, an.window, an.sr, attrs, sustain, chars,
-        an.manual_cells, an.penalty,
+    analysis = ss.IndexAnalysis(
+        plan=rhythm.plan_of(an, cells), phones=an.alignment.phones, pseg=an.seg, segments=an.segments,
+        manual_cells=an.manual.cells, penalty=an.penalty,
     )
+    idx = ss.build_index(sample_id, analysis, attrs=attrs, sustain=sustain, characters=chars)
     wire = ss.to_wire(idx, [b.members for b in an.blocks])
     return "ok", None, msgspec.msgpack.encode(wire)
 

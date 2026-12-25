@@ -79,7 +79,7 @@ class HitService:
             plan = self.rhythm.plan_of(an, cells)
         else:
             sg = next((x for x in an.segments if x.index == scope), None)
-            plan = None if sg is None else ss.segment_plan(an.blocks, an.pauses, an.seg, sg, an.manual_cells, an.penalty, an.sr)
+            plan = None if sg is None else ss.segment_plan(an.blocks, an.pauses, an.seg, sg, an.manual.cells, an.penalty, an.sr)
             if plan is None:
                 raise CoreError("hit-stale", state="segment")
         rests = None
@@ -158,7 +158,7 @@ class HitService:
             return {
                 "kind": "stretched-hit-wav", "file": path, "key": key, "sample": r["sampleId"], "asset": r["assetId"], "range": [r["start"], r["end"]],
                 "scheme": {"plan": name, "density": s.density, "bpm": s.bpm, "speed": s.speed, "scope": (r["hit"].get("evidence") or {}).get("scope", -1)},
-                "analysis": {"run": an.run, "identity": an.identity}, "mapping": Mapping.of(asset["mapping"]).compose(inner).to_list(), "createdAt": now_iso(),
+                "analysis": {"run": an.alignment.run, "identity": an.identity}, "mapping": Mapping.of(asset["mapping"]).compose(inner).to_list(), "createdAt": now_iso(),
             }
 
         return dest.export_generated(

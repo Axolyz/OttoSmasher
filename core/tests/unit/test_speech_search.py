@@ -413,7 +413,11 @@ def test_build_index_from_rhythm_analysis():
     dur = rh.durations(blocks, pauses, window)
     raw = rh.quantize_raw(dur, pseg)
     attrs = [{"midi": 60.0, "spreadCents": 5.0, "coverage": 1.0, "trend": 0.0, "relPitch": 0.0, "relLoudness": 0.0, "consonants": rh.leading_consonants(ph, b)} for b in blocks]
-    idx = ss.build_index("s", ph, blocks, pauses, pseg, cuts, segs, dur, raw.cells, window, SR, attrs, [b.end for b in blocks], [None] * 3, {}, 1.0)
+    analysis = ss.IndexAnalysis(
+        plan=st.Plan(blocks, dur, raw.cells, pauses, [c for c in cuts if not c.merged], window, SR),
+        phones=ph, pseg=pseg, segments=segs, manual_cells={}, penalty=1.0,
+    )
+    idx = ss.build_index("s", analysis, attrs=attrs, sustain=[b.end for b in blocks], characters=[None] * 3)
     assert [b.consonants for b in idx.blocks] == [("k",), ("t",), ("k",)]  # 促音 cl 不计入
     assert [b.lead for b in idx.blocks] == [0.0, 0.75, 1.05]
     assert [b.pseg for b in idx.blocks] == [0, 1, 1]
