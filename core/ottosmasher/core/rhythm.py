@@ -81,7 +81,6 @@ class Analysis:
     raw: rh.Quantized
     mora_cells: list[int | None]
     manual_cells: dict[int, int]
-    attrs: list[dict[str, Any]]
     penalty: float
 
 
@@ -267,26 +266,30 @@ class RhythmService:
         dur = rh.durations(blocks, pauses, window)
         raw = rh.quantize_raw(dur, seg, m_cells, penalty)
         mc = rh.mora_cells(phones, blocks, rh.mora_span(phones, window, strict=False))
-        attrs = self._attributes(row["asset_id"], start, end, blocks, phones, seg)
         an = Analysis(
             sample_id=sample_id, name=row["name"], nature=row["nature"], version=int(row["version"]), asset_id=row["asset_id"], window=window,
             sr=sr, channels=pcm.shape[1] if pcm.ndim == 2 else 1, identity=identity, run=head["runId"], run_version=int(head["version"]),
             units=list(head.get("units") or []), partial=bool(head.get("partial")), params=params, manual_applied=applied, manual_stale=stale, ignored=ignored,
             phones=phones, phone_units=phone_units, morae=list(res.get("morae") or []), blocks=blocks, pauses=pauses, seg=seg, cuts=cuts, segments=segs, dur=dur, raw=raw,
-            mora_cells=mc, manual_cells=m_cells, attrs=attrs, penalty=penalty,
+            mora_cells=mc, manual_cells=m_cells, penalty=penalty,
         )
         self._cache[identity] = an
         while len(self._cache) > CACHE_MAX:
             self._cache.popitem(last=False)
         return an
 
-    def _attributes(self, asset_id: str, start: float, end: float, blocks: list[rh.Block], phones: list[rh.Phone], seg: list[int]) -> list[dict[str, Any]]:
+    def block_measurements(self, an: Analysis) -> tuple[list[dict[str, Any]], np.ndarray, np.ndarray, np.ndarray]:
+        """Read current measurements separately from cached timing and render identity."""
+        asset_id, (start, end) = an.asset_id, an.window
         try:
             i0, frames, have = self.speech.f0_frames(asset_id, start, end)
         except CoreError:
             frames, have, i0 = np.zeros((0, 3)), np.zeros(0, dtype=bool), 0
         times = ((i0 + np.arange(len(frames))) * fcpe.HOP + fcpe.HOP / 2) / fcpe.SR
-        return rh.block_attributes(blocks, phones, seg, times, np.asarray(frames, dtype=np.float64), np.asarray(have, dtype=bool))
+        frames = np.asarray(frames, dtype=np.float64)
+        have = np.asarray(have, dtype=bool)
+        attrs = rh.block_attributes(an.blocks, an.phones, an.seg, times, frames, have)
+        return attrs, times, frames[:, 2], have
 
     # ------------------------------------------------------------ 方案
 
@@ -343,11 +346,12 @@ class RhythmService:
             out["route"] = "raw"
             out["routeError"] = e.to_wire()
             cells = out["cells"]
+        attrs, _, _, _ = self.block_measurements(an)
         out["blocks"] = [
             {
                 "onset": b.onset, "end": b.end, "vowel": b.vowel, "text": self._block_text(an, i), "strength": b.strength, "pauseSegment": an.seg[i],
                 "cells": cells[i], "manual": i in an.manual_cells, "duration": an.dur.dur[i], "rest": an.dur.rest[i],
-                "firstPhone": b.members[0], **an.attrs[i],
+                "firstPhone": b.members[0], **attrs[i],
             }
             for i, b in enumerate(an.blocks)
         ]

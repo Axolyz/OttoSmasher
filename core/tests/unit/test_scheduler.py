@@ -302,3 +302,16 @@ def test_brief_is_session_filtered_paged_and_has_actual_queue_order(h):
     assert [by_id[j["id"]]["queuedAhead"] for j in (a, b, c)] == [1, 0, 0]
     assert all("result" not in row and "affects" not in row for row in rows)
     assert h.s.brief(1, "chosen", 1) == rows[1:2]
+
+
+def test_adoption_io_failure_releases_channel_and_dependents(h, ws):
+    def adopt(job, result):
+        (ws.jobs / job["id"] / "missing").read_bytes()
+
+    h.s.adopters["selftest.sleep"] = adopt
+    first = h.s.submit("selftest.sleep", {"seconds": .01})["id"]
+    other = h.s.submit("selftest.sleep_model", {"seconds": .01}, wait_for=(first,))["id"]
+    h.wait_status(first, "failed")
+    assert h.s.summary(first)["error"]["code"] == "internal-error"
+    h.wait_status(other, "succeeded")
+    assert h.s.running_count() == 0 and not h.s._waiting

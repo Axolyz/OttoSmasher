@@ -80,4 +80,3 @@
 | L98 | Windows 字幕规则试算两次读到旧结果后找不到节点，同提交也有通过。 | [失败位置](history/intermittent-tests-2026-12.md)。桌面测试已输出 `subtitle-trial` 序号、请求、响应、错误码和挂载记录，待复现定位。 |
 | L100 | [Windows 切库重启测试](https://github.com/Axolyz/OttoSmasher/actions/runs/51368100383/job/158705858847)两次报 `core-not-ready`，原日志缺请求名。 | macOS 8c2f2d0c 上 `workspaces.spec.ts:35` 原样 3 次通过。只记录请求时，两次都看到退出后原素材和采样库的分栏定时器仍发 `ui.set`。Core 停止后延迟 450 ms 关窗，3 次均报同错。待处理退出时的延迟保存，复核 Windows。 |
 | L101 | 切换原素材时载入长台本仍有短暂停顿 | 2026-12-23 macOS，1536×864，从无台本切回 424 行合成台本的往返测试，最长主线程任务约 121 ms。日常库副本点句到选中约 70 ms。后续单独分析首次挂载和焦点开销，保留键盘导航、变高行和跟随定位。 |
-| L104 | 同一音轨多条采样的音高命中可能刚搜完就报失效 | 77f62e01 合成复现 6/6。沿用[音高服务测试](../core/tests/unit/test_search_service.py)的 A4，取 1–2、2–3 秒两条采样，搜 0.6 秒。整页两条同为 ok 或 stale，逐条读总有一条 stale，取用报 hit-stale。[函数 _pitch_snapshots](../core/ottosmasher/core/search.py)按资产构造字典时只留下一个范围。复核每个范围的 F0 身份、分页与实际取用，另查旧结果缺身份时的处理。 |

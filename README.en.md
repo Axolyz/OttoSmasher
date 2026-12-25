@@ -158,6 +158,8 @@ Changing a sample’s cell counts, grouping, or pause settings invalidates its p
 
 Search your sample library or even an entire track for passages that match a pitch. You can ignore octave differences, too. Especially handy for making an otoMAD by cutting together sounds that already hit the notes you want, without pitch-shifting them.
 
+Older pitch results without a measurement identity keep their ranking. Run the same search again to use those hits.
+
 ### Training clips
 
 Filter the library by character and tags, check the samples you want, and [export training data](docs/user/how-to.md#训练语料). The four options are WAV, WAV with text, GPT-SoVITS, and so-vits-svc.

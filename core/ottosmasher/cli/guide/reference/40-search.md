@@ -38,6 +38,8 @@ Bad queries fail with `speech-query-invalid` naming the field and block.
 
 ## Pitch search
 
+Old pitch hits without a measurement identity remain listed. Repeat the query before using them.
+
 ```sh
 otto call search.pitchCheck '{"text": "0.3 C4\n0.3 E4"}'       # validate / convert the text form (one "seconds note" per line)
 otto call search.pitch '{"blocks": [{"seconds": 0.3, "low": "C4"}, {"seconds": 0.3, "low": "E4"}], "mode": "samples"}' --wait

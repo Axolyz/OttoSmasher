@@ -175,15 +175,8 @@ def build_row(rhythm: Any, conn: sqlite3.Connection, sample_id: str) -> tuple[st
         an = rhythm.analysis(sample_id)
     except CoreError as e:
         return "none", e.code, None
-    try:
-        i0, frames, have = rhythm.speech.f0_frames(an.asset_id, *an.window)
-        frames = np.asarray(frames, dtype=np.float64)
-        have = np.asarray(have, dtype=bool)
-    except CoreError:
-        i0, frames, have = 0, np.zeros((0, 3)), np.zeros(0, dtype=bool)
-    times = ((i0 + np.arange(len(frames))) * fcpe.HOP + fcpe.HOP / 2) / fcpe.SR
-    energy = frames[:, 2] if len(frames) else np.zeros(0)
-    measured = have & np.isfinite(energy) if len(frames) else have
+    attrs, times, energy, have = rhythm.block_measurements(an)
+    measured = have & np.isfinite(energy) if len(energy) else have
     head = rhythm.speech.sample_view(sample_id)["head"]
     manual = bool(head and head.get("manual"))
     thr = ss.active_threshold(energy, measured)
@@ -191,7 +184,7 @@ def build_row(rhythm: Any, conn: sqlite3.Connection, sample_id: str) -> tuple[st
     chars = block_characters(conn, sample_id, an.blocks, [an.phone_units[b.members[0]] if b.members[0] < len(an.phone_units) else None for b in an.blocks])
     cells = list(an.raw.cells or [])
     idx = ss.build_index(
-        sample_id, an.phones, an.blocks, an.pauses, an.seg, an.cuts, an.segments, an.dur, cells, an.window, an.sr, an.attrs, sustain, chars,
+        sample_id, an.phones, an.blocks, an.pauses, an.seg, an.cuts, an.segments, an.dur, cells, an.window, an.sr, attrs, sustain, chars,
         an.manual_cells, an.penalty,
     )
     wire = ss.to_wire(idx, [b.members for b in an.blocks])
@@ -316,12 +309,16 @@ def asset_identities(conn: sqlite3.Connection, ranges: dict[str, list[tuple[floa
     return out
 
 
-def pitch_coverage(conn: sqlite3.Connection, f0_root: Path, samples: Sequence[tuple[str, str, float, float]]) -> dict[str, Any]:
-    """采样（id, 资产, 起, 止）的覆盖：范围内的 F0 段是否都已测（当前身份）。返回 {"ready": [...], "pending": [...], "plan": {资产: {身份, 时长, 缺的段}}}。"""
+def sample_identities(conn: sqlite3.Connection, samples: Sequence[tuple[str, str, float, float]]) -> dict[str, dict[str, Any]]:
     ranges: dict[str, list[tuple[float, float]]] = {}
     for _sid, aid, a, b in samples:
         ranges.setdefault(aid, []).append((a, b))
-    idents = asset_identities(conn, ranges)
+    return asset_identities(conn, ranges)
+
+
+def pitch_coverage(conn: sqlite3.Connection, f0_root: Path, samples: Sequence[tuple[str, str, float, float]]) -> dict[str, Any]:
+    """采样（id, 资产, 起, 止）的覆盖：范围内的 F0 段是否都已测（当前身份）。返回 {"ready": [...], "pending": [...], "plan": {资产: {身份, 时长, 缺的段}}}。"""
+    idents = sample_identities(conn, samples)
     present_cache: dict[tuple[str, str], set[int]] = {}
     ready, pending = [], []
     plan: dict[str, dict[str, Any]] = {}

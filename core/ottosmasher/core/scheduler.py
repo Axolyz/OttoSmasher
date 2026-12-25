@@ -137,12 +137,7 @@ class Scheduler:
     def cancel(self, jid: str) -> dict[str, Any]:
         row = self._row(jid)
         if row["status"] == "queued":
-            self.conn.execute(
-                "UPDATE job SET status='cancelled', finished_at=? WHERE id=? AND status='queued'", (now_iso(), jid)
-            )
-            self._emit(jid)
-            for hook in list(self.finish_hooks):
-                hook(jid, row["kind"], "cancelled")
+            self._finish(jid, "cancelled")
         elif row["status"] == "running":
             r = self._running.get(jid)
             if r is not None and not r.cancel_requested:
@@ -263,18 +258,20 @@ class Scheduler:
     def _start(self, row: sqlite3.Row) -> None:
         jid = row["id"]
         job_dir = self.jobs_dir / jid
-        job_dir.mkdir(parents=True, exist_ok=True)
-        (job_dir / "input.json").write_text(
-            json.dumps({"kind": row["kind"], "params": loads(row["params"]), "device": loads(row["device"])}, ensure_ascii=False),
-            encoding="utf-8",
-        )
-        self.conn.execute("UPDATE job SET status='running', started_at=? WHERE id=?", (now_iso(), jid))
-        logf = open(job_dir / "log.txt", "ab")  # noqa: SIM115 — 子进程持有，结束时关闭
         try:
-            # stdout 是 UTF-8 的事件通道；Windows 的默认编码写不了所有文字（写不了就崩，写成 GBK 又解不开）
-            tree = spawn_tree([self.python, "-m", "ottosmasher.jobs.worker", str(job_dir)], env={**os.environ, "PYTHONUTF8": "1"}, stderr=logf)
-        except OSError as exc:
-            logf.close()
+            job_dir.mkdir(parents=True, exist_ok=True)
+            (job_dir / "input.json").write_text(
+                json.dumps({"kind": row["kind"], "params": loads(row["params"]), "device": loads(row["device"])}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            self.conn.execute("UPDATE job SET status='running', started_at=? WHERE id=?", (now_iso(), jid))
+            logf = open(job_dir / "log.txt", "ab")  # noqa: SIM115 — watcher closes the handle
+            try:
+                tree = spawn_tree([self.python, "-m", "ottosmasher.jobs.worker", str(job_dir)], env={**os.environ, "PYTHONUTF8": "1"}, stderr=logf)
+            except Exception:
+                logf.close()
+                raise
+        except (OSError, ValueError) as exc:
             self._finish(jid, "failed", error={"code": "job-spawn-failed", "args": {"reason": str(exc)}})
             return
         run = _Running(tree)
@@ -337,35 +334,51 @@ class Scheduler:
 
     def _exited(self, jid: str, run: _Running, code: int) -> None:
         self._running.pop(jid, None)
-        row = self._row(jid)
-        if run.cancel_requested:
-            self._finish(jid, "cancelled")
-        elif code == 0 and run.error is None and run.result is not None:
-            try:
-                adopter = self.adopters.get(row["kind"])
-                if adopter is not None:
-                    # 登记结果时记成提交任务的那一方（ROADMAP L1）
-                    with actor_mod.acting(self.conn, row["actor_kind"], row["actor_session"]):
-                        adopter(dict(row), run.result)
-            except CoreError as exc:
-                self._finish(jid, "failed", error=exc.to_wire())
+        try:
+            if run.cancel_requested:
+                self._finish(jid, "cancelled")
+            elif code == 0 and run.error is None and run.result is not None:
+                self._adopt_result(jid, run.result)
             else:
-                err = _all_failed(self._row(jid), run.result)
-                self._finish(jid, "failed" if err else "succeeded", error=err, result=_small(run.result))
-                if err is None and row["kind"] in INTERMEDIATE_JOBS:
-                    cleanup_intermediates(self.jobs_dir, jid, row["kind"], self.jobs_dir.parent / "Measurements" / "f0", run.result.get("f0") or ())
-        else:
-            err = run.error or {"code": "job-worker-exited", "args": {"exit_code": code}}
-            err = {**err, "args": {**err.get("args", {}), "log": str(self.jobs_dir / jid / "log.txt")}}
-            self._finish(jid, "failed", error=err)
-        self._schedule_pump()
+                err = run.error or {"code": "job-worker-exited", "args": {"exit_code": code}}
+                err = {**err, "args": {**err.get("args", {}), "log": str(self.jobs_dir / jid / "log.txt")}}
+                self._finish(jid, "failed", error=err)
+        finally:
+            self._schedule_pump()
+
+    def _adopt_result(self, jid: str, result: dict[str, Any]) -> None:
+        row = self._row(jid)
+        kind = row["kind"]
+        try:
+            adopter = self.adopters.get(kind)
+            if adopter is not None:
+                with actor_mod.acting(self.conn, row["actor_kind"], row["actor_session"]):
+                    adopter(dict(row), result)
+            err = _all_failed(self._row(jid), result)
+            summary = _small(result)
+        except CoreError as exc:
+            self._finish(jid, "failed", error=exc.to_wire())
+            return
+        except Exception as exc:
+            log.exception("job %s (%s) adoption failed", jid, kind)
+            self._finish(jid, "failed", error={"code": "internal-error", "args": {"method": kind, "reason": repr(exc)}})
+            return
+        self._finish(jid, "failed" if err else "succeeded", error=err, result=summary)
+        if err is None and kind in INTERMEDIATE_JOBS:
+            try:
+                cleanup_intermediates(self.jobs_dir, jid, kind, self.jobs_dir.parent / "Measurements" / "f0", result.get("f0") or ())
+            except Exception:
+                log.exception("job %s cleanup failed after adoption", jid)
 
     def _finish(self, jid: str, status: str, *, error: dict[str, Any] | None = None, result: Any = None) -> None:
         self.conn.execute(
             "UPDATE job SET status=?, finished_at=?, error=?, result=? WHERE id=?",
             (status, now_iso(), None if error is None else dumps(error), None if result is None else dumps(result), jid),
         )
-        self._emit(jid)
+        try:
+            self._emit(jid)
+        except Exception:
+            log.exception("failed to notify job completion: %s", jid)
         kind = self.conn.execute("SELECT kind FROM job WHERE id=?", (jid,)).fetchone()[0]
         for hook in list(self.finish_hooks):
             try:

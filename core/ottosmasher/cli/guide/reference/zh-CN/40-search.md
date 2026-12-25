@@ -37,6 +37,8 @@ otto call search.speech '{"query": {"blocks": [{"vowel": "a"}, {"vowel": "i"}]},
 
 ## 音高检索
 
+旧音高结果缺少测量身份时保留排名，需重新检索后取用。
+
 ```sh
 otto call search.pitchCheck '{"text": "0.3 C4\n0.3 E4"}'       # 校验 / 转换文本格式（每行“秒数 音高”）
 otto call search.pitch '{"blocks": [{"seconds": 0.3, "low": "C4"}, {"seconds": 0.3, "low": "E4"}], "mode": "samples"}' --wait

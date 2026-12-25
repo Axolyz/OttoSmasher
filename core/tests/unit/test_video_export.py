@@ -172,3 +172,37 @@ def test_drag_reuse_counts_only_when_delivered(env, db):
     assert Path(formal["path"]).exists() and not Path(out["path"]).exists()
     assert db.execute("SELECT sample_id FROM sample_usage").fetchone()[0] == sid
     assert db.execute("SELECT count(*) FROM export_origin").fetchone()[0] >= 1
+
+
+def test_video_conflict_retry_uses_frozen_audio(env, db, ws):
+    from ottosmasher.core.scheduler import Scheduler, _Running
+    from ottosmasher.core.edits import loads
+
+    _, _, aid, samples, _ = env
+    jobs = Scheduler(db, ws.jobs, get_setting=lambda k: 1, device_snapshot=dict,
+                     post=lambda f: None, emit=lambda *args: None)
+    svc = VideoExportService(db, ws, ExportService(db, ws), handoff=None, jobs=jobs)
+    sid = samples.create(aid, 1., 1.5, name="retry")["id"]
+    jid = svc.sample(sid)["job"]["id"]
+    params = loads(jobs._row(jid)["params"])
+    frozen = Path(params["audio"]).read_bytes()
+    target = Path(params["target"])
+    db.execute("UPDATE job SET status='running' WHERE id=?", (jid,))
+    result = run_job(params, Ctx())
+    target.write_bytes(b"conflict")
+    jobs._exited(jid, _Running(None, result=result), 0)
+    assert jobs.summary(jid)["error"]["code"] == "export-exists"
+    assert target.read_bytes() == b"conflict"
+    target.unlink()
+    retry = jobs.retry(jid)["id"]
+    p = loads(jobs._row(retry)["params"])
+    assert Path(p["audio"]).read_bytes() == frozen
+    assert p["out"] != params["out"]
+    with pytest.raises(CoreError, match="export-exists"):
+        jobs.retry(jid)
+    db.execute("UPDATE job SET status='running' WHERE id=?", (retry,))
+    jobs._exited(retry, _Running(None, result=run_job(p, Ctx())), 0)
+    assert jobs.summary(retry)["status"] == "succeeded"
+    assert target.is_file() and not Path(p["audio"]).exists()
+    with pytest.raises(CoreError, match="file-missing"):
+        jobs.retry(jid)

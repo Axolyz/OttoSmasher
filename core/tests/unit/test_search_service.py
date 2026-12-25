@@ -428,3 +428,51 @@ def test_filtered_results_keep_original_ranks_and_hits(core, tmp_path):
     assert core.search.page(rid)["total"] == 4
     deleted = next(r for r in expected if r["sampleId"] == ids[1])
     assert core.search.page(rid)["rows"][deleted["rank"]]["state"] == "deleted"
+
+
+def test_pitch_binding_is_independent_of_order_page_and_hit_lookup(core):
+    inline(core)
+    a = sample(core, 1, 2, "a")
+    b = sample(core, 2, 3, "b")
+    identity = _put_f0(core)
+    for order in ([a, b], [b, a]):
+        snapshots = core.search._pitch_snapshots(order)
+        assert [snapshots[s]["f0"] for s in order] == [identity, identity]
+    st, page = run(core, core.search.run_pitch, [{"seconds": .6, "low": "A4"}], {}, "samples", {})
+    rid = st["resultId"]
+    assert len(page["rows"]) == 2
+    for row in page["rows"]:
+        rank = row["rank"]
+        assert row["state"] == core.search.page(rid, rank, 1)["rows"][0]["state"] == "ok"
+        assert core.hits.resolve(rid, rank, 0)["sampleId"] == row["sampleId"]
+    # Old results lacking evidence cannot be repaired using today's identity.
+    core.conn.execute("UPDATE result_member SET binding_snapshot=json_remove(binding_snapshot,'$.f0') WHERE result_id=? AND rank=0", (rid,))
+    assert [r["state"] for r in core.search.page(rid)["rows"]] == ["stale", "ok"]
+
+
+def test_rhythm_attributes_follow_new_measurements_without_requantizing(core):
+    sid = sample(core)
+    align(core, sid)
+    assert core.rhythm.view(sid)["blocks"][0]["midi"] is None
+    raw = core.rhythm.analysis(sid).raw
+    _, ident = core.speech.f0_identity(core.aid, 0., 10.)
+    directory = core.ws.jobs / "test" / "f0" / core.aid
+    directory.mkdir(parents=True)
+    np.save(directory / "0.npy", np.tile([440., .98, .001], (1000, 1)).astype(np.float32))
+    core.search._adopt_f0({"id": "test"}, {"f0": [{"asset": core.aid, "identity": ident, "chunks": [0]}]})
+    assert core.rhythm.view(sid)["blocks"][0]["midi"] == pytest.approx(69.)
+    assert core.rhythm.analysis(sid).raw is raw
+
+
+def test_result_write_failure_has_terminal_status_and_event(core):
+    inline(core)
+    events = []
+    core.search.emit = lambda name, data: events.append((name, data))
+    core.conn.execute("CREATE TEMP TRIGGER refuse BEFORE INSERT ON result_set BEGIN SELECT RAISE(ABORT, 'fault'); END")
+    sid = core.search.run_pitch([{"seconds": .6, "low": "A4"}], {}, "samples", {})["searchId"]
+    state = core.search.status(sid)
+    assert state["status"] == "failed" and state["error"]["code"] == "internal-error"
+    assert [data for name, data in events if name == "search.finished"] == [state]
+    assert not core.conn.in_transaction and not core.search.results()
+    core.conn.execute("DROP TRIGGER refuse")
+    run(core, core.search.run_pitch, [{"seconds": .6, "low": "A4"}], {}, "samples", {})

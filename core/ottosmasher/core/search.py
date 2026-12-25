@@ -36,7 +36,7 @@ from .clock import new_id, now_iso
 from .edits import dumps, loads
 from .errors import CoreError
 from .probes import record_probes
-from .search_index import SpeechBindings, SpeechIndex, asset_identities, pitch_coverage, speech_binding, speech_keys
+from .search_index import SpeechBindings, SpeechIndex, asset_identities, pitch_coverage, sample_identities, speech_binding, speech_keys
 from .search_worker import SearchPool, pitch_shard, shards_of, speech_shard
 
 MODES = ("speech", "pitch", "pitchSources")
@@ -242,14 +242,17 @@ class SearchService:
             self.pool.release(a["slot"])
         ms = int(round((time.monotonic() - (a["t0"] if a else time.monotonic())) * 1000))
         out: dict[str, Any] = {"searchId": sid, "kind": ctx["kind"], "status": "done", "resultId": None, "stats": None, "error": None}
+        if err is None and res is not None:
+            write = self._write_speech if ctx["kind"] == "speech" else self._write_pitch
+            try:
+                out["resultId"], out["stats"] = write(res, ctx, ms)
+            except Exception as exc:
+                err = exc
         if err is not None:
             out["status"] = "failed"
             out["error"] = err.to_wire() if isinstance(err, CoreError) else {"code": "internal-error", "args": {"method": "search", "reason": repr(err)}}
         elif res is None:
             out["status"] = "cancelled"
-        else:
-            rid, stats = (self._write_speech if ctx["kind"] == "speech" else self._write_pitch)(res, ctx, ms)
-            out["resultId"], out["stats"] = rid, stats
         # 第一次检索要等工作进程启动（Windows 上慢得多），耗时记下来才查得清
         log.log(logging.WARNING if err is not None else logging.INFO, "search %s %s: %s in %d ms", sid[:8], ctx["kind"], out["status"], ms, exc_info=err)
         self._done[sid] = out
@@ -359,13 +362,16 @@ class SearchService:
         q = ps.parse_query(blocks)
         if mode == "samples":
             ids = self.scope_ids(scope)
-            cov = pitch_coverage(self.conn, self.ws.f0, self._sample_ranges(ids))
+            ranges = self._sample_ranges(ids)
+            cov = pitch_coverage(self.conn, self.ws.f0, ranges)
             ready = set(cov["ready"])
             entries: dict[str, dict[str, Any]] = {}
-            for sid, aid, a, b in self._sample_ranges(ids):
+            snapshots = {}
+            for sid, aid, a, b in ranges:
                 if sid not in ready:
                     continue
                 ident = cov["identities"][aid]["identities"][(a, b)]
+                snapshots[sid] = {"assetId": aid, "start": a, "end": b, "f0": ident}
                 e = entries.setdefault(f"{aid}|{ident}", {"asset": aid, "identity": ident, "duration": cov["identities"][aid]["duration"], "spans": [], "lines": None})
                 e["spans"].append([int(-(-round(a / ps.FRAME, 6) // 1)), int(round(b / ps.FRAME, 6) // 1), sid])
             pre = {"total": len(ids), "searched": len(ready), "noAnalysis": 0, "stale": len(cov["pending"])}
@@ -378,6 +384,7 @@ class SearchService:
                "frames": q.frames}
         if mode == "samples":
             ctx["candidateRevision"] = self.candidate_revision
+            ctx["snapshots"] = snapshots
         return self._launch("pitch", pitch_shard, shards, ctx)
 
     def _track_plan(self, scope: dict[str, Any] | None) -> tuple[list[Any], dict[str, dict[str, Any]]]:
@@ -482,7 +489,7 @@ class SearchService:
             for h in hits:
                 for sid in h["samples"]:
                     by.setdefault(sid, []).append(wire(h))
-            snaps = self._pitch_snapshots(list(by))
+            snaps = ctx["snapshots"]
             order = sorted(by, key=lambda sid: (round(by[sid][0]["score"] / ps.SCORE_QUANTUM), sid))
             members = [(sid, None, snaps.get(sid, {}), by[sid]) for sid in order]
         else:
@@ -504,7 +511,7 @@ class SearchService:
     def _pitch_snapshots(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
         rng = self._sample_ranges(ids)
-        idents = asset_identities(self.conn, {aid: [(a, b)] for _sid, aid, a, b in rng}) if rng else {}
+        idents = sample_identities(self.conn, rng)
         for sid, aid, a, b in rng:
             out[sid] = {"assetId": aid, "start": a, "end": b, "f0": idents.get(aid, {}).get("identities", {}).get((a, b))}
         return out
@@ -588,7 +595,7 @@ class SearchService:
                     state = "changed"
                 elif r["kind"] == "speech" and (snap.get("indexChanged") or n["rhythm"] != snap.get("rhythm")):
                     state = "stale"
-                elif (r["kind"] in ("speech", "pronunciation") and n.get("analysis") != snap.get("analysis")) or (r["kind"] == "pitch" and n.get("f0") != snap.get("f0")):
+                elif (r["kind"] in ("speech", "pronunciation") and n.get("analysis") != snap.get("analysis")) or (r["kind"] == "pitch" and (not snap.get("f0") or n.get("f0") != snap["f0"])):
                     state = "stale"
             else:
                 a = self.conn.execute(

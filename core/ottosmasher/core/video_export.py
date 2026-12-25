@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import sqlite3
 from pathlib import Path
@@ -49,6 +50,8 @@ class VideoExportService:
         self.jobs = jobs
         self.emit = emit
         jobs.adopters[JOB_KIND] = self._adopt
+        if hasattr(jobs, "retry_params"):
+            jobs.retry_params[JOB_KIND] = self._retry
         self.shared: dict[str, list[tuple[str | None, str]]] = {}
         if hasattr(jobs, "finish_hooks"):
             jobs.finish_hooks.append(lambda jid, kind, status: self.shared.pop(jid, None))
@@ -262,6 +265,7 @@ class VideoExportService:
             "replaceGuard": guard, "out": str(self.ws.staging / f"{new_id()}.{ext}"), "target": str(target), "key": key, "frames": frames, "fps": fps, "size": list(size),
             "picture": pic, "times": [None if not math.isfinite(x) else round(x, 6) for x in times], "audio": str(audio_path) if audio_path else None,
             "codec": codec, "duration": duration, "content": content, "delivery": delivery,
+            "audioDigest": _sha256(audio_path) if audio_path else None,
             "manifest": {"kind": "video", "mapping": points, "asset": asset_id, "range": [start, end], "version": version, "picture": picture, "binding": {k: b[k] for k in ("origin", "mode", "path", "offset")},
                          "fps": fps, "frames": frames, "sample": owner},
         }
@@ -269,6 +273,22 @@ class VideoExportService:
         return {"reused": False, "path": None, "job": job, **extra}
 
     # ------------------------------------------------------------ 登记
+
+    def _retry(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Each attempt owns its output. Keep the frozen audio independent of later sample edits.
+        out = self.ws.staging / (new_id() + Path(params["out"]).suffix)
+        if params.get("audio"):
+            audio = Path(params["audio"])
+            if not audio.is_file():
+                raise CoreError("file-missing", path=str(audio))
+            if params.get("audioDigest") and _sha256(audio) != params["audioDigest"]:
+                raise CoreError("export-modified", path=str(audio))
+            if self.conn.execute(
+                "SELECT 1 FROM job WHERE kind=? AND status IN ('queued','running') "
+                "AND json_extract(otto_text(params),'$.audio')=?", (JOB_KIND, str(audio))
+            ).fetchone():
+                raise CoreError("export-exists", path=params["target"])
+        return {**params, "out": str(out)}
 
     def _adopt(self, job: dict[str, Any], result: dict[str, Any]) -> None:
         params = loads(job["params"])
@@ -279,8 +299,6 @@ class VideoExportService:
             self.exports._publish(staged, target, params.get("replaceGuard"))
         finally:
             staged.unlink(missing_ok=True)
-            if params.get("audio"):
-                Path(params["audio"]).unlink(missing_ok=True)
         st = target.stat()
         kind = "drag-video" if params.get("delivery") == "drag" else "video"
         self.conn.execute(
@@ -298,6 +316,11 @@ class VideoExportService:
             self.exports.trace(str(target), params["key"], manifest["asset"], *manifest["range"], sid, points=manifest.get("mapping"), pending=mode == "drag")
         self.exports.prepared(str(target), [sid for sid, _ in requests], pending=True)
         result.update({k: v for k, v in done.items() if k != "jobId"})  # 成品路径也记进任务结果：事后按任务查得到（不靠事件、不重发导出）
+        if params.get("audio"):
+            try:
+                Path(params["audio"]).unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).exception("Failed to clean staged video audio")
         if self.emit:
             self.emit("exports.videoDone", done)
 
