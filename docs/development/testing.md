@@ -46,6 +46,10 @@ tools/npm run e2e -- e2e/search.spec.ts                                     # Pl
 
 ## 文档与规则检查
 
-从仓库根运行 `tools/uv run python tools/check_docs.py`。检查开发导航、product 和三个现行主题目录的可达性，以及这些文档、根开发指令、路线图、开发审查 Skill 中的 Markdown 行内链接。代码与测试用相对链接标出文件，章节用稳定的标题。历史链接在说明中标明“追溯”。脚本检查本地文件、常用 Markdown 标题锚点和旧入口引用，不解析代码块、裸路径、复杂嵌套链接，不访问网络，也不判断正文和实现是否一致。自动生成目录和 TypeScript 新鲜度由现有 [API 测试](../../core/tests/unit/test_api_catalog.py)核对。
+在仓库根运行 `tools/uv run python tools/check_docs.py`。
+
+- **能进来吗？** 三语 README、AGENTS、CLAUDE 和开发审查 Skill 都应直接链接到[开发导航](../README.md)。从导航应能走到产品分工和三个现行主题目录中的每一篇。
+- **能查到依据吗？** 检查以上文件和路线图中的 Markdown 行内链接。代码与测试用相对链接指向文件，排障入口尽量直达判断所在小节。历史链接在说明中标明“追溯”。
+- **还要人工核对什么？** 脚本检查本地文件、常用标题锚点和旧入口引用。它不解析代码块、裸路径和复杂嵌套链接，不访问网络。链接有效仍需对照实现与测试。自动生成目录和 TypeScript 是否同步由 [API 测试](../../core/tests/unit/test_api_catalog.py)核对。
 
 修改检查器后运行 `tools/uv run python -m pytest tools/test_check_docs.py`。需要独立验证设计判断时使用[开发审查技能](../../.agents/skills/docs-audit/SKILL.md)，不要把预期答案交给受测会话。

@@ -9,6 +9,10 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 ENTRY = "docs/README.md"
 TOPICS = ("features", "architecture", "development")
+ENTRY_POINTS = (
+    "README.md", "README.en.md", "README.ja.md", "AGENTS.md", "CLAUDE.md",
+    ".agents/skills/docs-audit/SKILL.md",
+)
 # Inline links are the handbook convention. Ignore fenced examples and code spans.
 LINK = re.compile(r"\[[^\]\n]*\]\(([^)\s]+)\)")
 HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
@@ -48,14 +52,14 @@ def check(root: Path) -> list[str]:
     docs = root / "docs"
     pages = {p for topic in TOPICS for p in (docs / topic).rglob("*.md")}
     pages.update({root / ENTRY, docs / "product.md"})
-    extras = [root / name for name in ("AGENTS.md", "CLAUDE.md", "docs/ROADMAP.md",
-                                      ".agents/skills/docs-audit/SKILL.md")]
+    entrances = {root / name for name in ENTRY_POINTS}
     edges = {p: set() for p in pages}
     errors = []
-    for page in sorted(pages.union(extras)):
+    for page in sorted(pages | entrances | {docs / "ROADMAP.md"}):
         if not page.is_file():
             errors.append(f"missing page: {page.relative_to(root)}")
             continue
+        links_to_entry = False
         for n, line in prose(page):
             for href in LINK.findall(re.sub(r"(`+).*?\1", "code", line)):
                 link = urlsplit(href)
@@ -66,6 +70,8 @@ def check(root: Path) -> list[str]:
                 if not target.is_relative_to(root):
                     errors.append(f"outside repository: {label}")
                     continue
+                if target == root / ENTRY:
+                    links_to_entry = True
                 rel = target.relative_to(root).as_posix()
                 archived = rel in LEGACY or rel.startswith("docs/spec/")
                 research = rel.startswith("docs/history/") and page in pages
@@ -77,6 +83,8 @@ def check(root: Path) -> list[str]:
                     errors.append(f"unknown heading: {label}")
                 if page in pages and target in pages:
                     edges[page].add(target)
+        if page in entrances and not links_to_entry:
+            errors.append(f"missing handbook link: {page.relative_to(root)} -> {ENTRY}")
     seen = set()
     todo = [root / ENTRY]
     while todo:

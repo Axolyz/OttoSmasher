@@ -1,14 +1,17 @@
 from pathlib import Path
 
-from check_docs import check
+from check_docs import ENTRY_POINTS, check
 
 
 def handbook(root: Path):
-    for name in ("AGENTS.md", "CLAUDE.md", ".agents/skills/docs-audit/SKILL.md",
-                 "docs/ROADMAP.md", "docs/README.md", "docs/product.md", "docs/features/example.md"):
+    for name in (*ENTRY_POINTS, "docs/ROADMAP.md", "docs/README.md", "docs/product.md", "docs/features/example.md"):
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("# 章节\n", encoding="utf-8")
+        body = "# 章节\n"
+        if name in ENTRY_POINTS:
+            prefix = "../" * (len(Path(name).parts) - 1)
+            body += f"[开发导航]({prefix}docs/README.md)\n"
+        path.write_text(body, encoding="utf-8")
     entry = root / "docs/README.md"
     entry.write_text("[intro](product.md#章节)\n[topic](features/example.md)\n", encoding="utf-8")
     return entry
@@ -42,3 +45,17 @@ def test_history_is_for_provenance(tmp_path):
         f.write("[依据](DECISIONS.md)\n[追溯](DECISIONS.md#旧决定)\n")
     assert len(check(tmp_path)) == 1
     assert "history link" in check(tmp_path)[0]
+
+
+def test_public_and_agent_entrances(tmp_path):
+    handbook(tmp_path)
+    (tmp_path / "README.md").write_text("`[导航](docs/README.md)`", encoding="utf-8")
+    (tmp_path / "README.en.md").write_text("[Setup](docs/README.md#missing)", encoding="utf-8")
+    (tmp_path / "README.ja.md").write_text("[開発](docs/product.md)", encoding="utf-8")
+    (tmp_path / "AGENTS.md").write_text("[rules](CLAUDE.md)", encoding="utf-8")
+    assert set(check(tmp_path)) == {
+        "missing handbook link: README.md -> docs/README.md",
+        "unknown heading: README.en.md:1 docs/README.md#missing",
+        "missing handbook link: README.ja.md -> docs/README.md",
+        "missing handbook link: AGENTS.md -> docs/README.md",
+    }
