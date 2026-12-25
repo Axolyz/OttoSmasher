@@ -32,6 +32,7 @@ otto call search.speech '{"query": {"blocks": [{"vowel": "a"}, {"vowel": "i"}]},
 `speedRange` 限制卡拍后命中窗口的真实速度。排序参数传实际系数。平均偏差 `rhythmWeight` 默认 1，范围 0–4。原速偏好 `speedPreference` 默认 0.4，范围 0–1.6。局部形变 `deformWeight` 默认 0.5，范围 0–2。界面倍率乘以对应默认值即为系数，0 关闭该项。调整后另开查询。
 顶层 `bpm` 省略时用全局 BPM，传 null 时逐命中求接近原速的 BPM。命中试听和导出使用保存的目标方案，整句其余部分沿用推导密度，采样设置保持不变。
 要重跑固定的语音检索，传回旧查询、范围和 `bpm`（null 表示原速）。退出采样库的字幕候选命中过期。
+采样占格、拆点、语段切分或停顿参数改变，以及旧结果缺少节奏参数快照时，`results.page` 对应行标为 `stale`，`hits.resolve` 报 `hit-stale`。等索引就绪后重搜，再试听或交接。
 写错的查询报 `speech-query-invalid`，指出字段和第几块。
 
 ## 音高检索

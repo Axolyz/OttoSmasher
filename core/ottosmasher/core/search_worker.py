@@ -57,8 +57,10 @@ def speech_shard(sample_ids: list[str], query: dict[str, Any], bpm: float | None
     batch = ss.Batch.of_wires(wires)
     out = ss.search(batch, q, bpm, cancel=_cancelled(slot))
     hits = []
+    keys = {}
     windows = {}
     for h in out.hits:
+        keys[batch.sample_ids[h.sample]] = wires[h.sample]["key"]
         ev = h.evidence
         bounds = {}
         if ev is not None and ev.scope >= 0:
@@ -76,7 +78,7 @@ def speech_shard(sample_ids: list[str], query: dict[str, Any], bpm: float | None
                 "targetBeats": list(ev.offsets), "maxDeviation": ev.max_error, "meanDeviation": ev.mean_error,
             },
         })
-    return {"hits": hits, "windows": out.windows, "noEvidence": out.no_evidence, "cancelled": out.cancelled, "searched": len(wires)}
+    return {"hits": hits, "keys": keys, "windows": out.windows, "noEvidence": out.no_evidence, "cancelled": out.cancelled, "searched": len(wires)}
 
 
 # ---------------------------------------------------------------- 音高检索分片

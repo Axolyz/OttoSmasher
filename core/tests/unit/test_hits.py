@@ -23,6 +23,48 @@ def speech_hit(c, tmp_path, query, bpm=180.0):
     return s, st["resultId"], page["rows"][0]
 
 
+def test_changed_cells_block_old_hit_until_research(core, tmp_path):
+    query = {"blocks": [{"note": [0, .2]}, {"note": [.5, .7]}, {"note": [1, 1.2]}],
+             "strategy": "rank", "scope": "sentence", "maxDeviation": 1, "meanDeviation": 1}
+    sid, rid, row = speech_hit(core, tmp_path, query)
+    ref = (rid, row["rank"], 0)
+    before = core.hits.sound_plan(core.hits.resolve(*ref), whole=True)
+    assert before.scheme.map.out_frames == 32022
+    core.rhythm.set_params(sid, core.samples.get(sid)["version"], {"cells": {"5": 9}})
+    old = core.search.page(rid)["rows"][0]
+    assert (old["rank"], old["hits"], old["state"]) == (row["rank"], row["hits"], "stale")
+    for version in ("original", "stretched"):
+        with pytest.raises(CoreError, match="hit-stale"):
+            core.hits.render(*ref, version, "voice")
+        with pytest.raises(CoreError, match="hit-stale"):
+            core.hits.export(*ref, version, WORDS, exports=core.drag_exports, whole_plan=True)
+    with pytest.raises(CoreError, match="hit-stale"):
+        core.hits.stretched_video(*ref, WORDS)
+    with pytest.raises(CoreError, match="hit-stale"):
+        core.handoff.reaper_items([{"resultId": rid, "rank": row["rank"], "index": 0, "wholePlan": True}], WORDS, "fitted")
+
+    run_index_job(core, [sid], tmp_path)
+    assert core.search.page(rid)["rows"][0]["state"] == "stale"
+    fresh, page = run(core, core.search.run_speech, query, {})
+    hit = core.hits.resolve(fresh["resultId"], page["rows"][0]["rank"], 0)
+    after = core.hits.sound_plan(hit, whole=True)
+    assert after.cells[5] == 9 and after.scheme.density == hit["hit"]["evidence"]["density"]
+    assert after.scheme.map.out_frames == 36478
+    core.edits.undo()
+    assert core.hits.sound_plan(core.hits.resolve(*ref), whole=True).identity() == before.identity()
+    assert core.search.page(fresh["resultId"])["rows"][0]["state"] == "stale"
+    core.rhythm.set_params(sid, core.samples.get(sid)["version"], {"cells": {}})
+    assert core.search.page(rid)["rows"][0]["state"] == "ok"
+
+
+@pytest.mark.parametrize("patch", [{"splits": [3]}, {"cuts": [2]}, {"merges": [4]}, {"sensitivity": 1.5}, {"segmentThreshold": .5}])
+def test_free_hits_check_rhythm_parameters(core, tmp_path, patch):
+    sid, rid, row = speech_hit(core, tmp_path, {"blocks": [{"vowel": "a"}]})
+    core.rhythm.set_params(sid, core.samples.get(sid)["version"], patch)
+    with pytest.raises(CoreError, match="hit-stale"):
+        core.hits.resolve(rid, row["rank"], 0)
+
+
 def test_hit_render_uses_evidence_scheme_and_cuts_the_hit(core, tmp_path):
     s, rid, row = speech_hit(core, tmp_path, {"blocks": [{"note": [0, 0.5]}, {"note": [1, 1.5]}], "strategy": "rank"})
     h = row["hits"][0]

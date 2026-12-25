@@ -139,6 +139,8 @@ Once you've run phoneme alignment, enter a BPM. OttoSmasher lines up the starts 
 
 Draw the rhythm you want on a grid and OttoSmasher searches your library for lines that fit it. You can specify consonants, vowels, pitch, loudness, and more for each block.
 
+Changing a sample’s cell counts, grouping, or pause settings invalidates its previous rhythm hits. Once the index is ready, click **Repeat original search** to get updated matches.
+
 | Draw blocks and set conditions | See where hits are and how well they match |
 |---|---|
 | <img src="docs/images/rhythm-search.webp" alt="Rhythm search: drawing blocks and setting conditions"> | <img src="docs/images/search-results.webp" alt="Search results and detail area"> |

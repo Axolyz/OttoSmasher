@@ -102,6 +102,44 @@ def test_search_does_not_decode_or_infer(core, tmp_path, monkeypatch):
     assert core.conn.execute("SELECT COUNT(*) FROM sample").fetchone()[0] == n0
 
 
+@pytest.mark.parametrize("replace_index", [False, True])
+def test_speech_hit_uses_the_binding_from_search_start(core, tmp_path, monkeypatch, replace_index):
+    inline(core)
+    sid = sample(core)
+    align(core, sid)
+    run_index_job(core, [sid], tmp_path)
+    pool = core.search._pool()
+    search = pool.run
+
+    def edit_during_search(*args):
+        core.rhythm.set_params(sid, core.samples.get(sid)["version"], {"cells": {"5": 9}})
+        if replace_index:
+            run_index_job(core, [sid], tmp_path)
+        return search(*args)
+
+    monkeypatch.setattr(pool, "run", edit_during_search)
+    st, page = run(core, core.search.run_speech, {"blocks": [{"vowel": "a"}]}, {})
+    assert page["rows"][0]["state"] == "stale"
+    core.edits.undo()
+    # A replacement index never matched the original snapshot, even after undo.
+    assert core.search.page(st["resultId"])["rows"][0]["state"] == ("stale" if replace_index else "ok")
+
+
+def test_speech_hit_missing_rhythm_snapshot_needs_research(core, tmp_path):
+    inline(core)
+    a, b = sample(core), sample(core)
+    align(core, a)
+    run_index_job(core, [a, b], tmp_path)
+    st, page = run(core, core.search.run_speech, {"blocks": [{"vowel": "a"}]}, {})
+    rid = st["resultId"]
+    core.conn.execute("UPDATE result_member SET binding_snapshot=json_remove(binding_snapshot, '$.rhythm') WHERE result_id=? AND rank=0", (rid,))
+    rows = core.search.page(rid)["rows"]
+    assert [r["sampleId"] for r in rows] == [r["sampleId"] for r in page["rows"]]
+    assert [r["state"] for r in rows] == ["stale", "ok"]
+    with pytest.raises(CoreError, match="hit-stale"):
+        core.hits.resolve(rid, 0, 0)
+
+
 def test_fixed_hits_read_current_reference_translation(core, tmp_path):
     from ottosmasher.core import translations
 

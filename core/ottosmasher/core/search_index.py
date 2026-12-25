@@ -69,7 +69,25 @@ WHERE s.id IN ({marks})
 """
 
 
-def speech_keys(conn: sqlite3.Connection, sample_ids: Sequence[str], *, full_range: bool = False) -> dict[str, tuple[str, bool]]:
+SpeechBindings = dict[str, tuple[str, dict[str, Any]]]
+
+
+def _wire_key(sid: str, key: str) -> str:
+    return f"{sid}:{key}"
+
+
+def speech_binding(row: sqlite3.Row) -> dict[str, Any]:
+    """固定节奏命中只核对重放依据，索引键还包含角色、F0 和全局设置等。"""
+    rhythm = loads(row["rhythm"]) or rh.default_params()
+    manual = rhythm.get("manual")
+    if manual and not any(manual.get(k) for k in ("splits", "cells", "cuts", "merges")):
+        manual["run"] = None  # 恢复自动后，空的人工项不依赖上一次手动编辑的版本。
+    return {"assetId": row["asset_id"], "start": row["start"], "end": row["end"],
+            "analysis": row["reads"], "rhythm": rhythm}
+
+
+def speech_keys(conn: sqlite3.Connection, sample_ids: Sequence[str], *, full_range: bool = False,
+                bindings: SpeechBindings | None = None) -> dict[str, tuple[str, bool]]:
     """每个采样：（失效键, 有没有可用的语音分析）。没有分析的采样不需要索引（计入“缺少有效分析”）。"""
     setting = settings_mod.read_all(conn)["analysis.penalty"]
     # 发音与声库的完整范围签名不参与节奏量化，保留未设值时的签名。
@@ -85,7 +103,10 @@ def speech_keys(conn: sqlite3.Connection, sample_ids: Sequence[str], *, full_ran
             need = f0store.chunks_for(float(r["start"]), float(r["end"]), float(r["adur"]))
             f0part = [f0.get("identity"), sorted(set(need) & set(f0.get("chunks") or []))]
             raw = [versions, f0part, *[r[k] for k in r.keys() if k not in ("f0res", "adur")]]
-            out[r["id"]] = (hashlib.sha1(json.dumps(raw, default=str, ensure_ascii=False).encode("utf-8")).hexdigest(), has)
+            key = hashlib.sha1(json.dumps(raw, default=str, ensure_ascii=False).encode("utf-8")).hexdigest()
+            out[r["id"]] = (key, has)
+            if bindings is not None and has:
+                bindings[r["id"]] = (_wire_key(r["id"], key), speech_binding(r))
     return out
 
 
@@ -183,9 +204,9 @@ class SpeechIndex:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
 
-    def status(self, sample_ids: Sequence[str]) -> dict[str, list[str]]:
+    def status(self, sample_ids: Sequence[str], *, bindings: SpeechBindings | None = None) -> dict[str, list[str]]:
         """{"ready": 可检索, "none": 有分析但建不出（缺少有效分析）, "missing": 没有分析, "stale": 要准备}。"""
-        keys = speech_keys(self.conn, sample_ids)
+        keys = speech_keys(self.conn, sample_ids, bindings=bindings)
         have: dict[str, tuple[str, str]] = {}
         for part in _chunks(list(keys)):
             for sid, key, status in self.conn.execute(
@@ -239,7 +260,7 @@ def read_wires(conn: sqlite3.Connection, sample_ids: Sequence[str]) -> list[dict
             f"SELECT sample_id, input_key, data FROM speech_index WHERE status = 'ok' AND sample_id IN ({','.join('?' * len(part))})", part
         ):
             w = dec.decode(data)
-            w["key"] = f"{sid}:{key}"
+            w["key"] = _wire_key(sid, key)
             by[sid] = w
     return [by[s] for s in sample_ids if s in by]
 

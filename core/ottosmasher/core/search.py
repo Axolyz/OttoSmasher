@@ -36,7 +36,7 @@ from .clock import new_id, now_iso
 from .edits import dumps, loads
 from .errors import CoreError
 from .probes import record_probes
-from .search_index import SpeechIndex, asset_identities, pitch_coverage, speech_keys
+from .search_index import SpeechBindings, SpeechIndex, asset_identities, pitch_coverage, speech_binding, speech_keys
 from .search_worker import SearchPool, pitch_shard, shards_of, speech_shard
 
 MODES = ("speech", "pitch", "pitchSources")
@@ -268,12 +268,13 @@ class SearchService:
 
             bpm = check_bpm(bpm_override["bpm"])
         ids = self.scope_ids(scope)
-        st = self.index.status(ids)
+        bindings: SpeechBindings = {}
+        st = self.index.status(ids, bindings=bindings)
         ready = st["ready"]
         workers = self._pool().workers
         shards = [(sh, query, bpm) for sh in shards_of(ready, workers) if sh]
         ctx = {
-            "penalty": settings.values(self.conn)["analysis.penalty"],
+            "penalty": settings.values(self.conn)["analysis.penalty"], "bindings": bindings,
             "kind": "speech", "query": query, "scope": scope or {}, "bpm": bpm, "candidateRevision": self.candidate_revision,
             "pre": {"total": len(ids), "searched": len(ready), "noAnalysis": len(st["missing"]) + len(st["none"]), "stale": len(st["stale"])},
         }
@@ -281,10 +282,15 @@ class SearchService:
 
     def _write_speech(self, res: list[dict[str, Any]], ctx: dict[str, Any], ms: int) -> tuple[str, dict[str, Any]]:
         by: dict[str, list[dict[str, Any]]] = {}
+        snaps = {}
         windows = no_ev = 0
         for r in res:
             windows += r["windows"]
             no_ev += r["noEvidence"]
+            # 搜索期间可能编辑采样，不能在写结果时补读。分片读到了替换后的索引也不能冒用原快照。
+            for sid, key in r["keys"].items():
+                expected, snap = ctx["bindings"][sid]
+                snaps[sid] = snap if key == expected else snap | {"indexChanged": True}
             for h in r["hits"]:
                 by.setdefault(h.pop("sample"), []).append(h)
         groups = []
@@ -292,13 +298,12 @@ class SearchService:
             hs.sort(key=lambda h: (round(h["score"], 10), h["start"], h["first"]))
             groups.append((round(hs[0]["score"], 10), sid, hs))
         groups.sort(key=lambda g: (g[0], g[1]))
-        snaps = self._speech_snapshots([g[1] for g in groups])
         stats = {
             **ctx["pre"], "samples": len(groups), "hits": sum(len(g[2]) for g in groups), "ms": ms, "windows": windows,
             "noEvidence": no_ev, "bpm": ctx["bpm"], "truncated": False, "unknownBounds": 0,
         }
         rid = self._write_set("speech", ctx["query"], {"scope": ctx["scope"], "bpm": ctx["bpm"]}, {"bpm": ctx["bpm"], "penalty": ctx["penalty"]}, stats,
-                              [(sid, None, snaps.get(sid, {}), hs) for _, sid, hs in groups])
+                              [(sid, None, snaps[sid], hs) for _, sid, hs in groups])
         return rid, stats
 
     def _adopt_pronunciation(self, job: dict[str, Any], result: dict[str, Any]) -> None:
@@ -332,16 +337,17 @@ class SearchService:
         result["resultId"] = self._write_set("pronunciation", query, params["scope"], {}, stats, members)
 
     def _speech_snapshots(self, ids: list[str]) -> dict[str, dict[str, Any]]:
-        """成员的绑定快照：资产与范围 + 读到的句与版本（units.reads_sql）。"""
+        """当前重放依据，与检索预检时保存的成员快照比较。"""
         out: dict[str, dict[str, Any]] = {}
         for i in range(0, len(ids), 900):
             part = ids[i : i + 900]
             for r in self.conn.execute(
-                f'SELECT s.id, s.asset_id, s.start, s."end", {units.reads_sql("s", "a")} FROM sample s JOIN sound_asset a ON a.id = s.asset_id'
+                f'SELECT s.id, s.asset_id, s.start, s."end", s.rhythm, {units.reads_sql("s", "a")} AS reads'
+                ' FROM sample s JOIN sound_asset a ON a.id = s.asset_id'
                 f" WHERE s.id IN ({','.join('?' * len(part))})",
                 part,
             ):
-                out[r[0]] = {"assetId": r[1], "start": r[2], "end": r[3], "analysis": r[4]}
+                out[r["id"]] = speech_binding(r)
         return out
 
     # ---- 音高检索
@@ -580,6 +586,8 @@ class SearchService:
                     state = "stale" if snap.get("subtitleCandidate") else "deleted"
                 elif n is None or (n["assetId"], n["start"], n["end"]) != (snap.get("assetId"), snap.get("start"), snap.get("end")):
                     state = "changed"
+                elif r["kind"] == "speech" and (snap.get("indexChanged") or n["rhythm"] != snap.get("rhythm")):
+                    state = "stale"
                 elif (r["kind"] in ("speech", "pronunciation") and n.get("analysis") != snap.get("analysis")) or (r["kind"] == "pitch" and n.get("f0") != snap.get("f0")):
                     state = "stale"
             else:

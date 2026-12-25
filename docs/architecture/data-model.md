@@ -53,7 +53,7 @@ sample 记录资产、选区、判定区间、性质与人工标记。sample_tag
 | 表 | 关键字段 | 说明 |
 |---|---|---|
 | `result_set` | id, kind(`speech`/`pitch`/`pronunciation`), created_at, title, query, scope_snapshot（标签条件（分面和高级表达式）、查找栏文字与临时条件，以及当时选用的筛选器内容）, params（含 BPM）, stats（后端耗时、缺少有效分析计数、是否截断）, ui_state（激活、页码、选中、滚动）, closed | 固定结果；重启后恢复不重搜 |
-| `result_member` | result_id, rank, sample_id 或 (asset_id, 原片模式), binding_snapshot（asset_id/start/end/分析版本/索引版本）, hits（每处命中：区间、证据、方案、分数） | 固定排名。不同检索核对的字段不同，发音核对索引键，节奏绑定快照未覆盖全部人工占格，见 [L103](../ROADMAP.md) |
+| `result_member` | result_id, rank, sample_id 或 (asset_id, 原片模式), binding_snapshot（asset_id/start/end/分析版本/节奏参数或索引键）, hits（每处命中：区间、证据、方案、分数） | 固定排名。发音核对索引键，[节奏命中](../features/rhythm-search.md#固定结果与重放)核对采样绑定、分析及逐采样节奏参数 |
 | `segment_search`（迁移 0014） | segment_id, text, dict_version, norm, reading | 文字搜索：段的规范化原文与平假名读音（pyopenjtalk-plus + 用户辞典，不经 tsqyomi）；可重建，检索前补齐过期行、资料变化后在后台补 |
 | `saved_filter` | id, name, conditions（**只有标签条件**：分面〔作品、类型、人物、音高、其他标签〕+ 可选的标签表达式；所有者 2026-10-06：文字不能进筛选器，筛选器只放标签）, sort_order, version | 范围栏上的命名预设 |
 

@@ -33,6 +33,7 @@ Consecutive onsets determine a common density. A single block uses its drawn len
 `speedRange` filters the hit window after fitting. Pass raw ranking coefficients for mean error (`rhythmWeight`, default 1, range 0–4), distance from original speed (`speedPreference`, default 0.4, range 0–1.6) and local stretch variation (`deformWeight`, default 0.5, range 0–2). Multiply the desktop multiplier by the corresponding default to get the coefficient. Zero disables that term. Run a new query after changes.
 Pass top-level `bpm` to set the target or null to fit each hit close to original speed. Omission uses global BPM. Hit playback and export use the saved target. Outside a hit, whole-plan exports use the inferred density. Sample settings stay unchanged.
 To rerun a fixed speech search, pass the saved query, scope and `bpm` (including null for original speed). Retired subtitle candidate hits expire.
+If cell counts, block splits, phrase boundaries or pause settings change, or an older result lacks the rhythm settings snapshot, `results.page` marks the row `stale` and `hits.resolve` returns `hit-stale`. Wait for the index to be ready and rerun the search before playback or handoff.
 Bad queries fail with `speech-query-invalid` naming the field and block.
 
 ## Pitch search

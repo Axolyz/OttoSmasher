@@ -1,6 +1,7 @@
 import { EMPTY_VIEW, listFilters, restoreView, sampleFilters, type SampleView } from "./sampleView";
 import { resultScope } from "./search/resultScope";
 import { blockWaveSwitch } from "../state/waveEdit";
+import { timelineChanged } from "../api/changes";
 import { usePageChanges, usePageRead } from "../api/pageRead";
 import { takeSample } from "../state/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -370,6 +371,7 @@ export function useLibraryBrowse() {
   usePageChanges("library", (event) => {
     const changes = event;
     if ((temporary || (inResult && filtered)) && (changes.sample || changes.measure || changes.source || changes.asset || changes.range_tag)) reloadActiveResult();
+    else if (activeResult?.kind === "speech" && timelineChanged(changes)) reloadActiveResult();
     if (changes.translation || changes.setting?.some((key) => key.startsWith("subtitle.translation_"))) {
       reloadBrowse();
       reloadActiveResult();

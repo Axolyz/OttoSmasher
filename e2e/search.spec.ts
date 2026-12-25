@@ -301,6 +301,19 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(vd.getByTestId("video-bind")).toBeVisible();
   await vd.getByRole("button", { name: "取消" }).click();
 
+  // 人工占格改变后，旧排名保留，命中小卡和拖出方案失效。撤销后沿用原命中。
+  await page.getByTestId("rhythm-cells").click();
+  const cells = page.getByTestId("rhythm-cells-panel");
+  const lastCell = cells.getByRole("textbox").last();
+  await lastCell.fill("9");
+  await lastCell.press("Enter");
+  await expect(r2.getByTestId("row-state")).toContainText("按原条件重搜");
+  await expect(chip).toHaveCount(0);
+  await expect(r2.getByTestId("hit-row-drag-plan")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("undo").click();
+  await expect(chip).toBeVisible();
+
   // ---- 音高检索（采样模式）：0.15 秒 A3（220 Hz）→ 命中；画布与就地提示
   // 在浏览里输入后直接切回节奏结果。音高检索仍沿用节奏检索的整个范围。
   await page.getByTestId("tab-browse").click();
