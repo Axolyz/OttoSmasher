@@ -19,7 +19,9 @@ def selection(name, start, end, full, fragment):
     return f"{name}_{seconds(max(0, start-full[0]))}-{seconds(end-full[0])}s"
 
 
-def describe(conn, asset, context, start, end, content, processing, track, version, sid, local=None):
+def describe(conn, asset, context, mapping: Mapping, *, content: str, processing: str,
+             track: str, version: str) -> tuple[filename.ExportNameParts, str]:
+    start, end = mapping.source_start, mapping.source_end
     src = asset["source_id"]
     row = conn.execute("SELECT work,episode,path FROM source WHERE id=?", (src,)).fetchone()
     source = source_display_name(*row) if row else ""

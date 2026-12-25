@@ -193,8 +193,8 @@ class HandoffService:
         dest.directory = str(self._reaper_dir())
         points = original_mapping(self.conn, self.ws, asset, start, end)
         try:
-            out = dest.deliver_audio(asset, sid, pcm, sr, points, row["name"], processing_label(asset, words),
-                                     track_label(asset, words), pending=True)
+            out = dest.deliver_audio(asset, sid, pcm, sr, points, content=row["name"],
+                                     processing=processing_label(asset, words), track=track_label(asset, words), pending=True)
         except CoreError as exc:
             if exc.code in ("export-modified", "export-exists"):
                 raise CoreError("reaper-file-conflict", path=exc.args_["path"]) from exc

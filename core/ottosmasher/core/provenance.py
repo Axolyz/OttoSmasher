@@ -27,8 +27,8 @@ def context(conn, sample, asset):
     return {}
 
 
-def remember(conn: sqlite3.Connection, path: str, digest: str, sample: str | None,
-             source: str, asset: str, start: float, end: float, points=None, *,
+def remember(conn: sqlite3.Connection, path: str, digest: str, *, sample: str | None,
+             source: str, asset: str, start: float, end: float, points=None,
              version=None, snapshot=None) -> None:
     ctx = context(conn, sample, asset) if snapshot is None else snapshot
     conn.execute(

@@ -90,8 +90,8 @@ class ExportService:
         asset = assets_mod.get(self.conn, asset_id)
         mapping = Mapping.of(asset["mapping"])
         digest = self.conn.execute("SELECT sha256 FROM export_file WHERE stable_key=?", (key,)).fetchone()[0]
-        provenance.remember(self.conn, path, digest, sample_id, asset["source_id"], asset_id,
-                            mapping.to_source(start), mapping.to_source(end), points)
+        provenance.remember(self.conn, path, digest, sample=sample_id, source=asset["source_id"], asset=asset_id,
+                            start=mapping.to_source(start), end=mapping.to_source(end), points=points)
         self.prepared(path, [sample_id], pending=pending)
 
     def target_dir(self) -> Path:
@@ -135,7 +135,6 @@ class ExportService:
         *,
         content: str,
         track: str,
-        local_prefix: str | None = None,
         processing: str = "",
         directory: str | None = None,
         legacy: bool = False,
@@ -149,7 +148,7 @@ class ExportService:
             return dec.decode_frames(ref, a, b, cache=self.ws.data / "Cache"), ref.sample_rate
 
         return self.export_generated(
-            asset_id, start, end, legacy=legacy, version=[VERSION_ORIGINAL], make=make, content=content, track=track, local_prefix=local_prefix,
+            asset_id, start, end, legacy=legacy, version=[VERSION_ORIGINAL], make=make, content=content, track=track,
             processing=processing, directory=directory, sample_id=sample_id,
         )
 
@@ -163,7 +162,6 @@ class ExportService:
         make: Any,
         content: str,
         track: str,
-        local_prefix: str | None = None,
         processing: str = "",
         directory: str | None = None,
         legacy: bool = False,
@@ -207,11 +205,11 @@ class ExportService:
         record = manifest("", "") if manifest else None
         if record:
             points = record["mapping"]
-        return self.deliver_audio(asset, sample_id, pcm, rate, points, content, processing, track,
-                                  directory=directory, local=local_prefix, record=record)
+        return self.deliver_audio(asset, sample_id, pcm, rate, points, content=content, processing=processing,
+                                  track=track, directory=directory, record=record)
 
-    def deliver_audio(self, asset, sid, pcm, rate, points, content, processing, track, *,
-                      directory=None, local=None, record=None, snapshot=None, pending=False):
+    def deliver_audio(self, asset, sid, pcm, rate, points, *, content, processing, track,
+                      directory=None, record=None, snapshot=None, pending=False):
         source, aid = asset["source_id"], asset["id"]
         m = Mapping.of(points)
         base = Mapping.of(asset["mapping"])
@@ -223,8 +221,9 @@ class ExportService:
         mode = settings.values(self.conn)["export.wav_markers"]
         meta, chunks = otwav.prepare(pcm, rate, fields, mode)
         version = meta["exportId"]
-        parts, person = export_names.describe(self.conn, asset, ctx, m.source_start, m.source_end,
-                                              content, processing, track, version, sid, local)
+        parts, person = export_names.describe(
+            self.conn, asset, ctx, m, content=content, processing=processing, track=track, version=version,
+        )
         name = fname.ot1_filename(parts, sid, person)
         target = (Path(directory) if directory else self.target_dir()) / name
         if not self.drag_out and target.resolve().is_relative_to((self.ws.library / "DragOut").resolve()):
@@ -256,8 +255,8 @@ class ExportService:
             d = self.ws.data / "Manifests"
             d.mkdir(parents=True, exist_ok=True)
             (d / f"{version[:24]}.json").write_text(dumps(dict(record, file=str(target), key=version)), encoding="utf-8")
-        provenance.remember(self.conn, str(target), digest, sid, source, aid, m.source_start, m.source_end,
-                            points, version=version, snapshot=ctx)
+        provenance.remember(self.conn, str(target), digest, sample=sid, source=source, asset=aid,
+                            start=m.source_start, end=m.source_end, points=points, version=version, snapshot=ctx)
         self.prepared(str(target), [sid], pending=pending)
         return dict(path=str(target), reused=bool(reused), **detail)
 

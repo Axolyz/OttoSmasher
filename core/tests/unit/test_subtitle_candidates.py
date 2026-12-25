@@ -88,7 +88,7 @@ def test_origin_outlives_candidate_without_promoting(db, env):
     change(db, edits, "source", "source", sid, subtitle_candidates=True)
     samples = SampleService(db)
     clip = samples.list(sourceId=sid)["rows"][0]
-    remember(db, "clip.wav", "hash", clip["id"], sid, vocal, 1, 1.1, version="a"*64)
+    remember(db, "clip.wav", "hash", sample=clip["id"], source=sid, asset=vocal, start=1, end=1.1, version="a"*64)
     assert samples.get(clip["id"])["subtitle_candidate"]
     change(db, edits, "source", "source", sid, subtitle_candidates=False)
     assert not samples.ids(sourceId=sid)

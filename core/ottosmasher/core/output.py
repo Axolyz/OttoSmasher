@@ -133,8 +133,9 @@ class OutputService:
         if sound != "voice":
             processing.append(words.get(sound, sound))
         pcm, rate = load_wav24(path)
-        out = dest.deliver_audio(asset, sid, pcm, rate, origin.mapping, p["content"], "_".join(filter(None, processing)),
-                                 track_label(asset, words), snapshot=provenance.context(self.conn, sid, aid) or origin.context)
+        out = dest.deliver_audio(asset, sid, pcm, rate, origin.mapping, content=p["content"],
+                                 processing="_".join(filter(None, processing)), track=track_label(asset, words),
+                                 snapshot=provenance.context(self.conn, sid, aid) or origin.context)
         return {k: out[k] for k in ("path", "key", "reused", "skipped") if k in out}
 
     def export_audio(self, p: T.AudioExportParams):
@@ -145,7 +146,7 @@ class OutputService:
                                    track=track_label(asset, words), legacy=True)
         if isinstance(target, T.NamedWav):
             return dest.export_wav(target.assetId, target.start, target.end, content=target.content, track=target.track,
-                                   local_prefix=target.localPrefix, processing=target.processing, directory=target.directory)
+                                   processing=target.processing, directory=target.directory)
         if isinstance(target, T.RangeWav):
             return export_range(dest, self.samples.suggest, target.assetId, target.start, target.end, words, target.content, target.sampleId)
         if isinstance(target, T.HitWav):

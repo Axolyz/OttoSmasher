@@ -44,7 +44,8 @@ def number(value: Any) -> float | None:
         return None
 
 
-def usage(path, track, item, take, position, duration, offset, rate, reason=None, limit=None):
+def usage(path: Path, *, track: str | int, item: str | int, take: str | int, position: Any,
+          duration: Any, offset: Any, rate: Any, reason: str | None = None, limit: float | None = None) -> T.MaterialUse:
     a, speed, duration = map(number, (offset, rate, duration))
     if duration is not None and duration <= 0:
         duration = None
@@ -80,8 +81,10 @@ def reaper_refs(path, text):
                 for name, index, nested in refs:
                     t = takes[index]
                     reason = "section" if nested else "markers" if "SM" in t or "STRETCHMARKER" in t else None
-                    yield name, None, usage(path, track, item, index+1, common.get("POSITION"),
-                        common.get("LENGTH"), t.get("SOFFS", 0), t.get("PLAYRATE", 1), reason)
+                    yield name, None, usage(
+                        path, track=track, item=item, take=index+1, position=common.get("POSITION"),
+                        duration=common.get("LENGTH"), offset=t.get("SOFFS", 0), rate=t.get("PLAYRATE", 1), reason=reason,
+                    )
             continue
         if "ITEM" not in stack:
             continue
@@ -120,9 +123,11 @@ def project_references(path: Path):
                 reason = "reverse" if take.get("reversed") else "loop" if clip.get("loop_enabled") or take.get("loop_enabled") else None
                 if take.get("stretch_markers") or clip.get("stretch_markers"):
                     reason = "markers"
-                yield absolute or relative, relative, usage(path, clip.get("track_id", ""), clip.get("id", i+1),
-                    take.get("id", j+1), clip.get("start_sec"), clip.get("length_sec"),
-                    take.get("source_start_sec", 0), rate, reason, number(take.get("source_end_sec")))
+                yield absolute or relative, relative, usage(
+                    path, track=clip.get("track_id", ""), item=clip.get("id", i+1), take=take.get("id", j+1),
+                    position=clip.get("start_sec"), duration=clip.get("length_sec"), offset=take.get("source_start_sec", 0),
+                    rate=rate, reason=reason, limit=number(take.get("source_end_sec")),
+                )
 
 
 def pasted(text: str) -> Iterator[str]:
