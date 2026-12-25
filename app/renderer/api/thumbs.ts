@@ -13,6 +13,8 @@ type State = { state: ThumbResult["state"]; url?: string };
 
 const cache = new Map<string, State>();
 const listeners = new Map<string, Set<() => void>>();
+const BATCH = 200;
+const idle = new Set<string>(); // retain at most two batches of recently unmounted rows
 const queue = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let subscribed = false;
@@ -30,14 +32,28 @@ function set(key: string, st: State): void {
   notify(key);
 }
 
+function invalidate(key: string) {
+  if (listeners.has(key)) return request(key);
+  const url = cache.get(key)?.url;
+  if (url) URL.revokeObjectURL(url);
+  cache.delete(key);
+  queue.delete(key);
+  idle.delete(key);
+}
+
 function request(key: string): void {
+  // The entry itself identifies this generation, including a queued replacement.
+  cache.set(key, { state: "pending", url: cache.get(key)?.url });
   queue.add(key);
   timer ??= setTimeout(() => void flush(), 16);
 }
 
 async function flush(): Promise<void> {
   timer = null;
-  const keys = [...queue].slice(0, 200);
+  const keys = [...queue].slice(0, BATCH);
+  if (!keys.length) return;
+  const entries = new Map(keys.map(k => [k, cache.get(k)!]));
+  const current = (key: string) => entries.has(key) && entries.get(key) === cache.get(key);
   for (const k of keys) queue.delete(k);
   if (queue.size) timer = setTimeout(() => void flush(), 16);
   const items = keys.map((k) => {
@@ -48,11 +64,12 @@ async function flush(): Promise<void> {
   try {
     res = await call("thumbs.get", { items });
   } catch {
-    for (const k of keys) set(k, { state: "failed" });
+    for (const k of keys) if (current(k)) set(k, { state: "failed" });
     return;
   }
   for (const r of res) {
     const k = keyOf(r.kind, r.id, r.size);
+    if (!current(k)) continue;
     if (r.state === "ready" && r.data) {
       const bytes = new Uint8Array(r.data.byteLength);
       bytes.set(r.data);
@@ -71,8 +88,7 @@ function subscribe(): void {
     if (ev.e === "thumbs.ready") {
       for (const it of (ev.d as { items: Array<{ kind: ThumbKind; id: string; size: ThumbSize }> }).items) {
         const k = keyOf(it.kind, it.id, it.size);
-        if (listeners.get(k)?.size) request(k);
-        else cache.delete(k);
+        invalidate(k);
       }
     } else if (ev.e === "data.changed") {
       const d = ev.d as Record<string, string[]>;
@@ -80,8 +96,7 @@ function subscribe(): void {
       if (d.source?.length) {
         for (const k of [...cache.keys()]) {
           if (!k.startsWith("sample:")) continue;
-          if (listeners.get(k)?.size) request(k);
-          else cache.delete(k);
+          invalidate(k);
         }
       }
       for (const kind of ["source", "sample"] as const) {
@@ -89,8 +104,7 @@ function subscribe(): void {
           for (const size of ["list", "poster"] as const) {
             const k = keyOf(kind, id, size);
             if (!cache.has(k)) continue;
-            if (listeners.get(k)?.size) request(k);
-            else cache.delete(k);
+            invalidate(k);
           }
         }
       }
@@ -108,12 +122,14 @@ export function useThumb(kind: ThumbKind, id: string, size: ThumbSize = "list"):
     let set = listeners.get(key);
     if (!set) listeners.set(key, (set = new Set()));
     set.add(fn);
-    if (!cache.has(key)) {
-      cache.set(key, { state: "pending" });
-      request(key);
-    }
+    idle.delete(key);
+    if (!cache.has(key)) request(key);
     return () => {
       set.delete(fn);
+      if (set.size) return;
+      listeners.delete(key);
+      idle.add(key);
+      if (idle.size > 2 * BATCH) invalidate(idle.values().next().value!);
     };
   }, [key]);
   return cache.get(key)?.url ?? null;
