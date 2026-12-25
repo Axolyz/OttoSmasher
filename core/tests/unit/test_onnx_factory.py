@@ -144,7 +144,7 @@ def test_probe_records_are_kept_per_device_and_listed_for_the_current_one(tmp_pa
     try:
         cpu = {"model": "fcpe", "device": {"accelerate": False, "directml_device": 0}, "file_sha": "x", "status": "passed", "nodes": {CPU: 120}, "error": None}
         acc = {"model": "fcpe", "device": {"accelerate": True, "directml_device": 0}, "file_sha": "x", "status": "failed", "nodes": None, "error": "onnx-ep-missing"}
-        srv._adopt_probes({"id": "j"}, {"probes": [cpu, acc]})
+        srv.jobs.adopters["models.probe"]({"id": "j"}, {"probes": [cpu, acc]})
         res = srv.dispatch({"id": 1, "m": "models.status", "p": {}})
         assert res["ok"], res
         assert [(p["model"], p["status"], p["nodes"]) for p in res["r"]["probes"]] == [("fcpe", "passed", {CPU: 120})]
@@ -153,7 +153,7 @@ def test_probe_records_are_kept_per_device_and_listed_for_the_current_one(tmp_pa
         res = srv.dispatch({"id": 2, "m": "models.status", "p": {}})
         assert [(p["status"], p["error"]) for p in res["r"]["probes"]] == [("failed", "onnx-ep-missing")]
         # 再实测一次覆盖同一（模型、设置）
-        srv._adopt_probes({"id": "j2"}, {"probes": [{**acc, "status": "passed", "nodes": {COREML: 3, CPU: 4}, "error": None}]})
+        srv.jobs.adopters["models.probe"]({"id": "j2"}, {"probes": [{**acc, "status": "passed", "nodes": {COREML: 3, CPU: 4}, "error": None}]})
         res = srv.dispatch({"id": 3, "m": "models.status", "p": {}})
         assert res["r"]["probes"][0]["nodes"] == {COREML: 3, CPU: 4}
     finally:
