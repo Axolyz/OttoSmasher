@@ -62,6 +62,13 @@
 
 [选择测试](../../app/renderer/components/CollectionList.test.tsx) · [拖出测试](../../app/renderer/dragout.test.ts) · [伪语言回归](../../e2e/pseudo.spec.ts) · [采样库](../features/sample-library.md)
 
+## 页面读取与偏好保存
+
+- 常驻页的展示数据用 [usePageRead、usePageChanges](../../app/renderer/api/pageRead.ts)。隐藏时合并资料变更，回来后按当前对象读取。播放、任务和全局通知仍实时处理。
+- 换对象时旧内容可能误导操作的地方用同文件的 `usePageSnapshot`。对象标识决定哪些内容还能显示，版本号决定何时重读。原素材台本按原片区分，音素按音轨区分。同一对象刷新时等待新结果，切换对象立即隐藏旧内容，过期回包不参与更新。
+- 采样库的勾选范围由标签页和筛选条件确定。同范围翻页保留勾选，手动勾选、清空或再次全选都会使旧的全选请求失效。见 [useLibrarySelection](../../app/renderer/library/useLibrarySelection.ts)。
+- [useUiPreference](../../app/renderer/api/useUiPreference.ts) 适用于单项界面偏好。读取结束时的值只作为比较起点，读取失败也不能自动把默认值写回。只保存之后变化的项。分栏拖动合并保存，断开时取消待发请求。需要确认或保留未保存内容的编辑草稿另按各自规则处理。
+
 ## 列表缓存和样式
 
 React Aria 的行会缓存。仅外部状态变化时核对 [CollectionList](../../app/renderer/components/CollectionList.tsx) 和 [ActionList](../../app/renderer/components/ActionList.tsx) 的 renderDeps 是否完整，避免漏更新或频繁重绘整表。复用 [tokens.css](../../app/renderer/styles/tokens.css) 的明暗色、字号、间距、圆角与动效，局部样式用 CSS Modules。按文本本身的语言指定日文字形。修改后同时检查宽窗、半屏、键盘焦点与输入法组词。
