@@ -15,7 +15,8 @@ import { NumberField, TextField } from "../components/Fields";
 import { Sheet } from "../components/Overlay";
 import { seconds } from "../format";
 import { errorText, t } from "../i18n";
-import { assetLabel } from "../library/StageSpeech";
+import { reliableCurve } from "../pitch";
+import { assetLabel } from "../sources/assetLabel";
 import { type Curve, type Layer, type Sel, Timeline } from "../sources/Timeline";
 import { auditionPosition, startAudition, stopAudition, useAudition } from "../state/audition";
 import { autoProjectTags } from "../state/project";
@@ -144,11 +145,8 @@ function SingleFlatten({ req, onClose }: { req: Extract<FlattenRequest, { kind: 
     void call("measure.f0", { assetId: req.assetId, start: req.start, end: req.end }).then(
       (r) => {
         if (!live || !r.measured) return;
-        const f = (b: Uint8Array) => new Float32Array(b.slice().buffer);
-        const [f0, conf, en] = [f(r.f0), f(r.confidence), f(r.energy)];
-        const v = new Float32Array(r.count);
-        for (let i = 0; i < r.count; i++) v[i] = conf[i]! >= 0.5 && en[i]! > 1e-10 && f0[i]! > 0 ? f0[i]! : Number.NaN;
-        setCurve({ t0: r.t0 - req.start, step: r.step, values: v });
+        const curve = reliableCurve(r);
+        setCurve({ ...curve, t0: curve.t0 - req.start });
       },
       () => {},
     );

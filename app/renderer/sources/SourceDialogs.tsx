@@ -11,7 +11,7 @@ import { basename, seconds } from "../format";
 import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
-import { displayName } from "./SourceList";
+import { displayName } from "./rowInfo";
 import { trackName } from "./TracksDialog";
 import { analysisStreamOption, analysisStreams, parseOriginalBpm } from "./inputSettings";
 import s from "./Sources.module.css";

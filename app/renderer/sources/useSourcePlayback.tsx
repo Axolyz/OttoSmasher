@@ -9,7 +9,7 @@ import type { AssetInfo, SourceRow } from "../api/types";
 import { basename, clock } from "../format";
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
-import { displayName } from "./SourceList";
+import { displayName } from "./rowInfo";
 import { type Sel } from "./Timeline";
 import { isTyping, waveKey } from "./waveKeys";
 

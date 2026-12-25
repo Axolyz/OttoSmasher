@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { SourceRow } from "../api/types";
-import { durationText, noSubtitles, relDir } from "./rowInfo";
+import { displayName, displayTitle, durationText, noSubtitles, relDir } from "./rowInfo";
 
 const row = (o: Partial<SourceRow>): SourceRow =>
   ({ path: "/g/se/battle/hit.ogg", import_root: "/g", has_video: false, subtitle_path: null, duration: 0.17, ...o }) as SourceRow;
 
 describe("source row info", () => {
+  it("keeps export names and viewer titles distinct", () => {
+    const source = row({ work: "Work", episode: "01" });
+    expect(displayName(source)).toBe("Work 01");
+    expect(displayTitle(source)).toBe("Work · 01");
+    expect(displayName(row({}))).toBe("hit");
+    expect(displayTitle(row({}))).toBe("hit.ogg");
+  });
   it("relative folder under the import root", () => {
     expect(relDir(row({}))).toBe("se/battle");
     expect(relDir(row({ path: "/g/hit.ogg" }))).toBe("");

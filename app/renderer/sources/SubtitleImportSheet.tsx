@@ -17,7 +17,7 @@ import { basename, clock, seconds } from "../format";
 import { errorText, t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
-import { displayTitle } from "./SourceList";
+import { displayTitle } from "./rowInfo";
 import s from "./Sources.module.css";
 
 type Tab = "segments" | "hints" | "oped";

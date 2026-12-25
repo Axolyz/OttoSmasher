@@ -8,7 +8,7 @@ import { ActionList } from "../components/ActionList";
 import { Button } from "../components/Button";
 import { clock } from "../format";
 import { t } from "../i18n";
-import { displayName } from "./SourceList";
+import { displayName } from "./rowInfo";
 import { marked } from "./Transcript";
 import s from "./Sources.module.css";
 

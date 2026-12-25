@@ -14,7 +14,7 @@ import { Button } from "../components/Button";
 import { beginDragOut } from "../dragout";
 import { seconds } from "../format";
 import { t } from "../i18n";
-import { assetLabel } from "../library/StageSpeech";
+import { assetLabel } from "../sources/assetLabel";
 import { startAudition, stopAudition, useAudition } from "../state/audition";
 import { useApp } from "../state/store";
 import s from "./TaskDrawer.module.css";

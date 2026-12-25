@@ -37,7 +37,7 @@ import { ReimportDialog, type ReimportRequest } from "../sources/ReimportDialog"
 import { useUndo } from "../shell/useUndo";
 import { type Curve, type Layer, type LayerBand, type Sel, Timeline, type TimelineHandle } from "../sources/Timeline";
 import { waveKey } from "../sources/waveKeys";
-import { midiOf, noteName, readPitch } from "../pitch";
+import { midiOf, noteName, readPitch, reliableCurve } from "../pitch";
 import s from "./Library.module.css";
 import { GroupingPanel } from "./StageRhythm";
 
@@ -45,15 +45,7 @@ type LayerId = "ph" | "mora" | "none";
 const VOWELS = new Set(["a", "i", "u", "e", "o", "N", "cl"]);
 const F0_PAD = 2;
 /** ← → 的“一帧”（详情区没有画面帧率可用时按 30 帧） */
-export { assetLabel };
-
 const FRAME = 1 / 30;
-
-function toFloats(b: Uint8Array): Float32Array {
-  const copy = new Uint8Array(b.byteLength);
-  copy.set(b);
-  return new Float32Array(copy.buffer);
-}
 
 /** 音素 → 覆盖层的色带（编辑时带 id = 序号，才能拖） */
 function phoneBands(phones: SpeechPhone[], withIds = false): Layer {
@@ -185,20 +177,15 @@ export function StageSpeech(props: {
     let live = true;
     void call("measure.f0", { assetId: smp.asset_id, start: a, end: b }).then(
       (r) => {
-        if (!live || !r.measured) return setCurve(null);
-        const f0 = toFloats(r.f0);
-        const conf = toFloats(r.confidence);
-        const en = toFloats(r.energy);
-        const v = new Float32Array(r.count);
-        for (let i = 0; i < r.count; i++) v[i] = conf[i]! >= 0.5 && en[i]! > 1e-10 && f0[i]! > 0 ? f0[i]! : Number.NaN;
-        setCurve({ t0: r.t0, step: r.step, values: v });
+        if (!live) return;
+        setCurve(r.measured ? reliableCurve(r) : null);
       },
       () => live && setCurve(null),
     );
     return () => {
       live = false;
     };
-  }, [asset, smp.id, view?.head?.runId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [asset, smp.id, smp.asset_id, smp.start, smp.end, view?.head?.runId]);
 
   // 读到的段、它们的分析、判定区间变了都要重读（段在别处改了也会影响这里）
   usePageChanges("library", (d) => {

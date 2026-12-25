@@ -1,3 +1,5 @@
+import type { F0Frames } from "./api/types";
+
 // 音名与音分（MIDI 音高：69 = A4 = 440 Hz）。检索浮层、波形的音高刻度与读数共用。
 export const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
@@ -19,3 +21,15 @@ export const parseNote = (v: string): number | null => {
   const n = (Number(m[3]) + 1) * 12 + pc + acc;
   return n >= 0 && n <= 127 ? n : null;
 };
+
+/** Keep the measurement's own clock. The caller places it on the display timeline. */
+export function reliableCurve(frames: F0Frames) {
+  const decode = (bytes: Uint8Array) => new Float32Array(Uint8Array.from(bytes).buffer);
+  const values = decode(frames.f0);
+  const confidence = decode(frames.confidence);
+  const energy = decode(frames.energy);
+  for (let i = 0; i < frames.count; i++) {
+    if (!(confidence[i]! >= 0.5 && energy[i]! > 1e-10 && values[i]! > 0)) values[i] = Number.NaN;
+  }
+  return { t0: frames.t0, step: frames.step, values };
+}

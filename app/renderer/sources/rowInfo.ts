@@ -1,8 +1,20 @@
 // 原片行与查看器用的小工具。所有者 2026-10-07：原片只有一种（导入时是否直接建全长采样只是一个选项），
 // 列表与查看器只按内容（有没有画面、有没有字幕）调整，不按入口或时长分类。
 import type { SourceRow } from "../api/types";
-import { clock } from "../format";
+import { basename, clock, stem } from "../format";
 import { t } from "../i18n";
+
+/** 原素材的名字（用在导出文件名、菜单头等）：“作品 素材标识”，没有作品时用素材标识（默认就是文件名）。 */
+export function displayName(r: Pick<SourceRow, "work" | "episode" | "path">): string {
+  if (r.work && r.episode) return `${r.work} ${r.episode}`;
+  return r.work || r.episode || stem(r.path);
+}
+
+/** 顶栏里的原素材标题：“作品 · 素材标识”（原型）。 */
+export function displayTitle(r: Pick<SourceRow, "work" | "episode" | "path">): string {
+  if (r.work && r.episode) return `${r.work} · ${r.episode}`;
+  return basename(r.path); // 没有集数（短音频、单个视频）：文件名，同一作品下的才分得清（原型 hit_01.ogg）
+}
 
 /** 时长：一分钟以内写“0.17 秒”，更长的写 0:00 时钟 */
 export function durationText(d: number): string {

@@ -20,7 +20,7 @@ import { ReimportDialog, type ReimportRequest } from "./ReimportDialog";
 import { SubtitleQuality } from "./SubtitleQuality";
 import { ClipPanel } from "./ClipPanel";
 import type { SeparationRequest as SeparationInput } from "../state/store";
-import { displayName } from "./SourceList";
+import { displayName } from "./rowInfo";
 import s from "./Sources.module.css";
 import { PhonemeGroups } from "./PhonemeGroups";
 import { AnnotationDialog, type AnnTarget } from "./AnnotationDialog";

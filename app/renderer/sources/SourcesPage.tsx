@@ -18,7 +18,8 @@ import { useCommands } from "../state/commands";
 import { useApp } from "../state/store";
 import { type PaletteSection, fromMenu } from "../components/CommandPalette";
 import { DeleteDialog, InputSettingsDialog, RelocateDialog, ReplaceMediaDialog, pickReplacement, type ReplacementRequest } from "./SourceDialogs";
-import { SourceList, displayName, displayTitle } from "./SourceList";
+import { SourceList } from "./SourceList";
+import { displayName, displayTitle } from "./rowInfo";
 import { STAGE_SPLIT, SourceViewer } from "./SourceViewer";
 
 /** 原素材列表与右侧之间的分隔条：列表占的比例（原来固定 300 像素） */

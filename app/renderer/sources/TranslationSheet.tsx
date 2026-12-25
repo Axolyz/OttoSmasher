@@ -7,7 +7,7 @@ import { PagedTable } from "../components/PagedTable";
 import { basename } from "../format";
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
-import { displayTitle } from "./SourceList";
+import { displayTitle } from "./rowInfo";
 import s from "./Sources.module.css";
 
 export function TranslationSheet({ sources, onClose }: { sources: SourceRow[]; onClose: () => void }) {

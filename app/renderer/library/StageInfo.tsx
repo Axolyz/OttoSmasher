@@ -12,7 +12,7 @@ import { NaturePicker } from "../components/NaturePicker";
 import { clock, seconds } from "../format";
 import { t } from "../i18n";
 import s from "./Library.module.css";
-import { assetLabel } from "./StageSpeech";
+import { assetLabel } from "../sources/assetLabel";
 
 const RELATED_MAX = 12;
 

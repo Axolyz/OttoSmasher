@@ -13,23 +13,11 @@ import { EmptyState } from "../components/Controls";
 import { TextField } from "../components/Fields";
 import { Menu, type MenuSpec } from "../components/Menu";
 import { Thumb } from "../components/Thumb";
-import { basename, stem } from "../format";
+import { basename } from "../format";
 import { t } from "../i18n";
 import { LineSearch } from "./LineSearch";
-import { durationText, relDir } from "./rowInfo";
+import { displayName, durationText, relDir } from "./rowInfo";
 import s from "./Sources.module.css";
-
-/** 原素材的名字（用在导出文件名、菜单头等）：“作品 素材标识”，没有作品时用素材标识（默认就是文件名）。 */
-export function displayName(r: Pick<SourceRow, "work" | "episode" | "path">): string {
-  if (r.work && r.episode) return `${r.work} ${r.episode}`;
-  return r.work || r.episode || stem(r.path);
-}
-
-/** 顶栏里的原素材标题：“作品 · 素材标识”（原型）。 */
-export function displayTitle(r: Pick<SourceRow, "work" | "episode" | "path">): string {
-  if (r.work && r.episode) return `${r.work} · ${r.episode}`;
-  return basename(r.path); // 没有集数（短音频、单个视频）：文件名，同一作品下的才分得清（原型 hit_01.ogg）
-}
 
 /** 列表行：素材标识（所有者 2026-10-10：不一定是数字，不写“第…集”）；没有就用文件名 */
 function rowTitle(r: SourceRow): string {
