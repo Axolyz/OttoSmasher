@@ -3,7 +3,7 @@
 // - 范围行：⚑ 保存筛选器 + 标签条件（分面块、可选的“标签表达式”块）+「＋」（可搜索、带计数）；选用筛选器 = 用它替换这一行；
 //   改动后显示“已修改 · 更新 · 另存”。各条件取交集，同一分面多个值取并集；人物块单击切换“只要单人”。
 import { Flag, ChevronDown, Folder, Star, X } from "lucide-react";
-import { type Ref, useEffect, useMemo, useRef, useState } from "react";
+import { type Ref, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { FacetCondition, FacetValues, SavedFilter, TagScope } from "../api/types";
 import { Button } from "../components/Button";
 import { type ChipItem, Chips, Token } from "../components/Controls";
@@ -49,20 +49,6 @@ export function scopeSummary(x: Scope): string {
   return parts.join(" · ") || t("scope.none");
 }
 
-/** 输入后 250 ms 再提交；表达式先校验，出错不提交 */
-function useDebounced<T>(value: T, ms: number, commit: (v: T) => void): void {
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    const id = setTimeout(() => commit(value), ms);
-    return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
-}
-
 export function scopeExpression(tags: Scope, extra?: string): string {
   const base = tags.expr.trim();
   const second = extra?.trim();
@@ -70,7 +56,7 @@ export function scopeExpression(tags: Scope, extra?: string): string {
   return base ? `(${base}) AND (${second})` : second;
 }
 
-export function FindBar(props: { local?: boolean; find: FindState; setFind: (f: (x: FindState) => FindState) => void; textRef?: Ref<HTMLInputElement>; project?: { active: boolean; toggle: () => void } }) {
+export function FindBar(props: { local?: boolean; find: FindState; setFind: (f: (x: FindState) => FindState) => void; grid: RefObject<HTMLDivElement | null>; project?: { active: boolean; toggle: () => void } }) {
   const { find, setFind } = props;
   const [text, setText] = useState(find.text);
   useEffect(() => setText(find.text), [find.text]);
@@ -78,7 +64,36 @@ export function FindBar(props: { local?: boolean; find: FindState; setFind: (f: 
   const commitText = () => {
     if (text !== find.text) setFind(f => f.text === text ? f : { ...f, text });
   };
-  useDebounced(text, 250, commitText);
+  // A press on a visible row blurs the field before click. Applying the filter
+  // between those events would unmount the target, even if it matches the query.
+  const pressing = useRef(false);
+  const commitPending = useEffectEvent(commitText);
+  useEffect(() => {
+    if (text === find.text) return;
+    const grid = props.grid.current;
+    let timer = setTimeout(commitPending, 250);
+    const start = () => {
+      pressing.current = true;
+      clearTimeout(timer);
+    };
+    const finish = () => {
+      if (!pressing.current) return;
+      pressing.current = false;
+      timer = setTimeout(commitPending, 0); // let the click run first
+    };
+    grid?.addEventListener("pointerdown", start, true);
+    window.addEventListener("pointerup", finish, true);
+    window.addEventListener("pointercancel", finish, true);
+    window.addEventListener("blur", finish);
+    return () => {
+      clearTimeout(timer);
+      pressing.current = false;
+      grid?.removeEventListener("pointerdown", start, true);
+      window.removeEventListener("pointerup", finish, true);
+      window.removeEventListener("pointercancel", finish, true);
+      window.removeEventListener("blur", finish);
+    };
+  }, [text, find.text, props.grid]);
   return (
     <div className={s.findWrap}>
       <div className={s.find}>
@@ -91,7 +106,7 @@ export function FindBar(props: { local?: boolean; find: FindState; setFind: (f: 
               </button>
             </span>
           ) : null}
-          <div className={s.findText} onBlur={commitText}>
+          <div className={s.findText} onBlur={() => { if (!pressing.current) commitText(); }}>
             <TextField value={text} onChange={setText} label={t(props.local ? "library.filterTab" : "library.search")} placeholder={t(props.local ? "library.filterTab" : "library.searchPlaceholder")} testId="library-search" />
           </div>
         </div>

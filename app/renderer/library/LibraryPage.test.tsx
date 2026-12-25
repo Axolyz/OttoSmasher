@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useApp } from "../state/store";
@@ -18,6 +18,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   useApp.setState(useApp.getInitialState(), true);
 });
@@ -39,6 +40,42 @@ it("does not allow checking a previous row while a new filter is loading", async
   expect(screen.queryByTestId("sample-row")).toBeNull();
   await finish({ rows: [], total: 0 });
   expect(screen.queryByTestId("library-checked")).toBeNull();
+});
+
+it("finishes a row click before applying text entered just before the press", async () => {
+  const user = userEvent.setup();
+  render(<LibraryPage />);
+  const target = await screen.findByTestId("sample-row");
+  const finish = delay("samples.list");
+  const detail = delay("samples.get");
+  await user.type(screen.getByTestId("library-search"), "test");
+  await user.pointer({ target, keys: "[MouseLeft>]" });
+  expect(target.isConnected).toBe(true);
+  await user.pointer({ target, keys: "[/MouseLeft]" });
+  await waitFor(() => expect(request).toHaveBeenCalledWith("samples.get", { id: row.id }));
+  await waitFor(() => expect(request).toHaveBeenCalledWith("samples.list", expect.objectContaining({ text: "test" })));
+  expect(screen.queryByTestId("sample-row")).toBeNull();
+  await finish({ rows: [row], total: 1 });
+  await waitFor(() => expect(screen.getByTestId("sample-row").hasAttribute("data-focus")).toBe(true));
+  await detail(null);
+});
+
+it("keeps a held row mounted past the debounce and still applies the query on cancellation", async () => {
+  render(<LibraryPage />);
+  const target = await screen.findByTestId("sample-row");
+  const field = screen.getByTestId("library-search");
+  const reads = () => request.mock.calls.filter(([method, params]) => method === "samples.list" && params.text === "test");
+  vi.useFakeTimers();
+  fireEvent.change(field, { target: { value: "test" } });
+  fireEvent.pointerDown(target);
+  fireEvent.blur(field, { relatedTarget: target });
+  await act(() => vi.advanceTimersByTimeAsync(400));
+  expect(reads()).toHaveLength(0);
+  expect(target.isConnected).toBe(true);
+  fireEvent.pointerCancel(target);
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(reads()).toHaveLength(1);
+  expect(request.mock.calls.some(([method]) => method === "samples.get")).toBe(false);
 });
 
 it("clearing a selection supersedes an outstanding select-all", async () => {

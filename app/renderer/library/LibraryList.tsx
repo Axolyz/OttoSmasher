@@ -103,7 +103,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
       {lookup && <MaterialLookup onClose={() => setLookup(false)} show={(ids, snapshot) => openTemporary("lookup", ids, snapshot)} />}
       {!collection.tracks && (
         <Fragment key={results.active}>
-          <FindBar local={results.active !== BROWSE} find={find} setFind={setFind} project={currentTag ? {
+          <FindBar grid={sampleGrid} local={results.active !== BROWSE} find={find} setFind={setFind} project={currentTag ? {
             active: projectOnly,
             toggle: () => setProjectOnly(!projectOnly),
           } : undefined} />
