@@ -19,6 +19,19 @@
 2. 为新台词生成并采用标注后，第 2、3 组的非停顿音素实际重叠。此时没有合并结果，卡拍报告冲突，[发音检索仍可逐组匹配](../../core/tests/unit/test_voice_library.py)。
 3. 若只想读第一组，把**判定区间**缩至 0.9–2.5 秒即可，采样选区保持原样。若需要保留整句，应核对音素时间和是否存在重复组，再决定修正时间或停用重复组。
 
+## 已分析却不计入可检索范围
+
+节奏检索的 [search.coverage](../../core/ottosmasher/core/search.py) 在 `speech` 模式下将两种情况合计为 `noAnalysis`。例如采样只有辅音 `k`，已经对齐，却没有可用音块。此时计数加一，单独对它点准备也没有任务可做。见[无音块的索引回归](../../core/tests/unit/test_search_index.py)。
+
+沿用预检的[原范围](sample-library.md#四种标签页)，按采样 ID 对照 [SpeechIndex.status](../../core/ottosmasher/core/search_index.py)。下表第一列是 Core 内部分类，第二列是对外的统计字段。
+
+| 内部分类 | 计入 | 对这条采样做什么 |
+|---|---|---|
+| `missing` | `noAnalysis` | 读不到已采用标注。先核对人声轨、判定区间与采用版本，确实缺少分析时再对齐 |
+| `none` | `noAnalysis` | 有标注，但当前输入建不出索引。查 `speech_index.reason`，例如 `rhythm-no-blocks`，回到[合并与音块排查](#已分析却不能卡拍) |
+| `stale` | `stale` | 有标注，尚无索引行或输入已变。`search.prepare` 在此模式下只为这类采样准备索引 |
+| `ready` | `ready` | 索引可用。若仍无命中，检查[连续音块和查询条件](rhythm-search.md#先找相邻音块) |
+
 ## 从哪个入口分析
 
 | 操作 | 范围与目标 | 选轨 |
