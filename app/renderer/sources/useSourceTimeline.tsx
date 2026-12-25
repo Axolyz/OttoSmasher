@@ -1,9 +1,9 @@
 import { takeSource } from "../state/navigation";
-import { usePageChanges, usePageRead } from "../api/pageRead";
+import { usePageChanges, usePageSnapshot } from "../api/pageRead";
 import { segmentsChanged, timelineChanged } from "../api/changes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { showFailure, call } from "../api/core";
-import type { AssetAlignment, AssetInfo, EditOp, RangeTagRow, SfxHint, SourceDetail, SourceRow, TextSegment } from "../api/types";
+import type { EditOp, SourceRow, TextLayerList } from "../api/types";
 import { basename } from "../format";
 import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
@@ -12,15 +12,15 @@ import { noSubtitles } from "./rowInfo";
 import { useAlignmentImpact } from "./useAlignmentImpact";
 import { boundaries, limits, moveBoundary } from "./bounds";
 import { type Layer, type LayerBand, type Sel, type TimelineHandle } from "./Timeline";
-import { type Oped as OpedRange } from "./Transcript";
-import { LayerId, LaneId, Derived, ENTITY, VOWEL_LABELS } from "./sourceLayers";
+import { LayerId, LaneId, ENTITY, VOWEL_LABELS } from "./sourceLayers";
+
+const EMPTY_LAYER: TextLayerList = { segments: [], hints: [], tags: [], opeds: [], derived: [] };
 
 export function useSourceTimeline(row: SourceRow) {
   const toast = useApp((st) => st.toast);
   const requestFlatten = useApp((st) => st.requestFlatten);
   const requestSpeech = useApp((st) => st.requestSpeech);
-  const [detail, setDetail] = useState<SourceDetail | null>(null);
-  const [assets, setAssets] = useState<AssetInfo[]>([]);
+  const refresh = useApp(st => st.refreshTick);
   // 当前音源：资产 ID（容器音轨或分离声部）；null = 该原片的分析音轨
   const [assetSel, setAssetSel] = useState<string | null>(null);
   const [addingTrack, setAddingTrack] = useState(false);
@@ -49,8 +49,6 @@ export function useSourceTimeline(row: SourceRow) {
     setAssetSel(null);
     pendingZoom.current = null;
     setHighlight(null);
-    setDetail(null);
-    setAssets([]);
     stamp.current = { time: null, at: 0, playing: false, gen: -1 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row.id]);
@@ -76,57 +74,40 @@ export function useSourceTimeline(row: SourceRow) {
   }, [jump, row.id, setJump]);
 
   // 文本层的段（台本、画面内字幕、时间线）、音效提示、区段标签、OP/ED、派生采样；导入、编辑后刷新
-  const [segs, setSegs] = useState<TextSegment[]>([]);
-  const [hints, setHints] = useState<SfxHint[]>([]);
-  const [rtags, setRtags] = useState<RangeTagRow[]>([]);
-  const [opeds, setOpeds] = useState<OpedRange[]>([]);
-  const [derived, setDerived] = useState<Derived[]>([]);
   const [annNonce, setAnnNonce] = useState(0);
   const [phNonce, setPhNonce] = useState(0);
+  const [assetsNonce, setAssetsNonce] = useState(0);
   usePageChanges("sources", (d) => {
     const c = d;
     if (c.translation?.includes(row.id) || c.setting?.some((k) => k.startsWith("subtitle.translation_")) || segmentsChanged(c, row.id) || c.sfx_hint || c.range_tag || c.oped || c.source?.includes(row.id) || timelineChanged(c)) setAnnNonce((n) => n + 1);
+    if (c.asset) setAssetsNonce(n => n + 1);
     if (c.measure) setPhNonce((n) => n + 1); // 语音分析结果、人工修正（属于原素材时间线，不一定有采样）
   });
   // 只按内容调整（所有者 2026-10-07：原片只有一种）：没有视频又没有字幕时上面一行缩矮
   const compact = !hasVideo && noSubtitles(row);
   const [overlayId, setOverlayId] = useState<LayerId>("sub");
   const [laneIds, setLaneIds] = useState<Set<LaneId>>(new Set(["hint", "seg", "ph", "derived"]));
-  // 音素层（08 §8.8）：各段的音素换到当前音源上（音素属于原素材时间线，所有者 2026-10-12；不含人声的轨没有音素层；多段同时显示）；
-  // 原片页「语音分析」直接分析台词段，不需要先建采样。资产局部秒 + offset = 原片秒
-  const [aligned, setAligned] = useState<AssetAlignment[]>([]);
-  const phOffset = useRef(0);
-  // 资料（分离完成等资产变化时刷新音源列表）。音源与偏移要在图层（layer）之前定下来：资产作用域的区段标签用到它们
-  const [assetsNonce, setAssetsNonce] = useState(0);
-  usePageChanges("sources", (d) => {
-    if ((d as Record<string, string[]>).asset) setAssetsNonce((n) => n + 1);
-  });
-  usePageRead("sources", jump && jump.sourceId !== row.id ? null : JSON.stringify([row.id, row.version, assetsNonce]),
-    () => Promise.all([takeSource(row.id), call("assets.listForSource", { sourceId: row.id })]),
-    ([detail, assets]) => { setDetail(detail); setAssets(assets); });
+  // The source player stays attached during a pending jump.
+  const source = usePageSnapshot("sources", row.id,
+    jump && jump.sourceId !== row.id ? null : JSON.stringify([row.version, assetsNonce, refresh]),
+    () => Promise.all([takeSource(row.id), call("assets.listForSource", { sourceId: row.id })]));
+  const [detail, assets] = source ?? [null, []];
 
   const mainAsset = useMemo(
     () => assets.find((a) => a.origin === "stream" && a.stream_ordinal === row.default_audio_stream) ?? assets.find((a) => a.origin === "stream") ?? null,
     [assets, row.default_audio_stream],
   );
-  // On a cross-source jump, the previous source's assets survive until effects run.
   const selectedAsset = assets.find((a) => a.id === assetSel) ?? mainAsset;
   const asset = selectedAsset?.source_id === row.id ? selectedAsset : null;
   // 原片秒 = 局部秒 + offset（只列未变速的资产）
   const offset = asset ? (asset.hangOffset ?? 0) : 0;
-  phOffset.current = offset;
-  const timelineKey = JSON.stringify([row.id, asset?.id, annNonce, phNonce]);
-  usePageRead("sources", asset ? timelineKey : null,
-    () => call("speech.forAsset", { assetId: asset!.id, start: 0, end: asset!.duration }),
-    setAligned, () => setAligned([]));
-  useEffect(() => { if (!asset) setAligned([]); }, [asset]);
-  usePageRead("sources", timelineKey, () => call("textLayer.list", { sourceId: row.id, assetId: asset?.id ?? null }), r => {
-    setSegs(r.segments);
-    setHints(r.hints);
-    setRtags(r.tags);
-    setOpeds(r.opeds);
-    setDerived(r.derived);
-  });
+  // Text belongs to the source. Alignment belongs to the track and uses its offset.
+  const revision = JSON.stringify([asset?.id, annNonce, refresh]);
+  const aligned = usePageSnapshot("sources", asset?.id ?? null, JSON.stringify([revision, phNonce]),
+    () => call("speech.forAsset", { assetId: asset!.id, start: 0, end: asset!.duration }), () => {}) ?? [];
+  const text = usePageSnapshot("sources", row.id, revision,
+    () => call("textLayer.list", { sourceId: row.id, assetId: asset?.id ?? null }));
+  const { segments: segs, hints, tags: rtags, opeds, derived } = text ?? EMPTY_LAYER;
 
   const layer = (id: LaneId): Layer => {
     if (id === "ph")
@@ -135,8 +116,8 @@ export function useSourceTimeline(row: SourceRow) {
         label: t("layers.ph"),
         bands: aligned.flatMap((r) =>
           r.phones.map((p) => ({
-            a: p.start + phOffset.current,
-            b: p.end + phOffset.current,
+            a: p.start + offset,
+            b: p.end + offset,
             label: p.label,
             tone: p.label === "pau" ? ("pause" as const) : VOWEL_LABELS.has(p.label) ? ("vowel" as const) : ("consonant" as const),
           })),
@@ -187,7 +168,7 @@ export function useSourceTimeline(row: SourceRow) {
   const [editFocus, setEditFocus] = useState<string | null>(null);
   const editing = editBands != null;
   // 短音频原片没有字幕：只有派生采样车道
-  const baseOverlay = overlayId === "none" ? null : layer(overlayId);
+  const baseOverlay = overlayId === "none" || (!text && overlayId !== "ph") ? null : layer(overlayId);
   const overlay = baseOverlay && editBands ? { ...baseOverlay, bands: editBands } : baseOverlay;
   const lanes = (["sub", "hint", "seg", "ph", "derived"] as const)
     .filter((id) => laneIds.has(id) && id !== overlayId && (id !== "derived" || derived.length > 0) && (id !== "ph" || aligned.length > 0) && (id !== "hint" || hints.length > 0))
@@ -195,7 +176,7 @@ export function useSourceTimeline(row: SourceRow) {
 
   const startEdit = () => {
     if (!baseOverlay) return;
-    setBaseline({ bands: baseOverlay.bands, editRef });
+    setBaseline({ sourceId: row.id, bands: baseOverlay.bands, editRef });
     setEditBands(baseOverlay.bands);
     setEditFocus(null);
   };
@@ -217,9 +198,9 @@ export function useSourceTimeline(row: SourceRow) {
     return { entity: ENTITY[kind]!, id: key, version };
   };
   // 保存和预览都以进入编辑时的区间与版本为准，避免覆盖其他人随后写入的边界。
-  const [baseline, setBaseline] = useState<{ bands: LayerBand[]; editRef: typeof editRef } | null>(null);
+  const [baseline, setBaseline] = useState<{ sourceId: string; bands: LayerBand[]; editRef: typeof editRef } | null>(null);
   const ops = useMemo(() => {
-    if (!editBands || !baseline) return [];
+    if (!editBands || baseline?.sourceId !== row.id) return [];
     const before = new Map(baseline.bands.map((b) => [b.id, b]));
     const ops: EditOp[] = [];
     const done = new Set<string>();
@@ -236,7 +217,7 @@ export function useSourceTimeline(row: SourceRow) {
       ops.push({ entity: r.entity, id: r.id, version: r.version, fields });
     }
     return ops;
-  }, [editBands, baseline, rtags, offset]);
+  }, [editBands, baseline, row.id, rtags, offset]);
   const impact = useAlignmentImpact(ops);
   const saveEdit = async () => {
     if (!ops.length) return stopEdit();

@@ -32,6 +32,17 @@ export function usePageRead<T>(page: Page, key: string | null, read: () => Promi
   return invalidate;
 }
 
+// An owner change hides previously accepted data immediately. A revision change
+// refreshes the same object in place, without blanking its view while waiting.
+export function usePageSnapshot<T>(page: Page, owner: string | null, revision: string | null, read: () => Promise<T>,
+                                   failed: (error: unknown) => void = showFailure) {
+  const [snapshot, setSnapshot] = useState<{ owner: string; value: T }>();
+  usePageRead(page, owner === null || revision === null ? null : JSON.stringify([owner, revision]), read,
+    value => { if (owner !== null) setSnapshot({ owner, value }); },
+    error => { setSnapshot(undefined); failed(error); });
+  return snapshot && snapshot.owner === owner ? snapshot.value : undefined;
+}
+
 type Changes = Events["data.changed"];
 export function usePageChanges(page: Page, apply: (changes: Changes, resumed: boolean) => void) {
   const visible = useApp(st => st.page === page);
