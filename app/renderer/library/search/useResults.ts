@@ -55,7 +55,7 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
     : activeResult ? (activeResult.uiState as { scopeOrigin?: ScopeOrigin } | null)?.scopeOrigin
     : sourceName ? { kind: "source", name: sourceName } : undefined;
   const [running, setRunning] = useState<Running | null>(null);
-  const restored = useRef(false);
+  const restored = temporary !== null;
   const savedTabs = useRef<TemporaryTab[] | null>(null);
   const tabChosen = useRef(false);
   const runningRef = useRef<Running | null>(null);
@@ -69,17 +69,19 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
   finishedRef.current = onFinished;
 
   useEffect(() => {
-    if (!ready || restored.current) return;
-    restored.current = true;
+    if (!ready || restored) return;
+    let live = true;
     void Promise.all([call("results.list"), call("ui.get", { page: "library" })]).then(([list, ui]) => {
+      if (!live) return;
       const saved = Array.isArray(ui.temporaryTabs) ? ui.temporaryTabs.filter(isTemporaryTab) : [];
       savedTabs.current = saved;
       setTemporary(saved);
-      setTabs(list);
+      setTabs(current => [...list.filter(tab => !current.some(t => t.id === tab.id)), ...current]);
       const a = typeof ui.activeResult === "string" ? ui.activeResult : BROWSE;
       if (!tabChosen.current) setActiveRaw([...list, ...saved].some((h) => h.id === a) ? a : BROWSE);
-    }, showFailure);
-  }, [ready]);
+    }, error => { if (live) showFailure(error); });
+    return () => { live = false; };
+  }, [ready, restored]);
 
   useEffect(() => {
     if (!temporary || temporary === savedTabs.current) return;
@@ -222,5 +224,5 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
 
   const allTabs = [...tabs, ...(temporary ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return { tabs: allTabs, activeResult, origin, setTabs, active, setActive, running, start, pronounce, cancel, close,
-    restored: temporary !== null, activeTemporary, openTemporary, view, updateView };
+    restored, activeTemporary, openTemporary, view, updateView };
 }

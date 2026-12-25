@@ -1,3 +1,4 @@
+import { useUiPreference } from "../api/useUiPreference";
 import { Beta } from "../components/Beta";
 import { Archive, ArrowLeft, ChevronDown, ChevronUp, Plus, Ellipsis, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -196,21 +197,14 @@ function RoleLibrary({ id, close }: { id: string; close: () => void }) {
             .map(([cell, own]) => [cell, { ...v.filter, ...own }])),
         }])));
       }
-    }, report).finally(() => { if (current) setRestore(true); });
+    }, error => { if (current) report(error); }).finally(() => { if (current) setRestore(true); });
     return () => { current = false; };
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!restore) return;
-    void call("ui.set", { page: rolePage, key: "view", value: view }).catch(report);
-    void call("ui.set", { page: rolePage, key: "pronunciation", value: pronunciation }).catch(report);
-    void call("ui.set", { page: rolePage, key: "transition", value: transition }).catch(report);
-  }, [restore, rolePage, view, pronunciation, transition]);
-  useEffect(() => {
-    if (restore) void call("ui.set", { page: rolePage, key: "matrixFolded", value: folded }).catch(report);
-  }, [restore, rolePage, folded]);
-  useEffect(() => {
-    if (restore) void call("ui.set", { page: rolePage, key: "criteria", value: filters }).catch(report);
-  }, [restore, rolePage, filters]);
+  useUiPreference(rolePage, "view", view, restore);
+  useUiPreference(rolePage, "pronunciation", pronunciation, restore);
+  useUiPreference(rolePage, "transition", transition, restore);
+  useUiPreference(rolePage, "matrixFolded", folded, restore);
+  useUiPreference(rolePage, "criteria", filters, restore);
   useCoreEvent("voiceLibrary.changed", (value) => { if ((value as { id: string }).id === id) refresh(); });
   useCoreEvent("job.updated", (value) => {
     const update = value;

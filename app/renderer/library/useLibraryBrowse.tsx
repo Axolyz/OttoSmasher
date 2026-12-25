@@ -1,3 +1,4 @@
+import { useUiPreference } from "../api/useUiPreference";
 import { EMPTY_VIEW, listFilters, restoreView, sampleFilters, type SampleView } from "./sampleView";
 import { resultScope } from "./search/resultScope";
 import { blockWaveSwitch } from "../state/waveEdit";
@@ -115,7 +116,9 @@ export function useLibraryBrowse() {
   // 分栏比例：重启恢复（UI_PLAN §2）
   useEffect(() => {
     if (!ready || browseRestored) return;
+    let live = true;
     void call("ui.get", { page: "library" }).then(async (v) => {
+      if (!live) return;
       if (typeof v.split === "number") setSplit(v.split);
       const f = v.find as Partial<FindState> & { purpose?: Purpose; sort?: Sort; direction?: Direction; anchor?: number; pageSize?: PageSize; metricsDraft?: unknown; projectOnly?: boolean; expr?: string } | undefined;
       if (f && typeof f === "object") {
@@ -126,6 +129,7 @@ export function useLibraryBrowse() {
           const expr = scopeExpression(tags, legacyExpr);
           // 两个旧字段各自有长度和词项上限。合并超限时保留原查询，等待用户改写。
           const valid = !tags.expr.trim() || await call("tags.checkExpr", { expr }).then((r) => r.ok, () => false);
+          if (!live) return;
           if (valid) {
             tags.expr = expr;
             legacyExpr = undefined;
@@ -142,18 +146,19 @@ export function useLibraryBrowse() {
       }
       browseStateRead.current = true;
       setBrowseRestored(true);
-    }, () => setBrowseRestored(true));
+    }, error => {
+      if (!live) return;
+      showFailure(error);
+      setBrowseRestored(true);
+    });
+    return () => { live = false; };
   }, [ready, browseRestored]);
-  useEffect(() => {
-    if (!browseRestored || !browseStateRead.current) return;
-    const id = setTimeout(() => void call("ui.set", { page: "library", key: "split", value: split }), 300);
-    return () => clearTimeout(id);
-  }, [split, browseRestored]);
+  useUiPreference("library", "split", split, browseRestored && browseStateRead.current, 300);
   useEffect(() => {
     if (!ready || !browseRestored || !browseStateRead.current) return;
     const { find, purpose, metricsDraft, projectOnly } = browseView;
     const { source: _s, legacyExpr, ...keep } = find;
-    void call("ui.set", { page: "library", key: "find", value: { ...keep, ...(legacyExpr ? { legacyExpr } : {}), purpose, sort, direction, pageSize, metricsDraft, projectOnly, anchor: find.source ? 0 : anchor } });
+    void call("ui.set", { page: "library", key: "find", value: { ...keep, ...(legacyExpr ? { legacyExpr } : {}), purpose, sort, direction, pageSize, metricsDraft, projectOnly, anchor: find.source ? 0 : anchor } }).catch(showFailure);
   }, [browseView, sort, direction, pageSize, anchor, ready, browseRestored]);
 
   const refreshTick = useApp((st) => st.refreshTick);

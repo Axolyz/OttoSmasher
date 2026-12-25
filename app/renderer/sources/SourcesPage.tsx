@@ -1,10 +1,11 @@
+import { useUiPreference } from "../api/useUiPreference";
 import { blockWaveSwitch } from "../state/waveEdit";
 import { usePageChanges } from "../api/pageRead";
 import { openSource, useSourceChecked } from "../state/navigation";
 // 原片页（UI_PLAN §4）：左边按作品分组的原片列表（可收起），右边查看器（画面、台本、时间线、动作条）。
 // 界面状态（当前原片、展开的作品组、列表是否收起）记在 ui_state 里，重启恢复（规格 03 §3.1）。
 import { Clapperboard, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../api/core";
 import type { SourceRoot, SourceRow, WorkFolder } from "../api/types";
 import { Button } from "../components/Button";
@@ -66,7 +67,7 @@ export function SourcesPage() {
   const setSepInput = useApp((st) => st.requestSeparation);
   const [opedFor, setOpedFor] = useState<{ row: SourceRow; initial: IdentifyResult | null } | null>(null);
   const [drop, setDrop] = useState(false);
-  const restored = useRef(false);
+  const [restored, setRestored] = useState(false);
 
   // 原片文件夹与作品文件夹（阶段 3.13）
   const [roots, setRoots] = useState<SourceRoot[]>([]);
@@ -82,32 +83,27 @@ export function SourcesPage() {
 
   useEffect(() => {
     if (!ready) return;
+    let live = true;
     void (async () => {
       const r = await reload();
+      if (!live) return;
       const ui = await call("ui.get", { page: "sources" });
+      if (!live) return;
       if (!useApp.getState().sourceJump && typeof ui.current === "string" && r.some((x) => x.id === ui.current)) setCurrent(ui.current);
       if (Array.isArray(ui.expanded)) setExpanded(ui.expanded as string[]);
       if (typeof ui.listHidden === "boolean") setListHidden(ui.listHidden);
       if (typeof ui.listSplit === "number") setListSplit(ui.listSplit);
       if (typeof ui.stageSplit === "number") setStageSplit(ui.stageSplit);
-      restored.current = true;
-    })();
+      setRestored(true);
+    })().catch(error => { if (live) showFailure(error); });
+    return () => { live = false; setRestored(false); };
   }, [ready, reload]);
 
-  const remember = (key: string, value: unknown) => {
-    if (restored.current) void call("ui.set", { page: "sources", key, value });
-  };
-  useEffect(() => remember("current", current), [current]);
-  useEffect(() => remember("expanded", expanded), [expanded]);
-  useEffect(() => remember("listHidden", listHidden), [listHidden]);
-  useEffect(() => {
-    const id = setTimeout(() => remember("listSplit", listSplit), 300);
-    return () => clearTimeout(id);
-  }, [listSplit]);
-  useEffect(() => {
-    const id = setTimeout(() => remember("stageSplit", stageSplit), 300);
-    return () => clearTimeout(id);
-  }, [stageSplit]);
+  useUiPreference("sources", "current", current, restored);
+  useUiPreference("sources", "expanded", expanded, restored);
+  useUiPreference("sources", "listHidden", listHidden, restored);
+  useUiPreference("sources", "listSplit", listSplit, restored, 300);
+  useUiPreference("sources", "stageSplit", stageSplit, restored, 300);
 
   // 「返回原片」：打开该原片（区间由查看器接手）
   const jump = useApp((st) => st.sourceJump);
