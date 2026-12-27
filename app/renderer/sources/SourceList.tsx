@@ -96,8 +96,8 @@ export function SourceList(props: {
           aria-label={t("roots.rescan")}
           data-testid="sources-rescan"
         />
-        <Button variant="primary" icon={<Plus />} onPress={props.onAdd} title={t("sources.addHint")} data-testid="sources-add">
-          <span className={s.importLabel}>{t("import.button")}</span>
+        <Button variant="primary" icon={<Plus />} onPress={props.onAdd} aria-label={t("import.title")} title={t("sources.addHint")} data-testid="sources-add">
+          <span className={s.importLabel}>{t("import.title")}</span>
         </Button>
       </div>
       <CollectionList<Item> overlayCheck

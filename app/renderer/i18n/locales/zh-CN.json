@@ -1342,7 +1342,6 @@
   "error.import-empty": "没有选择要导入的文件",
   "error.import-expired": "导入预览已过期（应用重启过），请重新选择文件",
   "library.importSamples": "导入采样",
-  "import.button": "导入",
   "files.chooseTitle": "要导入文件还是文件夹？",
   "files.chooseFiles": "选择文件…",
   "files.chooseFolder": "选择文件夹…",

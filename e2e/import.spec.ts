@@ -102,6 +102,8 @@ test("导入文件夹：预览（同名画面、读不了的）→ 导入 → �
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [d] })) as typeof dialog.showOpenDialog;
   }, more);
   await page.keyboard.press("ControlOrMeta+2");
+  await expect(page.getByTestId("sources-add")).toHaveText("导入原素材");
+  await expect(page.getByTestId("sources-add")).toBeInViewport({ ratio: 1 });
   await page.getByTestId("sources-add").click();
   await expect(dlg.getByTestId("import-preview")).toContainText("1 个文件", { timeout: 20000 });
   await expect(dlg.getByTestId("import-whole")).not.toBeChecked();

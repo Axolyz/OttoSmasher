@@ -1342,7 +1342,6 @@
   "error.import-empty": "読み込むファイルが選択されていません",
   "error.import-expired": "アプリの再起動により読み込みプレビューが無効になりました。ファイルを選び直してください",
   "library.importSamples": "サンプルを読み込む",
-  "import.button": "読み込み",
   "files.chooseTitle": "ファイルとフォルダーのどちらを読み込みますか？",
   "files.chooseFiles": "ファイルを選択…",
   "files.chooseFolder": "フォルダーを選択…",
