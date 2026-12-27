@@ -385,6 +385,12 @@ test("当前项目：筛选、跨项目选材、自动加入开关与恢复", as
       await row(candidate).click({ button: "right" });
       await page.getByRole("menuitem", { name: "加入当前项目" }).click();
     };
+    await expect(row(candidate).getByTestId("row-project")).toHaveCount(0);
+    const standaloneStar = row(candidate).getByTestId("row-star");
+    await standaloneStar.click();
+    await expect(standaloneStar).toHaveAttribute("aria-pressed", "true");
+    await standaloneStar.click();
+    await expect(standaloneStar).toHaveAttribute("aria-pressed", "false");
     await setProject("mix A");
     await expect(autoJoin).toHaveAttribute("aria-pressed", "true");
     await only.click();
@@ -423,6 +429,12 @@ test("当前项目：筛选、跨项目选材、自动加入开关与恢复", as
     expect(await folder.evaluate((el) => getComputedStyle(el.parentElement!).opacity)).toBe("1");
     await page.getByTestId("stage-project").click();
     await expect(folder).toHaveAttribute("aria-pressed", "true");
+    const star = row(candidate).getByTestId("row-star");
+    await star.click();
+    await expect(page.getByTestId("stage-star")).toHaveAttribute("aria-pressed", "true");
+    await expect(folder).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("stage-star").click();
+    await expect(star).toHaveAttribute("aria-pressed", "false");
     const recut = async (name: string) => {
       await expect(page.getByTestId("stage-title")).toHaveText("Project candidate");
       const startInput = page.getByTestId("stage-sel-start");

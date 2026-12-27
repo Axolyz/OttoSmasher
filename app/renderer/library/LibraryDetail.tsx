@@ -2,7 +2,7 @@ import { cutLabel, evidenceLabel } from "./lookupSegments";
 import { navigate } from "../state/navigation";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Star } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "../components/Button";
 import { Chips, EmptyState } from "../components/Controls";
 import { TextField } from "../components/Fields";
@@ -30,7 +30,7 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
   const {
     setVideoFor, setPromoteFor, tagOpen, setTagOpen, tagDraft, setTagDraft, setVisualFor, setSourceSettings, picWide,
     setPicWide, audition, prepareSample, musicTempoLabel, requestSpeech, edit, addLocalTag, tagAt, openTagMenu,
-    backToSource, natureItems, projectButton, stageOpts, sampleFile, sampleMenu,
+    backToSource, natureItems, sampleButtons, stageOpts, sampleFile, sampleMenu,
   } = actions;
   const {
     cuts, cut, range, clipTick, hitRef, locate, focusItem, focusedResult, hitIndex, stageHit, cutIndex, stageRange,
@@ -56,15 +56,7 @@ export function LibraryDetail({ collection, actions, hits }: LibraryView) {
             <Button size="sm" onPress={() => requestSpeech({ entry: "samples", ids: [focusRow.id] })} data-testid="stage-analyze">
               {t("speech.menu")}
             </Button>
-            {projectButton(focusRow, true)}
-            <Button
-              variant="flat"
-              size="sm"
-              icon={<Star className={focusRow.starred ? s.starOn : undefined} />}
-              onPress={() => void edit([focusRow.id], { starred: !focusRow.starred }, "sample-star")}
-              aria-label={t("library.star")} title={t(focusRow.starred ? "library.starOff" : "library.starOn")}
-              aria-pressed={focusRow.starred}
-            />
+            {sampleButtons(focusRow, true)}
             <Menu {...sampleMenu(focusRow, [focusRow.id], false, "detail", true)} placement="bottom end" trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} data-testid="stage-more" aria-label={t("menu.more")} />} />
           </div>
           {focusRow.translations?.length ? (

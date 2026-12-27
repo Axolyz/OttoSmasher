@@ -3,7 +3,7 @@ import { Fragment, useState, type CSSProperties } from "react";
 import { audioFile } from "../state/audition";
 import { AudioButton } from "../components/AudioButton";
 import { Beta } from "../components/Beta";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Crosshair, SquareStack, Star } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Crosshair, SquareStack } from "lucide-react";
 import { VideoDrag } from "./videoFiles";
 import { MaterialLookup } from "./MaterialLookup";
 import { useThumb } from "../api/thumbs";
@@ -40,8 +40,8 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
     checkAllMatching, total, filtered, pages, pageNo, goto,
   } = collection;
   const {
-    setFilterDialog, setDeleteIds, audition, edit,
-    updatePreset, again, resultTitle, members, projectButton, groupItems, sampleFile,
+    setFilterDialog, setDeleteIds, audition,
+    updatePreset, again, resultTitle, members, sampleButtons, groupItems, sampleFile,
     sampleMenu, onKey,
   } = actions;
   const {
@@ -260,18 +260,7 @@ export function LibraryList({ collection, actions, hits }: LibraryView) {
                   {r.name}
                 </span>
                 {r.subtitle_candidate && <span className={s.badge}>{t("library.subtitleShort")}</span>}
-                {projectButton(r)}
-                <button
-                  type="button"
-                  className={s.star}
-                  data-on={r.starred || undefined}
-                  onClick={() => void edit([r.id], { starred: !r.starred }, "sample-star")}
-                  aria-label={t("library.star")}
-                  title={t(r.starred ? "library.starOff" : "library.starOn")}
-                  aria-pressed={r.starred}
-                >
-                  <Star size={14} />
-                </button>
+                {sampleButtons(r)}
               </div>
               {r.translations?.length ? (
                 <div className={s.translation} title={r.translations.join("\n")} data-user-data="" data-testid="sample-translation">

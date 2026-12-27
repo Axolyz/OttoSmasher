@@ -400,6 +400,15 @@ export function useLibraryBrowse() {
   const glyphs = usePageSnapshot("library", glyphKey, JSON.stringify([refreshTick, glyphRevision]),
     () => call("samples.glyphs", { ids: glyphRows.map(r => r.id) }), () => {}) ?? NO_GLYPHS;
 
+  // 项目图标先于列表的 400ms 合并刷新更新。只推进刚写入的版本，避免紧接着打星用到旧版本。
+  const applyProjectVersions = (versions: Map<string, number>) => {
+    setLoaded(cur => {
+      if (!cur) return cur;
+      const rows = cur.page.rows.map(r => versions.get(r.id) === r.version ? { ...r, version: r.version + 1 } : r);
+      return { ...cur, page: { ...cur.page, rows } };
+    });
+  };
+
   const applyEdit = (ids: string[], fields: Record<string, unknown>) => {
     const patch = (r: SampleRow) => ids.includes(r.id) ? { ...r, ...fields, version: r.version + 1 } : r;
     setLoaded(cur => cur && { ...cur, page: { ...cur.page, rows: cur.page.rows.map(patch) } });
@@ -424,7 +433,7 @@ export function useLibraryBrowse() {
     setPad, find, setFind, currentTag, projectOnly, setProjectOnly, tracks, filtered, replaceBrowse,
     sort, setSort, direction, setDirection, pageSize,
     setPageSize, filters, facets, plusRef, sampleGrid, total, pages, pageNo, goto,
-    offset: pageOffset, data: samplePage, applyEdit, glyphs, focus,
+    offset: pageOffset, data: samplePage, applyProjectVersions, applyEdit, glyphs, focus,
     setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, checkAllMatching, focusRow,
     split, setSplit, scope: activeScope, metrics: pageFilters.metrics, query: browsing ? query : activeScope, reloadBrowse, loadFilters, loadFacets, refreshTick,
     reloadFocus, playRange, results, setResultTab, hitPlaying, inResult, resPage,

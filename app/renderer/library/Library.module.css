@@ -50,19 +50,15 @@
 .meta > .extra { flex: 0 1 auto; overflow: hidden; }
 .src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .dur { margin-left: auto; font-size: var(--fs-sm); }
-.star { border: none; background: transparent; color: var(--faint); cursor: default; display: flex; padding: 4px; flex: none; }
-.star:hover { color: var(--sub); }
-.star[data-on] { color: var(--gold); }
-.star[data-on] svg { fill: var(--gold); }
-.starOn { color: var(--gold); fill: var(--gold); }
+.unmarked { color: var(--faint); }
+.joined { color: var(--accent); fill: currentColor; }
+.starOn { color: var(--gold); fill: currentColor; }
 
 .stage { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; min-width: 0; overflow: auto; }
 .stageHead { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; }
 .stageTitle { min-width: min(100%, 8ch); margin: 0; font-size: var(--fs-2xl); font-weight: 650; line-height: 1.4; word-break: break-word; flex: 1; }
 .stageTitle, .stageSource, .speechText { user-select: text; }
 .stageMeta { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: var(--fs-sm); flex-wrap: wrap; }
-.projectButton { flex: none; display: flex; }
-.joined { color: var(--accent); }
 .sourceLink { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
 .stageSource { overflow-wrap: anywhere; }
 .sourceLink:not([data-disabled]):hover .stageSource { cursor: pointer; color: var(--accent); text-decoration: underline; }

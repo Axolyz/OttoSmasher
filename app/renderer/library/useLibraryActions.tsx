@@ -4,7 +4,7 @@ import { exportSound, renderSound, rhythmOptions, sampleSound } from "../state/s
 import { usePageChanges } from "../api/pageRead";
 import { navigate } from "../state/navigation";
 import { type AudioFile } from "../components/AudioButton";
-import { Folder, FolderCheck } from "lucide-react";
+import { Folder, Star } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFailure, call } from "../api/core";
 import type { EffectiveTag, FacetCondition, SearchPitchParams, SpeechQueryInput, SampleRow, PronunciationParams, ResultHeader } from "../api/types";
@@ -35,7 +35,7 @@ import type { useLibraryBrowse } from "./useLibraryBrowse";
 export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse>) {
   const {
     ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, speechDraft, pitchDraft,
-    find, setFind, currentTag, filters, applyEdit, focus,
+    find, setFind, currentTag, filters, applyProjectVersions, applyEdit, focus,
     setFocus, checked, setChecked, playing, playingVer, stageRhythm, focusRow, scope,
     reloadBrowse, loadFilters, refreshTick, reloadFocus, playRange, results,
     reloadActiveResult, rows,
@@ -352,6 +352,11 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
       if (!n) return remove ? undefined : toast({ text: t("project.already") });
       const code = remove ? "batch-tags-remove" : "batch-tags-add";
       await call("edits.apply", { batch: { ...batch, label: { code, args: { n, tag: currentTag } } } });
+      const versions = new Map<string, number>();
+      for (const op of batch.ops) {
+        if (op.id && op.version != null) versions.set(op.id, op.version);
+      }
+      applyProjectVersions(versions);
       toast({ text: t("batch.done", { n }), action: { label: t("common.undo"), run: () => void undo() } });
     } catch (e) {
       showFailure(e);
@@ -360,15 +365,19 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
   const projectItems = (ids: string[]): MenuItems => currentTag ? [{
     id: "project-add", label: t("project.add"), run: () => changeProject(ids),
   }] : [];
-  const projectButton = (r: SampleRow, detail = false) => {
-    if (!currentTag) return null;
-    const joined = members?.tag === currentTag && members.ids.has(r.id);
-    return <span className={detail ? undefined : s.projectButton} data-joined={joined || undefined}>
-      <Button variant="flat" size="sm" title={t(joined ? "project.remove" : "project.add")}
-        data-testid={detail ? "stage-project" : "row-project"} aria-pressed={joined}
-        icon={joined ? <FolderCheck className={s.joined} /> : <Folder />}
-        isDisabled={members?.tag !== currentTag} onPress={() => void changeProject([r.id], joined)} />
-    </span>;
+  const sampleButtons = (r: SampleRow, detail = false) => {
+    const joined = !!currentTag && members?.tag === currentTag && members.ids.has(r.id);
+    const location = detail ? "stage" : "row";
+    return <>
+      {currentTag && <Button variant="flat" size="sm" title={t(joined ? "project.remove" : "project.add")}
+        data-testid={`${location}-project`} aria-pressed={joined}
+        icon={<Folder className={joined ? s.joined : s.unmarked} />}
+        isDisabled={members?.tag !== currentTag} onPress={() => void changeProject([r.id], joined)} />}
+      <Button variant="flat" size="sm" title={t(r.starred ? "library.starOff" : "library.starOn")}
+        data-testid={`${location}-star`} aria-label={t("library.star")} aria-pressed={r.starred}
+        icon={<Star className={r.starred ? s.starOn : s.unmarked} />}
+        onPress={() => void edit([r.id], { starred: !r.starred }, "sample-star")} />
+    </>;
   };
   const groupItems = (ids: string[]): MenuItems => [
     ...projectItems(ids),
@@ -548,7 +557,7 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
     independFor, setIndependFor, picWide, setPicWide, deleteIds, setDeleteIds, audition, prepareSample,
     reveal, fail, musicTempoLabel, corpusIds, closeCorpus, requestSpeech, edit, addLocalTag, tagMenu, tagAt,
     openTagMenu, updatePreset, runSearch, again,
-    resultTitle, removeConfirmed, backToSource, natureItems, members, projectButton, groupItems, stageOpts,
+    resultTitle, removeConfirmed, backToSource, natureItems, members, sampleButtons, groupItems, stageOpts,
     sampleFile, sampleMenu, onKey,
   };
 }
