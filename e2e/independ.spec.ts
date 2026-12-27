@@ -33,6 +33,7 @@ test("删除原素材：先独立化要保留的采样", async () => {
   await page.getByTestId("menu-delete").click();
   const dlg = page.getByTestId("source-delete");
   await expect(dlg.getByTestId("delete-independ")).toBeVisible();
+  await expect(dlg).not.toContainText("重新登记");
   await dlg.getByRole("row", { name: /残す/ }).locator("label").first().click();
   await expect(dlg.getByTestId("indep-size")).toContainText("已选 1 个 · 约 0.1 MB · 1 个要生成画面片段");
   await expect(dlg.getByTestId("delete-release")).toContainText("1 个独立化采样");

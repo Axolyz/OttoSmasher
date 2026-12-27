@@ -84,6 +84,20 @@ test("原素材文件夹：扫描、作品设置改名、Finder 改名后重新�
   await expect(page.getByTestId("field-work-follows")).toContainText("跟随文件夹「Kemono Friends」");
   await page.keyboard.press("Escape");
 
+  // 保留独立采样时只释放媒体，原素材登记仍在。
+  await page.getByTestId("source-row").filter({ hasText: "01" }).click({ button: "right" });
+  await page.getByTestId("menu-delete").click();
+  const deletion = page.getByTestId("source-delete");
+  const warning = deletion.getByText(/^如果文件仍在原素材文件夹内/);
+  await expect(warning).toContainText("已删除的采样和标注不会恢复");
+  const pick = deletion.getByTestId("delete-independ").locator("tbody label").first();
+  await pick.click();
+  await expect(deletion.getByTestId("delete-release")).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await pick.click();
+  await expect(warning).toBeVisible();
+  await page.keyboard.press("Escape");
+
   // Finder 里改了文件夹名 →「重新扫描」认出移动（不重复登记，采样还在）
   renameSync(kf, join(root, "けものフレンズ"));
   await page.getByTestId("sources-rescan").click();

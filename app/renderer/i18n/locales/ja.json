@@ -840,6 +840,7 @@
   "sources.deleteGenerated": "削除する登録に紐づくトラック {n} 件とライブラリ内のファイル",
   "sources.deleteAnnotations": "注釈 {n} 件、字幕 {v} バージョン、OP/ED 区間 {o} 件、測定結果、役割、映像の関連付け",
   "sources.deleteKeeps": "ディスク上の素材ファイルと書き出し済みのファイル（WAV、動画、REAPER 用の原音）は残ります。",
+  "sources.deleteRescan": "ファイルが素材フォルダー内に残っていると、次回の起動時または再スキャン時に再登録されます。削除したサンプルや注釈は復元されません。再登録を避けるには、ファイルを素材フォルダーの外に移動してください。",
   "sources.deleted": "素材を {n} 件削除しました",
   "sources.hideList": "一覧を折りたたむ",
   "sources.showList": "素材一覧",

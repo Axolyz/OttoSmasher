@@ -318,6 +318,7 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
             {releasing && <li>{t("indep.releaseFiles")}</li>}
           </ul>
           <div className={s.keep}>{t("sources.deleteKeeps")}</div>
+          {impact.remove.some(p => p.rootId) && <div className={s.warn}>{t("sources.deleteRescan")}</div>}
           <RemovalChoice permanent={permanent} onChange={setPermanent} />
           {canIndepend && samples.length ? (
             <div className={s.indepBox} data-testid="delete-independ">

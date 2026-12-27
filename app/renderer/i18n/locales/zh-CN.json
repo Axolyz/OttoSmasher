@@ -840,6 +840,7 @@
   "sources.deleteGenerated": "与所删记录关联的 {n} 条音轨及其库内文件",
   "sources.deleteAnnotations": "{n} 条标注、{v} 个字幕版本、{o} 个 OP/ED 区间，以及测量、角色、画面绑定",
   "sources.deleteKeeps": "不会删除：磁盘上的原素材文件和已导出的文件。",
+  "sources.deleteRescan": "如果文件仍在原素材文件夹内，下次启动或重新扫描时将重新登记，但已删除的采样和标注不会恢复。若不希望重新登记，请将文件移出原素材文件夹。",
   "sources.deleted": "已删除 {n} 个原素材",
   "sources.hideList": "收起列表",
   "sources.showList": "原素材列表",

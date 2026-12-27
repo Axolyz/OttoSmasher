@@ -6840,6 +6840,16 @@
     "released": {
      "type": "boolean"
     },
+    "rootId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "samples": {
      "type": "integer"
     },
@@ -6859,6 +6869,7 @@
     "oped",
     "path",
     "rangeTags",
+    "rootId",
     "samples",
     "segments",
     "sourceId"

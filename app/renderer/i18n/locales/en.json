@@ -840,6 +840,7 @@
   "sources.deleteGenerated": "{n} associated tracks and their library files",
   "sources.deleteAnnotations": "{n} annotation(s), {v} subtitle version(s), {o} OP/ED range(s), plus measurements, roles and picture bindings",
   "sources.deleteKeeps": "Won't delete: source files on disk or exported files (WAV, video, REAPER originals).",
+  "sources.deleteRescan": "If a file stays in a source folder, OttoSmasher will register it again at the next startup or rescan. Deleted samples and annotations won’t be restored. To keep the file out of the library, move it outside all source folders.",
   "sources.deleted": "Deleted {n} source(s)",
   "sources.hideList": "Hide list",
   "sources.showList": "Source list",

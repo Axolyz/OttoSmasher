@@ -77,6 +77,22 @@ def test_scan_registers_by_folder(db, ws, tmp_path):
 
 
 @needs_ffmpeg
+def test_deleted_source_is_registered_anew_on_rescan(db, ws, tmp_path):
+    s = Svc(db, ws)
+    root = tmp_path / "media"
+    root.mkdir()
+    f = wav(root / "clip.wav")
+    sid = s.sources.add([str(f)])[0]["sourceId"]
+    assert s.sources.delete_preview(sid)["rootId"] is None
+    folder = s.roots.add(str(root))
+    assert s.sources.delete_preview(sid)["rootId"] == folder["id"]
+    s.sources.delete(sid, release=True)
+    assert f.exists() and s.row(f.name) is None
+    assert s.scan()["new"] == 1
+    assert s.row(f.name)["id"] != sid
+
+
+@needs_ffmpeg
 def test_work_settings_and_rename(db, ws, tmp_path):
     root = tree(tmp_path)
     s = Svc(db, ws)

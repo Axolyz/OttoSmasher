@@ -538,6 +538,7 @@ class SourceService:
         )
         return {
             "sourceId": source_id,
+            "rootId": src["root_id"],
             "path": src["path"],
             "mediaState": src["media_state"],
             "samples": len(owned["sample"]),

@@ -27,7 +27,8 @@ export function previewText(c: Pick<AgentConfirm, "method" | "preview"> & { para
       return t("agent.preview.sourceRelease", { path: d.path, samples: d.samples - d.independentSamples, independent: d.independentSamples });
     }
     const detail = t("agent.preview.sourceDelete", { path: d.path, samples: d.samples, segments: d.segments, hints: d.hints, rangeTags: d.rangeTags });
-    return d.mediaState === "released" ? detail + " " + t("indep.deleteReleased", { n: 1 }) : detail;
+    return [detail, d.mediaState === "released" && t("indep.deleteReleased", { n: 1 }),
+      d.rootId && t("sources.deleteRescan")].filter(Boolean).join(" ");
   }
   if (c.method === "samples.delete") {
     const names = (p.names as string[]) ?? [];

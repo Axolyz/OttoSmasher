@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { DeletePreview } from "../api/types";
 import { deleteImpact } from "./deleteImpact";
 
-const source: DeletePreview = { sourceId: "a", path: "a.wav", mediaState: "available", samples: 4,
+const source: DeletePreview = { sourceId: "a", rootId: null, path: "a.wav", mediaState: "available", samples: 4,
   independentSamples: 0, generatedAssets: 2, segments: 3, hints: 1, rangeTags: 2, oped: 1, activeJobs: [] };
 
 test("selecting a slice keeps the source record and text, including any existing slices", () => {

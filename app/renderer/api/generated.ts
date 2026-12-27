@@ -400,6 +400,7 @@ export interface DeletePreview {
   path: string;
   rangeTags: number;
   released?: boolean;
+  rootId: string | null;
   samples: number;
   segments: number;
   sourceId: string;

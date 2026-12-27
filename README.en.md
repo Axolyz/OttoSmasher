@@ -258,6 +258,8 @@ If data really is missing after an upgrade, I'd suggest asking an AI agent to he
 
 No. OttoSmasher only records where sources are, and it does not delete the original files on disk.
 
+If you remove a source record but leave the file in a source folder, OttoSmasher registers it again at the next startup or rescan. Deleted samples and annotations won’t be restored.
+
 ### Does it need an internet connection?
 
 The app itself does not. Release builds include the models for built-in features. PyMSS Studio downloads the separation models. If you connect an agent that uses a cloud model, the lines and audio it reads may be uploaded. Whether to work that way is your decision.
