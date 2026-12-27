@@ -68,6 +68,7 @@ def test_independ_then_release_keeps_analysis(core):  # noqa: F811
     assert [r[0] for r in st] == ["materialized_slice", "primary"]
     # 删除原片（媒体已释放）
     src = core.conn.execute("SELECT source_id, path FROM sound_asset a JOIN source s ON s.id=a.source_id WHERE a.id=?", (core.aid,)).fetchone()
+    assert core.sources.delete_preview(src[0])["mediaState"] == "available"
     out = core.sources.delete(src[0], release=True)
     assert out["released"] and out["keptSamples"] == 1
     assert core.conn.execute("SELECT media_state FROM source WHERE id=?", (src[0],)).fetchone()[0] == "released"
@@ -89,6 +90,7 @@ def test_independ_then_release_keeps_analysis(core):  # noqa: F811
         pcm(core, core.aid, 6.0, 6.5)  # 切片之外
     assert ei.value.code == "media-released"
     assert core.samples.get(keep)["media_state"] == "released"
+    assert core.sources.delete_preview(src[0])["mediaState"] == "released"
     # 媒体已释放的原片再删除 = 全部删除
     core.sources.delete(src[0], release=True)
     assert core.conn.execute("SELECT COUNT(*) FROM source WHERE id=?", (src[0],)).fetchone()[0] == 0

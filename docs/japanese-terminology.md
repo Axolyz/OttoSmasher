@@ -45,7 +45,7 @@
 |---|---|---|---|
 | 活字声库、某个声库 | 人力素材、ライブラリ | [草箱的制作后记](https://note.com/6518q/n/n0787e0e050f9)用「人力素材」指从游戏台词取出的人力演唱素材。OttoSmasher 选它作导航名，具体的库用「ライブラリ」，可参考[なめうぇーぶ教程](https://note.com/walkingsushibox/n/n4f9061ba27c5)。 | `nav.voices`、`voices.name` |
 | 发音矩阵、格子 | 発音表、マス | 按辅音和元音选音的表格。一个格子可存多个录音（テイク）。 | `voices.expandGrid`、`voices.searchCell`、`voices.details` |
-| 过渡、前元音 | 音のつながり、前の母音 | 这里的「前」指前一个音。选 `i` 后既可找 `i → k`（VC），也可找 `i → ka`（VCV），不宜统称「連続音」。 | `voices.transitions`、`voices.frontVowel` |
+| 过渡、前一元音 | 音のつながり、前の母音 | 这里的「前」指前一个音。选 `i` 后既可找 `i → k`（VC），也可找 `i → ka`（VCV），不宜统称「連続音」。 | `voices.transitions`、`voices.frontVowel` |
 | 收藏、拼合 | お気に入り、つなぎ合わせ | 收藏保留选好的录音。拼合把同一角色已收藏的原声片段接成一个音。 | `voices.retained`、`voices.compose` |
 | 切入、切出 | 切り出し開始、切り出し終了 | 波形上保留这段声音的起止位置。 | `voices.mark.start`、`voices.mark.end` |
 | 先行发音、固定区末端 | 先行発声、固定範囲の終端 | 前者标出对拍位置，后者标出固定区的终点。界面调整的是位置，UTAU 参数会用到相对时长。参见 [UTAU 日文帮助](https://utau2008.xrea.jp/utauhelp/gamen06.html)。 | `voices.mark.onset`、`voices.mark.fixed` |
@@ -57,7 +57,7 @@
 | 中文 | 日语 | 使用区别 | 文案键 |
 |---|---|---|---|
 | 发音、节奏、音高检索 | 発音検索、リズム検索、ピッチ検索 | 分别按音素序列、节奏型、目标音高找素材。命中称「ヒット」。 | `search.kind.pronunciation`、`search.kind.speech`、`search.kind.pitch` |
-| 稳定段优先、F0 稳定优先 | 安定区間を優先、F0 の安定性を優先 | 前者重视有声区间内音量平稳的持续时间，后者看音高的波动，见[调整候选和排序](user/how-to.md#调整候选和排序)。 | `voices.voicedFirst`、`voices.stableFirst` |
+| 稳定段从长到短、音高波动从小到大 | 安定区間が長い順、音高の変動が小さい順 | 前者重视有声区间内音量平稳的持续时间，后者看音高的波动，见[调整候选和排序](user/how-to.md#调整候选和排序)。 | `voices.voicedFirst`、`voices.stableFirst` |
 | 反向搜索采样 | サンプルの逆引き | 从已经使用的文件、文件名或工程追溯来源。 | `lookup.title` |
 | 拖出、导出、回导 | ドラッグで取り出す、書き出し、再読み込み | 拖出可使用缓存，正式导出要选目录，回导把外部加工后的文件带回原时间位置。 | `dragout.hint`、`handoff.export`、`reimport.action` |
 | 交接、复制 REAPER 交接 | 受け渡し、REAPER 用にコピー | 操作按钮明确复制给哪个软件。REAPER 时间线上的条目用「アイテム」。 | `handoff.menu`、`handoff.reaperMenu`、`handoff.rtt` |

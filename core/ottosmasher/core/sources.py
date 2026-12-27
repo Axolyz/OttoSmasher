@@ -539,6 +539,7 @@ class SourceService:
         return {
             "sourceId": source_id,
             "path": src["path"],
+            "mediaState": src["media_state"],
             "samples": len(owned["sample"]),
             "independentSamples": independent,
             "generatedAssets": count("SELECT COUNT(*) FROM sound_asset WHERE source_id=? AND origin<>'stream'", (source_id,)),

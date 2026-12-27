@@ -172,7 +172,7 @@ test("发音检索用 V 找长元音，试听从元音开始，再搜保留通�
     await page.getByTestId("pron-rules").getByRole("button").click();
     await page.getByTestId("pron-minMs-0").fill("300");
     await page.getByTestId("pron-maxSpread-0").fill("50");
-    await page.getByTestId("pron-rank").getByText("稳定段优先").click();
+    await page.getByTestId("pron-rank").getByText("稳定段从长到短").click();
     await page.getByTestId("pron-find").click();
     const tabs = page.getByTestId("result-tab");
     await expect(tabs).toContainText("V", { timeout: 12000 });
@@ -264,7 +264,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(sorts.locator("button")).toHaveCount(4);
     const goalNote = page.getByTestId("pron-targetMidi-1");
     const goalDuration = page.getByTestId("pron-targetMs-1");
-    await sorts.getByText("稳定段优先").click();
+    await sorts.getByText("稳定段从长到短").click();
     await goalNote.fill("57");
     await expect(sorts.getByText("目标匹配")).toHaveAttribute("aria-checked", "true");
     await goalNote.clear();
@@ -449,7 +449,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await page.getByTestId("voice-cell-a").click();
     await expect(page.getByTestId("voice-library-current")).toHaveText("a");
     await expect(page.getByTestId("voice-library-wave")).toBeVisible();
-    await wave.getByRole("button", { name: "精确调整（资产秒）" }).click();
+    await wave.getByRole("button", { name: "精确调整（秒）" }).click();
     const cutIn = wave.getByRole("textbox", { name: "切入", exact: true });
     const vowelOnset = wave.getByRole("textbox", { name: "先行发音", exact: true });
     const fixedEnd = wave.getByRole("textbox", { name: "固定区末端", exact: true });
@@ -728,7 +728,7 @@ test("活字声库单条拖出锁定切点和矩阵选择，右键导出并定�
     expect(original).toContain("ka_Drag_A3_1250ms");
     expect(await drag(row, true)).toBe(original);
     const wave = page.getByTestId("voice-library-wave");
-    await wave.getByRole("button", { name: "精确调整（资产秒）" }).click();
+    await wave.getByRole("button", { name: "精确调整（秒）" }).click();
     const end = wave.getByRole("textbox", { name: "切出", exact: true });
     await end.fill("2");
     await end.press("Enter");
@@ -832,7 +832,7 @@ test("活字声库连续试听跨过加载边界，键盘保留和排除后接�
     await expect(rows).toHaveCount(40);
     await page.getByTestId("voice-filter-toggle").click();
     const ranking = page.getByTestId("voice-library-ranking");
-    await ranking.getByText("稳定段优先").click();
+    await ranking.getByText("稳定段从长到短").click();
     await expect(rows.first()).toContainText("Tone 01");
     await ranking.getByText("时长优先").click();
     await expect(rows.first()).toContainText("Tone 00");

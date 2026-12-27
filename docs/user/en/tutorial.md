@@ -98,8 +98,8 @@ If you have a clean voice recording with no background sound, you can mark the *
 
 ## 6. Listen to subtitle candidates in the Library
 
-1. Open **⋯ → Work and input settings…** for this episode. Turn on **Include subtitle clips in the sample library**, check the vocal track, and click **Save**.
-2. Press Ctrl+1 / ⌘1 to open the **Library**. Select a sample marked **Subs**. Press Space to listen and Space again to stop.
+1. Open **⋯ → Work and input settings…** for this episode. Turn on **Show subtitle candidates in the library**, check the vocal track, and click **Save**.
+2. Press Ctrl+1 / ⌘1 to open the **Library**. Select a sample marked **Subtitle candidate**. Press Space to listen and Space again to stop.
 3. To keep the current boundaries, click **Save as sample** or give the sample a star. If you want it to follow future subtitle edits, leave it as a candidate and continue to the next step.
 
 To enable this for a whole season at once or switch to a different vocal track, see [Subtitle candidates](../how-to.md#让字幕自动生成采样候选) (in Chinese).

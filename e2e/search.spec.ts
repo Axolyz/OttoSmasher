@@ -478,7 +478,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
     { env: { ...process.env, OTTO_WORKSPACE: workspace }, encoding: "utf8" }));
   execFileSync(py, ["-m", "ottosmasher.cli", "call", "desktop.action", JSON.stringify({ action: "result", id: trackResult.resultId })],
     { env: { ...process.env, OTTO_WORKSPACE: workspace } });
-  await expect(page.getByTestId("result-scope")).toContainText("原片整轨");
+  await expect(page.getByTestId("result-scope")).toContainText("原素材整轨");
   await expect(page.getByTestId("library-search")).toHaveCount(0);
   await expect(page.getByTestId("scope-row")).toHaveCount(0);
   await expect(page.getByTestId("purpose-menu")).toHaveCount(0);

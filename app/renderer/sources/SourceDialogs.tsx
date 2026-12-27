@@ -11,6 +11,7 @@ import { basename, seconds } from "../format";
 import { t } from "../i18n";
 import { useUndo } from "../shell/useUndo";
 import { useApp } from "../state/store";
+import { deleteImpact } from "./deleteImpact";
 import { displayName } from "./rowInfo";
 import { trackName } from "./TracksDialog";
 import { analysisStreamOption, analysisStreams, parseOriginalBpm } from "./inputSettings";
@@ -234,10 +235,13 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
     setQ("");
     setSamples([]);
     if (!props.ids?.length) return;
+    let active = true;
     void Promise.all(props.ids.map((id) => call("sources.deletePreview", { id })))
-      .then(setPreviews)
-      .catch((e) => showFailure(e));
-    if (props.ids.length === 1) void call("samples.list", { sourceId: props.ids[0], limit: 500, sort: "created" }).then((r) => setSamples(r.rows), () => {});
+      .then((rows) => { if (active) setPreviews(rows); })
+      .catch((e) => { if (active) showFailure(e); });
+    if (props.ids.length === 1) void call("samples.list", { sourceId: props.ids[0], limit: 500, sort: "created" })
+      .then((r) => { if (active) setSamples(r.rows); }, () => {});
+    return () => { active = false; };
   }, [props.ids, toast]);
   // 勾选的采样：切片大小与要不要生成画面片段
   useEffect(() => {
@@ -246,11 +250,13 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
     return () => clearTimeout(id);
   }, [keep]);
 
-  const sum = (k: keyof DeletePreview) => (previews ?? []).reduce((n, p) => n + (p[k] as number), 0);
-  const blocked = (previews ?? []).some((p) => p.activeJobs.length > 0);
-  const names = (props.ids ?? []).map((id) => props.rows.find((r) => r.id === id)).filter(Boolean) as SourceRow[];
-  const released = names.some((r) => r.media_state === "released");
-  const independentBefore = sum("independentSamples");
+  const impact = deleteImpact(previews ?? [], canIndepend ? keep.size : 0);
+  const blocked = previews?.some((p) => p.activeJobs.length > 0);
+  const releasing = impact.release.length > 0;
+  const mixed = releasing && impact.remove.length > 0;
+  const action = mixed ? t("sources.deleteMixed") : releasing
+    ? keep.size ? t("indep.andDelete", { n: keep.size }) : t("indep.releaseAction")
+    : impact.released ? t("indep.deleteRecords") : t("sources.deleteAction");
   const shown = samples.filter((r) => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase()));
   const bytes = plan.reduce((n, x) => n + x.bytes, 0);
 
@@ -258,17 +264,19 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
     if (!props.ids) return;
     setBusy(true);
     const done: string[] = [];
+    let released = 0;
     try {
       if (canIndepend && keep.size) {
-        // 先独立化（任务），完成后接着删除原片（原片保留为“媒体已释放”）
+        // 切片与释放媒体在同一任务中生效。
         await call("samples.independ", { ids: [...keep], deleteSource: props.ids[0], permanent });
         toast({ text: t("indep.queuedDelete", { n: keep.size }) });
       } else {
         for (const id of props.ids) {
-          await call("sources.delete", { id, permanent });
+          const result = await call("sources.delete", { id, permanent });
+          if (result.released) released++;
           done.push(id);
         }
-        toast({ text: t("sources.deleted", { n: done.length }) });
+        toast({ text: released ? t("sources.releaseDone", { n: released, removed: done.length - released }) : t("sources.deleted", { n: done.length }) });
       }
     } catch (e) {
       showFailure(e);
@@ -281,8 +289,8 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
   return (
     <ConfirmDialog
       isOpen={!!props.ids?.length}
-      title={names.length === 1 ? t("sources.deleteOne", { name: displayName(names[0]!) }) : t("sources.deleteN", { n: names.length })}
-      confirmLabel={canIndepend && keep.size ? t("indep.andDelete", { n: keep.size }) : t("sources.delete")}
+      title={one ? t("sources.deleteOne", { name: displayName(one) }) : t("sources.deleteN", { n: props.ids?.length ?? 0 })}
+      confirmLabel={action}
       danger
       busy={busy}
       confirmDisabled={!previews || blocked}
@@ -292,18 +300,25 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
     >
       {previews ? (
         <>
+          {releasing && <div className={s.keep} data-testid="delete-release">
+            {t("indep.releaseNote", { n: impact.kept, count: impact.release.length })}
+            {mixed && <div>{impact.release.map(p => basename(p.path)).join(t("agent.preview.sep"))}</div>}
+          </div>}
           <div>{t("sources.deleteWill")}</div>
           <ul className={s.impact}>
-            <li>{t(released ? "indep.deleteReleased" : "sources.deleteSources", { n: previews.length })}</li>
-            <li>{t("sources.deleteSamples", { n: sum("samples") - (released ? 0 : independentBefore + keep.size) })}</li>
-            <li>{t("sources.deleteGenerated", { n: sum("generatedAssets") })}</li>
-            {released ? null : <li>{t("sources.deleteTextLayer", { n: sum("segments"), h: sum("hints"), g: sum("rangeTags"), o: sum("oped") })}</li>}
+            {impact.remove.length > 0 && <>
+              <li>{t("sources.deleteSources", { n: impact.remove.length })}
+                {mixed && <div>{impact.remove.map(p => basename(p.path)).join(t("agent.preview.sep"))}</div>}
+              </li>
+              {impact.released > 0 && <li>{t("indep.deleteReleased", { n: impact.released })}</li>}
+              <li>{t("sources.deleteTextLayer", impact.text)}</li>
+              {impact.tracks > 0 && <li>{t("sources.deleteGenerated", { n: impact.tracks })}</li>}
+            </>}
+            <li>{t("sources.deleteSamples", { n: impact.samples })}</li>
+            {releasing && <li>{t("indep.releaseFiles")}</li>}
           </ul>
           <div className={s.keep}>{t("sources.deleteKeeps")}</div>
           <RemovalChoice permanent={permanent} onChange={setPermanent} />
-          {!released && (independentBefore || keep.size) ? (
-            <div className={s.keep} data-testid="delete-release">{t("indep.releaseNote", { n: independentBefore + keep.size })}</div>
-          ) : null}
           {canIndepend && samples.length ? (
             <div className={s.indepBox} data-testid="delete-independ">
               <div className={s.indepHead}>{t("indep.pickTitle")}</div>

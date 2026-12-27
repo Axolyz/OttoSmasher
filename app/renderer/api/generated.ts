@@ -395,6 +395,7 @@ export interface DeletePreview {
   hints: number;
   independentSamples: number;
   keptSamples?: number;
+  mediaState: "available" | "released";
   oped: number;
   path: string;
   rangeTags: number;

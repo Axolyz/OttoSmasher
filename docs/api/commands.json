@@ -6822,6 +6822,12 @@
     "keptSamples": {
      "type": "integer"
     },
+    "mediaState": {
+     "enum": [
+      "available",
+      "released"
+     ]
+    },
     "oped": {
      "type": "integer"
     },
@@ -6849,6 +6855,7 @@
     "generatedAssets",
     "hints",
     "independentSamples",
+    "mediaState",
     "oped",
     "path",
     "rangeTags",

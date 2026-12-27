@@ -152,6 +152,7 @@ function PitchAdvanced(props: { d: PitchDraft; set: (d: PitchDraft) => void }) {
           <span>{t("search.pitch.stability")}</span>
           <OptionalNumber value={d.stability} onChange={(v) => set({ ...d, stability: v })} min={0} max={12000} placeholder={t("search.unset")} label={t("search.pitch.stability")} width={80} />
         </div>
+        <span className={s.hint}>{t("search.pitch.stabilityHint")}</span>
         <div className={s.field}>
           <span>{t("search.pitch.energy")}</span>
           <div className={s.pair}>

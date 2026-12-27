@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-OttoSmasher is a workstation for otoMAD material. It brings dialogue, samples, and sound effects from anime, other videos, game voice lines, and sound effects packs into one library. You can cut clips, separate vocals, flatten pitch, and fit speech to a beat, all in one place. Search the entire library by rhythm, pitch, and more, then send the results to a DAW or video editor. OttoSmasher is built on an agent-native architecture. Coding agents such as Claude Code and Codex can use the CLI to access nearly all of OttoSmasher’s features and data. You and your agent can perform the same actions, and all changes stay in sync, so either of you can pick up where the other left off at any time.
+OttoSmasher is a workstation for otoMAD material. It brings dialogue, samples, and sound effects from anime, other videos, game voice lines, and sound effects packs into one library. You can cut clips, separate vocals, flatten pitch, and fit speech to a beat, all in one place. Search the entire library by rhythm, pitch, and more, then send the results to a DAW or video editor. OttoSmasher is built on an agent-native architecture. Coding agents such as Claude Code and Codex can use the CLI to access nearly all of OttoSmasher’s features and data. You share a library with your agent. Ask it to shortlist clips, then audition them and adjust the cuts yourself or let the agent continue.
 
 Designed for otoMAD production, OttoSmasher gives you finer control over samples than traditional sample managers. It organizes material into three levels: sources, audio tracks, and samples. You can work with an entire anime series or a full-length video, organize samples flexibly, and keep each clip in its original context while using very little additional disk space.
 
@@ -75,15 +75,15 @@ Keep samples in one library and see the synchronized picture where available. No
 
 ### Reference translations
 
-To search Japanese lines in your own language, put a separate translated SRT or ASS with the same base name in `Translations/` beside the media. Right-click a source or work group and choose **Reference translations…** to import it. Display and search have separate switches under Settings → Subtitles. [Reference translations](docs/user/how-to.md#参考译文) are annotations. They stay out of the text layer, so they don't appear on the source timeline, trigger automatic cuts, or generate subtitle samples. See [subtitles and translations](docs/user/en/tutorial.md#subtitles-and-reference-translations).
+To search Japanese lines in your own language, put a separate translated SRT or ASS with the same base name in `Translations/` beside the media. Right-click a source or work group and choose **Reference translations…** to import it. Display and search have separate switches under Settings → Subtitles. [Reference translations](docs/user/how-to.md#参考译文) are annotations. They stay out of the text layer, so they don't appear on the source timeline, trigger automatic cuts, or generate subtitle candidates. See [subtitles and translations](docs/user/en/tutorial.md#subtitles-and-reference-translations).
 
-### Subtitle samples
+### Subtitle candidates
 
-After importing subtitles into the text layer, open **Work and input settings…** for the source and turn on **Include subtitle clips in the sample library**. OttoSmasher automatically adds a temporary sample for each subtitle line. Think of these as **a live view of the subtitle ranges in your library**.
+After importing subtitles and setting a default vocal track, open **Work and input settings…** and turn on **Show subtitle candidates in the library**. You can audition, search and drag out eligible lines. Candidates follow edits to the dialogue.
 
-Make any lasting change to one of these samples and it **automatically becomes a regular sample with its own boundaries**. For example, star it, rate it, add a custom tag, put it in a project, adjust its boundaries, or rename it. Turn the option off and only the entries that are still temporary disappear.
+Click **Save as sample** or star a candidate to keep it. Turning the option off removes only unsaved candidates. Saved samples still use the original track. Before moving the source file, [make the samples independent](docs/user/how-to.md#省磁盘) to store audio slices.
 
-![Enabling subtitle samples for a source](docs/images/subtitle-samples.png)
+![Enabling subtitle candidates for a source](docs/images/subtitle-samples.png)
 
 ### Process your material
 
@@ -110,7 +110,7 @@ View pitch and loudness curves in the player. For Japanese dialogue, OttoSmasher
 
 Run Japanese speech analysis on material in your library, including subtitle candidates. Open the search menu above the sample list and choose **Pronunciation**. Separate phonemes with spaces.
 
-Need a long, steady 「あ」 (“ah”) for a lead? Search for `a`. Under **Per-phone conditions**, set **Min ms** to 300 and **Max spread ¢** to 50. That's a minimum duration of 300 ms and a maximum pitch spread of 50 cents. Choose **Longest steady run**. If any vowel will do, replace `a` with the wildcard `V` to search all five vowels at once.
+Need a long, steady 「あ」 (“ah”) for a lead? Search for `a`. Under **Per-phone conditions**, set **Min ms** to 300 and **Max pitch variation ¢** to 50. That's a minimum duration of 300 ms and a maximum pitch spread of 50 cents. Choose **Longest steady run**. If any vowel will do, replace `a` with the wildcard `V` to search all five vowels at once.
 
 Want a drawn-out 「し」? Search for `sh i` and set a minimum duration for `i`. For a whole phrase like 「だから」, try `d a k a r a`. Set conditions per phoneme and bring matches close to your preferred [duration and pitch](docs/user/how-to.md#发音检索) to the top.
 

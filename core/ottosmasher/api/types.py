@@ -661,6 +661,7 @@ class ExternalTrackAdded(TypedDict):
 
 class DeletePreview(TypedDict):
     sourceId: str
+    mediaState: Literal["available", "released"]
     path: str
     samples: int
     independentSamples: int

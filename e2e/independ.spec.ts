@@ -35,7 +35,10 @@ test("删除原素材：先独立化要保留的采样", async () => {
   await expect(dlg.getByTestId("delete-independ")).toBeVisible();
   await dlg.getByRole("row", { name: /残す/ }).locator("label").first().click();
   await expect(dlg.getByTestId("indep-size")).toContainText("已选 1 个 · 约 0.1 MB · 1 个要生成画面片段");
-  await expect(dlg.getByTestId("delete-release")).toBeVisible();
+  await expect(dlg.getByTestId("delete-release")).toContainText("1 个独立化采样");
+  await expect(dlg.getByTestId("confirm-ok")).toHaveText("独立化 1 个采样并释放媒体");
+  await expect(dlg).toContainText("共 1 个采样");
+  await expect(dlg).not.toContainText("个台词段");
   await page.screenshot({ path: `${SHOTS}/06-delete-independ.png` });
   await dlg.getByTestId("confirm-ok").click();
   // L67：Windows 偶发没有释放媒体，保留任务结果，区分未提交、执行失败和成功后未释放。
@@ -53,7 +56,7 @@ test("删除原素材：先独立化要保留的采样", async () => {
   await refreshLists(page);
   await expect(page.getByTestId("source-released")).toContainText("媒体已释放 · 1 个独立化采样");
   await page.getByTestId("source-row").first().click();
-  await expect(page.getByTestId("released-viewer")).toBeVisible();
+  await expect(page.getByTestId("released-viewer")).toContainText("磁盘上的原文件未改动");
   await page.screenshot({ path: `${SHOTS}/07-released-viewer.png` });
   expect(existsSync(mkv)).toBe(true);
 
@@ -68,5 +71,12 @@ test("删除原素材：先独立化要保留的采样", async () => {
   await expect(page.getByTestId("dock-version")).toContainText("原声");
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}/08-independent-stage.png` });
+  await page.getByTestId("nav-sources").click();
+  await page.getByTestId("source-row").first().click({ button: "right" });
+  await page.getByTestId("menu-delete").click();
+  await expect(dlg.getByTestId("confirm-ok")).toHaveText("删除记录和采样");
+  await expect(dlg).toContainText("保留的独立化采样也会删除");
+  await expect(dlg.getByTestId("delete-release")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await app.close();
 });

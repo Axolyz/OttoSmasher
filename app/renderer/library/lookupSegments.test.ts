@@ -31,6 +31,6 @@ test("sample-only hints and ambiguity survive without changing cut indices", () 
   const tab = lookupGroups({ rows: [row, match("embedded", "exact", "2")], errors: [] });
   expect(tab.groups.b).toEqual([]);
   expect(tab.lookupHints.b?.[0]?.uses[0]?.item).toBe("1");
-  expect(evidenceLabel(tab.lookupHints.a)).toBe("部分匹配 · 多解 · 未核验");
+  expect(evidenceLabel(tab.lookupHints.a)).toBe("部分匹配 · 多个可能来源 · 未核验");
   expect(cutLabel(tab.groups.a![0]!)).toBe("工程区间 · WAV 内嵌来源");
 });
