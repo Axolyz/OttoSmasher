@@ -26,7 +26,7 @@ The plan has `token`, `missingDefault` (a default track the source still needs â
 ```sh
 otto call samples.createPlanned '{"from": <same from>, "token": "<token>", "keys": ["<key>", ...], "nature": "speech"}'
 ```
-Returns `ids` of the new samples. Use `overrides` to set names or local tags per item, for example `{"<key>": {"name": "...", "localTags": ["project:demo"]}}`. The tags are saved in the same transaction as the sample.
+Returns `ids` of the new samples. Use `overrides` to set names or tags for individual samples, for example `{"<key>": {"name": "...", "localTags": ["project:demo"]}}`. The tags are saved in the same transaction as the sample.
 Other sources of samples: `kind: "whole"` (whole sources, `sourceIds`), `"hints"` (sfx hints), `"selection"`
 (`assetId`, `start`, `end` in seconds from the start of the track), or one range directly with `samples.create {"assetId", "start", "end"}`.
 
@@ -71,7 +71,7 @@ Rename or remove a tag everywhere: `tags.globalPlan` â†’ `edits.apply`.
 `natures`, `starred`, `text`, `sourceId`, `expr` (main expression), `tags: {"facets": [{"facet": "other", "values": ["topic:game"]}], "expr": "..."}`.
 Example: `otto call samples.ids '{"tags": {"expr": "topic:game AND character:*"}}'`.
 Use `tags.facets` for tag values and counts. Pass `resultId` for a fixed sample result or `orderedIds` for a group of samples. Omit both for library totals.
-Use `projectTag: "project:dil"` to match that exact local tag.
+Use `projectTag: "project:dil"` to match that exact tag added directly to the sample.
 
 ## Add products to a project
 

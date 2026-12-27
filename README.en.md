@@ -60,7 +60,7 @@ Samples appear at their corresponding times in a lane below the source timeline.
 
 Keep samples in one library and see the synchronized picture where available. No more digging through a pile of mystery files and intermediate exports.
 
-- Samples can automatically inherit tags from the work, speakers and source ranges. Add your own local tags and stars as you like.
+- Samples can automatically inherit tags from the work, speakers and source ranges. You can also tag and star samples directly.
 - Use project tags to show just the samples you need for the current project. One sample can belong to more than one project.
 - Most samples just record a time range mapped to the original video and audio tracks. Cutting a sample creates no extra media file. When a step like vocal separation, pitch flattening, or re-import needs a new file, OttoSmasher saves only the audio or video it needs. No more filling your drive with tiny clips.
 - When you [export a WAV from the main sample library](docs/user/how-to.md#导出和交接), the filename starts with a description of the content. The WAV itself records the source and how the timing maps back to it, so you can still trace the file back after renaming it. Each time you export, you choose a folder. If a file has the same name, you can skip it, add a number to keep both, or replace it.
@@ -118,7 +118,7 @@ Want a drawn-out 「し」? Search for `sh i` and set a minimum duration for `i`
 
 Pick `ka` in the [pronunciation grid](docs/user/how-to.md#活字声库), filter the candidates by pitch and duration, and save the best takes as favorites. Each cell remembers the last favorite you selected. Drag the cell to get that exact recording. To fill in the gaps in one go, open the **Library menu** and choose **Search untouched cells**.
 
-Click a cell to hear your saved takes, or choose **Find more** for additional recordings. You can audition matches, listen to the original lines, keep several takes of the same sound or transition, and drag a WAV straight from a row, a waveform selection, or a mix.
+Click a cell to hear your favorites, or choose **Find more** for additional recordings. You can audition matches, listen to the original lines, keep several takes of the same sound or transition, and drag a WAV straight from a row, a waveform selection, or a mix.
 
 ![Pronunciation grid, takes of ka and waveform editor](docs/images/voice-typecase-en.webp)
 

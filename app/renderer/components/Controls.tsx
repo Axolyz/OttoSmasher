@@ -58,7 +58,8 @@ export function Checkbox(props: {
 export interface SegOption<K extends string> {
   id: K;
   label: string;
-  /** 选项前的小标记（例如性质圆点） */
+  title?: string;
+  /** 选项前的小标记（例如采样类型圆点） */
   mark?: ReactNode;
   suffix?: ReactNode;
   /** 额外的 data-* 属性（测试与样式用） */
@@ -97,7 +98,7 @@ export function Segmented<K extends string>(props: {
       {props.options.map((o) => (
         <ToggleButton key={o.id} id={o.id} className={s.segBtn} isDisabled={o.isDisabled} {...(o.data ?? {})}>
           {o.mark}
-          {o.label}{o.suffix}
+          {o.title ? <span title={o.title}>{o.label}</span> : o.label}{o.suffix}
         </ToggleButton>
       ))}
     </ToggleButtonGroup>

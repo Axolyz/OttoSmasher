@@ -8,12 +8,12 @@ describe("命令面板", () => {
     const out = fromMenu("t", "当前", [
       { id: "a", label: "试听", run: () => {} },
       "-",
-      { id: "n", label: "设性质", items: [{ id: "s", label: "语音", shortcut: "1", run: () => {} }] },
+      { id: "n", label: "设置采样类型", items: [{ id: "s", label: "语音", shortcut: "1", run: () => {} }] },
       { id: "x", label: "没有动作" },
     ]);
     expect(out.map((c) => [c.key, c.label, c.shortcut])).toEqual([
       ["t/a", "试听", undefined],
-      ["t/n/s", "设性质 › 语音", "1"],
+      ["t/n/s", "设置采样类型 › 语音", "1"],
     ]);
   });
 

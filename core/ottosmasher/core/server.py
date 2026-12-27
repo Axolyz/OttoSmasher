@@ -256,10 +256,10 @@ class Core:
         r("dev.registerStem", "dev", T.RegisterStemParams, T.StemRegistered, "Dev hook: register an existing stem file as a full-length track (S1.2).",
           self._dev_register_stem)
         # ---- 采样、导出、标签
-        r("samples.suggest", "read", T.SuggestParams, T.SampleSuggestion, "Suggested name and nature for a new sample on a track range.",
+        r("samples.suggest", "read", T.SuggestParams, T.SampleSuggestion, "Suggested name and sample type for a new sample on a track range.",
           lambda p: self.samples.suggest(p["assetId"], float(p["start"]), float(p["end"]), local_marker=p.get("localMarker", "")))
         r("samples.create", "write", T.SampleCreateParams, T.SampleRow,
-          "Create one sample on a track range with suggested defaults (name and nature can be overridden).",
+          "Create one sample on a track range with suggested defaults (name and sample type can be overridden).",
           lambda p: self.samples.get(self.sample_plan.create_selection(
               p["assetId"], float(p["start"]), float(p["end"]), name=p.get("name"), nature=p.get("nature"),
               via=p.get("via") or "manual", local_tags=self._sample_creation_tags(p))))
@@ -269,7 +269,7 @@ class Core:
         r("samples.createPlanned", "write", T.SampleCreatePlannedParams, T.SamplesCreated, "Create the chosen planned samples atomically (always new samples).",
           lambda p: self.sample_plan.create(dict(p["from"]), p["token"], list(p["keys"]), p.get("overrides"), p.get("nature"), local_tags=self._sample_creation_tags(p)))
         r("samples.list", "read", T.SamplesListParams, T.SamplePage,
-          "One page of samples matching the filter (nature, star, text incl. lines, readings and enabled translations, project tag, tag facets, tag expressions), with the total.",
+          "One page of samples matching the filter (sample type, star, text incl. lines, readings and enabled translations, project tag, tag facets, tag expressions), with the total.",
           lambda p: self.samples.list(
               offset=int(p.get("offset", 0)), limit=int(p.get("limit", 100)), sort=p.get("sort", "created"),
               **{k: v for k, v in p.items() if k not in ("offset", "limit", "sort")},
@@ -282,7 +282,7 @@ class Core:
         r("tags.checkExpr", "read", T.ExprParams, T.ExprCheck, "Parse a tag expression; on error give the reason and the 1-based character position.",
           lambda p: sample_filter.check_expr(str(p["expr"])))
         r("samples.batchEdit", "read", T.BatchEditParams, T.BatchEditPlan,
-          "Plan a batch edit of samples (name, nature, star, rating, local tags +/-): preview only; apply the returned batch with edits.apply.",
+          "Plan a batch edit of samples (name, sample type, star, rating, add or remove sample tags): preview only; apply the returned batch with edits.apply.",
           lambda p: self.tag_ops.batch_edit(list(p["ids"]), dict(p["fields"])))
         r("visuals.forSample", "read", T.IdParams, T.SamplePicture, "Effective picture of a sample (sample > source binding > source video stream) with its range and mapping.",
           lambda p: visuals_mod.for_sample(self.conn, p["id"], self.ws.root))
@@ -299,14 +299,14 @@ class Core:
         r("visuals.matchApply", "write", T.MatchApplyParams, T.EditApplied, "Bind the matched same-name pictures to the sources in one undoable edit.",
           self._visual_match_apply)
         r("samples.glyphs", "read", T.IdsParams, dict[str, T.SampleGlyph],
-          "List-row extras by nature (rhythm glyph, note + pitch curve, attack + envelope) from existing index and measurements only.",
+          "List-row extras by sample type (rhythm glyph, note + pitch curve, attack + envelope) from existing index and measurements only.",
           lambda p: self.glyphs.get(list(p["ids"])))
         r("tags.ofSamples", "read", T.IdsParams, list[T.SampleTagCount], "Tags of the given samples: local n / inherited m (per sample) and inherited sources.",
           lambda p: self.tag_ops.of_samples(list(p["ids"])))
         r("tags.list", "read", T.NoParams, list[T.TagUsage], "All tags in use with counts (samples, local, range tags, sources, segment speakers).",
           lambda p: self.tag_ops.list_all())
         r("tags.globalPlan", "read", T.GlobalTagParams, T.GlobalTagPlan,
-          "Plan a global rename/remove of a tag (local tags, range tags, source work/type, segment speakers): preview only; apply with edits.apply.",
+          "Plan a global rename/remove of a tag (direct sample tags, range tags, source work/type, segment speakers): preview only; apply with edits.apply.",
           lambda p: self.tag_ops.global_plan(p["op"], p["tag"], p.get("to")))
         r("filters.list", "read", T.NoParams, list[T.SavedFilter],
           "Saved filters (named scope-row presets: tag conditions only) in user order; create/rename/update/delete/reorder via edits.apply.",
@@ -341,7 +341,7 @@ class Core:
           lambda p: self.output.clear_origins(p))
         r("audio.export", "write", T.AudioExportParams, T.ExportedWav,
           "Publish one WAV with its mapping, selecting the sound by target.kind and destination by dragOut.", lambda p: self.output.export_audio(p))
-        r("tags.promoteBatch", "read", T.PromoteParams, T.PromoteInfo, "Edit batch that promotes local tags to a segment tag (apply with edits.apply).",
+        r("tags.promoteBatch", "read", T.PromoteParams, T.PromoteInfo, "Edit batch that moves tags from a sample to a labeled range (apply with edits.apply).",
           lambda p: text_layer_mod.promote_batch(self.conn, p["sampleId"], list(p["tags"]), role=p.get("role"), start=p.get("start"), end=p.get("end")))
         # ---- 字幕导入、文本层、音效提示、区段标签、OP/ED（所有者 2026-10-09）
         r("translations.preview", "read", T.TranslationPreviewParams, list[T.TranslationPreviewRow],
@@ -528,14 +528,14 @@ class Core:
           lambda p: self.primitives.parse_subtitles(p["path"], p.get("duration")), layer="primitive")
         r("studio.status", "read", T.StudioStatusParams, T.StudioStatus, "PyMSS Studio installation and model list (submits a listing job when unknown).",
           lambda p: self.separation.status(bool(p.get("refresh", False))))
-        r("separation.submit", "job", T.SeparationSubmitParams, T.SeparationSubmitted, "Separate a whole track, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional local tags.",
+        r("separation.submit", "job", T.SeparationSubmitParams, T.SeparationSubmitted, "Separate a whole track, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional sample tags.",
           lambda p: self.separation.submit(p["assetId"], p.get("start"), p.get("end"), p["model"], p.get("stems"), p.get("ranges"), local_tags=self._sample_creation_tags(p)))
         r("flatten.open", "read", T.FlattenOpenParams, T.FlattenOpened,
           "Open the flatten workbench: freeze the track and outer selection, entry defaults, alignment availability, suggested name.",
           lambda p: self.flatten.open(p["assetId"], float(p["start"]), float(p["end"]), p["entry"], p.get("sampleId")))
         r("flatten.estimate", "read", T.FlattenEstimateParams, T.FlattenEstimate, "Estimate the target from cached measurements only (no model run).",
           lambda p: self.flatten.estimate(dict(p["token"]), dict(p["options"]), p.get("sampleId")))
-        r("flatten.submit", "job", T.FlattenSubmitParams, T.JobSummary, "Queue one flatten (checks the selected track is unchanged), with optional local tags on the new sample.",
+        r("flatten.submit", "job", T.FlattenSubmitParams, T.JobSummary, "Queue one flatten (checks the selected track is unchanged), with optional sample tags on the new sample.",
           lambda p: self.flatten.submit(dict(p["token"]), dict(p["options"]), str(p["name"]), p.get("sampleId"), local_tags=self._sample_creation_tags(p)))
         r("flatten.submitBatch", "job", T.FlattenBatchParams, T.JobSummary, "Queue one batch flatten with shared auto/edge options; determine each sample target independently and optionally tag the new samples.",
           lambda p: self.flatten.submit_batch(list(p["ids"]), dict(p["options"]), local_tags=self._sample_creation_tags(p)))
@@ -586,7 +586,7 @@ class Core:
         r("reimport.preview", "read", T.ReimportParams, T.ReimportPreview, "Reimport preview: file duration and the end it would land on (start fixed, end by file length).",
           lambda p: self.reimport.preview(p["assetId"], float(p["start"]), p["path"]))
         r("reimport.commit", "write", T.ReimportCommitParams, T.SampleRow,
-          "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting Vocal and SFX settings, new whole sample with optional local tags.",
+          "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting Vocal and SFX settings, new whole sample with optional sample tags.",
           lambda p: self.reimport.commit(p["assetId"], float(p["start"]), p["path"], name=p.get("name"), nature=p.get("nature") or "unclassified", local_tags=self._sample_creation_tags(p)))
         r("storage.outputFolder", "write", T.OutputFolderParams, str, "Ensure the requested library output folder exists and return its path.",
           lambda p: self.storage.output_folder(p["area"]), layer="library")

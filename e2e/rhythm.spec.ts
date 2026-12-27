@@ -6,8 +6,8 @@ import { expect, test } from "@playwright/test";
 import { captureFileDrags } from "./fileDrag";
 import { launch, refreshLists } from "./helpers";
 
-// 节奏与卡拍（规格 09 §9.3–§9.5、12 §12.1、§12.3、UI_PLAN §1、§3）：顶栏 BPM → 舞台「节奏与卡拍」面板（方案、映射图、试听：不卡拍/卡拍 ×
-// 原声/原声＋咔哒/纯咔哒）→ 全局播放条显示版本 → 分组与停顿（切分/合并，可撤销）→ 手动调整时值 → 临时纯 mora 与「保存为手动时值」→ ⋯ → 交接
+// 节奏与卡拍（规格 09 §9.3–§9.5、12 §12.1、§12.3、UI_PLAN §1、§3）：顶栏 BPM → 舞台「节奏与卡拍」面板（方案、映射图、试听：原声/卡拍 ×
+// 仅音频/音频＋起音提示/仅起音提示）→ 全局播放条显示版本 → 分组与停顿（切分/合并，可撤销）→ 手动调整时值 → 临时纯 mora 与「保存为手动时值」→ ⋯ → 交接
 // （导出卡拍 WAV、复制 REAPER 交接：剪贴板 REAPERMedia）→ 列表播放按钮右键 = 卡拍；单音没有卡拍。
 const MODELS = resolve("dev-workspace/Models");
 const ONSETS = [1.0, 1.25, 1.5, 1.75, 2.5, 2.75];
@@ -23,7 +23,7 @@ async function rhythmFixture() {
   const gate = ONSETS.map((o) => `between(t\\,${o}\\,${(o + 0.2).toFixed(2)})`).join("+"); // 表达式里的逗号要转义
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `aevalsrc=0.3*sin(2*PI*220*t)*(${gate})+0.002*sin(2*PI*90*t):s=44100:d=4`, wav]);
   const { app, page } = await launch({ workspace });
-  // 资料：一句「かかかかかか」（语音分析用真实模型，再存一个人工时间版本让音块确定），一个调谐单音
+  // 资料：一句「かかかかかか」（语音分析用真实模型，再存一个人工时间版本让音块确定），一个有音高单音
   const sid = await page.evaluate(async (p) => {
     const req = window.otto.core.request;
     const add = (await req<Array<{ sourceId: string; assets: Array<{ assetId: string }> }>>("sources.add", { paths: [p] })) as { r: Array<{ sourceId: string; assets: Array<{ assetId: string }> }> };
@@ -117,6 +117,9 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、手动调整�
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId("rhythm-bpm")).toContainText("原速卡拍");
   await expect(panel.getByTestId("rhythm-plan-near_fast")).toContainText("1.00×");
+  await expect(panel.getByTestId("rhythm-plan-near_slow").locator("[title]")).toHaveAttribute("title", /近快.*一半/);
+  await expect(panel.getByTestId("rhythm-sound-voice")).toHaveText("仅音频");
+  await expect(panel.getByTestId("rhythm-play-original")).toContainText("原声");
   await expect(panel.getByTestId("rhythm-map")).toBeVisible();
   await expect(panel.getByTestId("rhythm-map-text")).toContainText("同比例秒数轴");
 
@@ -135,16 +138,16 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、手动调整�
   await panel.scrollIntoViewIfNeeded();
   await panel.screenshot({ path: ".cache/playwright-results/rhythm-panel-card.png" });
 
-  // ---- 试听：舞台「♩ 卡拍」→ 播放条显示卡拍与方案；面板：不卡拍 + 原声＋咔哒
+  // ---- 试听：舞台「♩ 卡拍」→ 播放条显示卡拍与方案；面板：不卡拍 + 音频＋起音提示
   await page.getByTestId("stage-stretched").click();
   await expect(page.getByTestId("dock-version")).toHaveText("卡拍 · 180 BPM · 近快");
   await panel.getByTestId("rhythm-sound-voice+click").click();
   await panel.getByTestId("rhythm-play-original").click();
-  await expect(page.getByTestId("dock-version")).toHaveText("原声 · 原声＋咔哒");
+  await expect(page.getByTestId("dock-version")).toHaveText("原声 · 音频＋起音提示");
   await panel.getByTestId("rhythm-plan-near_slow").click();
   await panel.getByTestId("rhythm-sound-click").click();
   await panel.getByTestId("rhythm-play-stretched").click();
-  await expect(page.getByTestId("dock-version")).toHaveText("卡拍 · 180 BPM · 近慢 · 纯咔哒");
+  await expect(page.getByTestId("dock-version")).toHaveText("卡拍 · 180 BPM · 近慢 · 仅起音提示");
   await page.getByTestId("dock-stop").click();
   await expect(page.getByTestId("dock-replay")).toBeVisible();
 
@@ -172,7 +175,7 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、手动调整�
   await expect(panel.getByTestId("rhythm-bpm")).toHaveText("BPM 140");
   await page.getByTestId("dock-replay").click();
   await expect(page.getByTestId("dock-stop")).toBeVisible();
-  await expect(page.getByTestId("dock-version")).toHaveText("卡拍 · 180 BPM · 近慢 · 纯咔哒");
+  await expect(page.getByTestId("dock-version")).toHaveText("卡拍 · 180 BPM · 近慢 · 仅起音提示");
   await page.getByTestId("dock-stop").click();
   expect(await dragClick()).toBe(clickPath);
   await page.getByTestId("bpm").fill("180");
@@ -209,7 +212,7 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、手动调整�
   // ---- 临时纯 mora → 保存为手动时值
   await panel.getByTestId("rhythm-mora").click();
   await panel.getByTestId("rhythm-mora-save").click();
-  await expect(page.getByText("已将 mora 推算的相对时值保存为手动值")).toBeVisible();
+  await expect(page.getByText("已将音拍推算的相对时值保存为手动值")).toBeVisible();
 
   // ---- ⋯ → 交接：导出卡拍 WAV（文件名带“卡拍-180BPM”）；复制 REAPER 交接 → 剪贴板 REAPERMedia
   const before = await app.evaluate(async ({ clipboard }) => clipboard.readText());

@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 import { launch, refreshLists } from "./helpers";
 
 // 拉平（规格 11、16 R17）：舞台动作条 → 拉平台（默认值随入口、改范围不改定音、手动目标即时解析、内区）→ 任务 → 「打开结果」跳到成品
-// （调谐单音、pitch: 标签、名称不带音名）；列表右键是“其他单个入口”的默认值；批量拉平没有对齐的项逐条失败、可只重跑失败项。
+// （有音高单音、pitch: 标签、名称不带音名）；列表右键是“其他单个入口”的默认值；批量拉平没有对齐的项逐条失败、可只重跑失败项。
 const MODELS = resolve("dev-workspace/Models");
 
 test("拉平：拉平台、任务、成品、批量", async () => {
@@ -86,7 +86,7 @@ test("拉平：拉平台、任务、成品、批量", async () => {
   // 「打开结果」= 选中成品并回到采样库
   await expect(page.getByTestId("stage-title")).toHaveText("ふぁー");
   const stage = page.getByTestId("stage");
-  await expect(stage).toContainText("调谐单音");
+  await expect(stage).toContainText("有音高单音");
   await expect(stage).toContainText("A♯3");
   await page.waitForTimeout(500);
   await page.screenshot({ path: ".cache/playwright-results/flatten-product.png" });

@@ -6,7 +6,7 @@ Here's a workflow we recommend. You'll add a subtitled anime episode, separate t
 
 **Just want to try clipping and exporting audio?** A single audio file is enough. You don't need subtitles, PyMSS Studio, or an agent. Drag an audio or video file onto **Sources**, open it, and [make a sample from a selection on the timeline](../how-to.md#边看边建采样) (in Chinese). Then go straight to [step 8](#8-drag-the-sample-into-your-daw) to export the original audio as a WAV.
 
-> **Quick tip** — Select the part you want on the timeline, click **Clip**, check the **Name** and **Nature** fields, then click **Save as new sample**. Press Ctrl+1 / ⌘1 to open the Library.
+> **Quick tip** — Select the part you want on the timeline, click **Clip**, check the **Name** and **Sample type** fields, then click **Save as new sample**. Press Ctrl+1 / ⌘1 to open the Library.
 
 Keyboard shortcuts are listed in Windows / macOS order.
 

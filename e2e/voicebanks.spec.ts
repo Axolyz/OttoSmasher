@@ -176,7 +176,7 @@ test("发音检索用 V 找长元音，试听从元音开始，再搜保留通�
     await page.getByTestId("pron-find").click();
     const tabs = page.getByTestId("result-tab");
     await expect(tabs).toContainText("V", { timeout: 12000 });
-    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await expect(page.getByTestId("result-status")).toContainText("1 处匹配");
     const tip = await hoverPronunciation(page, "hit");
     await expect(tip).toContainText("1 · a");
     await expect(tip).toContainText("稳定段");
@@ -187,13 +187,13 @@ test("发音检索用 V 找长元音，试听从元音开始，再搜保留通�
     await page.getByTestId("search-again").click();
     await expect(tabs).toHaveCount(2);
     await expect(tabs.last()).toContainText("V");
-    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await expect(page.getByTestId("result-status")).toContainText("1 处匹配");
     await page.getByTestId("hunt-open").click();
     await page.getByTestId("composer-pronunciation").click();
     await page.getByTestId("pron-input").fill("sh i");
     await page.getByTestId("pron-find").click();
     await expect(tabs).toHaveCount(3);
-    await expect(page.getByText("本次检索没有命中")).toBeVisible();
+    await expect(page.getByText("没有找到匹配片段")).toBeVisible();
     await expect(page.getByText("还没有采样")).toHaveCount(0);
     await page.getByTestId("tab-browse").click();
     await expect(page.getByTestId("sample-row")).toHaveCount(2);
@@ -277,7 +277,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await page.getByTestId("pron-find").click();
     await expect(page.getByTestId("result-tab")).toContainText("k a", { timeout: 12000 });
     await expect(page.getByTestId("composer")).toHaveCount(0);
-    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await expect(page.getByTestId("result-status")).toContainText("1 处匹配");
     await page.getByTestId("sample-row").first().click();
     await expect(page.getByTestId("hit-chips")).toBeVisible();
     await expect(page.getByTestId("pron-hit").first()).toContainText("A3");
@@ -600,7 +600,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(filters).toHaveCount(0);
     await page.getByTestId("voice-cell-k").hover();
     await page.getByTestId("voice-cell-k.a").hover();
-    await expect(page.getByRole("tooltip")).toContainText("已保留 1 条");
+    await expect(page.getByRole("tooltip")).toContainText("已收藏 1 条");
     for (const key of ["z.a", "s.a", "k.a"]) {
       const anchor = page.getByTestId("voice-cell-" + key);
       await anchor.hover();
@@ -1061,7 +1061,7 @@ test("固定结果沿用原范围，浏览筛选、关闭候选和重启不改�
     await expect(page.getByTestId("sample-row")).toHaveCount(1);
     await search("k a", 1);
     await expect(page.getByTestId("result-scope")).toContainText("fixture");
-    await expect(page.getByTestId("result-status")).toContainText("0 处命中");
+    await expect(page.getByTestId("result-status")).toContainText("0 处匹配");
     await page.keyboard.press("ControlOrMeta+f");
     await expect(page.getByTestId("library-search")).toBeFocused();
     await expect(page.getByTestId("result-scope")).toContainText("fixture");
@@ -1079,7 +1079,7 @@ test("固定结果沿用原范围，浏览筛选、关闭候选和重启不改�
     await expect(page.getByTestId("tab-filter-count")).toContainText("1 / 2");
     await search("k a", 3);
     await expect(page.getByTestId("result-scope")).toContainText("临时候选 1");
-    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await expect(page.getByTestId("result-status")).toContainText("1 处匹配");
     await page.getByTestId("library-search").fill("fixture");
     await expect(page.getByTestId("tab-filter-count")).toContainText("0 / 1");
     await expect(page.getByTestId("sample-row")).toHaveCount(0);
@@ -1092,7 +1092,7 @@ test("固定结果沿用原范围，浏览筛选、关闭候选和重启不改�
     await expect(page.getByTestId("library-search")).toHaveValue("fixture");
     await expect(page.getByTestId("tab-filter-count")).toContainText("0 / 1");
     await search("a", 4);
-    await expect(page.getByTestId("result-status")).toContainText("2 处命中");
+    await expect(page.getByTestId("result-status")).toContainText("2 处匹配");
     expect((await cli(launched)("desktop.context", {})).scope.orderedIds).toEqual(ids);
     await page.getByTestId("result-tab").nth(2).click();
     await expect(page.getByTestId("tab-filter-count")).toContainText("0 / 1");
@@ -1100,7 +1100,7 @@ test("固定结果沿用原范围，浏览筛选、关闭候选和重启不改�
     await page.getByTestId("search-again").click();
     await expect(page.getByTestId("result-tab")).toHaveCount(5);
     await expect(page.getByTestId("result-query")).toContainText("k a");
-    await expect(page.getByTestId("result-status")).toContainText("1 处命中");
+    await expect(page.getByTestId("result-status")).toContainText("1 处匹配");
     await page.getByTestId("tab-browse").click();
     await expect(page.getByTestId("library-search")).toHaveValue("か");
   } finally {

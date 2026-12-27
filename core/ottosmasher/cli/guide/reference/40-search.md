@@ -40,6 +40,8 @@ Bad queries fail with `speech-query-invalid` naming the field and block.
 
 ## Pitch search
 
+Sample library search includes active subtitle candidates in scope, even before they are saved. Whole-track search covers only tracks with complete pitch measurements.
+
 Old pitch hits without a measurement identity remain listed. Repeat the query before using them.
 
 ```sh

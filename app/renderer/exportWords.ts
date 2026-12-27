@@ -1,4 +1,4 @@
-// 导出文件名里的固定词（规格 12 §12.1：随界面语言；Core 按资产角色与加工方式选用）。
+// 导出文件名里的固定词（规格 12 §12.1：随界面语言；Core 按音轨用途与加工方式选用）。
 import { t } from "./i18n";
 
 export function exportWords(): Record<string, string> {

@@ -85,17 +85,17 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(page.getByTestId("result-query")).toContainText("节奏检索");
   await expect(page.getByTestId("purpose-speech")).toBeVisible();
   await expect(page.getByTestId("top-library").getByTestId("library-import")).toBeVisible();
-  await expect(page.getByTestId("result-status")).toContainText(/固定结果 · \d+ 个采样 · \d+ 处命中/);
+  await expect(page.getByTestId("result-status")).toContainText(/固定结果 · \d+ 个采样 · \d+ 处匹配/);
   const row = page.getByTestId("sample-row").filter({ hasText: "かかかかかか" });
   await expect(row.getByTestId("hit")).toHaveCount(4);
   await row.click();
   await expect(row.getByTestId("hit-chips")).toBeVisible();
   const readout = page.getByTestId("stage-readout");
   await row.getByTestId("hit-chip").first().click();
-  await expect(page.getByTestId("hit-nav")).toContainText("命中 1/4");
+  await expect(page.getByTestId("hit-nav")).toContainText("匹配 1/4");
   const firstRange = await readout.evaluate((node) => [node.dataset.a, node.dataset.b]);
   await row.getByTestId("hit-chip").nth(1).click();
-  await expect(page.getByTestId("hit-nav")).toContainText("命中 2/4");
+  await expect(page.getByTestId("hit-nav")).toContainText("匹配 2/4");
   await page.screenshot({ path: `${SHOTS}/02-results-hit.png` });
   const hitPlay = row.getByTestId("hit-play").first();
   for (let i = 0; i < 2; i++) {
@@ -295,7 +295,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await chip.click({ button: "right" });
   await page.getByTestId("menu-video").click();
   const vd = page.getByTestId("video-dialog");
-  await expect(vd).toContainText("的命中");
+  await expect(vd).toContainText("的匹配片段");
   await vd.getByText("卡拍", { exact: true }).click();
   await expect(vd).toContainText("按同一映射变速");
   await expect(vd.getByTestId("video-error")).toBeVisible();
@@ -327,6 +327,8 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   }
   await expect(composer.getByTestId("composer-speech")).not.toContainText("Beta");
   await composer.getByTestId("composer-pitch").click();
+  await expect(composer.getByTestId("pitch-mode-samples")).toHaveText("采样库");
+  await expect(composer.getByTestId("pitch-mode-sources")).toHaveText("原素材整轨");
   await expect(composer.getByTestId("pitch-canvas")).toBeVisible();
   await expect(composer.getByTestId("search-coverage")).toContainText("已测音高 2/2");
   await composer.getByTestId("pitch-block").first().click();
@@ -530,7 +532,7 @@ finally:
     await expect(prepare).toHaveText("测量音高（2）");
     await expect(find).toHaveAttribute("title", "请先测量音高");
     await page.getByTestId("pitch-mode-sources").click();
-    await expect(coverage).toHaveText("已测音轨 0/1");
+    await expect(coverage).toHaveText("整轨已测音高 0/1");
     await expect(prepare).toHaveText("测量音高（1）");
     await page.getByTestId("composer-speech").click();
     await page.getByTestId("composer-close").click();

@@ -519,7 +519,7 @@ class SourceCounts(TypedDict):
     hasMarkers: bool
     oped: int
     samples: int
-    # 语音性质的采样数与其中已分析（当前头为成功测量）的数
+    # 语音类型的采样数与其中已分析（当前头为成功测量）的数
     speech: int
     analyzed: int
 
@@ -1086,7 +1086,7 @@ class Spectrum(TypedDict):
 
 
 class SampleGlyph(TypedDict):
-    """列表行的副信息（用途视图）：语音 = 音块在整句窗口里的位置（0–1）；调谐 = 音名 + 音高曲线（MIDI，32 点）；非调谐 = 起音时间 + 包络（32 点）。"""
+    """列表行的副信息（按采样类型显示）：语音 = 音块在整句窗口里的位置（0–1）；有音高单音 = 音名 + 音高曲线（MIDI，32 点）；无明确音高单音 = 起音时间 + 包络（32 点）。"""
 
     blocks: NotRequired[list[list[float]]]
     note: NotRequired[str]
@@ -1521,7 +1521,7 @@ class PromoteParams(TypedDict):
 
 
 class PromoteInfo(TypedDict):
-    """本地标签提升为区段标签（R5.6）：编辑批次与它的作用域；不写库。"""
+    """将采样自身的标签转为区段标签（R5.6）：编辑批次与它的作用域；不写库。"""
 
     batch: EditBatch
     scope: Literal["role", "asset"]

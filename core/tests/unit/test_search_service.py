@@ -214,6 +214,26 @@ def _put_f0(c, sid=None, midi=69.0, seconds=10.0, conf=0.9):
     return ident
 
 
+def test_pitch_search_includes_active_unsaved_subtitle_candidates(core):
+    from analysis_helpers import add_segment
+    from test_subtitle_candidates import change
+
+    inline(core)
+    sid = core.conn.execute("SELECT source_id FROM sound_asset WHERE id=?", (core.aid,)).fetchone()[0]
+    add_segment(core, 1.0, 2.0, "test line")
+    core.tracks.original_as_vocal({"sourceIds": [sid]})
+    change(core.conn, core.edits, "source", "source", sid, subtitle_candidates=True)
+    _put_f0(core)
+    query = [{"seconds": 0.6, "low": "A4"}]
+    _, page = run(core, core.search.run_pitch, query, {}, "samples", {})
+    row, = page["rows"]
+    assert row["sample"]["subtitle_candidate"]
+
+    change(core.conn, core.edits, "source", "source", sid, subtitle_candidates=False)
+    _, page = run(core, core.search.run_pitch, query, {}, "samples", {})
+    assert page["rows"] == []
+
+
 def test_pitch_search_samples_and_sources(core):
     inline(core)
     a = sample(core, start=1.0, end=2.0, name="a")

@@ -8,7 +8,7 @@
 | **Audio track** (`assetId`) | Audio that belongs to a source: the original mix (`origin: stream`), external audio, separated stems (`separation`), flattened or reimported versions. For **track use** (`role`), mark a track as `vocal`, `sfx`, both or neither. Each source can have at most one **default vocal track** and one **default sfx track**. | `assets.listForSource`, `assets.tracks` |
 | **Text layer** | Per source: **segments** (what was said: `text`, `speakers`, `start`/`end`), **sfx hints**, **range tags**, **OP/ED** ranges. Comes from subtitles or is typed by hand. | `textLayer.list` |
 | **Phonemes** | Groups of annotations on the source clock, created from captions or audio selections. | `speech.forAsset`, `speech.sample`, `speech.groups` |
-| **Sample** | A usable piece cut from a source: a range on one track (use subtitle candidates for a season, then save selected clips or make manual cuts, see `otto guide samples`), with name, **nature** (`speech`, `pitched`, `unpitched`, `unclassified`), tags, star, rating. Samples read active groups overlapping their judge interval. | `samples.list`, `samples.get`, `samples.ids` |
+| **Sample** | A usable piece cut from a source: a range on one track (use subtitle candidates for a season, then save selected clips or make manual cuts, see `otto guide samples`), with name, **sample type** (`nature` can be `speech`, `pitched`, `unpitched`, `music` or `unclassified`), tags, star, rating. Samples read active groups overlapping their judge interval. | `samples.list`, `samples.get`, `samples.ids` |
 | **Fixed result** | The saved outcome of a rhythm or pitch search. | `results.list`, `results.page` |
 | **Job** | Any long or model-based work (scan, separation, analysis, export of video). | `jobs.list`, event `job.updated` |
 
@@ -30,7 +30,7 @@ WAV export results carry the `mapping` of the file itself (file seconds → sour
 
 Tags are strings, usually `namespace:value`. Facets: `work:` (from the work folder), `type:`, person (`character:` /
 `participants:`, from segment speakers), `pitch:`, and **other** (anything else, e.g. `topic:game`). A sample's **effective tags**
-= its local tags + tags inherited from its source and from range tags it lies in.
+= tags added directly to the sample + tags inherited from its source and from range tags it lies in.
 Tag expressions: `NOT` > `AND` > `OR`, parentheses, double quotes, `ns:*` for a whole namespace. Check one with `tags.checkExpr`.
 
 ## Changing data

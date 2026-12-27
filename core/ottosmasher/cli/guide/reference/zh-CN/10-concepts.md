@@ -8,7 +8,7 @@
 | **音轨**（`assetId`） | 属于原素材的音频：原混音（`origin: stream`）、添加的外部音频、分离出的声部（`separation`）、拉平或回导的版本。**音轨用途**（`role`）可选人声（`vocal`）或音效（`sfx`），也可同时选两项或都不选。每个原素材最多各设一条**默认人声轨**和**默认音效轨**。 | `assets.listForSource`、`assets.tracks` |
 | **文本层** | 每个原素材的：**段**（说了什么：`text`、`speakers`、`start`/`end`）、**音效提示**、**区段标签**、**OP/ED** 区间。来自字幕或手动输入。 | `textLayer.list` |
 | **音素** | 原片时间线上的发音标注组，可关联台词，也可从选区建立。 | `speech.forAsset`、`speech.sample`、`speech.groups` |
-| **采样** | 在一条音轨上截取的一段声音（整季检索优先用随台词更新的字幕候选，见 `otto guide samples`。可逐句截取或保存选中的候选），有名称、**性质**（`speech` 语音、`pitched` 调谐单音、`unpitched` 非调谐单音、`unclassified` 未分类）、标签、星标、评分。采样读取与判定区间相交的已采用发音。 | `samples.list`、`samples.get`、`samples.ids` |
+| **采样** | 在一条音轨上截取的一段声音（整季检索优先用随台词更新的字幕候选，见 `otto guide samples`。可逐句截取或保存选中的候选），有名称、**采样类型**（`nature`，`speech` 语音、`pitched` 有音高单音、`unpitched` 无明确音高单音、`music` 音乐、`unclassified` 未分类）、标签、星标、评分。采样读取与判定区间相交的已采用发音。 | `samples.list`、`samples.get`、`samples.ids` |
 | **固定结果** | 一次节奏或音高检索保存下来的结果。 | `results.list`、`results.page` |
 | **任务** | 任何耗时或调用模型的工作（扫描、分离、分析、导出视频）。 | `jobs.list`、事件 `job.updated` |
 
@@ -30,7 +30,7 @@ WAV 导出的结果直接带着这个文件的 `mapping`（文件秒 → 原素�
 
 标签是字符串，一般写成 `命名空间:值`。分面：`work:`（来自作品文件夹）、`type:`、人物（`character:` /
 `participants:`，来自段的说话人）、`pitch:`，以及**其他**（别的都算，例如 `topic:game`）。采样的**有效标签**
-= 本地标签 + 从原素材和所在区段标签继承来的标签。
+= 直接加在采样上的标签 + 从原素材和所在区段标签继承来的标签。
 标签表达式：`NOT` > `AND` > `OR`，可用括号、双引号，`ns:*` 匹配整个命名空间。用 `tags.checkExpr` 检查。
 
 ## 修改资料

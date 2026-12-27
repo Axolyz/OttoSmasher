@@ -109,8 +109,8 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
   局部分离出来的声部只盖住那一段，人声声部按设置自动标为人声轨；**局部分离的每个声部还会自动建一个采样**（整轨分离不建）——这些采样撤销不了，删除要用户确认，多段分离就会建很多个。每次请求都真的分离一遍、生成新的音轨，不会复用已有结果；要重跑前先看 `assets.tracks`，多出来的用 `assets.delete` 删（有采样在用的删不了）。整集分离要十几到几十分钟（长任务的等法见总览“等待长任务”）。
 - 默认人声 / 音效轨必须盖住整个原素材，局部声部不能当默认轨。但需要指定音轨的地方都能直接给它：
   `speech.preview` / `speech.submit` 加 `"assetId"` 就用那条轨分析（只分析落在它范围里的段），`samples.create`、`audio.export`、原始能力也都收 `assetId`。
-- 音素按组保存。音频流和回导成品分别分析。每个版本归 `measuredOn` 的测量轨。`assets.deletePreview` 和 `assets.unused` 提供 `activeGroups` 和 `manualVersions`。`assets.delete` 会同时删除该轨的音素版本，其他轨的历史版本仍需显式采用。删除音轨、原素材或独立化后删除原素材时，库内文件默认移到系统废纸篓。外部原片保留。只有明确要求永久删除才传 `permanent:true`。
-- 执行 `sources.delete` 前先查 `sources.deletePreview`。数量表示操作前的总数。`mediaState` 为 `available` 且已有独立化采样时，保留原素材记录、文本层和独立化采样。状态为 `released` 时，再次删除会清除剩余记录和独立化采样。
+- 音素按组保存。音频流和回导成品分别分析。每个版本归 `measuredOn` 的测量轨。`assets.deletePreview` 和 `assets.unused` 提供 `activeGroups` 和 `manualVersions`。`assets.delete` 会同时删除该轨的音素版本，其他轨的历史版本仍需显式采用。删除音轨、原素材或另存独立采样后释放原素材媒体时，库内文件默认移到系统废纸篓。外部原片保留。只有明确要求永久删除才传 `permanent:true`。
+- 执行 `sources.delete` 前先查 `sources.deletePreview`。数量表示操作前的总数。`mediaState` 为 `available` 且已有独立采样时，保留原素材记录、文本层和独立采样。状态为 `released` 时，再次删除会清除剩余记录和独立采样。
 - 若 `rootId` 非空且本次会删除记录，提醒用户留在原素材文件夹内的文件会在下次启动或重新扫描时重新登记，已删除的采样和标注不会恢复。
 - 用 `samples.independ` 同时指定要保留的采样 `ids` 和原素材 `deleteSource` 时，任务会等同素材已有的自动准备结束。遇到 `source-has-active-jobs` 时先核对占用任务，结束后重新确认。切片登记和媒体释放一起生效。
 - 质检改轴用上面的 `subtitleQuality.preview` 和 `subtitleQuality.apply`。单独改文字等常规编辑先用 `edits.preview`。`alignmentImpacts` 给出 `runId`、`manual` 和改后的 `review`。编辑不会切换或停用音素。提交 `edits.apply` 时将 `alignmentVersions` 原样带回同一条操作，同时保留段的 `version`。冲突时重新读取再判断。外部字幕文件不改。
@@ -131,6 +131,6 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
 
 `subtitles.parse` 会在 problems 中列出超过 120 秒的条目，导入跳过这些条目。重扫只更新关联、不导入；手动选过或清空过的关联保持用户选择。相同时间和文字的段再导入不会更新说话人和 raw。修订优先使用 edits.apply 更新已有对象，必要时先看 subtitles.clearPlan 再清导入标记。受保护对象按预览结果分别处理。
 
-`sources.prep {"id"}` 返回 subtitle、oped、separation、defaultVocal、defaultSfx、subtitleCandidates、lineSamples、speech 八个顶层键，各自有 ok；没有 items 数组。这些项目显示应用准备状态，内容核验另见 workflow。sources.list 的 counts.speech 是语音性质采样数，counts.analyzed 是其中有可用分析的数量；段数看 counts.lines。
+`sources.prep {"id"}` 返回 subtitle、oped、separation、defaultVocal、defaultSfx、subtitleCandidates、lineSamples、speech 八个顶层键，各自有 ok；没有 items 数组。这些项目显示应用准备状态，内容核验另见 workflow。sources.list 的 counts.speech 是语音类型的采样数，counts.analyzed 是其中有可用分析的数量；段数看 counts.lines。
 
 原片含多音轨时 default_audio_stream 决定分析流，不会自动更换默认人声轨。

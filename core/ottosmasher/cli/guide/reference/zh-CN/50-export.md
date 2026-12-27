@@ -11,7 +11,7 @@
 | 音乐保音高变速，需原曲 BPM | `audio.export {"target":{"kind":"music","id":"s","targetBpm":120}}` |
 | 视频 | `video.export {"target":{"kind":"sample","id":"s","version":"original"}} --wait` |
 
-`audio.export` 返回 path、reused、range、sampleRate、frames 和 mapping（文件秒到原片秒）。命中使用 hit，version 可选 original 或 stretched，scope 默认为 fragment，语音命中可用 plan 导出完整语段或整句。`reaper.template` 的命中引用仍用 wholePlan。批量 `exports.samples` 传 ids 与可选的 versions，返回路径数组。`rhythm.bpm` 只读，全局 BPM 由用户设置。
+`audio.export` 返回 path、reused、range、sampleRate、frames 和 mapping（文件秒到原片秒）。匹配片段使用 hit，version 可选 original 或 stretched，scope 默认为 fragment，节奏匹配片段可用 plan 导出完整语段或整句。`reaper.template` 的匹配片段引用仍用 wholePlan。批量 `exports.samples` 传 ids 与可选的 versions，返回路径数组。`rhythm.bpm` 只读，全局 BPM 由用户设置。
 
 `video.export` 接受 sample、hit 或 range。缺少画面先绑定。卡拍版 picture 可用 synced 或 original（另存卡拍 WAV）。复用时直接读 path，等待新任务后读 video.path，也可以在任务结果中查找。
 

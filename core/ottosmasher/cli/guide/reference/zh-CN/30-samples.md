@@ -2,7 +2,7 @@
 
 整季检索先复用已有采样。需要让台词随库内字幕变化时，在用户指定的范围开启字幕候选。先用 `sources.get` 核对原素材的 `version` 和 `subtitle_candidates`。开关默认关闭，开启时记录当时的默认人声轨和字幕留白。需先导入台词、设置默认人声轨。通过 `edits.apply` 对 `source` 发带版本的编辑，字段为 `{"subtitle_candidates":true}`。不必再把全部台词创建为普通采样。语音分析按需另行提交。
 
-`samples.list` 返回的 `subtitle_candidate` 为真时，可以直接检索和试听。候选会随台词改变，旧命中失效时重新查询。只保存选中的片段。打星或添加本地标签会将其就地保存。仅保存时，对 `sample` 发带版本的编辑，字段为 `{"candidate_state":0}`。关闭原素材的开关会移除未保存的候选，已保存的区间保留。
+`samples.list` 返回的 `subtitle_candidate` 为真时，可以直接检索和试听。候选会随台词改变，旧匹配结果失效时重新查询。只保存选中的片段。打星或直接给采样加标签会将其就地保存。仅保存时，对 `sample` 发带版本的编辑，字段为 `{"candidate_state":0}`。关闭原素材的开关会移除未保存的候选，已保存的区间保留。
 
 ## 读台词
 
@@ -26,7 +26,7 @@ otto call samples.plan '{"from": {"kind": "segments", "sourceId": "<id>", "ids":
 ```sh
 otto call samples.createPlanned '{"from": <同样的 from>, "token": "<token>", "keys": ["<key>", ...], "nature": "speech"}'
 ```
-返回新采样的 `ids`。`overrides` 可以给单条设置名称或本地标签，例如 `{"<key>": {"name": "...", "localTags": ["project:demo"]}}`。标签与采样在同一事务中保存。
+返回新采样的 `ids`。`overrides` 可以给单条设置名称或采样自身的标签，例如 `{"<key>": {"name": "...", "localTags": ["project:demo"]}}`。标签与采样在同一事务中保存。
 其他来源：`kind: "whole"`（整个原素材，`sourceIds`）、`"hints"`（音效提示）、`"selection"`
 （`assetId`、`start`、`end`，从音轨起点计秒），或者直接建一段：`samples.create {"assetId", "start", "end"}`。
 

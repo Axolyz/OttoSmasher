@@ -62,7 +62,7 @@ test("看片逐句建采样：台本行、画内字幕、音效提示；逐句�
   await expect(menu).toContainText("台词段「こんにちは」");
   await page.keyboard.press("Escape");
 
-  // 3) 音效提示：覆盖层换成「音效提示」→ 波形上右键这条提示 →「从这条提示建采样…」：在当前查看的轨上，名称 = 括号内容，性质 = 非调谐单音
+  // 3) 音效提示：覆盖层换成「音效提示」→ 波形上右键这条提示 →「从这条提示建采样…」：在当前查看的轨上，名称 = 括号内容，采样类型 = 无明确音高单音
   await page.getByTestId("layer-bar").getByRole("radio", { name: "音效提示" }).click();
   const tl = page.getByTestId("source-viewer").getByTestId("timeline");
   const box = (await tl.boundingBox())!;
@@ -72,11 +72,11 @@ test("看片逐句建采样：台本行、画内字幕、音效提示；逐句�
   await expect(tlMenu).toContainText("音效提示「足音」");
   await tlMenu.getByTestId(/^menu-hint-clip:/).click();
   await expect(panel.getByTestId("clip-name")).toHaveValue("足音");
-  await expect(panel.getByTestId("clip-nature").getByRole("radio", { name: "非调谐单音" })).toHaveAttribute("data-selected", "true");
+  await expect(panel.getByTestId("clip-nature").getByRole("radio", { name: "无明确音高单音" })).toHaveAttribute("data-selected", "true");
   await panel.getByTestId("clip-save").click();
   await expect(page.getByText("已建立采样「足音」")).toBeVisible();
 
-  // 4) 同一段批量建一次：产物与逐句建的完全相同（资产、范围、名称、性质、判定区间、来源）
+  // 4) 同一段批量建一次：产物与逐句建的完全相同（音轨、范围、名称、采样类型、判定区间、来源）
   await page.getByTestId("viewer-menu").click();
   await page.getByTestId("menu-newsamples-segments").click();
   const sheet = page.getByTestId("new-samples");

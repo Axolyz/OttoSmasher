@@ -547,7 +547,7 @@
    "name": "flatten.submit",
    "effect": "job",
    "layer": "library",
-   "summary": "Queue one flatten (checks the selected track is unchanged), with optional local tags on the new sample.",
+   "summary": "Queue one flatten (checks the selected track is unchanged), with optional sample tags on the new sample.",
    "params": {
     "$ref": "#/$defs/FlattenSubmitParams"
    },
@@ -997,7 +997,7 @@
    "name": "reimport.commit",
    "effect": "write",
    "layer": "library",
-   "summary": "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting Vocal and SFX settings, new whole sample with optional local tags.",
+   "summary": "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting Vocal and SFX settings, new whole sample with optional sample tags.",
    "params": {
     "$ref": "#/$defs/ReimportCommitParams"
    },
@@ -1183,7 +1183,7 @@
    "name": "samples.batchEdit",
    "effect": "read",
    "layer": "library",
-   "summary": "Plan a batch edit of samples (name, nature, star, rating, local tags +/-): preview only; apply the returned batch with edits.apply.",
+   "summary": "Plan a batch edit of samples (name, sample type, star, rating, add or remove sample tags): preview only; apply the returned batch with edits.apply.",
    "params": {
     "$ref": "#/$defs/BatchEditParams"
    },
@@ -1195,7 +1195,7 @@
    "name": "samples.create",
    "effect": "write",
    "layer": "library",
-   "summary": "Create one sample on a track range with suggested defaults (name and nature can be overridden).",
+   "summary": "Create one sample on a track range with suggested defaults (name and sample type can be overridden).",
    "params": {
     "$ref": "#/$defs/SampleCreateParams"
    },
@@ -1244,7 +1244,7 @@
    "name": "samples.glyphs",
    "effect": "read",
    "layer": "library",
-   "summary": "List-row extras by nature (rhythm glyph, note + pitch curve, attack + envelope) from existing index and measurements only.",
+   "summary": "List-row extras by sample type (rhythm glyph, note + pitch curve, attack + envelope) from existing index and measurements only.",
    "params": {
     "$ref": "#/$defs/IdsParams"
    },
@@ -1302,7 +1302,7 @@
    "name": "samples.list",
    "effect": "read",
    "layer": "library",
-   "summary": "One page of samples matching the filter (nature, star, text incl. lines, readings and enabled translations, project tag, tag facets, tag expressions), with the total.",
+   "summary": "One page of samples matching the filter (sample type, star, text incl. lines, readings and enabled translations, project tag, tag facets, tag expressions), with the total.",
    "params": {
     "$ref": "#/$defs/SamplesListParams"
    },
@@ -1368,7 +1368,7 @@
    "name": "samples.suggest",
    "effect": "read",
    "layer": "library",
-   "summary": "Suggested name and nature for a new sample on a track range.",
+   "summary": "Suggested name and sample type for a new sample on a track range.",
    "params": {
     "$ref": "#/$defs/SuggestParams"
    },
@@ -1599,7 +1599,7 @@
    "name": "separation.submit",
    "effect": "job",
    "layer": "library",
-   "summary": "Separate a whole track, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional local tags.",
+   "summary": "Separate a whole track, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional sample tags.",
    "params": {
     "$ref": "#/$defs/SeparationSubmitParams"
    },
@@ -2309,7 +2309,7 @@
    "name": "tags.globalPlan",
    "effect": "read",
    "layer": "library",
-   "summary": "Plan a global rename/remove of a tag (local tags, range tags, source work/type, segment speakers): preview only; apply with edits.apply.",
+   "summary": "Plan a global rename/remove of a tag (direct sample tags, range tags, source work/type, segment speakers): preview only; apply with edits.apply.",
    "params": {
     "$ref": "#/$defs/GlobalTagParams"
    },
@@ -2351,7 +2351,7 @@
    "name": "tags.promoteBatch",
    "effect": "read",
    "layer": "library",
-   "summary": "Edit batch that promotes local tags to a segment tag (apply with edits.apply).",
+   "summary": "Edit batch that moves tags from a sample to a labeled range (apply with edits.apply).",
    "params": {
     "$ref": "#/$defs/PromoteParams"
    },
@@ -12106,7 +12106,7 @@
   },
   "PromoteInfo": {
    "title": "PromoteInfo",
-   "description": "本地标签提升为区段标签（R5.6）：编辑批次与它的作用域；不写库。",
+   "description": "将采样自身的标签转为区段标签（R5.6）：编辑批次与它的作用域；不写库。",
    "type": "object",
    "properties": {
     "assetId": {
@@ -14725,7 +14725,7 @@
   },
   "SampleGlyph": {
    "title": "SampleGlyph",
-   "description": "列表行的副信息（用途视图）：语音 = 音块在整句窗口里的位置（0–1）；调谐 = 音名 + 音高曲线（MIDI，32 点）；非调谐 = 起音时间 + 包络（32 点）。",
+   "description": "列表行的副信息（按采样类型显示）：语音 = 音块在整句窗口里的位置（0–1）；有音高单音 = 音名 + 音高曲线（MIDI，32 点）；无明确音高单音 = 起音时间 + 包络（32 点）。",
    "type": "object",
    "properties": {
     "attackMs": {

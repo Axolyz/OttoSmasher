@@ -6,11 +6,11 @@ import { expect, test } from "@playwright/test";
 import type { JobSummary, SourceRow } from "../app/renderer/api/generated";
 import { launch, refreshLists } from "./helpers";
 
-// 删除原素材（含独立化）（规格 04 §4.5、§4.8、16 S12；原型 delSrcModal）：勾一个采样独立化 → 任务 → 原素材“媒体已释放”留在组里；
+// 删除原素材（含另存为独立采样）（规格 04 §4.5、§4.8、16 S12；原型 delSrcModal）：勾一个采样独立保存 → 任务 → 原素材“媒体已释放”留在组里；
 // 留下的采样仍可试听、有画面片段、不能返回原素材；另一个采样删掉；磁盘上的原素材文件不动。
 const SHOTS = ".cache/compare/shots/stage9";
 
-test("删除原素材：先独立化要保留的采样", async () => {
+test("删除原素材：将要保留的采样另存为独立采样", async () => {
   test.setTimeout(120_000);
   mkdirSync(SHOTS, { recursive: true });
   const dir = mkdtempSync(join(tmpdir(), "otto-indep-"));
@@ -36,8 +36,8 @@ test("删除原素材：先独立化要保留的采样", async () => {
   await expect(dlg).not.toContainText("重新登记");
   await dlg.getByRole("row", { name: /残す/ }).locator("label").first().click();
   await expect(dlg.getByTestId("indep-size")).toContainText("已选 1 个 · 约 0.1 MB · 1 个要生成画面片段");
-  await expect(dlg.getByTestId("delete-release")).toContainText("1 个独立化采样");
-  await expect(dlg.getByTestId("confirm-ok")).toHaveText("独立化 1 个采样并释放媒体");
+  await expect(dlg.getByTestId("delete-release")).toContainText("1 个独立采样");
+  await expect(dlg.getByTestId("confirm-ok")).toHaveText("另存 1 个独立采样并释放媒体");
   await expect(dlg).toContainText("共 1 个采样");
   await expect(dlg).not.toContainText("个台词段");
   await page.screenshot({ path: `${SHOTS}/06-delete-independ.png` });
@@ -55,7 +55,7 @@ test("删除原素材：先独立化要保留的采样", async () => {
     return { job: job ?? null, media: sources.r[0]?.media_state };
   }), { timeout: 60000 }).toMatchObject({ job: { status: "succeeded" }, media: "released" });
   await refreshLists(page);
-  await expect(page.getByTestId("source-released")).toContainText("媒体已释放 · 1 个独立化采样");
+  await expect(page.getByTestId("source-released")).toContainText("媒体已释放 · 1 个独立采样");
   await page.getByTestId("source-row").first().click();
   await expect(page.getByTestId("released-viewer")).toContainText("磁盘上的原文件未改动");
   await page.screenshot({ path: `${SHOTS}/07-released-viewer.png` });
@@ -76,7 +76,7 @@ test("删除原素材：先独立化要保留的采样", async () => {
   await page.getByTestId("source-row").first().click({ button: "right" });
   await page.getByTestId("menu-delete").click();
   await expect(dlg.getByTestId("confirm-ok")).toHaveText("删除记录和采样");
-  await expect(dlg).toContainText("保留的独立化采样也会删除");
+  await expect(dlg).toContainText("保留的独立采样也会删除");
   await expect(dlg.getByTestId("delete-release")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await app.close();

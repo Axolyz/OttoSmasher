@@ -11,7 +11,7 @@ Pass an absolute top-level directory for main library exports. The default is Li
 | Tempo stretch using original BPM | `audio.export {"target":{"kind":"music","id":"s","targetBpm":120}}` |
 | Video | `video.export {"target":{"kind":"sample","id":"s","version":"original"}} --wait` |
 
-`audio.export` returns path, reused, range, sampleRate, frames and mapping (file seconds to source seconds). Use hit with version original or stretched. Scope defaults to fragment. Set scope to plan to export the entire phrase or sentence of a speech hit. Hit references in `reaper.template` keep wholePlan. Batch `exports.samples` takes ids and optional versions and returns a path array. Read the user-controlled global BPM with `rhythm.bpm`.
+`audio.export` returns path, reused, range, sampleRate, frames and mapping (file seconds to source seconds). Use hit with version original or stretched. Scope defaults to fragment. Set scope to plan to export the entire phrase or sentence of a rhythm match. Hit references in `reaper.template` keep wholePlan. Batch `exports.samples` takes ids and optional versions and returns a path array. Read the user-controlled global BPM with `rhythm.bpm`.
 
 `video.export` accepts sample, hit or range. Bind a picture first. Stretched video supports synced or original picture (separate stretched WAV). Reuse returns path directly. A completed job provides video.path with --wait or a path in the job result.
 

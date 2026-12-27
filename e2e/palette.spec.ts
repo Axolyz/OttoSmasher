@@ -56,12 +56,12 @@ test("命令面板：对象命令、过滤、BPM、设置分组、最近用过",
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("batch-dialog")).toHaveCount(0);
 
-  // 输入框里也能打开（⌘K）；子菜单展开成“父 › 子”：设性质 › 语音
+  // 输入框里也能打开（⌘K）；子菜单展开成“父 › 子”：设采样类型 › 语音
   await page.getByTestId("library-search").click();
   await page.keyboard.press("ControlOrMeta+k");
   await expect(pal).toBeVisible();
-  await page.getByTestId("palette-input").fill("性质 语音");
-  await expect(pal.getByTestId("palette-item").first()).toContainText("性质 › 语音");
+  await page.getByTestId("palette-input").fill("采样类型 语音");
+  await expect(pal.getByTestId("palette-item").first()).toContainText("采样类型 › 语音");
   await page.keyboard.press("Enter");
   await expect.poll(() => page.evaluate(async () => ((await window.otto.core.request("samples.list", { natures: ["speech"] })) as { r: { total: number } }).r.total)).toBe(1);
 

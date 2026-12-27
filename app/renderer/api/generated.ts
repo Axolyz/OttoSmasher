@@ -1528,7 +1528,7 @@ export interface ProcessingChain {
   steps: ChainStep[];
 }
 
-/** 本地标签提升为区段标签（R5.6）：编辑批次与它的作用域；不写库。 */
+/** 将采样自身的标签转为区段标签（R5.6）：编辑批次与它的作用域；不写库。 */
 export interface PromoteInfo {
   assetId: string;
   batch: EditBatch;
@@ -2063,7 +2063,7 @@ export interface SampleFilter {
   text?: string;
 }
 
-/** 列表行的副信息（用途视图）：语音 = 音块在整句窗口里的位置（0–1）；调谐 = 音名 + 音高曲线（MIDI，32 点）；非调谐 = 起音时间 + 包络（32 点）。 */
+/** 列表行的副信息（按采样类型显示）：语音 = 音块在整句窗口里的位置（0–1）；有音高单音 = 音名 + 音高曲线（MIDI，32 点）；无明确音高单音 = 起音时间 + 包络（32 点）。 */
 export interface SampleGlyph {
   attackMs?: number;
   blocks?: number[][];
@@ -4343,7 +4343,7 @@ export interface Commands {
   "flatten.rerunFailed": { params: JobIdParams; result: JobSummary; effect: "job" };
   /** Per-item results of a flatten job (product sample and target). */
   "flatten.results": { params: JobIdParams; result: FlattenResultRow[]; effect: "read" };
-  /** Queue one flatten (checks the selected track is unchanged), with optional local tags on the new sample. */
+  /** Queue one flatten (checks the selected track is unchanged), with optional sample tags on the new sample. */
   "flatten.submit": { params: FlattenSubmitParams; result: JobSummary; effect: "job" };
   /** Queue one batch flatten with shared auto/edge options; determine each sample target independently and optionally tag the new samples. */
   "flatten.submitBatch": { params: FlattenBatchParams; result: JobSummary; effect: "job" };
@@ -4415,7 +4415,7 @@ export interface Commands {
   "reaper.handoff": { params: ReaperParams; result: ReaperHandoff; effect: "write" };
   /** Write the same items as an .RTrackTemplate file; dropping it into REAPER gives items with stretch markers. */
   "reaper.template": { params: ReaperParams; result: ReaperTemplate; effect: "write" };
-  /** Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting Vocal and SFX settings, new whole sample with optional local tags. */
+  /** Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting Vocal and SFX settings, new whole sample with optional sample tags. */
   "reimport.commit": { params: ReimportCommitParams; result: SampleRow; effect: "write" };
   /** Reimport preview: file duration and the end it would land on (start fixed, end by file length). */
   "reimport.preview": { params: ReimportParams; result: ReimportPreview; effect: "read" };
@@ -4445,9 +4445,9 @@ export interface Commands {
   "roots.relocate": { params: RelocateParams; result: RootRelocated; effect: "write" };
   /** Stop treating a folder as a source folder (sources stay). */
   "roots.remove": { params: IdParams; result: RootRemoved; effect: "write" };
-  /** Plan a batch edit of samples (name, nature, star, rating, local tags +/-): preview only; apply the returned batch with edits.apply. */
+  /** Plan a batch edit of samples (name, sample type, star, rating, add or remove sample tags): preview only; apply the returned batch with edits.apply. */
   "samples.batchEdit": { params: BatchEditParams; result: BatchEditPlan; effect: "read" };
-  /** Create one sample on a track range with suggested defaults (name and nature can be overridden). */
+  /** Create one sample on a track range with suggested defaults (name and sample type can be overridden). */
   "samples.create": { params: SampleCreateParams; result: SampleRow; effect: "write" };
   /** Create the chosen planned samples atomically (always new samples). */
   "samples.createPlanned": { params: SampleCreatePlannedParams; result: SamplesCreated; effect: "write" };
@@ -4455,7 +4455,7 @@ export interface Commands {
   "samples.delete": { params: IdsParams; result: Deleted; effect: "write" };
   /** One sample with its effective tags. */
   "samples.get": { params: IdParams; result: SampleRow; effect: "read" };
-  /** List-row extras by nature (rhythm glyph, note + pitch curve, attack + envelope) from existing index and measurements only. */
+  /** List-row extras by sample type (rhythm glyph, note + pitch curve, attack + envelope) from existing index and measurements only. */
   "samples.glyphs": { params: IdsParams; result: Record<string, SampleGlyph>; effect: "read" };
   /** IDs of all samples matching the filter (select all across pages). */
   "samples.ids": { params: SampleFilter; result: string[]; effect: "read" };
@@ -4463,7 +4463,7 @@ export interface Commands {
   "samples.independ": { params: IndependParams; result: JobSummary; effect: "job" };
   /** What independence would store for each sample (slice size, picture clip). */
   "samples.independPlan": { params: IdsParams; result: IndependItem[]; effect: "read" };
-  /** One page of samples matching the filter (nature, star, text incl. lines, readings and enabled translations, project tag, tag facets, tag expressions), with the total. */
+  /** One page of samples matching the filter (sample type, star, text incl. lines, readings and enabled translations, project tag, tag facets, tag expressions), with the total. */
   "samples.list": { params: SamplesListParams; result: SamplePage; effect: "read" };
   /** Read cached acoustic metrics with ready/stale/missing state for each sample. */
   "samples.metrics": { params: IdsParams; result: SampleMetricsRow[]; effect: "read" };
@@ -4473,7 +4473,7 @@ export interface Commands {
   "samples.related": { params: RelatedParams; result: RelatedSamples; effect: "read" };
   /** List rows (as in samples.list, without detail) for these sample IDs, at most 500; deleted ones are left out. */
   "samples.rows": { params: IdsParams; result: SampleRow[]; effect: "read" };
-  /** Suggested name and nature for a new sample on a track range. */
+  /** Suggested name and sample type for a new sample on a track range. */
   "samples.suggest": { params: SuggestParams; result: SampleSuggestion; effect: "read" };
   /** Cancel a running search (a cancelled search writes no fixed result). */
   "search.cancel": { params: SearchIdParams; result: SearchCancelled; effect: "ui" };
@@ -4511,7 +4511,7 @@ export interface Commands {
   "segments.split": { params: SegmentSplitParams; result: SegmentsSplit; effect: "write" };
   /** Tracks registered by a separation job. */
   "separation.results": { params: JobIdParams; result: AssetRecord[]; effect: "read" };
-  /** Separate a whole track, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional local tags. */
+  /** Separate a whole track, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional sample tags. */
   "separation.submit": { params: SeparationSubmitParams; result: SeparationSubmitted; effect: "job" };
   /** All settings with value, default and version (edit via edits.apply, entity 'setting'). */
   "settings.list": { params: NoParams; result: Record<string, SettingEntry>; effect: "read" };
@@ -4621,13 +4621,13 @@ export interface Commands {
   "tags.checkExpr": { params: ExprParams; result: ExprCheck; effect: "read" };
   /** Tag values and sample counts for the library, a fixed sample result or a group of sample IDs. */
   "tags.facets": { params: FacetParams; result: FacetValues; effect: "read" };
-  /** Plan a global rename/remove of a tag (local tags, range tags, source work/type, segment speakers): preview only; apply with edits.apply. */
+  /** Plan a global rename/remove of a tag (direct sample tags, range tags, source work/type, segment speakers): preview only; apply with edits.apply. */
   "tags.globalPlan": { params: GlobalTagParams; result: GlobalTagPlan; effect: "read" };
   /** All tags in use with counts (samples, local, range tags, sources, segment speakers). */
   "tags.list": { params: NoParams; result: TagUsage[]; effect: "read" };
   /** Tags of the given samples: local n / inherited m (per sample) and inherited sources. */
   "tags.ofSamples": { params: IdsParams; result: SampleTagCount[]; effect: "read" };
-  /** Edit batch that promotes local tags to a segment tag (apply with edits.apply). */
+  /** Edit batch that moves tags from a sample to a labeled range (apply with edits.apply). */
   "tags.promoteBatch": { params: PromoteParams; result: PromoteInfo; effect: "read" };
   /** Japanese frontend on texts (same as speech analysis, with the user dictionary): phonemes, morae, words and readings. */
   "text.analyze": { params: TextAnalyzeParams; result: JobSummary; effect: "job" };

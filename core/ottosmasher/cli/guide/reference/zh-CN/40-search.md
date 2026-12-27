@@ -8,7 +8,7 @@
 搜文本层的段和音效提示（规范化原文子串，或读音子串，和采样的“原句”筛选同一套规则），结果是原片上的位置（原片秒），不是采样、不存结果；
 `sourceIds` 缺省 = 全部原素材；`notImported` = 关联了字幕但文本层是空的（搜不到）；`readingPending` = 读音还没算好的段数（这些段仍可按原文或已开启检索的译文匹配）。
 
-`subtitle.translation_search` 和 `subtitle.translation_display` 默认都开启。原句与译文重叠达到较短一方的 50% 就关联。按译文命中时 `match` 为 `translation`，位置仍是原句，`spans` 为空。开启显示时，匹配的译文按时间列在 `translations`。
+`subtitle.translation_search` 和 `subtitle.translation_display` 默认都开启。原句与译文重叠达到较短一方的 50% 就关联。按译文匹配时 `match` 为 `translation`，位置仍是原句，`spans` 为空。开启显示时，匹配的译文按时间列在 `translations`。
 
 ## 检查和补齐覆盖
 
@@ -29,15 +29,17 @@ otto call search.speech '{"query": {"blocks": [{"vowel": "a"}, {"vowel": "i"}]},
 默认 `strategy: "free"` 只看顺序。`strict` 和 `rank` 每块填写按顺序、不重叠的 `note: [起拍, 止拍]`。
 连续起音的间隔决定统一密度，单块用绘制长度推导。块内禁止额外起音。需要声音持续到块尾时设 `sustain: true`。
 `strict` 要求间隔成比例。`rank` 同时限制卡拍前的最大和平均相对偏差（`maxDeviation: 0.3`、`meanDeviation: 0.15`）。两者都精确对齐目标起音。
-`speedRange` 限制卡拍后命中窗口的真实速度。排序参数传实际系数。平均偏差 `rhythmWeight` 默认 1，范围 0–4。原速偏好 `speedPreference` 默认 0.4，范围 0–1.6。局部形变 `deformWeight` 默认 0.5，范围 0–2。界面倍率乘以对应默认值即为系数，0 关闭该项。调整后另开查询。
-顶层 `bpm` 省略时用全局 BPM，传 null 时逐命中求接近原速的 BPM。命中试听和导出使用保存的目标方案，整句其余部分沿用推导密度，采样设置保持不变。
-要重跑固定的语音检索，传回旧查询、范围和 `bpm`（null 表示原速）。退出采样库的字幕候选命中过期。
+`speedRange` 限制卡拍后匹配片段的真实速度。排序参数传实际系数。平均偏差 `rhythmWeight` 默认 1，范围 0–4。原速偏好 `speedPreference` 默认 0.4，范围 0–1.6。局部形变 `deformWeight` 默认 0.5，范围 0–2。界面倍率乘以对应默认值即为系数，0 关闭该项。调整后另开查询。
+顶层 `bpm` 省略时用全局 BPM，传 null 时为每处匹配求接近原速的 BPM。匹配片段的试听和导出使用保存的目标方案，整句其余部分沿用推导密度，采样设置保持不变。
+要重跑固定的节奏检索，传回旧查询、范围和 `bpm`（null 表示原速）。退出采样库的字幕候选对应的匹配结果过期。
 `rhythm.view` 中的 `cells` 是相对时值，单位为份。`restCells` 单独记录休止份数，`density` 表示每拍有多少份。绘制网格的每拍等分数只影响吸附。
 
 采样的相对时值、拆点、语段切分或停顿参数改变，以及旧结果缺少节奏参数快照时，`results.page` 对应行标为 `stale`，`hits.resolve` 报 `hit-stale`。等索引就绪后重搜，再试听或交接。
 写错的查询报 `speech-query-invalid`，指出字段和第几块。
 
 ## 音高检索
+
+「采样库」会检索当前范围内的采样，包括仍有效的未保存字幕候选。「原素材整轨」仅检索已完成整轨音高测量的音轨。
 
 旧音高结果缺少测量身份时保留排名，需重新检索后取用。
 
@@ -54,13 +56,13 @@ otto call search.pitch '{"blocks": [{"seconds": 0.3, "low": "C4"}, {"seconds": 0
 ```sh
 otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 ```
-采样结果可传 `filters`，例如 `{"id":"<resultId>","filters":{"starred":true}}`。按当前采样资料筛选固定成员后再分页，`total` 是筛选后的采样数，`result.stats` 仍是原统计。取用命中时传行里的原 `rank`，不能用筛选后的行号。省略 `filters` 读取完整结果。整轨结果不接受采样筛选。
+采样结果可传 `filters`，例如 `{"id":"<resultId>","filters":{"starred":true}}`。按当前采样资料筛选固定成员后再分页，`total` 是筛选后的采样数，`result.stats` 仍是原统计。取用匹配片段时传行里的原 `rank`，不能用筛选后的行号。省略 `filters` 读取完整结果。整轨结果不接受采样筛选。
 
 每行有 `sampleId`（原素材模式是 `assetId`）、`state`（ok / deleted / changed / stale）和带区间的 `hits[]`。
-命中可以渲染或导出：`audio.export`、`video.export`、`audio.render`（用它的证据所选的卡拍方案），也可以用
+匹配片段可以渲染或导出：`audio.export`、`video.export`、`audio.render`（用它的证据所选的卡拍方案），也可以用
 `samples.create`（`via: "hit"`）存成采样。不再需要的结果：`results.close`。
 
-语音命中的原声和卡拍 WAV 交接可以传 `scope: "plan"`，取该方案计算时使用的完整采样或完整语段。
+节奏匹配片段的原声和卡拍 WAV 交接可以传 `scope: "plan"`，取该方案计算时使用的完整采样或完整语段。
 
 ## 发音检索
 
@@ -72,8 +74,8 @@ otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 
 `{"phones":"k a","rank":"target","conditions":[{},{"targetMs":200,"targetMidi":62}]}` 只给元音设目标。`target` 逐音合计已填的 `targetMs`（正数，毫秒）和 `targetMidi`（0–127），两项可单独使用。传 `targetMs` 且未指定排序时自动用 `target`。伸缩按对数计，拉长到 2 倍相当于偏离 6 个半音。元音和 ん 看稳定段，够长不扣分。辅音按实测时长计，压缩也扣分。缺测排后。目标不淘汰候选、不改切点。
 
-采样库需要固定结果时传 `saveResult: true`，不能同时传 `roleId`。成功后用任务的 `result.resultId` 调用 `results.page`，每处命中的 `pronunciation` 包含音素和取音范围。`hits.resolve` 核验完整命中。省略该选项时不会新增标签页。
+采样库需要固定结果时传 `saveResult: true`，不能同时传 `roleId`。成功后用任务的 `result.resultId` 调用 `results.page`，每处匹配的 `pronunciation` 包含音素和取音范围。`hits.resolve` 核验完整匹配结果。省略该选项时不会新增标签页。
 
-用 `search.pronunciationResults` 按 `jobId` 翻页。`offset` 从 0 起，默认 0，`limit` 为 1–100，默认 20。`count` 统计行数。普通检索每条采样一行，按最佳命中排序。传 `roleId` 后每个去重发音一行。逐行查看 `hits`、`sounds`、`issues` 和 `cuts`。用 `search.pronunciationClip` 传 `jobId`、`hitId` 与从零开始的 `cut` 下标核验选区。用返回的 `assetId`、`start`、`end` 调用 `audio.export`。起止时间从音轨起点计秒。
+用 `search.pronunciationResults` 按 `jobId` 翻页。`offset` 从 0 起，默认 0，`limit` 为 1–100，默认 20。`count` 统计行数。普通检索每条采样一行，按最佳匹配排序。传 `roleId` 后每个去重发音一行。逐行查看 `hits`、`sounds`、`issues` 和 `cuts`。用 `search.pronunciationClip` 传 `jobId`、`hitId` 与从零开始的 `cut` 下标核验选区。用返回的 `assetId`、`start`、`end` 调用 `audio.export`。起止时间从音轨起点计秒。
 
 `sounds` 中元音和 ん 的 `voicedRun` 与音素都从同一条音轨的起点计秒。稳定段长度为 `1000 × (voicedRun.end - voicedRun.start)` 毫秒，起点偏移为 `1000 × (voicedRun.start - sound.start)` 毫秒。null 表示缺测，辅音没有该字段。`effectiveMs` 单列有效时长，`midi` 为 MIDI 音高，`spread` 为音分。
