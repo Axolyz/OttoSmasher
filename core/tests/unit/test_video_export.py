@@ -206,3 +206,30 @@ def test_video_conflict_retry_uses_frozen_audio(env, db, ws):
     assert target.is_file() and not Path(p["audio"]).exists()
     with pytest.raises(CoreError, match="file-missing"):
         jobs.retry(jid)
+
+
+def test_quality_changes_drag_cache_only_for_h264(env, db):
+    svc, jobs, aid, samples, _ = env
+    sid = samples.create(aid, 1, 2, name="clip")["id"]
+
+    def drag():
+        return svc.sample(sid, delivery="drag", version="original", words={"video": "视频"})
+
+    def change(key, value, version):
+        EditService(db).apply({"ops": [{"entity": "setting", "id": key, "version": version, "fields": {"value": value}}]})
+
+    original = run(svc, jobs, drag())
+    assert original["h264_bpp"] == 0.20
+    paths = {original["target"]}
+    for i, (quality, bpp) in enumerate([("compact", 0.10), ("high", 0.35), ("highest", 0.50)]):
+        change("export.h264_quality", quality, i)
+        out = run(svc, jobs, drag())
+        assert out["h264_bpp"] == bpp
+        paths.add(out["target"])
+    assert len(paths) == 4
+    change("export.video_codec", "prores", 0)
+    mov = run(svc, jobs, drag())
+    change("export.h264_quality", "standard", 3)
+    assert drag()["path"] == mov["target"]
+    change("export.video_codec", "h264", 1)
+    assert drag()["path"] == original["target"]

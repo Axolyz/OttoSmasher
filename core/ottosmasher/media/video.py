@@ -87,6 +87,7 @@ def render(
     times: list[float],
     audio: str | None,
     codec: str = "h264",
+    h264_bpp: float = 0.20,
     duration: float | None = None,
     on_proc: Callable[[Any], None] | None = None,
     progress: Callable[[int, int], None] | None = None,
@@ -112,7 +113,7 @@ def render(
             vc.width, vc.height = w2, h2
             vc.pix_fmt = "yuv422p10le" if prores else "yuv420p"
             if not prores:
-                vc.bit_rate = max(256000, round(w2 * h2 * fps * 0.20))
+                vc.bit_rate = max(256000, round(w2 * h2 * fps * h264_bpp))
             if audio:
                 af = stack.enter_context(av.open(audio, timeout=60))
                 source = af.streams.audio[0]

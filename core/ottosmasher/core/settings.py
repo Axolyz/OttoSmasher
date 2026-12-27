@@ -109,6 +109,9 @@ def _markers(v: Any) -> Any:
     return validate_markers(v)
 
 
+H264_BPP = {"compact": 0.10, "standard": 0.20, "high": 0.35, "highest": 0.50}
+
+
 SPECS: dict[str, SettingSpec] = {
     s.key: s
     for s in [
@@ -173,6 +176,7 @@ SPECS: dict[str, SettingSpec] = {
         SettingSpec("export.reaper_kind", "fitted", _choice("original", "fitted"), "export"),
         # 视频片段的编码（12 §12.5：默认 H.264 MP4 + AAC；可选高质量中间编码 ProRes 422 HQ MOV + PCM）
         SettingSpec("export.video_codec", "h264", _choice("h264", "prores"), "export"),
+        SettingSpec("export.h264_quality", "standard", _choice(*H264_BPP), "export"),
         # 任务并发（规格 13 §13.1.2、16 R19.3：模型 1、轻量 2；可设 1–4，0 拒绝）
         SettingSpec("jobs.concurrency_model", 1, _int_range(1, 4), "jobs"),
         SettingSpec("jobs.concurrency_light", 2, _int_range(1, 4), "jobs"),

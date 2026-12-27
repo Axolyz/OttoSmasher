@@ -191,7 +191,10 @@ class VideoExportService:
         asset = assets_mod.get(self.conn, asset_id)
         mapping = Mapping.of(asset["mapping"])
         pic, fps, size = self._picture(b)
-        codec = str(settings_mod.values(self.conn)["export.video_codec"])
+        settings = settings_mod.values(self.conn)
+        codec = str(settings["export.video_codec"])
+        quality = settings["export.h264_quality"] if codec == "h264" else "standard"
+        bpp = settings_mod.H264_BPP[quality]
         ext = "mov" if codec == "prores" else "mp4"
         processing = processing_label(asset, words)
         extra: dict[str, Any] = {}
@@ -242,6 +245,7 @@ class VideoExportService:
         keys = export_keys([
             "video", owner, asset_id, media["media_file_id"], media["snapshot"], round(start, 6), round(end, 6), *ver_key, b["mode"], b["path"], snap,
             b["offset"], audio, codec, "pyav-9-openh264-1",
+            *([] if quality == "standard" else [bpp]),
         ], content, suffix=(ext,))
         points = (mapping.compose(stretched["inner"]) if stretched and picture == "synced"
                   else mapping.crop(start, end)).to_list()
@@ -290,7 +294,7 @@ class VideoExportService:
         params = {
             "replaceGuard": guard, "out": str(self.ws.staging / f"{new_id()}.{ext}"), "target": str(target), "key": key, "frames": frames, "fps": fps, "size": list(size),
             "picture": pic, "times": [None if not math.isfinite(x) else round(x, 6) for x in times], "audio": str(audio_path) if audio_path else None,
-            "codec": codec, "duration": duration, "content": content, "delivery": delivery,
+            "codec": codec, "h264_bpp": bpp, "duration": duration, "content": content, "delivery": delivery,
             "audioDigest": _sha256(audio_path) if audio_path else None,
             "manifest": {"kind": "video", "mapping": points, "asset": asset_id, "range": [start, end], "version": version, "picture": picture, "binding": {k: b[k] for k in ("origin", "mode", "path", "offset")},
                          "fps": fps, "frames": frames, "sample": owner},
@@ -371,6 +375,7 @@ def run_job(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
     res = video_mod.render(
         Path(params["out"]), frames=int(params["frames"]), fps=float(params["fps"]), size=(int(params["size"][0]), int(params["size"][1])),
         picture=params["picture"], times=times, audio=params.get("audio"), codec=params["codec"], duration=float(params["duration"]),
+        h264_bpp=params.get("h264_bpp", 0.20),
         progress=lambda d, n: ctx.progress("encode", d, n),
     )
     ctx.progress("encode", int(params["frames"]), int(params["frames"]))

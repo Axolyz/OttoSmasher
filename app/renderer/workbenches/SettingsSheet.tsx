@@ -60,6 +60,7 @@ const CHOICES: Record<string, string[]> = {
   "export.reaper_snap": ["onset", "start"],
   "export.reaper_kind": ["original", "fitted"],
   "export.video_codec": ["h264", "prores"],
+  "export.h264_quality": ["compact", "standard", "high", "highest"],
 };
 function choiceLabel(key: string, v: string) {
   if (key === "general.ui_language") return t(`settings.lang.${v}`);
@@ -204,6 +205,7 @@ export function SettingsSheet() {
             <ModelsPanel />
           ) : (
             keys.map((key) => {
+              if (key === "export.h264_quality" && settings["export.video_codec"]?.value !== "h264") return null;
               const e = settings[key]!;
               if ((SUBTITLE_RULE_KEYS as readonly string[]).includes(key)) {
                 // 五条字幕规则合成一个编辑器，放在第一条的位置

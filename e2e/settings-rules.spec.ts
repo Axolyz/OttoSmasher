@@ -118,3 +118,25 @@ test("字幕规则：试算、可选规则、校验、保存与撤销", async ()
   await expect.poll(values).toEqual(["、", "[（(][^（）()]*[）)]"]);
   await app.close();
 });
+
+test("OpenH264 画质随编码切换显示并保留选择", async () => {
+  const { app, page } = await launch();
+  try {
+    await page.keyboard.press("ControlOrMeta+,");
+    await page.getByTestId("settings-group-export").click();
+    const quality = page.getByTestId("setting-export.h264_quality");
+    const codec = page.getByTestId("setting-export.video_codec");
+    await expect(quality.getByRole("button")).toContainText("标准（默认）");
+    await quality.getByRole("button").click();
+    await page.getByRole("option", { name: "极高质量" }).click();
+    await expect(quality.getByRole("button")).toContainText("极高质量");
+    await codec.getByRole("button").click();
+    await page.getByRole("option", { name: /ProRes/ }).click();
+    await expect(quality).toBeHidden();
+    await codec.getByRole("button").click();
+    await page.getByRole("option", { name: /H\.264/ }).click();
+    await expect(quality.getByRole("button")).toContainText("极高质量");
+  } finally {
+    await app.close();
+  }
+});
