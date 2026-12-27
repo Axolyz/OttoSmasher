@@ -31,6 +31,7 @@
 |---|---|---|---|
 | 原素材、原片 | 素材、元の素材、元動画 | 原素材也可能是纯音频。界面用「元の素材」指来源，教程明确谈视频时用「元動画」。 | `nav.sources`、`lookup.source` |
 | 采样、采样库 | サンプル、サンプルライブラリ | 从素材中截取、保存的片段。描述截取操作用「切り出し」。 | `layers.derived`、`nav.library`、`sources.clip` |
+| 音轨、音频 | トラック、音声 | 选择、绑定或删除一条音轨时用「トラック」。指听到的声音或音频内容时用「音声」。 | `tracks.deleteBlocked.asset-samples`、`error.flatten-asset-changed` |
 | 原混音、原声 | 元のミックス、原音 | 前者指分离前的混音轨，后者指试听或交接时未卡拍的声音。分离出的声轨也可以试听原声。 | `track.original`、`audition.original` |
 | 人声分离、声部 | ボーカル分離、ステム | 分离输出的每一路称「ステム」。ボーカル、効果音是音轨的用途。 | `prep.separation`、`sep.stems`、`role.vocal`、`role.sfx` |
 | 台词、台词段、说话人 | セリフ、セリフ区間、話者 | 台词段有起止时间，话者指这段话是谁说的。 | `subtitle.kind.line`、`layers.sub`、`seg.speakers` |

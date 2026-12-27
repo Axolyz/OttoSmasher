@@ -120,7 +120,7 @@
    "name": "assets.get",
    "effect": "read",
    "layer": "library",
-   "summary": "One sound asset.",
+   "summary": "Get one audio track.",
    "params": {
     "$ref": "#/$defs/IdParams"
    },
@@ -132,7 +132,7 @@
    "name": "assets.listForSession",
    "effect": "read",
    "layer": "library",
-   "summary": "Live sound assets created by a session, returned in pages.",
+   "summary": "List tracks created by a session, excluding deleted tracks, in pages.",
    "params": {
     "$ref": "#/$defs/SessionAssetsParams"
    },
@@ -144,7 +144,7 @@
    "name": "assets.listForSource",
    "effect": "read",
    "layer": "library",
-   "summary": "All sound assets of a source, full tracks first.",
+   "summary": "All audio tracks for a source, full-length tracks first.",
    "params": {
     "$ref": "#/$defs/SourceIdParams"
    },
@@ -258,7 +258,7 @@
    "name": "dev.registerStem",
    "effect": "dev",
    "layer": "library",
-   "summary": "Dev hook: register an existing stem file as a full-track asset (S1.2).",
+   "summary": "Dev hook: register an existing stem file as a full-length track (S1.2).",
    "params": {
     "$ref": "#/$defs/RegisterStemParams"
    },
@@ -454,7 +454,7 @@
    "name": "f0.track",
    "effect": "job",
    "layer": "primitive",
-   "summary": "FCPE pitch / confidence / energy frames of an asset range or any file, without storing anything.",
+   "summary": "FCPE pitch / confidence / energy frames of a track range or any file, without storing anything.",
    "params": {
     "$ref": "#/$defs/AudioRef"
    },
@@ -508,7 +508,7 @@
    "name": "flatten.open",
    "effect": "read",
    "layer": "library",
-   "summary": "Open the flatten workbench: freeze asset + outer selection, entry defaults, alignment availability, suggested name.",
+   "summary": "Open the flatten workbench: freeze the track and outer selection, entry defaults, alignment availability, suggested name.",
    "params": {
     "$ref": "#/$defs/FlattenOpenParams"
    },
@@ -547,7 +547,7 @@
    "name": "flatten.submit",
    "effect": "job",
    "layer": "library",
-   "summary": "Queue one flatten (checks the frozen asset is unchanged), with optional local tags on the new sample.",
+   "summary": "Queue one flatten (checks the selected track is unchanged), with optional local tags on the new sample.",
    "params": {
     "$ref": "#/$defs/FlattenSubmitParams"
    },
@@ -733,7 +733,7 @@
    "name": "measure.f0",
    "effect": "read",
    "layer": "library",
-   "summary": "FCPE pitch/confidence/energy frames of an asset range (unmeasured frames are NaN).",
+   "summary": "FCPE pitch/confidence/energy frames of a track range (unmeasured frames are NaN).",
    "params": {
     "$ref": "#/$defs/AssetRangeParams"
    },
@@ -913,7 +913,7 @@
    "name": "peaks.get",
    "effect": "read",
    "layer": "library",
-   "summary": "Waveform peaks for an asset range (pending while the cache is built).",
+   "summary": "Waveform peaks for a track range (pending while the cache is built).",
    "params": {
     "$ref": "#/$defs/PeaksParams"
    },
@@ -925,7 +925,7 @@
    "name": "playback.resolveAsset",
    "effect": "read",
    "layer": "library",
-   "summary": "Playback handle for auditioning an asset range (file seconds).",
+   "summary": "Playback handle for auditioning a track range, with playback times in file seconds.",
    "params": {
     "$ref": "#/$defs/AssetRangeParams"
    },
@@ -997,7 +997,7 @@
    "name": "reimport.commit",
    "effect": "write",
    "layer": "library",
-   "summary": "Reimport a processed file at the selection start: copy it into the library (lossless), new asset inheriting roles, new whole sample with optional local tags.",
+   "summary": "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting roles, new whole sample with optional local tags.",
    "params": {
     "$ref": "#/$defs/ReimportCommitParams"
    },
@@ -1195,7 +1195,7 @@
    "name": "samples.create",
    "effect": "write",
    "layer": "library",
-   "summary": "Create one sample on an asset range with suggested defaults (name and nature can be overridden).",
+   "summary": "Create one sample on a track range with suggested defaults (name and nature can be overridden).",
    "params": {
     "$ref": "#/$defs/SampleCreateParams"
    },
@@ -1219,7 +1219,7 @@
    "name": "samples.delete",
    "effect": "write",
    "layer": "library",
-   "summary": "Delete samples (assets, measurements and exports stay; not undoable).",
+   "summary": "Delete samples (tracks, measurements and exports stay; not undoable).",
    "params": {
     "$ref": "#/$defs/IdsParams"
    },
@@ -1368,7 +1368,7 @@
    "name": "samples.suggest",
    "effect": "read",
    "layer": "library",
-   "summary": "Suggested name and nature for a new sample on an asset range.",
+   "summary": "Suggested name and nature for a new sample on a track range.",
    "params": {
     "$ref": "#/$defs/SuggestParams"
    },
@@ -1452,7 +1452,7 @@
    "name": "search.pronunciationClip",
    "effect": "read",
    "layer": "library",
-   "summary": "Validate a hit and resolve its selected cut in asset seconds.",
+   "summary": "Validate a hit and resolve its selected cut in seconds from the start of the track.",
    "params": {
     "$ref": "#/$defs/PronunciationRef"
    },
@@ -1464,7 +1464,7 @@
    "name": "search.pronunciationResults",
    "effect": "read",
    "layer": "library",
-   "summary": "Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are asset-local seconds.",
+   "summary": "Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are in seconds from the start of the track.",
    "params": {
     "$ref": "#/$defs/PronunciationPageParams"
    },
@@ -1584,7 +1584,7 @@
    "name": "separation.results",
    "effect": "read",
    "layer": "library",
-   "summary": "Assets registered by a separation job.",
+   "summary": "Tracks registered by a separation job.",
    "params": {
     "$ref": "#/$defs/JobIdParams"
    },
@@ -1599,7 +1599,7 @@
    "name": "separation.submit",
    "effect": "job",
    "layer": "library",
-   "summary": "Separate an asset, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional local tags.",
+   "summary": "Separate a whole track, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional local tags.",
    "params": {
     "$ref": "#/$defs/SeparationSubmitParams"
    },
@@ -1641,7 +1641,7 @@
    "name": "sources.delete",
    "effect": "write",
    "layer": "library",
-   "summary": "Delete a source with its assets, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'.",
+   "summary": "Delete a source with its tracks, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'.",
    "params": {
     "$ref": "#/$defs/SourceDeleteParams"
    },
@@ -1814,7 +1814,7 @@
    "name": "speech.align",
    "effect": "job",
    "layer": "primitive",
-   "summary": "Align Japanese text to audio (asset range or any file) without storing anything: phoneme / mora / word times; `lines` instead of `text` also gives each line's span. The window must tightly bracket the speech.",
+   "summary": "Align Japanese text to audio (a track range or any file) without storing anything: phoneme / mora / word times; `lines` instead of `text` also gives each line's span. The window must tightly bracket the speech.",
    "params": {
     "$ref": "#/$defs/SpeechAlignParams"
    },
@@ -1841,7 +1841,7 @@
    "name": "speech.annotate",
    "effect": "job",
    "layer": "library",
-   "summary": "Align Japanese text in an asset-local range as a new independent phoneme group without creating a caption.",
+   "summary": "Align Japanese text in a range measured from the start of the track as a new independent phoneme group without creating a caption.",
    "params": {
     "$ref": "#/$defs/SpeechAnnotateParams"
    },
@@ -1865,7 +1865,7 @@
    "name": "speech.forAsset",
    "effect": "read",
    "layer": "library",
-   "summary": "Adopted phoneme groups on an asset range, in that track's time (none on tracks without voice).",
+   "summary": "Adopted phoneme groups on a track range, in that track's time (none on tracks without voice).",
    "params": {
     "$ref": "#/$defs/AssetRangeParams"
    },
@@ -1880,7 +1880,7 @@
    "name": "speech.groups",
    "effect": "read",
    "layer": "library",
-   "summary": "Find successful phoneme versions by speech span or original target intersecting an asset-local range, including archived ones. Output times in source seconds.",
+   "summary": "Find successful phoneme versions by speech span or original target intersecting a range measured from the start of the track, including archived ones. Output times in source seconds.",
    "params": {
     "$ref": "#/$defs/AssetRangeParams"
    },
@@ -3227,14 +3227,14 @@
   },
   {
    "name": "peaks.failed",
-   "summary": "Building waveform peaks failed for these assets.",
+   "summary": "Building waveform peaks failed for these tracks.",
    "payload": {
     "$ref": "#/$defs/PeaksEvent"
    }
   },
   {
    "name": "peaks.ready",
-   "summary": "Waveform peaks became available for these assets.",
+   "summary": "Waveform peaks became available for these tracks.",
    "payload": {
     "$ref": "#/$defs/PeaksEvent"
    }
@@ -3381,7 +3381,7 @@
     "id",
     "path"
    ],
-   "summary": "Sound asset file not found."
+   "summary": "File for this audio track not found."
   },
   {
    "code": "asset-not-deletable",
@@ -3396,14 +3396,14 @@
    "args": [
     "id"
    ],
-   "summary": "No such sound asset."
+   "summary": "Audio track not found."
   },
   {
    "code": "asset-not-hangable",
    "args": [
     "id"
    ],
-   "summary": "Asset is time-stretched and cannot be played against the source."
+   "summary": "This track is time-stretched and cannot be played against the source."
   },
   {
    "code": "audio-stream-not-found",
@@ -3456,7 +3456,7 @@
     "reason",
     "role"
    ],
-   "summary": "Asset cannot be the default track for this role."
+   "summary": "This track cannot be the default track for this role."
   },
   {
    "code": "default-track-missing",
@@ -3629,7 +3629,7 @@
   {
    "code": "flatten-asset-changed",
    "args": [],
-   "summary": "The frozen sound asset changed since the workbench was opened; reopen it."
+   "summary": "The audio changed. Reopen the flatten workbench."
   },
   {
    "code": "flatten-edge-insufficient",
@@ -4098,7 +4098,7 @@
     "end",
     "start"
    ],
-   "summary": "From the selection start the reimported file runs past the current asset."
+   "summary": "The reimported file extends past the end of the track when placed at the selection start."
   },
   {
    "code": "result-mismatch",
@@ -5324,7 +5324,7 @@
   },
   "AlignPhone": {
    "title": "AlignPhone",
-   "description": "时间 = 输入的时钟（资产秒或文件秒）；音轨输入另给 ``sourceStart`` / ``sourceEnd``（原片秒）。``mora`` / ``word`` = 序号。",
+   "description": "时间 = 输入的时钟（从音轨或文件起点算起的秒数）；音轨输入另给 ``sourceStart`` / ``sourceEnd``（原片秒）。``mora`` / ``word`` = 序号。",
    "type": "object",
    "properties": {
     "end": {
@@ -6333,7 +6333,7 @@
   },
   "AudioRef": {
    "title": "AudioRef",
-   "description": "一段声音：库里的音轨（``assetId``，时间 = 资产秒）或任意音频 / 视频文件（``path``，时间 = 文件秒；``stream`` = 第几条音频流，缺省 0）。\n    ``start`` / ``end`` 缺省 = 整条。两者给且只给一个。",
+   "description": "一段声音：库里的音轨（``assetId``，从音轨起点计秒）或任意音频 / 视频文件（``path``，时间 = 文件秒；``stream`` = 第几条音频流，缺省 0）。\n    ``start`` / ``end`` 缺省 = 整条。两者给且只给一个。",
    "type": "object",
    "properties": {
     "assetId": {
@@ -7904,7 +7904,7 @@
   },
   "ExportedWav": {
    "title": "ExportedWav",
-   "description": "交给外部工具的坐标：``range`` = 实际导出的资产区间（资产秒，按源样本取整后）；``mapping`` = 导出文件秒 → 原片秒的折线点\n    ``[[文件秒, 原片秒], …]``（原声 = 资产映射截取这段；卡拍 = 清单里的合成映射）；``frames`` / ``sampleRate`` = 文件本身。",
+   "description": "交给外部工具的坐标：``range`` = 实际导出的音轨区间（从音轨起点计秒，按源样本取整后）；``mapping`` = 导出文件秒 → 原片秒的折线点\n    ``[[文件秒, 原片秒], …]``（原声 = 音轨映射截取这段；卡拍 = 清单里的合成映射）；``frames`` / ``sampleRate`` = 文件本身。",
    "type": "object",
    "properties": {
     "assetId": {
@@ -8007,7 +8007,7 @@
   },
   "F0Frames": {
    "title": "F0Frames",
-   "description": "F0 帧（10 §10.1）：float32 小端序列；没测的帧为 NaN。第 i 帧中心 = t0 + i × step（资产局部秒）。",
+   "description": "F0 帧（10 §10.1）：float32 小端序列；没测的帧为 NaN。第 i 帧中心 = t0 + i × step（从音轨起点计秒）。",
    "type": "object",
    "properties": {
     "confidence": {
@@ -8759,7 +8759,7 @@
   },
   "FlattenToken": {
    "title": "FlattenToken",
-   "description": "打开拉平台时冻结的音源与外选区（资产局部秒）和存放它的文件快照（指纹字符串）；提交时核对。",
+   "description": "打开拉平台时冻结的音源与外选区（从音轨起点计秒）和存放它的文件快照（指纹字符串）；提交时核对。",
    "type": "object",
    "properties": {
     "assetId": {
@@ -8973,7 +8973,7 @@
   },
   "HitInfo": {
    "title": "HitInfo",
-   "description": "核对过仍有效的命中（资产局部秒）；plan/bpm = 证据所选的方案（不限节奏 = 近快、当前 BPM；音高命中没有卡拍）。",
+   "description": "核对过仍有效的命中（从音轨起点计秒）；plan/bpm = 证据所选的方案（不限节奏 = 近快、当前 BPM；音高命中没有卡拍）。",
    "type": "object",
    "properties": {
     "assetId": {
@@ -11272,7 +11272,7 @@
   },
   "Peaks": {
    "title": "Peaks",
-   "description": "波形峰值；``min``/``max`` 是 float32 小端序列。``start`` 为资产局部秒。",
+   "description": "波形峰值；``min``/``max`` 是 float32 小端序列。``start`` 为音轨局部时间（秒）。",
    "type": "object",
    "properties": {
     "count": {
@@ -12241,7 +12241,7 @@
    "type": "object",
    "properties": {
     "end": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     },
     "index": {
@@ -12267,11 +12267,11 @@
      ]
     },
     "onset": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     },
     "start": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     }
    },
@@ -13368,7 +13368,7 @@
   },
   "ResultHit": {
    "title": "ResultHit",
-   "description": "一处命中。语音：start/end 资产局部秒，first/count 是音块；音高：start/end 资产局部秒，frames、octave、ratio、blocks〔每块：帧数, 带内可靠帧, 平均距离（音分）〕，原片模式另有原片秒。",
+   "description": "一处命中。start/end 均从音轨起点计秒。语音的 first/count 是音块，音高另有 frames、octave、ratio、blocks〔每块：帧数, 带内可靠帧, 平均距离（音分）〕，原片模式另有原片秒。",
    "type": "object",
    "properties": {
     "blockScore": {
@@ -13534,7 +13534,7 @@
   },
   "RhythmBlock": {
    "title": "RhythmBlock",
-   "description": "一个音块（资产局部秒）与逐音属性（未知为 null）。",
+   "description": "一个音块（从音轨起点计秒）与逐音属性（未知为 null）。",
    "type": "object",
    "properties": {
     "cells": {
@@ -13881,7 +13881,7 @@
   },
   "RhythmPhone": {
    "title": "RhythmPhone",
-   "description": "采样范围内的音素（资产局部秒）；拆点“在第 k 个音素之前”按这里的序号。",
+   "description": "采样范围内的音素（从音轨起点计秒）；拆点“在第 k 个音素之前”按这里的序号。",
    "type": "object",
    "properties": {
     "end": {
@@ -14478,7 +14478,7 @@
   },
   "SampleCreateParams": {
    "title": "SampleCreateParams",
-   "description": "单条选区建采样（与统一建采样动作同一套规则）。时间：资产局部秒。",
+   "description": "单条选区建采样（与统一建采样动作同一套规则）。时间：音轨局部时间（秒）。",
    "type": "object",
    "properties": {
     "assetId": {
@@ -15101,7 +15101,7 @@
   },
   "SamplePlanSource": {
    "title": "SamplePlanSource",
-   "description": "建采样的来源（所有者 2026-10-09：一个动作，单条与批量同一套规则）。\n\n    selection：assetId + start/end（资产局部秒），可带 via（hit = 命中保存）、localMarker；\n    segments / hints 也可以给 sourceIds（多个原素材，各用各的默认轨；此时 ids、track、范围都不用）；\n    segments / hints：sourceId + 可选 ids（不给 = 全部）+ track（default 默认人声 / 音效轨；current 当前查看的轨 assetId）+ 可选 start/end（原片秒过滤）；\n    stem：assetId（整条分离声部）；whole：sourceIds（整段原片）。",
+   "description": "建采样的来源（所有者 2026-10-09：一个动作，单条与批量同一套规则）。\n\n    selection：assetId + start/end（从音轨起点计秒），可带 via（hit = 命中保存）、localMarker；\n    segments / hints 也可以给 sourceIds（多个原素材，各用各的默认轨；此时 ids、track、范围都不用）；\n    segments / hints：sourceId + 可选 ids（不给 = 全部）+ track（default 默认人声 / 音效轨；current 当前查看的轨 assetId）+ 可选 start/end（原片秒过滤）；\n    stem：assetId（整条分离声部）；whole：sourceIds（整段原片）。",
    "type": "object",
    "properties": {
     "assetId": {
@@ -16386,7 +16386,7 @@
   },
   "SeparationSubmitParams": {
    "title": "SeparationSubmitParams",
-   "description": "``ranges``：一次分离多段（``[[start, end], ...]``，资产秒；和 ``start`` / ``end`` 二选一）——同一个任务、模型只加载一次，每段各出一组声部。",
+   "description": "``ranges``：一次分离多段（``[[start, end], ...]``，从音轨起点计秒；和 ``start`` / ``end`` 二选一）——同一个任务、模型只加载一次，每段各出一组声部。",
    "type": "object",
    "properties": {
     "assetId": {
@@ -18106,7 +18106,7 @@
   },
   "SpeechPhone": {
    "title": "SpeechPhone",
-   "description": "一个音素（资产局部秒）。``orig`` = 前端给的原标签（清音 I/U）；``eff`` = 有效范围；``strength`` = 起音强度 0–1。",
+   "description": "一个音素（从音轨起点计秒）。``orig`` = 前端给的原标签（清音 I/U）；``eff`` = 有效范围；``strength`` = 起音强度 0–1。",
    "type": "object",
    "properties": {
     "clipped": {
@@ -23174,7 +23174,7 @@
   },
   "VoiceLibraryMarks": {
    "title": "VoiceLibraryMarks",
-   "description": "Asset seconds. start <= onset <= fixed < end.",
+   "description": "Seconds from the start of the track. start <= onset <= fixed < end.",
    "type": "object",
    "properties": {
     "end": {
@@ -23323,11 +23323,11 @@
      "type": "integer"
     },
     "contextEnd": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     },
     "contextStart": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     },
     "effectiveMs": {
@@ -23335,7 +23335,7 @@
      "type": "number"
     },
     "end": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     },
     "evidence": {
@@ -23346,7 +23346,7 @@
      ]
     },
     "fixed": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     },
     "id": {
@@ -23385,7 +23385,7 @@
      "type": "string"
     },
     "onset": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     },
     "previous": {
@@ -23467,7 +23467,7 @@
      ]
     },
     "start": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     },
     "transition": {
@@ -24015,11 +24015,11 @@
    "type": "object",
    "properties": {
     "end": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     },
     "start": {
-     "description": "Asset-local seconds.",
+     "description": "Seconds from the start of the track.",
      "type": "number"
     }
    },
@@ -24421,7 +24421,7 @@
   },
   "VoicebankOriginal": {
    "title": "VoicebankOriginal",
-   "description": "Frozen selection in asset seconds, with sourceRange in original-source seconds.",
+   "description": "Frozen selection in seconds from the start of the track. sourceRange is in seconds from the start of the source.",
    "type": "object",
    "properties": {
     "end": {

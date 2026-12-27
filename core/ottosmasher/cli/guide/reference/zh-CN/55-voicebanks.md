@@ -12,18 +12,18 @@
 | 打开角色 | 用 `voiceLibrary.roles`、`voiceLibrary.create` 和 `voiceLibrary.overview`。用 `voiceLibrary.updateRole` 携带角色版本来更新默认范围或归档。范围沿用主采样库筛选，也可限定采样 ID。 |
 | 搜索 | 用 `voiceLibrary.search` 加 `--wait`。只传角色 ID 补搜未搜发音，传 `mode: "transitions"` 补搜过渡。传 `keys` 单独重搜这些格子。`batch: "initialize"` 跳过已成功或在搜的格，`batch: "refresh"` 按已搜各格的原范围刷新并跳过在搜的格。用 “k.a” 表示 CV，用 `i>k.a` 表示 VCV。局部搜索可覆盖默认范围。素材人物可留空，范围可包含多个人物标签。提交时冻结实际采样与分析身份。 不指定 `keys` 时，批量补搜和刷新跳过 `yi wu kyi gyi nyi hyi byi pyi myi ryi` 及对应过渡。原有收藏仍可读取。 |
 | 读取匹配 | 用 `voiceLibrary.entry` 看录音。`current` 中的 `id` 指向本格当前结果，`pending` 是在途任务。`voiceLibrary.overview` 返回的 `searched` 含零命中。向 `voiceLibrary.results` 传 `roleId`、`key`、`jobId`、`offset` 和 `limit`。`items` 是本页，`count` 为符合条件的总数。默认目标元音至少 80 ms，时长优先。 |
-| 试听及保留 | 用 `voiceLibrary.audition` 指定录音、任务候选、手选范围或组件。原声的返回值可交给 `playback.resolveAsset`，拼合的缓存键可交给 `playback.resolveRender`。采用时带任务 ID 和候选 ID，手工加入时带采样或音轨的当前版本。所有切点和标记都是资产局部秒。 |
-| 导出单条 WAV | 用 `voiceLibrary.exportWav` 的 `recording` 传切片试听请求，例如 `{"recording":{"roleId":"ROLE","key":"k.a","takeId":"TAKE","revision":1}}`。可用当前候选、手选范围、已保存录音或整条拼合。可选 `marks` 用资产局部秒。拼合使用同角色 2–8 段原声，交接和 UTAU 取末段的先行发音和固定区末端。返回原速 24-bit WAV 持久路径、导出键和是否复用，不写入收藏。 |
+| 试听及保留 | 用 `voiceLibrary.audition` 指定录音、任务候选、手选范围或组件。原声的返回值可交给 `playback.resolveAsset`，拼合的缓存键可交给 `playback.resolveRender`。采用时带任务 ID 和候选 ID，手工加入时带采样或音轨的当前版本。所有切点和标记都从音轨起点计秒。 |
+| 导出单条 WAV | 用 `voiceLibrary.exportWav` 的 `recording` 传切片试听请求，例如 `{"recording":{"roleId":"ROLE","key":"k.a","takeId":"TAKE","revision":1}}`。可用当前候选、手选范围、已保存录音或整条拼合。可选的 `marks` 从音轨起点计秒。拼合使用同角色 2–8 段原声，交接和 UTAU 取末段的先行发音和固定区末端。返回原速 24-bit WAV 持久路径、导出键和是否复用，不写入收藏。 |
 | 编辑 | 调 `voiceLibrary.edit` 时传格子的当前版本、操作和对应参数。返回值包含录音、修订和排除记录。用 `voiceLibrary.components` 找同角色的原声组件，拼合时指定组件格子、录音 ID 和修订，先试听接缝。 |
 | 撤销 | 用 `voiceLibrary.undo` 并带当前格子版本。编辑也进入统一编辑历史，可按会话撤回。版本冲突或撤销后重新读取该格。 |
 
-字幕候选退场后，重新搜索再做新的选择。已保留的录音和已收集的训练片段保留原区间。`sampleId` 可用于追溯，可能已查不到。核对 `stale`，不要自行绑定到附近的新候选。重算或停用音素不影响已保留录音。检查实际音源。四个标记均用资产局部秒，满足 `start ≤ onset ≤ fixed < end`。`onset` 为先行发音。`fixed` 是固定区末端，新录音默认取 `onset + min(0.025, (end - onset) / 2)`。保留已有合法标记。
+字幕候选退场后，重新搜索再做新的选择。已保留的录音和已收集的训练片段保留原区间。`sampleId` 可用于追溯，可能已查不到。核对 `stale`，不要自行绑定到附近的新候选。重算或停用音素不影响已保留录音。检查实际音源。四个标记均从音轨起点计秒，满足 `start ≤ onset ≤ fixed < end`。`onset` 为先行发音。`fixed` 是固定区末端，新录音默认取 `onset + min(0.025, (end - onset) / 2)`。保留已有合法标记。
 
 `otto call voiceLibrary.search '{"roleId":"ROLE_ID","keys":["k.a","i>k.a"],"options":{"minMs":100}}' --wait` 在同一次任务里搜索两格。分别按格子和任务 ID 读取结果。过渡证据在 `transition` 与 `issues`，有辅音起点建议时用试听模式 `seam`。
 
 旧库的独有录音和共享录音都按原 ID 列出一次。默认列表排除继续生效，其他音色的局部排除只保留记录。
 
-`voiceLibrary.search` 的 `scope` 决定素材范围，`options` 只设读取时的默认条件。`voiceLibrary.results` 和 `voiceLibrary.overview` 的 `filter` 整体替换默认条件，`{}` 恢复基础条件。概览可用 `cellFilters` 为指定键替换整套条件。可传 `minMs`、`minConsonantMs`、`minTailMs`、`minMidi`、`maxMidi`、`maxSpread`、`previous`、`next` 和 `includeIssues`。`ranking` 可选 `duration`、`voiced`（最长稳定段）、`stable`（基频波动）或 `pitch`，按音高接近度排序要传 `targetMidi`。排序在分页前完成。`voiceLibrary.results` 按录音计数，`offset` 从 0 起，默认 0，`limit` 为 1–100，默认 5。用 `selected` 传当前候选 ID 可在筛选时继续编辑它。传 `previousFilter` 可查刚进入列表的 ID。旧快照返回 `needsRescan` 时，用 `voiceLibrary.search` 传 `fromJobId` 和 `keys` 并加 `--wait` 补扫指定格的原范围。元音和 ん 的 `voicedRun` 为资产局部秒起止，未知排后。按连续有声和强弱变化估计。长度为 `1000 × (voicedRun.end - voicedRun.start)` 毫秒，起点偏移为 `1000 × (voicedRun.start - onset)` 毫秒。null 表示缺测。
+`voiceLibrary.search` 的 `scope` 决定素材范围，`options` 只设读取时的默认条件。`voiceLibrary.results` 和 `voiceLibrary.overview` 的 `filter` 整体替换默认条件，`{}` 恢复基础条件。概览可用 `cellFilters` 为指定键替换整套条件。可传 `minMs`、`minConsonantMs`、`minTailMs`、`minMidi`、`maxMidi`、`maxSpread`、`previous`、`next` 和 `includeIssues`。`ranking` 可选 `duration`、`voiced`（最长稳定段）、`stable`（基频波动）或 `pitch`，按音高接近度排序要传 `targetMidi`。排序在分页前完成。`voiceLibrary.results` 按录音计数，`offset` 从 0 起，默认 0，`limit` 为 1–100，默认 5。用 `selected` 传当前候选 ID 可在筛选时继续编辑它。传 `previousFilter` 可查刚进入列表的 ID。旧快照返回 `needsRescan` 时，用 `voiceLibrary.search` 传 `fromJobId` 和 `keys` 并加 `--wait` 补扫指定格的原范围。元音和 ん 的 `voicedRun` 记录起止时间（从音轨起点计秒），未知排后。按连续有声和强弱变化估计。长度为 `1000 × (voicedRun.end - voicedRun.start)` 毫秒，起点偏移为 `1000 × (voicedRun.start - onset)` 毫秒。null 表示缺测。
 
 `voiceLibrary.results` 可传 `"filter":{"ranking":"target","targetMs":200,"targetMidi":62}` 联合排序。两个目标可单填，传正数 `targetMs` 且未指定排序时自动用 `target`。与 `search.pronunciation` 共用算法，只看该格目标音。元音和 ん 的稳定段够长不扣分，辅音过长和过短都计入（VC 用 `consonantMs`）。拉长到 2 倍相当于偏离 6 个半音。`Ms` 后缀表示毫秒，音高用 MIDI，波动用音分。目标只影响顺序。
 

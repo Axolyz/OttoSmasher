@@ -181,7 +181,7 @@ class Core:
           lambda p: self.sources.replace_media(p["id"], p["path"], p["token"]))
         r("sources.deletePreview", "read", T.IdParams, T.DeletePreview, "What deleting a source would remove.", lambda p: self.sources.delete_preview(p["id"]))
         r("sources.delete", "write", T.SourceDeleteParams, T.DeletePreview,
-          "Delete a source with its assets, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'.",
+          "Delete a source with its tracks, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'.",
           lambda p: self.sources.delete(p["id"], release=True, permanent=p.get("permanent") is True), danger=True)
         r("sources.relocatePlan", "read", T.RelocatePlanParams, list[T.RelocateItem],
           "Batch relocate: find each source in a new folder by its path relative to the import root, else by unique file name.",
@@ -213,10 +213,10 @@ class Core:
               bind_pictures=bool(p.get("bindPictures", True)),
           ))
         # ---- 资产、播放、波形、缩略图
-        r("assets.listForSource", "read", T.SourceIdParams, list[T.AssetInfo], "All sound assets of a source, full tracks first.",
+        r("assets.listForSource", "read", T.SourceIdParams, list[T.AssetInfo], "All audio tracks for a source, full-length tracks first.",
           lambda p: assets_mod.list_for_source(self.conn, p["sourceId"]))
-        r("assets.listForSession", "read", T.SessionAssetsParams, T.SessionAssetsPage, "Live sound assets created by a session, returned in pages.", self._session_assets)
-        r("assets.get", "read", T.IdParams, T.AssetRecord, "One sound asset.", lambda p: assets_mod.get(self.conn, p["id"]))
+        r("assets.listForSession", "read", T.SessionAssetsParams, T.SessionAssetsPage, "List tracks created by a session, excluding deleted tracks, in pages.", self._session_assets)
+        r("assets.get", "read", T.IdParams, T.AssetRecord, "Get one audio track.", lambda p: assets_mod.get(self.conn, p["id"]))
         r("assets.deletePreview", "read", T.IdParams, T.AssetDeletePreview, "What deleting a track would do: whether it can be deleted, samples on it, default roles, analyses, size.",
           lambda p: self.sources.asset_delete_preview(p["id"]))
         r("assets.unused", "read", T.NoParams, list[T.UnusedAsset], "Generated tracks with no samples on them that are not default tracks: candidates for cleanup.",
@@ -245,21 +245,21 @@ class Core:
           lambda p: assets_mod.tracks(self.conn, p["sourceId"]))
         r("playback.resolveSource", "read", T.ResolveSourceParams, T.SourceHandle, "Playback handle for the source player (file, audio track, external stem).",
           lambda p: playback_mod.resolve_source(self.conn, p["sourceId"], p.get("ordinal"), asset_id=p.get("assetId"), workspace_root=self.ws.root))
-        r("playback.resolveAsset", "read", T.AssetRangeParams, T.AssetHandle, "Playback handle for auditioning an asset range (file seconds).",
+        r("playback.resolveAsset", "read", T.AssetRangeParams, T.AssetHandle, "Playback handle for auditioning a track range, with playback times in file seconds.",
           lambda p: playback_mod.resolve_asset(self.conn, self.ws.root, p["assetId"], float(p["start"]), float(p["end"])))
-        r("peaks.get", "read", T.PeaksParams, T.Peaks, "Waveform peaks for an asset range (pending while the cache is built).",
+        r("peaks.get", "read", T.PeaksParams, T.Peaks, "Waveform peaks for a track range (pending while the cache is built).",
           lambda p: self.waveforms.get(p["assetId"], float(p["start"]), float(p["end"]), int(p.get("points", 2000))))
         r("spectrum.get", "read", T.SpectrumParams, T.Spectrum,
           "Spectrogram of up to 30 s of the chosen audio (STFT of the samples, fixed -90..0 dB; log / linear / mel rows).",
           lambda p: self.waveforms.spectrum(p["assetId"], float(p["start"]), float(p["end"]), int(p["cols"]), int(p["rows"]), p["scale"]), layer="primitive")
         r("thumbs.get", "read", T.ThumbsParams, list[T.ThumbResult], "List thumbnails (pending while generated).", lambda p: self.thumbs.get(list(p["items"])))
-        r("dev.registerStem", "dev", T.RegisterStemParams, T.StemRegistered, "Dev hook: register an existing stem file as a full-track asset (S1.2).",
+        r("dev.registerStem", "dev", T.RegisterStemParams, T.StemRegistered, "Dev hook: register an existing stem file as a full-length track (S1.2).",
           self._dev_register_stem)
         # ---- 采样、导出、标签
-        r("samples.suggest", "read", T.SuggestParams, T.SampleSuggestion, "Suggested name and nature for a new sample on an asset range.",
+        r("samples.suggest", "read", T.SuggestParams, T.SampleSuggestion, "Suggested name and nature for a new sample on a track range.",
           lambda p: self.samples.suggest(p["assetId"], float(p["start"]), float(p["end"]), local_marker=p.get("localMarker", "")))
         r("samples.create", "write", T.SampleCreateParams, T.SampleRow,
-          "Create one sample on an asset range with suggested defaults (name and nature can be overridden).",
+          "Create one sample on a track range with suggested defaults (name and nature can be overridden).",
           lambda p: self.samples.get(self.sample_plan.create_selection(
               p["assetId"], float(p["start"]), float(p["end"]), name=p.get("name"), nature=p.get("nature"),
               via=p.get("via") or "manual", local_tags=self._sample_creation_tags(p))))
@@ -318,7 +318,7 @@ class Core:
         r("samples.related", "read", T.RelatedParams, T.RelatedSamples,
           "Related samples: other samples on the same source whose source-time range overlaps this one (any track), longest overlap first.",
           lambda p: self.samples.related(p["id"], int(p.get("limit") or 12)))
-        r("samples.delete", "write", T.IdsParams, T.Deleted, "Delete samples (assets, measurements and exports stay; not undoable).",
+        r("samples.delete", "write", T.IdsParams, T.Deleted, "Delete samples (tracks, measurements and exports stay; not undoable).",
           lambda p: self.samples.delete(list(p["ids"])), danger=True)
         r("exports.batch", "write", T.ExportSamplesParams, list[T.BatchDelivery],
           "Export each sample independently and report written, skipped and failed items.", lambda p: self.output.export_batch(p))
@@ -430,17 +430,17 @@ class Core:
         r("speech.sample", "read", T.IdParams, T.SpeechSampleView, "Read adopted phoneme groups in the sample judge interval, merged result and unmatched caption ids.",
           lambda p: self.speech.sample_view(p["id"]))
         r("speech.groups", "read", T.AssetRangeParams, list[T.PhonemeVersion],
-          "Find successful phoneme versions by speech span or original target intersecting an asset-local range, including archived ones. Output times in source seconds.",
+          "Find successful phoneme versions by speech span or original target intersecting a range measured from the start of the track, including archived ones. Output times in source seconds.",
           lambda p: self.speech.groups(p["assetId"], float(p["start"]), float(p["end"])))
         r("speech.annotate", "job", T.SpeechAnnotateParams, T.JobSummary,
-          "Align Japanese text in an asset-local range as a new independent phoneme group without creating a caption.",
+          "Align Japanese text in a range measured from the start of the track as a new independent phoneme group without creating a caption.",
           lambda p: self.speech.annotate(p["assetId"], float(p["start"]), float(p["end"]), p["text"]))
         r("speech.archive", "write", T.SpeechArchiveParams, T.SpeechHeadRef,
           "Deactivate a phoneme group without deleting versions. Restore with speech.switchHead.",
           lambda p: self.speech.archive(p["unitId"], int(p["version"])))
-        r("speech.forAsset", "read", T.AssetRangeParams, list[T.AssetAlignment], "Adopted phoneme groups on an asset range, in that track's time (none on tracks without voice).",
+        r("speech.forAsset", "read", T.AssetRangeParams, list[T.AssetAlignment], "Adopted phoneme groups on a track range, in that track's time (none on tracks without voice).",
           lambda p: self.speech.for_asset(p["assetId"], float(p["start"]), float(p["end"])))
-        r("measure.f0", "read", T.AssetRangeParams, T.F0Frames, "FCPE pitch/confidence/energy frames of an asset range (unmeasured frames are NaN).",
+        r("measure.f0", "read", T.AssetRangeParams, T.F0Frames, "FCPE pitch/confidence/energy frames of a track range (unmeasured frames are NaN).",
           lambda p: self.speech.pitch.view(p["assetId"], float(p["start"]), float(p["end"])))
         r("speech.results", "read", T.JobIdParams, list[T.SpeechResultRow], "Per-item speech analysis results. candidateReason reports why a version was not activated at completion.", lambda p: self.speech.results(p["jobId"]))
         # ---- Voicebank workbenches
@@ -510,7 +510,7 @@ class Core:
           lambda p: self.voicebank_exports.results(p["jobId"]))
         # 原始能力（layer = primitive）：只算、不改资料库；声音可以是库里的音轨或任意文件
         r("speech.align", "job", T.SpeechAlignParams, T.JobSummary,
-          "Align Japanese text to audio (asset range or any file) without storing anything: phoneme / mora / word times; `lines` instead of `text` also gives each line's span. The window must tightly bracket the speech.",
+          "Align Japanese text to audio (a track range or any file) without storing anything: phoneme / mora / word times; `lines` instead of `text` also gives each line's span. The window must tightly bracket the speech.",
           lambda p: self.primitives.align(list(p["items"])), layer="primitive")
         r("speech.alignResults", "read", T.PrimitiveResultsParams, list[T.AlignRow], "Per-item results of a speech.align job; paginated by offset/limit (default 100; continue until an empty page).",
           lambda p: self.primitives.results(p["jobId"], "speech.align", int(p.get("offset", 0)), int(p.get("limit", 100))), layer="primitive")
@@ -519,7 +519,7 @@ class Core:
           lambda p: self.primitives.analyze_text(list(p["texts"])), layer="primitive")
         r("text.analyzeResults", "read", T.PrimitiveResultsParams, list[T.TextAnalysisRow], "Per-text results of a text.analyze job.",
           lambda p: self.primitives.results(p["jobId"], "text.analyze", int(p.get("offset", 0)), int(p.get("limit", 100))), layer="primitive")
-        r("f0.track", "job", T.AudioRef, T.JobSummary, "FCPE pitch / confidence / energy frames of an asset range or any file, without storing anything.",
+        r("f0.track", "job", T.AudioRef, T.JobSummary, "FCPE pitch / confidence / energy frames of a track range or any file, without storing anything.",
           lambda p: self.primitives.f0(dict(p)), layer="primitive")
         r("f0.trackResults", "read", T.PrimitiveResultsParams, list[T.F0TrackRow], "Frames of an f0.track job.",
           lambda p: self.primitives.results(p["jobId"], "f0.track", int(p.get("offset", 0)), int(p.get("limit", 100))), layer="primitive")
@@ -528,14 +528,14 @@ class Core:
           lambda p: self.primitives.parse_subtitles(p["path"], p.get("duration")), layer="primitive")
         r("studio.status", "read", T.StudioStatusParams, T.StudioStatus, "PyMSS Studio installation and model list (submits a listing job when unknown).",
           lambda p: self.separation.status(bool(p.get("refresh", False))))
-        r("separation.submit", "job", T.SeparationSubmitParams, T.SeparationSubmitted, "Separate an asset, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional local tags.",
+        r("separation.submit", "job", T.SeparationSubmitParams, T.SeparationSubmitted, "Separate a whole track, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional local tags.",
           lambda p: self.separation.submit(p["assetId"], p.get("start"), p.get("end"), p["model"], p.get("stems"), p.get("ranges"), local_tags=self._sample_creation_tags(p)))
         r("flatten.open", "read", T.FlattenOpenParams, T.FlattenOpened,
-          "Open the flatten workbench: freeze asset + outer selection, entry defaults, alignment availability, suggested name.",
+          "Open the flatten workbench: freeze the track and outer selection, entry defaults, alignment availability, suggested name.",
           lambda p: self.flatten.open(p["assetId"], float(p["start"]), float(p["end"]), p["entry"], p.get("sampleId")))
         r("flatten.estimate", "read", T.FlattenEstimateParams, T.FlattenEstimate, "Estimate the target from cached measurements only (no model run).",
           lambda p: self.flatten.estimate(dict(p["token"]), dict(p["options"]), p.get("sampleId")))
-        r("flatten.submit", "job", T.FlattenSubmitParams, T.JobSummary, "Queue one flatten (checks the frozen asset is unchanged), with optional local tags on the new sample.",
+        r("flatten.submit", "job", T.FlattenSubmitParams, T.JobSummary, "Queue one flatten (checks the selected track is unchanged), with optional local tags on the new sample.",
           lambda p: self.flatten.submit(dict(p["token"]), dict(p["options"]), str(p["name"]), p.get("sampleId"), local_tags=self._sample_creation_tags(p)))
         r("flatten.submitBatch", "job", T.FlattenBatchParams, T.JobSummary, "Queue one batch flatten with shared auto/edge options; determine each sample target independently and optionally tag the new samples.",
           lambda p: self.flatten.submit_batch(list(p["ids"]), dict(p["options"]), local_tags=self._sample_creation_tags(p)))
@@ -560,9 +560,9 @@ class Core:
           lambda p: self.acoustic.prepare(p.get("scope")))
         r("search.pronunciation", "job", T.PronunciationParams, T.JobSummary, "Find contiguous phones using per-phone bounds. V matches one vowel, C one consonant, - V a vowel without a preceding consonant. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
           lambda p: self.voice_library.pronunciation(p))
-        r("search.pronunciationResults", "read", T.PronunciationPageParams, T.PronunciationPage, "Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are asset-local seconds.",
+        r("search.pronunciationResults", "read", T.PronunciationPageParams, T.PronunciationPage, "Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are in seconds from the start of the track.",
           lambda p: self.voice_library.pronunciation_results(p))
-        r("search.pronunciationClip", "read", T.PronunciationRef, T.VoiceLibraryRaw, "Validate a hit and resolve its selected cut in asset seconds.",
+        r("search.pronunciationClip", "read", T.PronunciationRef, T.VoiceLibraryRaw, "Validate a hit and resolve its selected cut in seconds from the start of the track.",
           lambda p: self.voice_library.pronunciation_clip(p))
         r("search.speech", "write", T.SearchSpeechParams, T.SearchStarted,
           "Start a speech/rhythm search on a scope; finishes with event search.finished and a fixed result (all hits kept).",
@@ -586,7 +586,7 @@ class Core:
         r("reimport.preview", "read", T.ReimportParams, T.ReimportPreview, "Reimport preview: file duration and the end it would land on (start fixed, end by file length).",
           lambda p: self.reimport.preview(p["assetId"], float(p["start"]), p["path"]))
         r("reimport.commit", "write", T.ReimportCommitParams, T.SampleRow,
-          "Reimport a processed file at the selection start: copy it into the library (lossless), new asset inheriting roles, new whole sample with optional local tags.",
+          "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting roles, new whole sample with optional local tags.",
           lambda p: self.reimport.commit(p["assetId"], float(p["start"]), p["path"], name=p.get("name"), nature=p.get("nature") or "unclassified", local_tags=self._sample_creation_tags(p)))
         r("storage.outputFolder", "write", T.OutputFolderParams, str, "Ensure the requested library output folder exists and return its path.",
           lambda p: self.storage.output_folder(p["area"]), layer="library")
@@ -641,7 +641,7 @@ class Core:
           lambda p: self.storage.retain_render(Path(self.rhythm.resolve_render(p["key"])["path"]) if p["key"] is not None else None), layer="library")
         r("playback.resolveRender", "read", T.RenderKeyParams, T.AssetHandle, "Playback handle of a rendered audition (by key, never by path).",
           lambda p: self.rhythm.resolve_render(p["key"]))
-        r("separation.results", "read", T.JobIdParams, list[T.AssetRecord], "Assets registered by a separation job.", lambda p: self.separation.results(p["jobId"]))
+        r("separation.results", "read", T.JobIdParams, list[T.AssetRecord], "Tracks registered by a separation job.", lambda p: self.separation.results(p["jobId"]))
 
     # ---------- 打开与关闭
 

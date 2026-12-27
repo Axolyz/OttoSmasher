@@ -133,7 +133,7 @@ test("边界编辑、区段标签、编辑段文本、添加台词切开、提�
   await page.getByTestId("add-tag-input").press("Enter");
   await expect(page.getByTestId("stage-tags")).toContainText("好用");
   await page.getByTestId("promote").click();
-  await expect(page.getByTestId("promote-preview")).toContainText("只作用于这个资产");
+  await expect(page.getByTestId("promote-preview")).toContainText("仅当前音轨（从音轨起点计时）");
   await page.getByTestId("promote-apply").click();
   const tagsOf = async () => {
     const id = await page.getByTestId("sample-row").first().getAttribute("data-id");

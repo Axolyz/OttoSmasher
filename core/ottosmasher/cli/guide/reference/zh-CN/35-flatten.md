@@ -2,7 +2,7 @@
 
 ## 先选一段合适的声音
 
-做可按键演奏的乐器采样时，通常先从语音里选出单个发声音块或合适的元音片段，再拉平。结合想要的音色保留起音和持续段，边界由实际声音决定；整句可以用来找候选，成品选取其中适合演奏的范围。OP/ED 的歌曲也可以通过资产选区建采样。
+做可按键演奏的乐器采样时，通常先从语音里选出单个发声音块或合适的元音片段，再拉平。结合想要的音色保留起音和持续段，边界由实际声音决定；整句可以用来找候选，成品选取其中适合演奏的范围。也可以在音轨上选中 OP/ED 的一段来建采样。
 
 拉平只改变音高，保留台词和时长：整句话即使变成同一音高，仍会有换字、辅音和停顿。用户要保留整句效果时可以整句拉平；做乐器单音时，先确认选区是需要的发声单元，再考虑音区和每轨候选数。
 
@@ -12,7 +12,7 @@
 
 ## 打开、估算和提交
 
-1. `flatten.open {"assetId", "start", "end", "entry": "single", "sampleId"}` 冻结资产局部选区，返回 token、默认值、alignment 和 alignmentIssue。alignment、inner、处理区间用输入局部秒，外选区起点为零。
+1. `flatten.open {"assetId", "start", "end", "entry": "single", "sampleId"}` 固定音轨和选区（`start`、`end` 从音轨起点计秒），返回 token、默认值、alignment 和 alignmentIssue。alignment、inner、处理区间用输入局部秒，外选区起点为零。
 2. 对齐不可用时，alignmentIssue 给出原因。采样可先看 speech.sample，再按需用 speech.preview、speech.submit 准备 first／vowels 处理需要的音素。
 3. `flatten.estimate {"token", "options", "sampleId"}` 读取缓存，返回处理区间和目标音。in-job 表示目标音将在任务中确定，insufficient 会说明还缺什么依据。
 4. `flatten.submit {"token", "options", "name", "sampleId"}` 检查冻结输入并启动任务。用 `flatten.results {"jobId"}` 查看逐项结果，`flatten.rerunFailed` 重跑失败项。

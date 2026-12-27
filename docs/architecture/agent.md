@@ -27,9 +27,9 @@
 
 ## 来源与撤回
 
-- 编辑、任务、新建的原素材 / 资产 / 采样 / 测量都记来源（agent / script + 会话，迁移 0004）。`edits.history` 按来源列编辑；`edits.undoSession` 从新到旧撤回一个会话的编辑，
+- 编辑、任务、新建的原素材 / 音轨 / 采样 / 测量都记来源（agent / script + 会话，迁移 0004）。`edits.history` 按来源列编辑；`edits.undoSession` 从新到旧撤回一个会话的编辑，
   遇到之后又被改过的那条就停下报告（不跳过，免得撤出半套）。`edits.undoOne` 撤指定的一条（它改过的东西之后没被再改过才行；`edits.history` 的 `undoable`）。
-  新建的采样、资产不走编辑通道，不在撤回范围内（[确认策略](#传输与权限)取决于命令、选项和用户设置）。
+  新建的采样和音轨不走编辑通道，不在撤回范围内（[确认策略](#传输与权限)取决于命令、选项和用户设置）。
 
 ## 维护契约
 
@@ -40,7 +40,7 @@
 - 命令目录每条带 `layer`：`library` 业务命令（资料库里的对象、编辑、撤销、任务登记）；`primitive` 原始能力（只算、不改资料库，像 git 的 plumbing）。
   `otto commands --layer primitive` 列出。原始能力：`speech.align`（日语对齐）、`text.analyze`（读音）、`f0.track`（FCPE 音高）——任务，逐条结果写在任务目录，
   用 `speech.alignResults` / `text.analyzeResults` / `f0.trackResults` 读（命令行 `--wait` 自动读出）；`subtitles.parse`（按当前规则读字幕文件）、`subtitles.ruleTest`、`dictionary.check`、`spectrum.get`。
-- 声音输入 `AudioRef`：库里的音轨（资产秒，结果另给原片秒）或任意文件（文件秒，`stream` 选音频流），不用先登记（`core/primitives.py`、`jobs/primitives.py`）。
+- 声音输入 `AudioRef`：库里的音轨（从音轨起点计秒，结果另给原片秒）或任意文件（文件秒，`stream` 选音频流），不用先登记（`core/primitives.py`、`jobs/primitives.py`）。
 - 判断“要不要开放成原始能力”：没有 agent 时应用自己需要它、已经在维护它；应用不需要的（ASR、OCR、抠图）交给外部工具（如 audio-mcp）。
 - 引擎边界：`media`、`lang`、`models`、`domain`、`algo`、`jobs/speech.py`、`jobs/primitives.py` 不引用 `store` / `core`（`core.errors` 除外）/ `api` / `cli`（测试 `test_engine_boundary`），以后要拆成独立包基本只是挪目录。
 

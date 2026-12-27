@@ -74,6 +74,6 @@ otto call results.page '{"id": "<resultId>", "offset": 0, "limit": 100}'
 
 采样库需要固定结果时传 `saveResult: true`，不能同时传 `roleId`。成功后用任务的 `result.resultId` 调用 `results.page`，每处命中的 `pronunciation` 包含音素和取音范围。`hits.resolve` 核验完整命中。省略该选项时不会新增标签页。
 
-用 `search.pronunciationResults` 按 `jobId` 翻页。`offset` 从 0 起，默认 0，`limit` 为 1–100，默认 20。`count` 统计行数。普通检索每条采样一行，按最佳命中排序。传 `roleId` 后每个去重发音一行。逐行查看 `hits`、`sounds`、`issues` 和 `cuts`。用 `search.pronunciationClip` 传 `jobId`、`hitId` 与从零开始的 `cut` 下标核验选区。用返回的 `assetId`、`start`、`end` 调用 `audio.export`。时间为资产局部秒。
+用 `search.pronunciationResults` 按 `jobId` 翻页。`offset` 从 0 起，默认 0，`limit` 为 1–100，默认 20。`count` 统计行数。普通检索每条采样一行，按最佳命中排序。传 `roleId` 后每个去重发音一行。逐行查看 `hits`、`sounds`、`issues` 和 `cuts`。用 `search.pronunciationClip` 传 `jobId`、`hitId` 与从零开始的 `cut` 下标核验选区。用返回的 `assetId`、`start`、`end` 调用 `audio.export`。起止时间从音轨起点计秒。
 
-`sounds` 中元音和 ん 的 `voicedRun` 与音素使用同一资产时钟。稳定段长度为 `1000 × (voicedRun.end - voicedRun.start)` 毫秒，起点偏移为 `1000 × (voicedRun.start - sound.start)` 毫秒。null 表示缺测，辅音没有该字段。`effectiveMs` 单列有效时长，`midi` 为 MIDI 音高，`spread` 为音分。
+`sounds` 中元音和 ん 的 `voicedRun` 与音素都从同一条音轨的起点计秒。稳定段长度为 `1000 × (voicedRun.end - voicedRun.start)` 毫秒，起点偏移为 `1000 × (voicedRun.start - sound.start)` 毫秒。null 表示缺测，辅音没有该字段。`effectiveMs` 单列有效时长，`midi` 为 MIDI 音高，`spread` 为音分。

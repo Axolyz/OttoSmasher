@@ -59,4 +59,4 @@ Otto 输出 UTF-8。宿主若按其他编码读取原生命令，可先设置 `$
 
 `jobs.summaries` 支持 offset/limit/session，返回小摘要；`jobs.get` 才取单个完整结果。queuedAhead 是同通道排在前面的待执行数。otto call ... --wait 和 otto wait 默认不刷进度，--progress 开启 stderr 进度；最终返回完整结果。
 
-otto session --session ID 显示摘要任务和本会话新建采样／资产的数量及最近 ID，--details 才取完整任务。这里的编辑历史最多显示 200 条；需要整理创建物时，使用现有删除流程。
+`otto session --session ID` 显示任务摘要。返回值 `created` 下的 `samples` 和 `assets` 分别列出本会话新建的采样和音轨的数量及最近 ID。加 `--details` 才取完整任务。这里的编辑历史最多显示 200 条；需要整理创建物时，使用现有删除流程。

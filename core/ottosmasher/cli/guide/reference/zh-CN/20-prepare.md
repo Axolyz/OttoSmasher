@@ -2,7 +2,7 @@
 
 ## 登记
 
-`tracks.addExternal {"id", "path"}` 给原素材加一条与其实际解码时长严格相同的外部单音轨文件。用等价压制文件替换时，先调 `sources.replaceMediaPreview {"id", "path"}`，查看按顺序对应的容器音轨，再把返回的 `token` 连同原来的 `id` 和 `path` 交给 `sources.replaceMedia`。已有资产 ID、时间和测量仍生效。固定速度的歌曲可在原素材的版本化编辑里设置 `original_bpm`。
+`tracks.addExternal {"id", "path"}` 给原素材加一条与其实际解码时长严格相同的外部单音轨文件。用等价压制文件替换时，先调 `sources.replaceMediaPreview {"id", "path"}`，查看按顺序对应的容器音轨，再把返回的 `token` 连同原来的 `id` 和 `path` 交给 `sources.replaceMedia`。原有音轨 ID、时间和测量仍生效。固定速度的歌曲可在原素材的版本化编辑里设置 `original_bpm`。
 
 应用按文件布局认东西：登记的总文件夹下，第一层子文件夹是**作品**；原素材只记位置，不复制。
 
@@ -66,7 +66,7 @@ otto call subtitleQuality.configure '{"sourceId":"SOURCE","mixId":null}'
 otto call subtitleQuality.listened '{"sourceId":"SOURCE","tokens":["TOKEN"],"listened":true}'
 ```
 
-- 从已导入的文本层读所有未删除台词，含片头片尾。默认跟随人声轨。只有明确要求用原混音时才用 `configure` 指定同一原片的整条原音频流资产。该选择在本集保留，传 null 恢复跟随。重设当前选择可重试失败的测量。
+- 从已导入的文本层读所有未删除台词，含片头片尾。默认跟随人声轨。只有明确要求用原混音时才用 `configure` 指定同一原素材自带的一条完整混音轨。该选择在本集保留，传 null 恢复跟随。重设当前选择可重试失败的测量。
 - `empty` 无台词，`waiting` 等人声轨，`pending` 等后台测量，`partial` 有端点无法测量，`failed` 看 error。收到 `subtitleQuality.changed` 后重读，或等片刻再查。对照 `timelineChecked`、`audioChecked` 和 `totalEndpoints`，只有 `ready` 且两项覆盖齐全才算完成这两类检查。
 - `rows` 总是返回全量。按 `selected` 取当前范围，`strong` 高度可疑，`normal` 常规（默认），`wide` 全部疑点，`all` 全部台词。起止为原片秒。`head` 和 `tail` 各有相邻间隔 gapMs（负值为重叠）、越界标志、原因和测量依据。measurement 为 null 表示未测。用 `assetId` 对照音轨，导出时按映射换算。重叠也可能是真实同时发声。
 - 分别报告本档已听句数 `selectedListened/selected`、全集疑点句数 `flagged` 和其中未听句数 `remaining`。只把实际听过的行的非空 token 交给 `subtitleQuality.listened`，传 false 取消。依据过期则整批拒绝，刷新后复查。已听不会消除疑点。修改文字用 `edits.preview` 和 `edits.apply`，写后重查本句与邻句。外部字幕保持原样。
@@ -104,7 +104,7 @@ otto call subtitleQuality.apply '{"sourceId":"SOURCE","drafts":[{"id":"LINE","ve
 ## 分离与人声轨
 
 - `studio.status`：PyMSS Studio 装没装、有哪些模型（`ok` 为 false 时先核对返回的错误）。`studio.status {"refresh": true}` 刷新已安装模型列表，不下载权重；子目录文件变化会使缓存失效。看 `env` 中的 `mode` 确认 `studio.mode`（默认 `worker`，也可选 `cli`）。CLI 推理时 Studio 可能补下载文件。更新后入口失效时可在设置 → PyMSS Studio 切换，等新列表读完再重试。已提交任务保留原模式，重试用当前设置。保留返回的 stem 名称，角色别名不分大小写。先查 tracks.separatedVocals / assets.tracks，复用已有声部。
-- `separation.submit {"assetId", "model"}` 分离整条；加 `start` / `end`（资产秒）只分离一段；`ranges: [[start, end], ...]` 一次分离多段——拼成一个输入一起分离（Studio 按约 22 秒的块推理，短段单独交也按整块算）。结果 `separation.results {"jobId"}`：每个声部一条新音轨，带时间映射。
+- `separation.submit {"assetId", "model"}` 分离整条；加 `start` / `end`（从音轨起点计秒）只分离一段；`ranges: [[start, end], ...]` 一次分离多段——拼成一个输入一起分离（Studio 按约 22 秒的块推理，短段单独交也按整块算）。结果 `separation.results {"jobId"}`：每个声部一条新音轨，带时间映射。
 - 局部分离可传 `localTags` 给新建的声部采样打标签，或传 `useCurrentProject: true` 在提交时加入桌面当前项目。整轨分离不建采样。
   局部分离出来的声部只盖住那一段，人声声部自动带人声角色；**局部分离的每个声部还会自动建一个采样**（整轨分离不建）——这些采样撤销不了，删除要用户确认，多段分离就会建很多个。每次请求都真的分离一遍、生成新的音轨，不会复用已有结果；要重跑前先看 `assets.tracks`，多出来的用 `assets.delete` 删（有采样在用的删不了）。整集分离要十几到几十分钟（长任务的等法见总览“等待长任务”）。
 - 默认人声 / 音效轨必须盖住整个原素材，局部声部不能当默认轨。但需要指定音轨的地方都能直接给它：

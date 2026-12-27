@@ -3,7 +3,7 @@
 约定：
 - 类名就是前端的类型名（全局唯一）；参数类型以 ``Params`` 结尾。
 - 可选参数写成 ``NotRequired[X | None]``：界面发 ``undefined`` 时 msgpack 编成 nil。
-- 时间值注明时钟：原片秒 / 资产局部秒 / 文件秒（AGENTS §9）。
+- 时间值注明时钟：原片秒 / 音轨局部时间（秒） / 文件秒（AGENTS §9）。
 - 多种互斥的嵌套对象用带 kind 的 Struct 联合。同一形状中可选的字典键用 ``NotRequired``。
 """
 
@@ -858,7 +858,7 @@ class AssetRecord(TypedDict):
     media_file_id: str | None
     stream_ordinal: int | None
     duration: float
-    # 资产局部秒 ↔ 原片秒的分段映射 [[局部, 原片], …]
+    # 音轨局部时间（秒） ↔ 原片秒的分段映射 [[局部, 原片], …]
     mapping: list[list[float]]
     input_asset_id: str | None
     input_start: float | None
@@ -899,7 +899,7 @@ class TrackRow(TypedDict):
 
 class Tracks(TypedDict):
     sourceVersion: int
-    # 角色 → 默认轨资产 ID
+    # 角色 → 默认音轨 ID
     defaults: dict[str, str]
     tracks: list[TrackRow]
 
@@ -957,7 +957,7 @@ class PeaksParams(TypedDict):
 
 
 class Peaks(TypedDict):
-    """波形峰值；``min``/``max`` 是 float32 小端序列。``start`` 为资产局部秒。"""
+    """波形峰值；``min``/``max`` 是 float32 小端序列。``start`` 为音轨局部时间（秒）。"""
 
     state: Literal["ready", "pending"]
     start: NotRequired[float]
@@ -1019,7 +1019,7 @@ class SamplePicture(TypedDict):
     binding: VisualBinding | None
     start: float
     end: float
-    # 资产映射控制点（本地秒 → 原片秒）
+    # 音轨映射控制点（本地秒 → 原片秒）
     mapping: list[list[float]] | None
 
 
@@ -1064,7 +1064,7 @@ class MatchApplyParams(TypedDict):
 
 class SpectrumParams(TypedDict):
     assetId: str
-    # 资产局部秒，最多 30 秒
+    # 音轨局部时间（秒），最多 30 秒
     start: float
     end: float
     cols: int
@@ -1127,7 +1127,7 @@ class SampleRow(TypedDict):
     subtitle_candidate: bool
     id: str
     asset_id: str
-    # 资产局部秒
+    # 音轨局部时间（秒）
     start: float
     end: float
     duration: float
@@ -1373,7 +1373,7 @@ class SampleSuggestion(TypedDict):
 
 
 class SampleCreateParams(TypedDict):
-    """单条选区建采样（与统一建采样动作同一套规则）。时间：资产局部秒。"""
+    """单条选区建采样（与统一建采样动作同一套规则）。时间：音轨局部时间（秒）。"""
 
     assetId: str
     start: float
@@ -1388,7 +1388,7 @@ class SampleCreateParams(TypedDict):
 class SamplePlanSource(TypedDict):
     """建采样的来源（所有者 2026-10-09：一个动作，单条与批量同一套规则）。
 
-    selection：assetId + start/end（资产局部秒），可带 via（hit = 命中保存）、localMarker；
+    selection：assetId + start/end（从音轨起点计秒），可带 via（hit = 命中保存）、localMarker；
     segments / hints 也可以给 sourceIds（多个原素材，各用各的默认轨；此时 ids、track、范围都不用）；
     segments / hints：sourceId + 可选 ids（不给 = 全部）+ track（default 默认人声 / 音效轨；current 当前查看的轨 assetId）+ 可选 start/end（原片秒过滤）；
     stem：assetId（整条分离声部）；whole：sourceIds（整段原片）。"""
@@ -1412,7 +1412,7 @@ SamplePlanParams = TypedDict("SamplePlanParams", {"from": SamplePlanSource})
 class SamplePlanItem(TypedDict):
     key: str
     assetId: str | None
-    # 资产局部秒
+    # 音轨局部时间（秒）
     start: float
     end: float
     # 判定区间（原片秒；决定标签继承与读哪些段）
@@ -1497,8 +1497,8 @@ class ExportSamplesParams(ExportDestination):
 
 
 class ExportedWav(TypedDict):
-    """交给外部工具的坐标：``range`` = 实际导出的资产区间（资产秒，按源样本取整后）；``mapping`` = 导出文件秒 → 原片秒的折线点
-    ``[[文件秒, 原片秒], …]``（原声 = 资产映射截取这段；卡拍 = 清单里的合成映射）；``frames`` / ``sampleRate`` = 文件本身。"""
+    """交给外部工具的坐标：``range`` = 实际导出的音轨区间（从音轨起点计秒，按源样本取整后）；``mapping`` = 导出文件秒 → 原片秒的折线点
+    ``[[文件秒, 原片秒], …]``（原声 = 音轨映射截取这段；卡拍 = 清单里的合成映射）；``frames`` / ``sampleRate`` = 文件本身。"""
 
     path: str
     skipped: NotRequired[bool]
@@ -1843,7 +1843,7 @@ class TextSegment(TypedDict):
     # 原字幕这一条的原文（编辑、拆分后仍保留；合并后 = 各段原文按时间连起来）；手动加的段没有
     raw: str | None
     oped: Literal["OP", "ED"] | None
-    # 给了 assetId 时：这段在那条资产上的分析状态
+    # 给了 assetId 时：这段在那条音轨上的分析状态
     analysis: Literal["ok", "stale", "failed", "none"] | None
 
 
@@ -1865,7 +1865,7 @@ class RangeTagRow(TypedDict):
     scope: Literal["source", "role", "asset"]
     scopeRole: Role | None
     scopeAssetId: str | None
-    # 原片 / 角色作用域：原片秒；资产作用域：资产局部秒
+    # 原片 / 角色作用域：原片秒；指定音轨：音轨局部时间（秒）
     start: float
     end: float
     label: str
@@ -2206,7 +2206,7 @@ class StudioStatus(TypedDict):
 
 
 class SeparationSubmitParams(TypedDict):
-    """``ranges``：一次分离多段（``[[start, end], ...]``，资产秒；和 ``start`` / ``end`` 二选一）——同一个任务、模型只加载一次，每段各出一组声部。"""
+    """``ranges``：一次分离多段（``[[start, end], ...]``，从音轨起点计秒；和 ``start`` / ``end`` 二选一）——同一个任务、模型只加载一次，每段各出一组声部。"""
 
     assetId: str
     start: NotRequired[float | None]
@@ -2253,7 +2253,7 @@ class SpeechPreview(TypedDict):
     fresh: int
     blocked: int
     blockedList: list[SpeechBlocked]
-    # 范围内绑在原混音或无角色资产上的采样数（提示：想用人声分析先分离、设默认人声轨）
+    # 范围内绑在原混音或未指定角色的音轨上的采样数（提示：想用人声分析先分离、设默认人声轨）
     mixBound: int
     # 不勾「也重新分析」时跳过的条数（复选框文案用）
     freshAll: int
@@ -2274,7 +2274,7 @@ class SpeechResultRow(TypedDict):
 
 
 class F0Frames(TypedDict):
-    """F0 帧（10 §10.1）：float32 小端序列；没测的帧为 NaN。第 i 帧中心 = t0 + i × step（资产局部秒）。"""
+    """F0 帧（10 §10.1）：float32 小端序列；没测的帧为 NaN。第 i 帧中心 = t0 + i × step（从音轨起点计秒）。"""
 
     t0: float
     step: float
@@ -2286,7 +2286,7 @@ class F0Frames(TypedDict):
 
 
 class SpeechPhone(TypedDict):
-    """一个音素（资产局部秒）。``orig`` = 前端给的原标签（清音 I/U）；``eff`` = 有效范围；``strength`` = 起音强度 0–1。"""
+    """一个音素（从音轨起点计秒）。``orig`` = 前端给的原标签（清音 I/U）；``eff`` = 有效范围；``strength`` = 起音强度 0–1。"""
 
     label: str
     start: float
@@ -2370,7 +2370,7 @@ class SpeechUnit(TypedDict):
     name: str
     text: str
     speakers: list[str]
-    # 资产局部秒；段不在这条轨的范围里时为 null
+    # 音轨局部时间（秒）；段不在这条轨的范围里时为 null
     target: list[float] | None
     # ok 已采用 / stale 历史存在但未读到 / failed 只有失败记录 / none 还没分析
     state: Literal["ok", "stale", "failed", "none"]
@@ -2407,7 +2407,7 @@ class SpeechReadBlock(TypedDict):
 
 class SpeechSampleView(TypedDict):
     sampleId: str
-    # 判定区间（原片秒）；judgeLocal = 同一区间换到采样所在资产的局部秒（舞台上显示、编辑用）
+    # 判定区间（原片秒）；judgeLocal = 同一区间换到采样所在音轨的局部时间（秒）（详情区显示、编辑用）
     judge: list[float] | None
     judgeLocal: list[float] | None
     # 采用版本的文本拼接。没有组时返回可发起分析的台词。
@@ -2515,7 +2515,7 @@ FlattenSide = Literal["left", "right"]
 
 
 class FlattenToken(TypedDict):
-    """打开拉平台时冻结的音源与外选区（资产局部秒）和存放它的文件快照（指纹字符串）；提交时核对。"""
+    """打开拉平台时冻结的音源与外选区（从音轨起点计秒）和存放它的文件快照（指纹字符串）；提交时核对。"""
 
     assetId: str
     start: float
@@ -2673,7 +2673,7 @@ class RhythmManual(TypedDict):
 
 
 class RhythmPhone(TypedDict):
-    """采样范围内的音素（资产局部秒）；拆点“在第 k 个音素之前”按这里的序号。"""
+    """采样范围内的音素（从音轨起点计秒）；拆点“在第 k 个音素之前”按这里的序号。"""
 
     label: str
     start: float
@@ -2683,13 +2683,13 @@ class RhythmPhone(TypedDict):
 class RhythmCut(TypedDict):
     k: int  # 切在第 k 块之前
     kind: Literal["auto", "manual"]
-    at: float  # 左段终点（资产局部秒）
+    at: float  # 左段终点（从音轨起点计秒）
     rightStart: float
     merged: bool
 
 
 class RhythmBlock(TypedDict):
-    """一个音块（资产局部秒）与逐音属性（未知为 null）。"""
+    """一个音块（从音轨起点计秒）与逐音属性（未知为 null）。"""
 
     onset: float
     end: float
@@ -2714,7 +2714,7 @@ class RhythmBlock(TypedDict):
 
 
 class RhythmPoint(TypedDict):
-    src: float  # 资产局部秒
+    src: float  # 音轨局部时间（秒）
     tgt: float  # 卡拍输出的秒
     beat: float
     kind: Literal["onset", "segment-tail", "tail"]
@@ -3019,12 +3019,12 @@ class SpeechEvidence(TypedDict):
     deform: float
     rests: list[int]
     changed: int
-    planStart: NotRequired[float]  # asset-local seconds for segment plans only
+    planStart: NotRequired[float]  # seconds from the start of the track for segment plans only
     planEnd: NotRequired[float]
 
 
 class ResultHit(TypedDict):
-    """一处命中。语音：start/end 资产局部秒，first/count 是音块；音高：start/end 资产局部秒，frames、octave、ratio、blocks〔每块：帧数, 带内可靠帧, 平均距离（音分）〕，原片模式另有原片秒。"""
+    """一处命中。start/end 均从音轨起点计秒。语音的 first/count 是音块，音高另有 frames、octave、ratio、blocks〔每块：帧数, 带内可靠帧, 平均距离（音分）〕，原片模式另有原片秒。"""
 
     start: float
     end: float
@@ -3153,7 +3153,7 @@ class HitRefParams(TypedDict):
 
 
 class HitInfo(TypedDict):
-    """核对过仍有效的命中（资产局部秒）；plan/bpm = 证据所选的方案（不限节奏 = 近快、当前 BPM；音高命中没有卡拍）。"""
+    """核对过仍有效的命中（从音轨起点计秒）；plan/bpm = 证据所选的方案（不限节奏 = 近快、当前 BPM；音高命中没有卡拍）。"""
 
     kind: Literal["speech", "pitch", "pronunciation"]
     sampleId: str | None
@@ -3256,7 +3256,7 @@ class VideoExportStarted(TypedDict):
 
 class ReimportParams(TypedDict):
     assetId: str
-    # 选区起点（资产局部秒）；终点按文件时长
+    # 选区起点（从音轨起点计秒）；终点按文件时长
     start: float
     path: str
 
@@ -3500,7 +3500,7 @@ class OriginalAsVocal(TypedDict):
 
 
 class AudioRef(TypedDict):
-    """一段声音：库里的音轨（``assetId``，时间 = 资产秒）或任意音频 / 视频文件（``path``，时间 = 文件秒；``stream`` = 第几条音频流，缺省 0）。
+    """一段声音：库里的音轨（``assetId``，从音轨起点计秒）或任意音频 / 视频文件（``path``，时间 = 文件秒；``stream`` = 第几条音频流，缺省 0）。
     ``start`` / ``end`` 缺省 = 整条。两者给且只给一个。"""
 
     assetId: NotRequired[str]
@@ -3614,7 +3614,7 @@ class TextAnalysisRow(TypedDict):
 
 
 class AlignPhone(TypedDict):
-    """时间 = 输入的时钟（资产秒或文件秒）；音轨输入另给 ``sourceStart`` / ``sourceEnd``（原片秒）。``mora`` / ``word`` = 序号。"""
+    """时间 = 输入的时钟（从音轨或文件起点算起的秒数）；音轨输入另给 ``sourceStart`` / ``sourceEnd``（原片秒）。``mora`` / ``word`` = 序号。"""
 
     label: str
     start: float
@@ -3682,7 +3682,7 @@ VoicebankTarget = Literal["wav", "wav-text", "gpt-sovits", "so-vits-svc"]
 
 
 class VoicebankOriginal(TypedDict):
-    """Frozen selection in asset seconds, with sourceRange in original-source seconds."""
+    """Frozen selection in seconds from the start of the track. sourceRange is in seconds from the start of the source."""
 
     start: float
     end: float
@@ -3934,7 +3934,7 @@ class VoiceLibraryOverview(TypedDict):
 
 
 class VoiceLibraryMarks(TypedDict):
-    """Asset seconds. start <= onset <= fixed < end."""
+    """Seconds from the start of the track. start <= onset <= fixed < end."""
 
     start: NotRequired[float]
     end: NotRequired[float]
@@ -3954,11 +3954,11 @@ class VoiceLibraryTransition(TypedDict):
     leadingQuietMs: NotRequired[float | None]
 
 
-AssetSeconds = Annotated[float, Meta(description="Asset-local seconds.")]
+AssetSeconds = Annotated[float, Meta(description="Seconds from the start of the track.")]
 
 
 class VoiceVoicedRun(TypedDict):
-    # Asset-local seconds, clipped to the target phone.
+    # Seconds from the start of the track, clipped to the target phone.
     start: AssetSeconds
     end: AssetSeconds
 

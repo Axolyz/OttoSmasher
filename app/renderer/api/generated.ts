@@ -90,7 +90,7 @@ export interface AlignItemParams {
   text?: string;
 }
 
-/** 时间 = 输入的时钟（资产秒或文件秒）；音轨输入另给 ``sourceStart`` / ``sourceEnd``（原片秒）。``mora`` / ``word`` = 序号。 */
+/** 时间 = 输入的时钟（从音轨或文件起点算起的秒数）；音轨输入另给 ``sourceStart`` / ``sourceEnd``（原片秒）。``mora`` / ``word`` = 序号。 */
 export interface AlignPhone {
   end: number;
   label: string;
@@ -276,7 +276,7 @@ export interface AudioExportParams {
 }
 
 /**
- * 一段声音：库里的音轨（``assetId``，时间 = 资产秒）或任意音频 / 视频文件（``path``，时间 = 文件秒；``stream`` = 第几条音频流，缺省 0）。
+ * 一段声音：库里的音轨（``assetId``，从音轨起点计秒）或任意音频 / 视频文件（``path``，时间 = 文件秒；``stream`` = 第几条音频流，缺省 0）。
  *     ``start`` / ``end`` 缺省 = 整条。两者给且只给一个。
  */
 export interface AudioRef {
@@ -632,8 +632,8 @@ export interface ExportSamplesParams {
 }
 
 /**
- * 交给外部工具的坐标：``range`` = 实际导出的资产区间（资产秒，按源样本取整后）；``mapping`` = 导出文件秒 → 原片秒的折线点
- *     ``[[文件秒, 原片秒], …]``（原声 = 资产映射截取这段；卡拍 = 清单里的合成映射）；``frames`` / ``sampleRate`` = 文件本身。
+ * 交给外部工具的坐标：``range`` = 实际导出的音轨区间（从音轨起点计秒，按源样本取整后）；``mapping`` = 导出文件秒 → 原片秒的折线点
+ *     ``[[文件秒, 原片秒], …]``（原声 = 音轨映射截取这段；卡拍 = 清单里的合成映射）；``frames`` / ``sampleRate`` = 文件本身。
  */
 export interface ExportedWav {
   assetId: string;
@@ -663,7 +663,7 @@ export interface ExternalTrackAdded {
   existing: boolean;
 }
 
-/** F0 帧（10 §10.1）：float32 小端序列；没测的帧为 NaN。第 i 帧中心 = t0 + i × step（资产局部秒）。 */
+/** F0 帧（10 §10.1）：float32 小端序列；没测的帧为 NaN。第 i 帧中心 = t0 + i × step（从音轨起点计秒）。 */
 export interface F0Frames {
   confidence: Uint8Array;
   count: number;
@@ -816,7 +816,7 @@ export interface FlattenTarget {
   side: string | null;
 }
 
-/** 打开拉平台时冻结的音源与外选区（资产局部秒）和存放它的文件快照（指纹字符串）；提交时核对。 */
+/** 打开拉平台时冻结的音源与外选区（从音轨起点计秒）和存放它的文件快照（指纹字符串）；提交时核对。 */
 export interface FlattenToken {
   assetId: string;
   end: number;
@@ -876,7 +876,7 @@ export interface HitHandoffRefParams {
   wholePlan?: boolean;
 }
 
-/** 核对过仍有效的命中（资产局部秒）；plan/bpm = 证据所选的方案（不限节奏 = 近快、当前 BPM；音高命中没有卡拍）。 */
+/** 核对过仍有效的命中（从音轨起点计秒）；plan/bpm = 证据所选的方案（不限节奏 = 近快、当前 BPM；音高命中没有卡拍）。 */
 export interface HitInfo {
   assetId: string;
   bpm: number | null;
@@ -1358,7 +1358,7 @@ export interface PathsParams {
   paths: string[];
 }
 
-/** 波形峰值；``min``/``max`` 是 float32 小端序列。``start`` 为资产局部秒。 */
+/** 波形峰值；``min``/``max`` 是 float32 小端序列。``start`` 为音轨局部时间（秒）。 */
 export interface Peaks {
   count?: number;
   max?: Uint8Array;
@@ -1802,7 +1802,7 @@ export interface ResultHeader {
   uiState: unknown;
 }
 
-/** 一处命中。语音：start/end 资产局部秒，first/count 是音块；音高：start/end 资产局部秒，frames、octave、ratio、blocks〔每块：帧数, 带内可靠帧, 平均距离（音分）〕，原片模式另有原片秒。 */
+/** 一处命中。start/end 均从音轨起点计秒。语音的 first/count 是音块，音高另有 frames、octave、ratio、blocks〔每块：帧数, 带内可靠帧, 平均距离（音分）〕，原片模式另有原片秒。 */
 export interface ResultHit {
   blockScore?: number;
   blocks?: number[][];
@@ -1843,7 +1843,7 @@ export interface RetainRenderParams {
   key: string | null;
 }
 
-/** 一个音块（资产局部秒）与逐音属性（未知为 null）。 */
+/** 一个音块（从音轨起点计秒）与逐音属性（未知为 null）。 */
 export interface RhythmBlock {
   cells: number;
   consonants: string[];
@@ -1909,7 +1909,7 @@ export interface RhythmParamsState {
   sensitivity: number;
 }
 
-/** 采样范围内的音素（资产局部秒）；拆点“在第 k 个音素之前”按这里的序号。 */
+/** 采样范围内的音素（从音轨起点计秒）；拆点“在第 k 个音素之前”按这里的序号。 */
 export interface RhythmPhone {
   end: number;
   label: string;
@@ -2018,7 +2018,7 @@ export interface RuntimeStatus {
   onnxruntime: OnnxRuntimeStatus;
 }
 
-/** 单条选区建采样（与统一建采样动作同一套规则）。时间：资产局部秒。 */
+/** 单条选区建采样（与统一建采样动作同一套规则）。时间：音轨局部时间（秒）。 */
 export interface SampleCreateParams {
   assetId: string;
   end: number;
@@ -2134,7 +2134,7 @@ export interface SamplePlanParams {
 /**
  * 建采样的来源（所有者 2026-10-09：一个动作，单条与批量同一套规则）。
  *
- *     selection：assetId + start/end（资产局部秒），可带 via（hit = 命中保存）、localMarker；
+ *     selection：assetId + start/end（从音轨起点计秒），可带 via（hit = 命中保存）、localMarker；
  *     segments / hints 也可以给 sourceIds（多个原素材，各用各的默认轨；此时 ids、track、范围都不用）；
  *     segments / hints：sourceId + 可选 ids（不给 = 全部）+ track（default 默认人声 / 音效轨；current 当前查看的轨 assetId）+ 可选 start/end（原片秒过滤）；
  *     stem：assetId（整条分离声部）；whole：sourceIds（整段原片）。
@@ -2402,7 +2402,7 @@ export interface SeparationDevice {
   requested: "auto" | "cpu" | "cuda" | "mps" | null;
 }
 
-/** ``ranges``：一次分离多段（``[[start, end], ...]``，资产秒；和 ``start`` / ``end`` 二选一）——同一个任务、模型只加载一次，每段各出一组声部。 */
+/** ``ranges``：一次分离多段（``[[start, end], ...]``，从音轨起点计秒；和 ``start`` / ``end`` 二选一）——同一个任务、模型只加载一次，每段各出一组声部。 */
 export interface SeparationSubmitParams {
   assetId: string;
   end?: number | null;
@@ -2736,7 +2736,7 @@ export interface SpeechManualParams {
   version: number;
 }
 
-/** 一个音素（资产局部秒）。``orig`` = 前端给的原标签（清音 I/U）；``eff`` = 有效范围；``strength`` = 起音强度 0–1。 */
+/** 一个音素（从音轨起点计秒）。``orig`` = 前端给的原标签（清音 I/U）；``eff`` = 有效范围；``strength`` = 起音强度 0–1。 */
 export interface SpeechPhone {
   clipped?: boolean;
   eff?: number[];
@@ -3863,7 +3863,7 @@ export interface VoiceLibraryManual {
   start: number;
 }
 
-/** Asset seconds. start <= onset <= fixed < end. */
+/** Seconds from the start of the track. start <= onset <= fixed < end. */
 export interface VoiceLibraryMarks {
   end?: number;
   fixed?: number;
@@ -4153,7 +4153,7 @@ export interface VoicebankExportResultRow {
   status: "failed" | "ok" | "queued";
 }
 
-/** Frozen selection in asset seconds, with sourceRange in original-source seconds. */
+/** Frozen selection in seconds from the start of the track. sourceRange is in seconds from the start of the source. */
 export interface VoicebankOriginal {
   end: number;
   sourceRange: number[];
@@ -4277,11 +4277,11 @@ export interface Commands {
   "assets.delete": { params: AssetDeleteParams; result: AssetsDeleted; effect: "write" };
   /** What deleting a track would do: whether it can be deleted, samples on it, default roles, analyses, size. */
   "assets.deletePreview": { params: IdParams; result: AssetDeletePreview; effect: "read" };
-  /** One sound asset. */
+  /** Get one audio track. */
   "assets.get": { params: IdParams; result: AssetRecord; effect: "read" };
-  /** Live sound assets created by a session, returned in pages. */
+  /** List tracks created by a session, excluding deleted tracks, in pages. */
   "assets.listForSession": { params: SessionAssetsParams; result: SessionAssetsPage; effect: "read" };
-  /** All sound assets of a source, full tracks first. */
+  /** All audio tracks for a source, full-length tracks first. */
   "assets.listForSource": { params: SourceIdParams; result: AssetInfo[]; effect: "read" };
   /** Tracks that can be default tracks, with roles and current defaults. */
   "assets.tracks": { params: SourceIdParams; result: Tracks; effect: "read" };
@@ -4299,7 +4299,7 @@ export interface Commands {
   "desktop.context": { params: NoParams; result: DesktopContext; effect: "read" };
   /** Complete a pending desktop request. */
   "desktop.reply": { params: DesktopReply; result: null; effect: "ui" };
-  /** Dev hook: register an existing stem file as a full-track asset (S1.2). */
+  /** Dev hook: register an existing stem file as a full-length track (S1.2). */
   "dev.registerStem": { params: RegisterStemParams; result: StemRegistered; effect: "dev" };
   /** Validate user dictionary text line by line (no compiling). */
   "dictionary.check": { params: DictionaryTextParams; result: DictionaryCheck; effect: "read" };
@@ -4329,7 +4329,7 @@ export interface Commands {
   "exports.render": { params: RenderExportParams; result: VoiceLibraryWav; effect: "write" };
   /** Export samples as WAV files (original, or stretched per sample); returns file paths. */
   "exports.samples": { params: ExportSamplesParams; result: string[]; effect: "write" };
-  /** FCPE pitch / confidence / energy frames of an asset range or any file, without storing anything. */
+  /** FCPE pitch / confidence / energy frames of a track range or any file, without storing anything. */
   "f0.track": { params: AudioRef; result: JobSummary; effect: "job" };
   /** Frames of an f0.track job. */
   "f0.trackResults": { params: PrimitiveResultsParams; result: F0TrackRow[]; effect: "read" };
@@ -4337,13 +4337,13 @@ export interface Commands {
   "filters.list": { params: NoParams; result: SavedFilter[]; effect: "read" };
   /** Estimate the target from cached measurements only (no model run). */
   "flatten.estimate": { params: FlattenEstimateParams; result: FlattenEstimate; effect: "read" };
-  /** Open the flatten workbench: freeze asset + outer selection, entry defaults, alignment availability, suggested name. */
+  /** Open the flatten workbench: freeze the track and outer selection, entry defaults, alignment availability, suggested name. */
   "flatten.open": { params: FlattenOpenParams; result: FlattenOpened; effect: "read" };
   /** Re-queue only the failed items of a flatten job with the same options. */
   "flatten.rerunFailed": { params: JobIdParams; result: JobSummary; effect: "job" };
   /** Per-item results of a flatten job (product sample and target). */
   "flatten.results": { params: JobIdParams; result: FlattenResultRow[]; effect: "read" };
-  /** Queue one flatten (checks the frozen asset is unchanged), with optional local tags on the new sample. */
+  /** Queue one flatten (checks the selected track is unchanged), with optional local tags on the new sample. */
   "flatten.submit": { params: FlattenSubmitParams; result: JobSummary; effect: "job" };
   /** Queue one batch flatten with shared auto/edge options; determine each sample target independently and optionally tag the new samples. */
   "flatten.submitBatch": { params: FlattenBatchParams; result: JobSummary; effect: "job" };
@@ -4373,7 +4373,7 @@ export interface Commands {
   "jobs.summaries": { params: JobsBriefParams; result: JobBrief[]; effect: "read" };
   /** Trace WAVs, directories, REAPER and HiFiShifter projects or text to source intervals, sample segments and individual project uses. */
   "materials.lookup": { params: MaterialQuery; result: MaterialReport; effect: "read" };
-  /** FCPE pitch/confidence/energy frames of an asset range (unmeasured frames are NaN). */
+  /** FCPE pitch/confidence/energy frames of a track range (unmeasured frames are NaN). */
   "measure.f0": { params: AssetRangeParams; result: F0Frames; effect: "read" };
   /** Queue a job that measures missing F0 and computes the single-sound metrics for a scope. */
   "metrics.prepare": { params: MetricsPrepareParams; result: JobSummary; effect: "job" };
@@ -4401,9 +4401,9 @@ export interface Commands {
   "oped.identifyMany": { params: SourceIdsParams; result: IdentifyManyRow[]; effect: "write" };
   /** OP/ED ranges of a source. */
   "oped.list": { params: SourceIdParams; result: Oped[]; effect: "read" };
-  /** Waveform peaks for an asset range (pending while the cache is built). */
+  /** Waveform peaks for a track range (pending while the cache is built). */
   "peaks.get": { params: PeaksParams; result: Peaks; effect: "read" };
-  /** Playback handle for auditioning an asset range (file seconds). */
+  /** Playback handle for auditioning a track range, with playback times in file seconds. */
   "playback.resolveAsset": { params: AssetRangeParams; result: AssetHandle; effect: "read" };
   /** Playback handle of a rendered audition (by key, never by path). */
   "playback.resolveRender": { params: RenderKeyParams; result: AssetHandle; effect: "read" };
@@ -4415,7 +4415,7 @@ export interface Commands {
   "reaper.handoff": { params: ReaperParams; result: ReaperHandoff; effect: "write" };
   /** Write the same items as an .RTrackTemplate file; dropping it into REAPER gives items with stretch markers. */
   "reaper.template": { params: ReaperParams; result: ReaperTemplate; effect: "write" };
-  /** Reimport a processed file at the selection start: copy it into the library (lossless), new asset inheriting roles, new whole sample with optional local tags. */
+  /** Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting roles, new whole sample with optional local tags. */
   "reimport.commit": { params: ReimportCommitParams; result: SampleRow; effect: "write" };
   /** Reimport preview: file duration and the end it would land on (start fixed, end by file length). */
   "reimport.preview": { params: ReimportParams; result: ReimportPreview; effect: "read" };
@@ -4447,11 +4447,11 @@ export interface Commands {
   "roots.remove": { params: IdParams; result: RootRemoved; effect: "write" };
   /** Plan a batch edit of samples (name, nature, star, rating, local tags +/-): preview only; apply the returned batch with edits.apply. */
   "samples.batchEdit": { params: BatchEditParams; result: BatchEditPlan; effect: "read" };
-  /** Create one sample on an asset range with suggested defaults (name and nature can be overridden). */
+  /** Create one sample on a track range with suggested defaults (name and nature can be overridden). */
   "samples.create": { params: SampleCreateParams; result: SampleRow; effect: "write" };
   /** Create the chosen planned samples atomically (always new samples). */
   "samples.createPlanned": { params: SampleCreatePlannedParams; result: SamplesCreated; effect: "write" };
-  /** Delete samples (assets, measurements and exports stay; not undoable). */
+  /** Delete samples (tracks, measurements and exports stay; not undoable). */
   "samples.delete": { params: IdsParams; result: Deleted; effect: "write" };
   /** One sample with its effective tags. */
   "samples.get": { params: IdParams; result: SampleRow; effect: "read" };
@@ -4473,7 +4473,7 @@ export interface Commands {
   "samples.related": { params: RelatedParams; result: RelatedSamples; effect: "read" };
   /** List rows (as in samples.list, without detail) for these sample IDs, at most 500; deleted ones are left out. */
   "samples.rows": { params: IdsParams; result: SampleRow[]; effect: "read" };
-  /** Suggested name and nature for a new sample on an asset range. */
+  /** Suggested name and nature for a new sample on a track range. */
   "samples.suggest": { params: SuggestParams; result: SampleSuggestion; effect: "read" };
   /** Cancel a running search (a cancelled search writes no fixed result). */
   "search.cancel": { params: SearchIdParams; result: SearchCancelled; effect: "ui" };
@@ -4487,9 +4487,9 @@ export interface Commands {
   "search.prepare": { params: SearchCoverageParams; result: JobSummary; effect: "job" };
   /** Find contiguous phones using per-phone bounds. V matches one vowel, C one consonant, - V a vowel without a preceding consonant. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi. */
   "search.pronunciation": { params: PronunciationParams; result: JobSummary; effect: "job" };
-  /** Validate a hit and resolve its selected cut in asset seconds. */
+  /** Validate a hit and resolve its selected cut in seconds from the start of the track. */
   "search.pronunciationClip": { params: PronunciationRef; result: VoiceLibraryRaw; effect: "read" };
-  /** Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are asset-local seconds. */
+  /** Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are in seconds from the start of the track. */
   "search.pronunciationResults": { params: PronunciationPageParams; result: PronunciationPage; effect: "read" };
   /** Start a speech/rhythm search on a scope; finishes with event search.finished and a fixed result (all hits kept). */
   "search.speech": { params: SearchSpeechParams; result: SearchStarted; effect: "write" };
@@ -4509,15 +4509,15 @@ export interface Commands {
   "segments.regenerateSpeakersMany": { params: SourceIdsParams; result: SpeakersRegenerated; effect: "write" };
   /** Split a segment (old one deleted, two new protected segments). */
   "segments.split": { params: SegmentSplitParams; result: SegmentsSplit; effect: "write" };
-  /** Assets registered by a separation job. */
+  /** Tracks registered by a separation job. */
   "separation.results": { params: JobIdParams; result: AssetRecord[]; effect: "read" };
-  /** Separate an asset, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional local tags. */
+  /** Separate a whole track, a range or several ranges with a Studio model. Runs again on every request and makes new tracks; a partial separation also creates one sample per stem with optional local tags. */
   "separation.submit": { params: SeparationSubmitParams; result: SeparationSubmitted; effect: "job" };
   /** All settings with value, default and version (edit via edits.apply, entity 'setting'). */
   "settings.list": { params: NoParams; result: Record<string, SettingEntry>; effect: "read" };
   /** Register source files (each succeeds or fails on its own). */
   "sources.add": { params: SourcesAddParams; result: AddResult[]; effect: "write" };
-  /** Delete a source with its assets, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'. */
+  /** Delete a source with its tracks, samples, text layer and tags (not undoable); with independent samples the source becomes 'media released'. */
   "sources.delete": { params: SourceDeleteParams; result: DeletePreview; effect: "write" };
   /** What deleting a source would remove. */
   "sources.deletePreview": { params: IdParams; result: DeletePreview; effect: "read" };
@@ -4543,17 +4543,17 @@ export interface Commands {
   "sources.rescan": { params: NoParams; result: JobRef | null; effect: "job" };
   /** Spectrogram of up to 30 s of the chosen audio (STFT of the samples, fixed -90..0 dB; log / linear / mel rows). */
   "spectrum.get": { params: SpectrumParams; result: Spectrum; effect: "read" };
-  /** Align Japanese text to audio (asset range or any file) without storing anything: phoneme / mora / word times; `lines` instead of `text` also gives each line's span. The window must tightly bracket the speech. */
+  /** Align Japanese text to audio (a track range or any file) without storing anything: phoneme / mora / word times; `lines` instead of `text` also gives each line's span. The window must tightly bracket the speech. */
   "speech.align": { params: SpeechAlignParams; result: JobSummary; effect: "job" };
   /** Per-item results of a speech.align job; paginated by offset/limit (default 100; continue until an empty page). */
   "speech.alignResults": { params: PrimitiveResultsParams; result: AlignRow[]; effect: "read" };
-  /** Align Japanese text in an asset-local range as a new independent phoneme group without creating a caption. */
+  /** Align Japanese text in a range measured from the start of the track as a new independent phoneme group without creating a caption. */
   "speech.annotate": { params: SpeechAnnotateParams; result: JobSummary; effect: "job" };
   /** Deactivate a phoneme group without deleting versions. Restore with speech.switchHead. */
   "speech.archive": { params: SpeechArchiveParams; result: SpeechHeadRef; effect: "write" };
-  /** Adopted phoneme groups on an asset range, in that track's time (none on tracks without voice). */
+  /** Adopted phoneme groups on a track range, in that track's time (none on tracks without voice). */
   "speech.forAsset": { params: AssetRangeParams; result: AssetAlignment[]; effect: "read" };
-  /** Find successful phoneme versions by speech span or original target intersecting an asset-local range, including archived ones. Output times in source seconds. */
+  /** Find successful phoneme versions by speech span or original target intersecting a range measured from the start of the track, including archived ones. Output times in source seconds. */
   "speech.groups": { params: AssetRangeParams; result: PhonemeVersion[]; effect: "read" };
   /** What a speech analysis would do: M segments to analyze (each on a track covering the whole segment), N reusable (including skipped candidates), K blocked with reasons. */
   "speech.preview": { params: SpeechPlanParams; result: SpeechPreview; effect: "read" };
@@ -4781,9 +4781,9 @@ export interface Events {
   "jobs.pruned": NoPayload;
   /** Model files or their status changed. */
   "models.changed": NoPayload;
-  /** Building waveform peaks failed for these assets. */
+  /** Building waveform peaks failed for these tracks. */
   "peaks.failed": PeaksEvent;
-  /** Waveform peaks became available for these assets. */
+  /** Waveform peaks became available for these tracks. */
   "peaks.ready": PeaksEvent;
   /** The global target BPM changed. */
   "rhythm.bpm": BpmEvent;

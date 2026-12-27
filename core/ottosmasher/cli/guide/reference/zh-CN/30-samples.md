@@ -28,7 +28,7 @@ otto call samples.createPlanned '{"from": <同样的 from>, "token": "<token>", 
 ```
 返回新采样的 `ids`。`overrides` 可以给单条设置名称或本地标签，例如 `{"<key>": {"name": "...", "localTags": ["project:demo"]}}`。标签与采样在同一事务中保存。
 其他来源：`kind: "whole"`（整个原素材，`sourceIds`）、`"hints"`（音效提示）、`"selection"`
-（`assetId`、`start`、`end`，资产秒），或者直接建一段：`samples.create {"assetId", "start", "end"}`。
+（`assetId`、`start`、`end`，从音轨起点计秒），或者直接建一段：`samples.create {"assetId", "start", "end"}`。
 
 ## 语音分析
 
@@ -88,7 +88,7 @@ otto call edits.apply '{"batch": <预览里的 batch>}'
 
 ## 已缓存的声学指标
 
-`samples.metrics {"ids": [...]}` 读取现有指标，每个采样带 ready/stale/missing 状态。缺失的测量用 metrics.prepare 计算，尚无测量值的字段保持 null。采样的音高曲线用 measure.f0 读取对应资产范围，列表的 glyphs 显示语音形状。
+`samples.metrics {"ids": [...]}` 读取现有指标，每个采样带 ready/stale/missing 状态。缺失的测量用 metrics.prepare 计算，尚无测量值的字段保持 null。采样的音高曲线用 measure.f0 读取采样在音轨上对应的区间，列表的 glyphs 显示语音形状。
 
 spectrum.get 返回 data 字节、scale、nyquist 和每行中心频率 frequencies（Hz），可用来解释 log/mel 行。列表 sort 接受 created / name / source / duration / rating / used；createdBySession 按创建会话筛选，samples.ids 也支持。同名的轨道或采样用 ID 区分。
 

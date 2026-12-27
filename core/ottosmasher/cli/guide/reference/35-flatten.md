@@ -2,7 +2,7 @@
 
 ## Choose a useful piece of sound
 
-For an instrument sample to play from a keyboard, usually select a single vocal unit or a suitable vowel segment from speech before flattening. Keep the attack and sustain that suit the intended timbre, choosing boundaries from the actual sound. A whole phrase can help locate candidates; select the playable part for the finished sample. Song material in OP/ED can be sampled through an explicit asset selection.
+For an instrument sample to play from a keyboard, usually select a single vocal unit or a suitable vowel segment from speech before flattening. Keep the attack and sustain that suit the intended timbre, choosing boundaries from the actual sound. A whole phrase can help locate candidates; select the playable part for the finished sample. Song material in OP/ED can be sampled by selecting a range on a track.
 
 Flattening changes pitch while retaining words and duration: a whole phrase at one pitch still contains changing syllables, consonants and pauses. Flatten the whole phrase when the user wants that phrase effect. For instrument one-shots, first check that the selection contains the intended vocal unit, then consider register and candidate count per track.
 
@@ -12,7 +12,7 @@ Both `flatten.submit` and `flatten.submitBatch` accept `localTags` to tag new sa
 
 ## Open, estimate and submit
 
-1. `flatten.open {"assetId", "start", "end", "entry": "single", "sampleId"}` freezes an asset-local selection and returns token, defaults, alignment and alignmentIssue. Times in alignment, inner and processing intervals are input-local seconds, with the selection start at zero.
+1. `flatten.open {"assetId", "start", "end", "entry": "single", "sampleId"}` locks the track and selection (`start` and `end` in seconds from the start of the track) and returns token, defaults, alignment and alignmentIssue. Times in alignment, inner and processing intervals are input-local seconds, with the selection start at zero.
 2. If alignment is unavailable, alignmentIssue gives the reason. With a sample, check speech.sample, then use speech.preview and speech.submit as needed to prepare phonemes for first or vowels processing.
 3. `flatten.estimate {"token", "options", "sampleId"}` reads cached measurements and returns processing intervals and a target. in-job means the target will be determined during processing; insufficient carries the reason more evidence is needed.
 4. `flatten.submit {"token", "options", "name", "sampleId"}` checks the frozen input and starts a job. Read per-item outcomes with `flatten.results {"jobId"}`; use `flatten.rerunFailed` for failed items.

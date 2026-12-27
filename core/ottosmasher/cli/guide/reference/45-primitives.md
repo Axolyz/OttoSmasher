@@ -20,7 +20,7 @@ For sources that are already registered, primitives can use their tracks directl
 
 ## Sound input
 
-`{"assetId": "<track>", "start": s, "end": s}` (asset seconds) or `{"path": "/some/file.wav", "stream": 0, "start": s, "end": s}` (file seconds; videos work too, `stream` = which audio stream).
+`{"assetId": "<track>", "start": s, "end": s}` (seconds from the start of the track) or `{"path": "/some/file.wav", "stream": 0, "start": s, "end": s}` (file seconds; videos work too, `stream` = which audio stream).
 Without `start` / `end` the whole track is used.
 
 ## Commands

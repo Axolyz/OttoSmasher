@@ -5,10 +5,10 @@
 | Object | What it is | Read it with |
 |---|---|---|
 | **Source** (原素材) | One registered video or audio file, never copied. Belongs to a **work** (first-level folder) and has an **episode / identifier**. | `sources.list`, `sources.get`, `sources.prep` |
-| **Sound asset / track** | Audio that belongs to a source: the original mix (`origin: stream`), separated stems (`separation`), flattened or reimported versions. Each has **roles** `vocal` / `sfx`; a source has one **default vocal track** and one **default sfx track**. | `assets.listForSource`, `assets.tracks` |
+| **Audio track** (`assetId`) | Audio that belongs to a source: the original mix (`origin: stream`), external audio, separated stems (`separation`), flattened or reimported versions. A track can have neither, one or both **roles** (`vocal`, `sfx`). Each source can have at most one **default vocal track** and one **default sfx track**. | `assets.listForSource`, `assets.tracks` |
 | **Text layer** | Per source: **segments** (what was said: `text`, `speakers`, `start`/`end`), **sfx hints**, **range tags**, **OP/ED** ranges. Comes from subtitles or is typed by hand. | `textLayer.list` |
 | **Phonemes** | Groups of annotations on the source clock, created from captions or audio selections. | `speech.forAsset`, `speech.sample`, `speech.groups` |
-| **Sample** | A usable piece cut from a source: a range on one asset (use subtitle candidates for a season, then save selected clips or make manual cuts, see `otto guide samples`), with name, **nature** (`speech`, `pitched`, `unpitched`, `unclassified`), tags, star, rating. Samples read active groups overlapping their judge interval. | `samples.list`, `samples.get`, `samples.ids` |
+| **Sample** | A usable piece cut from a source: a range on one track (use subtitle candidates for a season, then save selected clips or make manual cuts, see `otto guide samples`), with name, **nature** (`speech`, `pitched`, `unpitched`, `unclassified`), tags, star, rating. Samples read active groups overlapping their judge interval. | `samples.list`, `samples.get`, `samples.ids` |
 | **Fixed result** | The saved outcome of a rhythm or pitch search. | `results.list`, `results.page` |
 | **Job** | Any long or model-based work (scan, separation, analysis, export of video). | `jobs.list`, event `job.updated` |
 
@@ -21,9 +21,9 @@ Streams share a source clock and text layer. Each audio stream has separate phon
 ## Time
 
 Every time value says which clock it uses: **source seconds** (segments, OP/ED, `source_start`/`source_end` of a sample),
-**asset-local seconds** (sample `start`/`end`, separation ranges), **file seconds** (inside a media file). The app converts between
+**seconds from the start of the track** (sample `start`/`end`, separation ranges), **file seconds** (inside a media file). The app converts between
 them; you normally pass back the values it gave you for the same object.
-An asset's `mapping` (`assets.get`) is a polyline `[[asset seconds, source seconds], …]`: e.g. a partially separated stem `[[0, 100], [10, 110]]` = asset 0–10 s is source 100–110 s.
+`assets.get` returns `mapping` as a series of points `[[track seconds, source seconds], …]`. For a stem separated from seconds 100–110 of the source, `[[0, 100], [10, 110]]` maps second 2 on the track to second 102 in the source.
 WAV export results carry the `mapping` of the file itself (file seconds → source seconds); convert times from external tools back to the source with it (topic `export`).
 
 ## Tags

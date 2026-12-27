@@ -1,6 +1,6 @@
 # 导出
 
-主采样库的正式导出可传顶层 directory 绝对路径，默认写入 Library/Exports/日期。按 target.kind 选择对象，时间用资产局部秒。每次独立写入。onConflict 默认 error，另有 skip、number、replace。仅在明确允许覆盖时使用 replace。跳过时检查 skipped，不能把同名旧文件当作新结果。批量可用 `exports.batch`，逐条返回 sampleId、status（written、skipped、failed）、path 和 error。
+主采样库的正式导出可传顶层 directory 绝对路径，默认写入 Library/Exports/日期。按 target.kind 选择对象，区间从音轨起点计秒。每次独立写入。onConflict 默认 error，另有 skip、number、replace。仅在明确允许覆盖时使用 replace。跳过时检查 skipped，不能把同名旧文件当作新结果。批量可用 `exports.batch`，逐条返回 sampleId、status（written、skipped、failed）、path 和 error。
 
 | 用途 | 命令 |
 |---|---|
@@ -24,7 +24,7 @@
 素材反查（Beta）每次最多核验 256 MiB 的文件内容。超出额度的文件按名称查询。exact 只描述时间精度，来源请另查 evidence。
 
 `materials.lookup` 接收 paths 数组或 text。读 WAV、文件夹、RPP 和 HSHP，按路径去重，包含所有 take。rows 含 input、evidence、candidates，每项返回当前 sampleId 或原片 sourceId 和原片秒 start、end。检查 errors、online、歧义和 conflict。digest 表示文件与本地索引一致。embedded 表示已校验 WAV 的 OT1 信息和内容，改名和清索引后仍可用。可检查 exportId、originalSampleId、originalAssetId、segmentId 及原片秒 sampleRange。操作使用当前 sampleId。同名、短码和旧记录须核对，不要仅按时间换到其他音轨。用 `desktop.action` 展示候选。
-每行 uses 保留全部引用。候选的 segments 按原片秒 start/end 分组，precision 为 exact（实际区间）、export（导出范围）、sample 或 source。仅在 assetId 一致时使用资产秒 localStart/localEnd。每段 uses 保留 project、track、item、take、工程秒 position 和 duration、文件秒 fileStart/fileEnd 以及回退原因 reason。
+每行 uses 保留全部引用。候选的 segments 按原片秒 start/end 分组，precision 为 exact（实际区间）、export（导出范围）、sample 或 source。`localStart`/`localEnd` 从音轨起点计秒，仅在 `assetId` 一致时使用。每段 uses 保留 project、track、item、take、工程秒 position 和 duration、文件秒 fileStart/fileEnd 以及回退原因 reason。
 片段可用时，给 `audio.export` 或 `video.export` 的 target 传 kind=range、sampleId、assetId，并用 localStart/localEnd 填 start/end。视频用同步画面，version 选 original、stretched（当前方案）或 project。project 还需从一次精确引用取 duration 作为 targetDuration（秒），只做整体变速。
 
-`video.export` 默认正式导出，`delivery` 的 drag 和 group 供桌面交接。`shared` 为真表示复用在途编码任务，勿随意取消。`audio.export` 导出 range 时可提供同一资产的 sampleId 以记录来源。
+`video.export` 默认正式导出，`delivery` 的 drag 和 group 供桌面交接。`shared` 为真表示复用在途编码任务，勿随意取消。`audio.export` 导出 range 时可提供同一音轨上的 `sampleId` 以记录来源。

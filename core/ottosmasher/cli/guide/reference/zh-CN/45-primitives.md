@@ -20,7 +20,7 @@
 
 ## 声音输入
 
-`{"assetId": "<音轨>", "start": 秒, "end": 秒}`（资产秒）或 `{"path": "/某个/文件.wav", "stream": 0, "start": 秒, "end": 秒}`（文件秒；视频也行，`stream` = 第几条音频流）。
+`{"assetId": "<音轨>", "start": 秒, "end": 秒}`（从音轨起点计秒）或 `{"path": "/某个/文件.wav", "stream": 0, "start": 秒, "end": 秒}`（文件秒；视频也行，`stream` = 第几条音频流）。
 `start` / `end` 不给就是整条。
 
 ## 命令
