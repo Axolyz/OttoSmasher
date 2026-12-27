@@ -25,11 +25,11 @@
 .projectName { max-width: clamp(56px, 8vw, 136px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .projectHint { margin-top: 8px; overflow-wrap: anywhere; color: var(--muted); }
 .ptitle { font-size: 16px; font-weight: 650; }
-.tempo { display: flex; align-items: center; gap: 6px; background: var(--s2); border: 1px solid var(--line); border-radius: 9px; padding: 3px 4px 3px 10px; }
-.tempo input { width: 58px; border: none; background: transparent; font-weight: 650; text-align: right; outline: none; }
-.tempoNote { color: var(--muted); font-size: 15px; }
-.tempoUnit { color: var(--muted); font-size: 11px; margin-right: 6px; }
-.kbd { display: inline-block; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--muted); font-family: inherit; }
+.tempo { display: flex; align-items: center; gap: 6px; background: var(--s2); border: 1px solid var(--line); border-radius: 9px; padding: 3px 7px; }
+.tempo input { field-sizing: content; min-width: 3ch; max-width: 9ch; padding-inline: 0; border: none; background: transparent; font-weight: 650; text-align: right; outline: none; }
+.tempo input:placeholder-shown + .tempoUnit { display: none; }
+.tempoUnit { color: var(--muted); font-size: 11px; }
+.kbd { font: inherit; white-space: nowrap; }
 .pages { min-height: 0; min-width: 0; position: relative; }
 .page { position: absolute; inset: 0; display: flex; min-height: 0; }
 .hidden { display: none; }
@@ -65,11 +65,9 @@
 .keys td { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line2); }
 .slot { container: topSlot / inline-size; flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
 .slot[hidden] { display: none; }
-/* 窄窗口（规格 15 §15.7：850×600 可用）：顶栏的命令按钮只留图标、BPM 去掉单位 */
+/* 窄窗口（规格 15 §15.7：850×600 可用）：压缩顶栏间距 */
 @media (max-width: 1180px) {
   .top { padding-inline: 8px; gap: 6px; }
-  .cmdLabel, .top .kbd, .tempoUnit { display: none; }
-  .tempo input { width: 40px; }
 }
 .rowOps { display: inline-flex; gap: 2px; justify-content: flex-end; }
 /* 顶栏：当前工作区（所有者 2026-10-31） */

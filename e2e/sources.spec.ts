@@ -142,7 +142,7 @@ test("原素材页：列表、时间线、导出、设置、删除", async () =>
   await groups.nth(0).click();
   await page.getByTestId("source-row").first().click();
   const viewer = page.getByTestId("source-viewer");
-  await expect(page.getByTestId("top-sources")).toContainText("Test Show · 01");
+  await expect(page.getByTestId("source-header")).toContainText("Test Show · 01");
   await expect(viewer).toContainText("第 2 条音轨 · jpn"); // 默认分析音轨 = 日语那条
 
   // 波形生成后状态提示消失
@@ -304,7 +304,7 @@ test("原素材页：列表、时间线、导出、设置、删除", async () =>
   await dlg.getByTestId("field-work").fill("Renamed Show");
   await dlg.getByTestId("confirm-ok").click();
   await expect(groups.nth(0)).toContainText("Renamed Show");
-  await expect(page.getByTestId("top-sources")).toContainText("Renamed Show · 01");
+  await expect(page.getByTestId("source-header")).toContainText("Renamed Show · 01");
 
   // 删除纯音频原素材：确认框写清删什么、不删什么；文件保留
   await groups.nth(1).click();

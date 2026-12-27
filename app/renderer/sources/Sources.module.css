@@ -5,7 +5,6 @@
 /* 列表 */
 .list { container: sourceList / inline-size; flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--s1); }
 @container sourceList (width < 270px) { .importLabel { display: none; } }
-@container topSlot (width < 410px) { .toggleLabel, .topName { display: none; } }
 .listHead { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line2); align-items: center; }
 /* 搜索时列表下面多一节“台词”（所有者 2026-10-31）：上面的原素材最多占四成高度 */
 .list[data-searching] > :nth-child(2) { flex: 0 1 auto; max-height: 40%; }
@@ -22,7 +21,9 @@
 .rowMeta > :last-child { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .rowMenu { opacity: 0; flex: none; }
 [data-hovered] > .rowMenu, [data-focus] > .rowMenu, .rowMenu[data-open] { opacity: 1; }
-.topName { font-size: var(--fs-lg); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.preview { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; container: preview / inline-size; }
+.viewerHeader { display: flex; align-items: center; gap: 6px; flex: none; min-height: 34px; }
+.topName { flex: 1; font-size: var(--fs-lg); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 /* 查看器 */
 .viewer { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(150px, 1fr) auto; overflow-y: auto; min-width: 0; min-height: 0; outline: none; padding: 12px 14px 12px; gap: 12px; }

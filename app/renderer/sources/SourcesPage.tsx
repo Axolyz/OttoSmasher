@@ -20,7 +20,7 @@ import { type PaletteSection, fromMenu } from "../components/CommandPalette";
 import { DeleteDialog, InputSettingsDialog, RelocateDialog, ReplaceMediaDialog, pickReplacement, type ReplacementRequest } from "./SourceDialogs";
 import { SourceList } from "./SourceList";
 import { displayName, displayTitle } from "./rowInfo";
-import { STAGE_SPLIT, SourceViewer } from "./SourceViewer";
+import { STAGE_SPLIT, SourceViewer, ViewerHeader } from "./SourceViewer";
 
 /** 原素材列表与右侧之间的分隔条：列表占的比例（原来固定 300 像素） */
 const LIST_SPLIT = { min: 0.14, max: 0.45, initial: 0.22 };
@@ -423,6 +423,28 @@ export function SourcesPage() {
   });
 
   const toggleLabel = t(listHidden ? "sources.showList" : "sources.hideList");
+  const header = currentRow ? (
+    <div className={s.viewerHeader} data-testid="source-header">
+      <span className={s.topName} title={currentRow.path} data-user-data="">
+        {displayTitle(currentRow)}
+      </span>
+      <PrepPanel
+        source={currentRow}
+        onAction={(a) => {
+          if (a === "subimport") setImportFor(currentRow);
+          else if (a === "separate") void separateFull(currentRow);
+          else if (a === "tracks") setTracksFor(currentRow);
+          else if (a === "oped") setOpedFor({ row: currentRow, initial: null });
+          else if (a === "speech") requestSpeech({ entry: "source", ids: [currentRow.id], currentAsset: curFor(currentRow.id) });
+          else if (a === "candidates") setSettingsFor(currentRow.id);
+        }}
+      />
+      <Menu
+        {...sourceMenu(currentRow, [currentRow.id], false)}
+        trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} data-testid="viewer-menu" />}
+      />
+    </div>
+  ) : null;
   // 左侧勾选、折叠分组时，右侧台本和时间线不需要跟着重绘。
   const viewer = useMemo(() => {
     if (!currentRow) return null;
@@ -496,7 +518,11 @@ export function SourcesPage() {
             onImportMany={setBatchImport}
           />
         }
-        right={main}
+        right={
+          <ViewerHeader.Provider value={header}>
+            {currentRow?.media_state === "released" ? <div className={s.preview}>{header}{main}</div> : main}
+          </ViewerHeader.Provider>
+        }
       />
       <TopSlot page="sources">
         <Button
@@ -506,31 +532,7 @@ export function SourcesPage() {
           onPress={() => setListHidden((v) => !v)}
           title={toggleLabel}
           data-testid="list-toggle"
-        >
-          <span className={s.toggleLabel}>{toggleLabel}</span>
-        </Button>
-        {currentRow ? (
-          <>
-            <span className={s.topName} title={currentRow.path} data-user-data="">
-              {displayTitle(currentRow)}
-            </span>
-            <PrepPanel
-              source={currentRow}
-              onAction={(a) => {
-                if (a === "subimport") setImportFor(currentRow);
-                else if (a === "separate") void separateFull(currentRow);
-                else if (a === "tracks") setTracksFor(currentRow);
-                else if (a === "oped") setOpedFor({ row: currentRow, initial: null });
-                else if (a === "speech") requestSpeech({ entry: "source", ids: [currentRow.id], currentAsset: curFor(currentRow.id) });
-                else if (a === "candidates") setSettingsFor(currentRow.id);
-              }}
-            />
-            <Menu
-              {...sourceMenu(currentRow, [currentRow.id], false)}
-              trigger={<Button variant="flat" size="sm" icon={<MoreHorizontal />} aria-label={t("menu.more")} data-testid="viewer-menu" />}
-            />
-          </>
-        ) : null}
+        />
       </TopSlot>
       <TracksDialog source={tracksFor} onClose={() => setTracksFor(null)} />
       <VisualDialog target={visualFor} onClose={() => setVisualFor(null)} onDone={() => void reload()} />

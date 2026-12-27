@@ -76,8 +76,7 @@ export function PrepPanel(props: { source: SourceRow; onAction: (a: PrepAction) 
       width={460}
       testId="prep-panel"
       trigger={
-        <Button variant="secondary" size="sm" data-testid="prep">
-          {t("prep.title")}
+        <Button variant="secondary" size="sm" data-testid="prep" title={t("prep.title")}>
           <StepsBar steps={items.map((i) => i.ok)} label={t("prep.title")} />
           <ChevronDown size={13} />
         </Button>

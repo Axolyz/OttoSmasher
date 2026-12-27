@@ -1,6 +1,6 @@
 import { Beta } from "../components/Beta";
 import { navigate, useNavigation } from "../state/navigation";
-import { ArrowLeft, ArrowRight, Command, Folder, Tag, Undo2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Folder, Tag, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { messageOf, showFailure, call, useCoreEvent } from "../api/core";
 import type { EditLabel } from "../api/types";
@@ -77,17 +77,14 @@ export function TopBar() {
         <TopSlotHost key={p} page={p} active={p === page} className={s.slot!} />
       ))}
       <label className={s.tempo} title={t("top.bpm.tip")}>
-          <span className={s.tempoNote} aria-hidden>
-            ♩
-          </span>
           <DecimalField value={bpmDraft} onChange={setBpmDraft} isDisabled={!ready}
             placeholder={t("top.bpm.placeholder")} label={t("top.bpm")} testId="bpm"
             onCommit={commitBpm} onCancel={() => setBpmDraft(bpm == null ? "" : String(bpm))} />
           <span className={s.tempoUnit}>{t("top.bpm")}</span>
         </label>
       <ProjectControl ready={ready} />
-      <Button variant="secondary" icon={<Command />} title={t("top.command") + " · " + keys("⌘K")} aria-label={t("top.command")} onPress={() => useApp.getState().setPaletteOpen(true)} data-testid="palette-open">
-        <span className={s.cmdLabel}>{t("top.command")}</span> <kbd className={s.kbd}>{keys("⌘K")}</kbd>
+      <Button variant="secondary" title={t("top.command") + " · " + keys("⌘K")} aria-label={t("top.command")} onPress={() => useApp.getState().setPaletteOpen(true)} data-testid="palette-open">
+        <kbd className={s.kbd}>{keys("⌘K")}</kbd>
       </Button>
       <HistoryButton />
       <Tip content={peek ? t("top.undo.tip", { label: describeLabel(peek.label) }) : t("top.undo.none")}>

@@ -2,7 +2,7 @@ import { blockWaveSwitch, useWaveEdit } from "../state/waveEdit";
 import { navigate } from "../state/navigation";
 import { AudioButton } from "../components/AudioButton";
 import { AudioLines, Pencil, Plus, TriangleAlert, Info, Pause, Play, Repeat, SquarePlay, Volume2, VolumeX } from "lucide-react";
-import { useRef, useState } from "react";
+import { createContext, type ReactNode, useRef, useState } from "react";
 import { showFailure, call } from "../api/core";
 import { useThumb } from "../api/thumbs";
 import type { SamplePlanSource, SfxHint, SourceRow, TextSegment } from "../api/types";
@@ -46,6 +46,9 @@ const toggleSet = <T,>(x: Set<T>, v: T, on: boolean) => {
 
 /** 视频与台词栏之间的分隔条：视频占的比例（所有者 2026-11-05：可拖动、记住） */
 export const STAGE_SPLIT = { min: 0.45, max: 0.85, initial: 0.72 };
+
+// 标题操作随页面选择更新，避免重绘整个台本。
+export const ViewerHeader = createContext<ReactNode>(null);
 
 export function SourceViewer(props: {
   row: SourceRow;
@@ -180,62 +183,65 @@ export function SourceViewer(props: {
           min={STAGE_SPLIT.min}
           max={STAGE_SPLIT.max}
           left={
-            <div className={s.video} data-audio-only={!hasVideo || !!openError || undefined} onClick={() => root.current?.focus()} onDoubleClick={playPause}>
-              {/* 原片播放器的画布：整个窗口只有一个（preload 用 data-otto-video 找到它） */}
-              <canvas data-otto-video="" style={{ display: hasVideo && !openError ? "block" : "none" }} />
-              {openError ? (
-                <div className={s.audioOnly} data-testid="video-error">
-                  <TriangleAlert size={26} strokeWidth={1.4} />
-                  {t("sources.cannotOpen")}
+            <div className={s.preview}>
+              <ViewerHeader.Consumer>{header => header}</ViewerHeader.Consumer>
+              <div className={s.video} data-audio-only={!hasVideo || !!openError || undefined} onClick={() => root.current?.focus()} onDoubleClick={playPause}>
+                {/* 原片播放器的画布：整个窗口只有一个（preload 用 data-otto-video 找到它） */}
+                <canvas data-otto-video="" style={{ display: hasVideo && !openError ? "block" : "none" }} />
+                {openError ? (
+                  <div className={s.audioOnly} data-testid="video-error">
+                    <TriangleAlert size={26} strokeWidth={1.4} />
+                    {t("sources.cannotOpen")}
+                  </div>
+                ) : null}
+                {!hasVideo && !openError && row.has_picture ? <BoundPicture sourceId={row.id} /> : null}
+                {!hasVideo && !openError && !row.has_picture ? (
+                  <div className={s.audioOnly}>
+                    <AudioLines size={28} strokeWidth={1.3} />
+                    {t("sources.audioOnly")}
+                  </div>
+                ) : null}
+                {/* 画面内字幕（规格 03 §3.4：纯文本画在画面内部底部，不执行样式指令） */}
+                {subtitleNow ? (
+                  <div
+                    className={s.videoSub}
+                    lang="ja"
+                    data-testid="video-subtitle"
+                    data-user-data=""
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const p = playhead();
+                      const gs = p == null ? [] : segs.filter((a) => p >= a.start && p < a.end).slice(0, 5);
+                      if (gs.length) segMenu.open(e, objectMenu(gs, [], { x: e.clientX, y: e.clientY }, p));
+                    }}
+                  >
+                    {subtitleNow}
+                  </div>
+                ) : null}
+                {/* 画面控制条（规格 03 §3.4：播放/暂停、时间、静音；音源名） */}
+                <div className={s.videoBar} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                  <Button size="sm" variant="flat" icon={playing ? <Pause /> : <Play />} onPress={playPause} aria-label={playing ? t("player.pause") : t("player.play")} />
+                  <span className="num mono" data-testid="video-time">
+                    {clock(playhead(), 2)}
+                  </span>
+                  <span className={s.grow} />
+                  <span className={s.videoTrack} data-user-data="">
+                    {t("sources.sourceIs", { track: trackName })}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="flat"
+                    icon={muted ? <VolumeX /> : <Volume2 />}
+                    onPress={() => {
+                      window.otto.player.setMuted(!muted);
+                      setMuted(!muted);
+                    }}
+                    aria-label={muted ? t("player.unmute") : t("player.mute")}
+                    aria-pressed={muted}
+                    data-testid="mute"
+                  />
                 </div>
-              ) : null}
-              {!hasVideo && !openError && row.has_picture ? <BoundPicture sourceId={row.id} /> : null}
-              {!hasVideo && !openError && !row.has_picture ? (
-                <div className={s.audioOnly}>
-                  <AudioLines size={28} strokeWidth={1.3} />
-                  {t("sources.audioOnly")}
-                </div>
-              ) : null}
-              {/* 画面内字幕（规格 03 §3.4：纯文本画在画面内部底部，不执行样式指令） */}
-              {subtitleNow ? (
-                <div
-                  className={s.videoSub}
-                  lang="ja"
-                  data-testid="video-subtitle"
-                  data-user-data=""
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const p = playhead();
-                    const gs = p == null ? [] : segs.filter((a) => p >= a.start && p < a.end).slice(0, 5);
-                    if (gs.length) segMenu.open(e, objectMenu(gs, [], { x: e.clientX, y: e.clientY }, p));
-                  }}
-                >
-                  {subtitleNow}
-                </div>
-              ) : null}
-              {/* 画面控制条（规格 03 §3.4：播放/暂停、时间、静音；音源名） */}
-              <div className={s.videoBar} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                <Button size="sm" variant="flat" icon={playing ? <Pause /> : <Play />} onPress={playPause} aria-label={playing ? t("player.pause") : t("player.play")} />
-                <span className="num mono" data-testid="video-time">
-                  {clock(playhead(), 2)}
-                </span>
-                <span className={s.grow} />
-                <span className={s.videoTrack} data-user-data="">
-                  {t("sources.sourceIs", { track: trackName })}
-                </span>
-                <Button
-                  size="sm"
-                  variant="flat"
-                  icon={muted ? <VolumeX /> : <Volume2 />}
-                  onPress={() => {
-                    window.otto.player.setMuted(!muted);
-                    setMuted(!muted);
-                  }}
-                  aria-label={muted ? t("player.unmute") : t("player.mute")}
-                  aria-pressed={muted}
-                  data-testid="mute"
-                />
               </div>
             </div>
           }

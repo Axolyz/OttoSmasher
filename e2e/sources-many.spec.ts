@@ -67,7 +67,13 @@ test("原素材列表：1500 个短音频的组只渲染看得见的行", async 
       return false;
     }, { timeout: 15000, intervals: [100] }).toBe(true);
     await last.click();
-    await expect(page.getByTestId("top-sources")).toContainText("se_0000");
+    await page.setViewportSize({ width: 850, height: 600 });
+    const header = page.getByTestId("source-viewer").getByTestId("source-header");
+    await expect(header).toContainText("se_0000");
+    await expect(header.getByTestId("prep")).toBeInViewport({ ratio: 1 });
+    await expect(header.getByTestId("viewer-menu")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("list-toggle")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("palette-open")).toBeInViewport({ ratio: 1 });
     expect(await page.getByTestId("source-row").count()).toBeLessThan(200);
   } finally {
     console.log("scroll result", JSON.stringify({ steps: scrolls.length, final: await scrollState() }));
