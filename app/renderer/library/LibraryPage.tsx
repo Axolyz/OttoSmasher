@@ -83,8 +83,8 @@ export function LibraryPage() {
       }}
     >
       <TopSlot page="library">
-        <Button size="sm" icon={<Plus />} onPress={() => void pickImport()} title={t("import.button")} data-testid="library-import">
-          <span className={s.importLabel}>{t("import.button")}</span>
+        <Button size="sm" icon={<Plus />} onPress={() => void pickImport()} title={t("library.importSamples")} data-testid="library-import">
+          <span className={s.importLabel}>{t("library.importSamples")}</span>
         </Button>
         {!collection.tracks && <>
           <div className={s.purposeWide}>
@@ -107,6 +107,7 @@ export function LibraryPage() {
               mark: id === "all" ? undefined : <NatureDot nature={id} />, run: () => setPurpose(id),
             }))} trigger={
               <Button size="sm" data-testid="purpose-menu" title={t("library.purpose")}>
+                {purpose !== "all" && <NatureDot nature={purpose} />}
                 {purpose === "all" ? t("library.all") : t(`nature.${purpose}`)} <ChevronDown size={12} />
               </Button>
             } />

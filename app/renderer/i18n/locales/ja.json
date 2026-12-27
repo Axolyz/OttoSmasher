@@ -1341,6 +1341,7 @@
   "tasks.kind.import.scan": "読み込み：ファイルを確認",
   "error.import-empty": "読み込むファイルが選択されていません",
   "error.import-expired": "アプリの再起動により読み込みプレビューが無効になりました。ファイルを選び直してください",
+  "library.importSamples": "サンプルを読み込む",
   "import.button": "読み込み",
   "files.chooseTitle": "ファイルとフォルダーのどちらを読み込みますか？",
   "files.chooseFiles": "ファイルを選択…",

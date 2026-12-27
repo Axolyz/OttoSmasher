@@ -99,6 +99,15 @@ test("试听定位与前进后退只改变查看位置，保留筛选与勾选",
     await expect(page.getByTestId("nav-back")).toBeInViewport();
     await expect(page.getByTestId("undo")).toBeInViewport();
     await expect(page.getByTestId("top-more")).toHaveCount(0);
+    await expect(page.getByTestId("library-import")).toHaveText("导入采样");
+    const picker = page.getByTestId("purpose-menu");
+    await picker.click();
+    await page.getByTestId("menu-purpose-speech").click();
+    await expect(picker.locator('[data-nature="speech"]')).toBeVisible();
+    await expect(picker).toBeInViewport({ ratio: 1 });
+    await picker.click();
+    await page.getByTestId("menu-purpose-all").click();
+    await expect(picker.locator("[data-nature]")).toHaveCount(0);
   } finally {
     await app.close();
   }

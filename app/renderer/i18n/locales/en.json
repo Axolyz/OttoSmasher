@@ -1341,6 +1341,7 @@
   "tasks.kind.import.scan": "Import: read files",
   "error.import-empty": "No files chosen to import",
   "error.import-expired": "Import preview expired (the app restarted). Choose the files again",
+  "library.importSamples": "Import samples",
   "import.button": "Import",
   "files.chooseTitle": "Import files or a folder?",
   "files.chooseFiles": "Choose files…",
