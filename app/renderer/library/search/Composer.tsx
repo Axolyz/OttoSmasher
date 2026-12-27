@@ -1,6 +1,6 @@
 import { featureLabel, Beta } from "../../components/Beta";
 // 检索浮层（UI_PLAN §2.1：横跨采样库、从顶部展开，查找后自动收起变成结果标签；Esc 收起）。
-// 覆盖预检：语音“n/m 已就绪”、音高“已索引 a/b”；为 0 时禁用查找并给「准备当前范围索引」；准备完成只刷新覆盖数，不重新搜索（10 §10.2.5）。
+// 节奏检索准备音块等数据，音高检索补测采样或整轨。准备完成只刷新数量，不重新搜索。
 import { describeScope, type ScopeOrigin } from "./resultScope";
 import { useEffect, useRef, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../../api/core";
@@ -80,6 +80,10 @@ export function Composer(props: {
   };
   const problem = rolesOnly ? t("search.range.rolesOnly") : incompatibleProject ? t("project.pitchTracks") : incompatibleSelection ? t("search.range.samplesOnly") : incompatible ? t("search.range.conflict") : mode === "speech" ? speechProblem(props.speech) : mode === "pitch" ? (check && !check.ok ? t("search.pitch.fix") : null) : null;
   const noneReady = cov != null && cov.ready === 0;
+  const preparationHint = !noneReady ? undefined
+    : !cov.total ? t("search.noneReady.empty")
+    : !cov.stale ? t("search.noneReady.noAnalysis")
+    : t(covMode === "speech" ? "search.noneReady.speech" : "search.noneReady.pitch");
   const canFind = !rolesOnly && (mode === "pronunciation" ? props.pronunciation.text.trim().split(/\s+/u).some((x) => x && x !== "-") : (mode === "speech" || mode === "pitch") && !problem && !noneReady && (mode !== "pitch" || check?.ok === true));
 
   useEffect(() => {
@@ -116,7 +120,7 @@ export function Composer(props: {
         ) : null}
         {cov && cov.stale > 0 ? (
           <Button size="sm" variant="flat" onPress={() => void prepare()} data-testid="search-prepare">
-            {t("search.prepare", { n: cov.stale })}
+            {t(covMode === "speech" ? "search.prepare.speech" : "search.prepare.pitch", { n: cov.stale })}
           </Button>
         ) : null}
         {mode === "speech" ? <SpeechSettings d={props.speech} set={props.setSpeech} /> : null}
@@ -129,7 +133,7 @@ export function Composer(props: {
               {t("search.cancel")}
             </Button>
           ) : (
-            <Button size="sm" variant="primary" onPress={props.onFind} isDisabled={!canFind} data-testid="search-find" title={problem ?? (noneReady ? t("search.noneReady") : undefined)}>
+            <Button size="sm" variant="primary" onPress={props.onFind} isDisabled={!canFind} data-testid="search-find" title={problem ?? preparationHint}>
               {t("search.find")} <kbd className={s.kbd}>⌘↵</kbd>
             </Button>
           )

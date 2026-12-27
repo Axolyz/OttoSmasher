@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 import { captureFileDrags } from "./fileDrag";
 import { launch, refreshLists } from "./helpers";
 
-// 三大搜索（规格 09 §9.6–§9.7、10 §10.2–§10.3、UI_PLAN §2.1、§2.4、§6.3）：检索浮层（覆盖预检 →「准备当前范围索引」）→ 语音检索 → 固定结果标签与状态行 →
+// 三大搜索（规格 09 §9.6–§9.7、10 §10.2–§10.3、UI_PLAN §2.1、§2.4、§6.3）：检索浮层（覆盖预检 →「准备节奏数据」）→ 语音检索 → 固定结果标签与状态行 →
 // 行下命中时间线 → 当前行命中小卡（▶ 左键原声 / 右键卡拍）→ 定位（舞台命中导航）→ 按相似度排序（证据）→ 音高检索（采样模式）→ 单音指标 → 关闭结果。
 const MODELS = resolve("dev-workspace/Models");
 const ONSETS = [1.0, 1.25, 1.5, 1.75, 2.5, 2.75];
@@ -72,7 +72,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   const prep = composer.getByTestId("search-prepare");
   if (await prep.isVisible()) await prep.click().catch(() => {});
   // 単音在句子范围里，用的是投影的分析（08 §8.8），所以两条都就绪
-  await expect(composer.getByTestId("search-coverage")).toContainText("已就绪 2/2", { timeout: 60000 });
+  await expect(composer.getByTestId("search-coverage")).toContainText("可检索 2/2", { timeout: 60000 });
   await expect(page.getByTestId("result-tab")).toHaveCount(0); // 准备完成不自动检索
 
   // ---- 不限节奏：两块（第一块前导辅音 k、元音 a）→ 查找 → 固定结果标签，浮层收起
@@ -328,6 +328,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(composer.getByTestId("composer-speech")).not.toContainText("Beta");
   await composer.getByTestId("composer-pitch").click();
   await expect(composer.getByTestId("pitch-canvas")).toBeVisible();
+  await expect(composer.getByTestId("search-coverage")).toContainText("已测音高 2/2");
   await composer.getByTestId("pitch-block").first().click();
   await composer.getByTestId("pitch-seconds").fill("0.05");
   await expect(composer.getByTestId("pitch-problem").first()).toContainText("块最短 0.1 秒");
@@ -402,7 +403,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   }, sid);
   await page.getByTestId("hunt-open").click();
   await composer.getByTestId("composer-speech").click();
-  await expect(composer.getByTestId("search-coverage")).toContainText("已就绪 20/20", { timeout: 60000 });
+  await expect(composer.getByTestId("search-coverage")).toContainText("可检索 20/20", { timeout: 60000 });
   await composer.getByTestId("search-find").click();
   await expect(page.getByTestId("result-tab")).toHaveCount(6);
   const rows = page.getByTestId("sample-row");
@@ -483,4 +484,69 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(page.getByTestId("purpose-menu")).toHaveCount(0);
   await expect(page.getByTestId("search-again")).toBeVisible();
   await app.close();
+});
+
+test("检索准备按节奏、采样音高和整轨音高提示，缺少分析时不提示准备", async () => {
+  const workspace = join(mkdtempSync(join(tmpdir(), "otto-prepare-")), "workspace");
+  const python = resolve(process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python");
+  execFileSync(python, ["-c", `
+import sys
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, str(Path("core/tests").resolve()))
+from analysis_helpers import add_analysis
+from ottosmasher.core.server import Core
+from ottosmasher.media import wavfile
+
+ws = Path(sys.argv[1])
+wav = ws.parent / "speech.wav"
+wavfile.save_wav24(wav, np.full((32000, 1), 0.1, dtype=np.float32), 16000)
+core = Core(ws, agent_link=False)
+core.open()
+try:
+    core.edits.apply({"ops": [{"entity": "setting", "id": "analysis.auto_prepare", "version": 0, "fields": {"value": False}}]})
+    core.aid = core.sources.add([str(wav)])[0]["assets"][0]["assetId"]
+    for i, name in enumerate(["aligned", "missing"]):
+        core.samples.create(core.aid, i, i + .9, name=name, nature="speech")
+    add_analysis(core, 0, .9, [{"label": "a", "start": .1, "end": .8}])
+finally:
+    core.close()
+`, workspace]);
+  const { page, app } = await launch({ workspace });
+  try {
+    await page.getByTestId("nav-library").click();
+    await page.getByTestId("hunt-open").click();
+    const coverage = page.getByTestId("search-coverage");
+    const prepare = page.getByTestId("search-prepare");
+    const find = page.getByTestId("search-find");
+    await expect(coverage).toHaveText("可检索 0/2 · 1 项缺少有效语音分析");
+    await expect(prepare).toHaveText("准备节奏数据（1）");
+    await expect(find).toHaveAttribute("title", "请先准备节奏数据");
+    await prepare.click();
+    await expect(coverage).toContainText("可检索 1/2");
+    await expect(page.getByTestId("result-tab")).toHaveCount(0);
+    await page.getByTestId("composer-pitch").click();
+    await expect(coverage).toHaveText("已测音高 0/2");
+    await expect(prepare).toHaveText("测量音高（2）");
+    await expect(find).toHaveAttribute("title", "请先测量音高");
+    await page.getByTestId("pitch-mode-sources").click();
+    await expect(coverage).toHaveText("已测音轨 0/1");
+    await expect(prepare).toHaveText("测量音高（1）");
+    await page.getByTestId("composer-speech").click();
+    await page.getByTestId("composer-close").click();
+    await page.getByTestId("library-search").fill("missing");
+    await expect(page.getByTestId("sample-row")).toHaveCount(1);
+    await page.getByTestId("hunt-open").click();
+    await expect(coverage).toHaveText("可检索 0/1 · 1 项缺少有效语音分析");
+    await expect(prepare).toHaveCount(0);
+    await expect(find).toHaveAttribute("title", /请检查音素标记和音块/);
+    await page.getByTestId("composer-close").click();
+    await page.getByTestId("library-search").fill("no-match");
+    await expect(page.getByTestId("sample-row")).toHaveCount(0);
+    await page.getByTestId("hunt-open").click();
+    await expect(coverage).toHaveText("可检索 0/0");
+    await expect(find).toHaveAttribute("title", /请调整范围/);
+  } finally {
+    await app.close();
+  }
 });

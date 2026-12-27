@@ -1,6 +1,6 @@
 """三大搜索（规格 09 §9.6、10 §10.2、04 §4.2.10；ARCHITECTURE §2.2、§9）：Core 侧——范围、覆盖预检、准备任务、检索协调、固定结果。
 
-覆盖预检：语音检索“n/m 已就绪”（有分析但索引没建或过期 → 「准备当前范围索引」）；音高检索“a/b 已索引”（F0 没测 → 「准备当前范围索引」）。
+覆盖预检：节奏检索按采样「准备节奏数据」，音高检索按采样或原片整轨「测量音高」。
 准备任务完成后只刷新覆盖数（事件 ``search.coverage``），**不重新搜索**（10 §10.2.5）。
 
 检索：命令先在主线程校验查询、算出范围（快照），立即返回检索 ID；分片在常驻进程池里并行（``search_worker``），
@@ -103,7 +103,7 @@ class SearchService:
         cov = pitch_coverage(self.conn, self.ws.f0, self.sample_ranges(ids))
         return {"mode": mode, "total": len(ids), "ready": len(cov["ready"]), "stale": len(cov["pending"]), "noAnalysis": 0}
 
-    # ------------------------------------------------------------ 准备当前范围索引
+    # ------------------------------------------------------------ 准备当前范围的检索数据
 
     def prepare(self, mode: str, scope: dict[str, Any] | None) -> dict[str, Any]:
         if mode not in MODES:

@@ -2837,7 +2837,7 @@ class ReaperTemplate(TypedDict):
 
 
 class SearchCoverage(TypedDict):
-    """范围的检索准备情况：ready = 可以检索；stale = 要先「准备当前范围索引」；noAnalysis = 没有可用的语音分析（语音检索里计入“缺少有效分析”）。"""
+    """范围的检索准备情况。ready 为可检索项，stale 为待准备节奏数据或待测音高的项。节奏检索的 noAnalysis 包括缺少标注和无法生成有效音块的项。"""
 
     mode: Literal["speech", "pitch", "pitchSources"]
     total: int

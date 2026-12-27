@@ -10,6 +10,10 @@ test("存储核对保护手存文件，空结果可查看，整理后仍能读�
     writeFileSync(manual, "personal");
     await page.keyboard.press("ControlOrMeta+,");
     await page.getByTestId("settings-group-storage").click();
+    const panel = page.getByTestId("storage-panel");
+    await expect(panel.getByText("节奏检索数据与单音指标", { exact: true })).toBeVisible();
+    await expect(panel.getByText("测量结果（含音高数据）", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "清空来源记录" })).toBeDisabled();
     await page.getByTestId("storage-review-backups").click();
     await expect(page.getByTestId("storage-review-table")).toContainText("private.sqlite3");
     await expect(page.getByTestId("storage-review-remove")).toBeDisabled();
