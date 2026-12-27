@@ -38,4 +38,4 @@
 
 ## 改设置时沿哪条路查
 
-[设置登记](../../core/ottosmasher/core/settings.py)集中定义键、默认值、类型、范围和分组。命名、字幕、分轨角色规则使用[内置规则表](../../core/ottosmasher/domain/default_rules.json)。区分未保存（使用出厂值）、显式保存和本次操作覆盖。改默认值前核实旧库未保存项，不能覆盖用户已保存的选择。全局设置变化不改写旧任务快照；有关联的派生索引按实际失效键判断。修改后核对设置页、撤销、重新启动和 [规则检查](../../e2e/settings-rules.spec.ts)。agent.skip_confirm 只能由用户来源改动或撤销。
+[设置登记](../../core/ottosmasher/core/settings.py)集中定义键、默认值、类型、范围和分组。命名、字幕、分离声部的用途规则使用[内置规则表](../../core/ottosmasher/domain/default_rules.json)。区分未保存（使用出厂值）、显式保存和本次操作覆盖。改默认值前核实旧库未保存项，不能覆盖用户已保存的选择。全局设置变化不改写旧任务快照；有关联的派生索引按实际失效键判断。修改后核对设置页、撤销、重新启动和 [规则检查](../../e2e/settings-rules.spec.ts)。agent.skip_confirm 只能由用户来源改动或撤销。

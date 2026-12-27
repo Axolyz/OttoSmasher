@@ -339,6 +339,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await expect(page.getByTestId("voice-cell-ch.i")).toBeInViewport();
     await expect(page.getByTestId("voice-open-pron")).toHaveCount(0);
     const menu = page.getByTestId("voice-role-menu");
+    await expect(menu).toHaveText("声库菜单");
     await menu.click();
     await expect(page.getByTestId("menu-voice-library-presearch")).toBeInViewport();
     await page.keyboard.press("Escape");
@@ -579,7 +580,7 @@ test("活字声库在窄窗与宽窗可选材，训练语料按选区预览四�
     await toggle.click();
     await minimum.fill("120");
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "角色列表" }).click();
+    await page.getByRole("button", { name: "声库列表" }).click();
     await page.getByTestId("voice-library-open").click();
     await expect(page.getByTestId("voice-library-current")).toHaveText("ka");
     await expect(page.getByTestId("voice-cell-k.a")).toHaveAttribute("data-status", "raw");
@@ -766,7 +767,7 @@ test("活字声库单条拖出锁定切点和矩阵选择，右键导出并定�
     await page.getByTestId("voice-cell-i").click();
     expect(await drag(ka)).toBe(cut);
     await expect(page.getByTestId("voice-library-current")).toHaveText("i");
-    await page.getByTestId("page-voices").getByRole("button", { name: "角色列表" }).click();
+    await page.getByTestId("page-voices").getByRole("button", { name: "声库列表" }).click();
     await page.getByTestId("voice-library-open").click();
     expect(await drag(ka)).toBe(cut);
 
@@ -929,7 +930,7 @@ test("活字声库仅归档后可永久删除，取消确认仍可恢复", async
     await page.getByTestId("voice-library-name").fill("Temporary");
     await page.getByTestId("voice-library-create").click();
     await expect(page.getByTestId("voice-role-menu")).toBeVisible();
-    await button("角色列表").click();
+    await button("声库列表").click();
     await expect(button("永久删除")).toHaveCount(0);
     await button("归档").click();
     await expect(button("Temporary")).toHaveCount(0);
@@ -942,7 +943,7 @@ test("活字声库仅归档后可永久删除，取消确认仍可恢复", async
     await button("归档").click();
     await button("永久删除").click();
     await page.getByTestId("confirm-ok").click();
-    await expect(page.getByTestId("page-voices")).toContainText("还没有创建角色库");
+    await expect(page.getByTestId("page-voices")).toContainText("还没有创建声库");
   } finally {
     await app.close();
   }

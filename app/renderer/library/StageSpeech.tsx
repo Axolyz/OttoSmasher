@@ -754,7 +754,7 @@ export function StageSpeech(props: {
         ) : null}
         {view?.reason === "no-voice" ? (
           <Callout tone="info" testId="speech-no-voice">
-            {t("speech.noVoice")}
+            {t("speech.noVoice", { menu: t("tracks.title") })}
           </Callout>
         ) : null}
         {view?.conflict ? (

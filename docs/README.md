@@ -6,7 +6,7 @@
 
 | 从哪里开始 | 主要判断 | 相关主题 |
 |---|---|---|
-| [原素材与音轨](features/sources.md) | 扫描、去重、换源、角色、默认轨、释放与删除 | [分离](features/separation.md) |
+| [原素材与音轨](features/sources.md) | 扫描、去重、换源、音轨用途、默认轨、释放与删除 | [分离](features/separation.md) |
 | [台本与字幕](features/subtitles.md) | 导入、改轴、翻译、说话人、质检、OP/ED | [音素与手修](features/speech-analysis.md) |
 | [采样](features/samples.md) | 保存、候选、判定范围、独立化 | [文件归属](architecture/storage.md) |
 | [采样库](features/sample-library.md) | 标签、固定结果与临时页、重新搜索和页内筛选 | [检索进程](architecture/processes.md) |

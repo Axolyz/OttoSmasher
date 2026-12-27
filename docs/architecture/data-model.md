@@ -25,7 +25,7 @@
 | 逻辑声音 | `sound_asset` 的 `id`、`source_id`、`origin`、`stream_ordinal`、`content_id`、`mapping` | 通过[映射](time-mapping.md)在音轨局部时间和原片时间之间换算（单位为秒）。独立化不重写时间轴 |
 | 实际读取位置 | `asset_storage` 的 `asset_id`、`range_start`、`range_end`、`media_file_id`、`kind` | 按覆盖范围找主存储 `primary` 或独立无损切片 `materialized_slice` |
 | 文件 | `media_file` 的 `path`、`location`、`file_snapshot`、`measurement_snapshot` | 外部文件和库内文件的[删除权限](storage.md)不同。外挂整轨有自己的外部文件和恒等映射 |
-| 音轨角色 | `asset_role` 的 `role`、`state` 和 `default_track` 的 `source_id`、`role`、`asset_id` | 人声和音效可兼任，显式移除的角色不自动加回。每个原素材每种角色至多一条默认轨，需完整、未变速，容差 20 ms |
+| 音轨用途 | `asset_role` 的 `role`、`state` 和 `default_track` 的 `source_id`、`role`、`asset_id` | 人声和音效可兼任，明确取消的用途不自动加回。每个原素材每种用途至多一条默认轨，需完整、未变速，容差 20 ms |
 
 **查加工来源。** `sound_asset.origin` 区分容器流、外挂、分离、拉平和回导。`input_asset_id` 与输入起止记录上一步，`production` 保存参数和模型、算法身份，`stem_name` 保留原大小写。[返回原素材](../../core/ottosmasher/core/lineage.py)沿链往上找第一条整轨。迁移 0015 的触发器沿链传递回导来源 `reimport_id` 和分离标志 `from_separation`，回导成品本身指向自己。
 
@@ -36,7 +36,7 @@
 台词段、音效提示、区段标签与 OP/ED 都用原片秒。参考译文在 `translation_set` 和 `translation_cue`，`segment_translation` 随当前时间关联。查一条采样时按下列顺序定位。
 
 1. **实际声音**。`sample.asset_id` 和局部秒 `[start, end)` 确定播放范围，`src_start`、`src_end` 为对应的原片秒。列表通过 `active_sample` 排除退役候选。
-2. **读取范围**。`tag_judge_start`、`tag_judge_end` 是判定区间。`sample_tag` 只含本地选择，`sample_effective_tag` 还汇入[继承标签](../features/sample-library.md#有效标签从哪里来)。核对角色、说话人和来源后再解释命中。
+2. **读取范围**。`tag_judge_start`、`tag_judge_end` 是判定区间。`sample_tag` 只含本地选择，`sample_effective_tag` 还汇入[继承标签](../features/sample-library.md#有效标签从哪里来)。核对音轨用途、说话人和来源后再解释命中。
 3. **采用的声音标注**。查相同 `content_id` 上实际读到的音素组。区分最初从哪句创建、现在关联哪些句、当前使用哪次测量。手修和对齐历史均属资料。
 
 | 问题 | 数据位置 | 核对方法 |
@@ -58,12 +58,12 @@
 
 详情区的[节奏视图](../../core/ottosmasher/core/rhythm.py)在内存中缓存。检索用 `speech_index`，按采样保存输入键、状态、失败原因及数据。先查[覆盖统计](../features/speech-analysis.md#已分析却不计入可检索范围)，再判断需要对齐、准备索引还是调整查询。
 
-[准备任务](../../core/ottosmasher/jobs/search.py)可用只读进程池构建索引。成功行以 [MessagePack](../../core/ottosmasher/algo/speech_search.py) 按列保存逐块属性、音素成员、停顿段与语段编号，并记录停顿、切口、窗口、采样率、整句和各语段的相对时值。角色由采样标签、关联说话人与区段共同判断。采样删除时索引级联删除。
+[准备任务](../../core/ottosmasher/jobs/search.py)可用只读进程池构建索引。成功行以 [MessagePack](../../core/ottosmasher/algo/speech_search.py) 按列保存逐块属性、音素成员、停顿段与语段编号，并记录停顿、切口、窗口、采样率、整句和各语段的相对时值。人物由采样标签、关联说话人与区段共同判断。采样删除时索引级联删除。
 
 [采纳时](../../core/ottosmasher/core/search_index.py)重新计算 `speech_keys`，只写入输入仍匹配的行。检查失效原因时分三组看。
 
 - **采样与标注**。音轨 ID、选区、判定区间、节奏参数，以及 [reads_sql](../../core/ottosmasher/core/units.py) 读到的组、采用版本和关联说话人。旧组签名中的句子时间与文字取测量快照。
-- **属性与存储**。角色标签、音轨角色、相关区段标签摘要、存储签名与原素材文件快照。F0 看测量身份和采样所需分段的覆盖，补测同一身份下范围外的分段不会单独使它失效。
+- **属性与存储**。人物标签、音轨用途、相关区段标签摘要、存储签名与原素材文件快照。F0 看测量身份和采样所需分段的覆盖，补测同一身份下范围外的分段不会单独使它失效。
 - **计算参数**。算法与格式版本、时值复杂度惩罚。改名、星标和普通标签不改变输入键，见[索引回归](../../core/tests/unit/test_search_index.py)。
 
 ### 取用已有结果
@@ -80,7 +80,7 @@
 
 | 单独改动 | 节奏页 | 发音页 |
 |---|---|---|
-| 加普通本地标签，不含角色 | 有效 | 有效 |
+| 加普通本地标签，不含人物标签 | 有效 | 有效 |
 | 手动调整时值 | 失效 | 失效 |
 | 缩判定区间，读到的组、版本和说话人都没变 | 有效 | 失效 |
 | 重测只留候选，测量身份和覆盖也没变 | 有效 | 有效 |
@@ -93,7 +93,7 @@
 
 ### 离开结果页后
 
-- [活字声库](../features/voice-library.md#收藏独立于发现它的标注)用 `voice_library_role` 和 `voice_library_entry` 管理角色与录音。旧语料项目另查 `voicebank_project`、`voicebank_revision`。
+- [活字声库](../features/voice-library.md#收藏独立于发现它的标注)用 `voice_library_role` 和 `voice_library_entry` 管理声库与录音。旧语料项目另查 `voicebank_project`、`voicebank_revision`。
 - `sample_usage` 记录使用时间，`export_origin` 记录交接来源及映射。旧行缺证据时按[反查规则](../features/export.md#反向搜索采样beta)核对。
 - `Data/Cache/` 中的波形、缩略图、帧索引与渲染可以重建。实际清理前仍要查[文件归属和占用](storage.md)。
 

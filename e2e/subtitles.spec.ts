@@ -101,7 +101,7 @@ test("导入到文本层：预览、部分导入、再导入、受保护跳过�
   await app.close();
 });
 
-// 有效标签（04 §4.2.9、R5.2–R5.4）：字幕说话人 → 人声角色的资产上截取的采样继承“人物”；原素材作品实时继承
+// 有效标签（04 §4.2.9、R5.2–R5.4）：字幕说话人 → 人声音轨上截取的采样继承“人物”；原素材作品实时继承
 test("有效标签：说话人只给人声资产、列表显示人物、舞台显示分面", async () => {
   const dir = mkdtempSync(join(tmpdir(), "otto-tag-"));
   const mkv = join(dir, "[Group] Tag Show [01].mkv");
@@ -119,9 +119,9 @@ test("有效标签：说话人只给人声资产、列表显示人物、舞台�
   const pv = await req<{ token: string }>("subtitles.preview", { sourceId: sid });
   await req("subtitles.import", { sourceId: sid, token: pv.token });
   const aid = (await req<Array<{ id: string }>>("assets.listForSource", { sourceId: sid }))[0]!.id;
-  // 原混音还没有人声角色 → 截取的采样不继承说话人
+  // 原混音还没标为人声轨 → 截取的采样不继承说话人
   const s1 = await req<{ id: string }>("samples.create", { assetId: aid, start: 1.5, end: 2.0, name: "前" });
-  // 给原混音人声角色 → 已有采样实时继承
+  // 把原混音标为人声轨 → 已有采样实时继承
   await req("edits.apply", { batch: { ops: [{ entity: "asset", id: aid, version: 1, fields: { roles: ["vocal"] } }] } });
   await refreshLists(page); // 资料变化只提示，由用户刷新（P8）
   const row = page.getByTestId("sample-row").filter({ hasText: "前" });
@@ -135,7 +135,7 @@ test("有效标签：说话人只给人声资产、列表显示人物、舞台�
   await app.close();
 });
 
-// 批量建采样（所有者 2026-10-09：建采样一个动作，批量 = 整页表格）：缺默认轨就地选择（同时赋予角色）、默认不勾、表头全选、创建 N 项、名称与人物
+// 批量建采样（所有者 2026-10-09：建采样一个动作，批量 = 整页表格）：缺默认轨就地选择（同时指定用途）、默认不勾、表头全选、创建 N 项、名称与人物
 test("从台词段批量建采样：就地指定默认轨、全选创建", async () => {
   const dir = mkdtempSync(join(tmpdir(), "otto-ss-"));
   const mkv = join(dir, "[Group] Line Show [01].mkv");
@@ -156,10 +156,10 @@ test("从台词段批量建采样：就地指定默认轨、全选创建", async
   await page.getByTestId("source-row").first().click({ button: "right" });
   await page.getByTestId("menu-newsamples-segments").click();
   const sheet = page.getByTestId("new-samples");
-  // 缺默认人声轨 → 就地选原混音（同时赋予人声角色）
+  // 缺默认人声轨 → 就地选原混音（同时标为人声轨）
   await expect(sheet.getByTestId("newsamples-missing")).toBeVisible();
   await sheet.getByTestId("newsamples-missing").getByRole("button").click();
-  await page.getByRole("option", { name: /同时赋予人声角色/ }).click();
+  await page.getByRole("option", { name: /同时标为人声轨/ }).click();
   await expect(sheet.getByTestId("newsamples-missing")).toHaveCount(0);
   await expect(sheet.getByTestId("stat-pending")).toContainText("3");
   // 默认一项都不勾

@@ -5,7 +5,7 @@
 | 对象 | 是什么 | 用什么读 |
 |---|---|---|
 | **原素材**（source） | 登记的一个视频或音频文件，从不复制。属于一个**作品**（第一层文件夹），有一个**素材标识**（集数 / 编号）。 | `sources.list`、`sources.get`、`sources.prep` |
-| **音轨**（`assetId`） | 属于原素材的音频：原混音（`origin: stream`）、添加的外部音频、分离出的声部（`separation`）、拉平或回导的版本。音轨可指定人声（`vocal`）或音效（`sfx`）**角色**，也可兼任或都不指定。每个原素材最多各设一条**默认人声轨**和**默认音效轨**。 | `assets.listForSource`、`assets.tracks` |
+| **音轨**（`assetId`） | 属于原素材的音频：原混音（`origin: stream`）、添加的外部音频、分离出的声部（`separation`）、拉平或回导的版本。**音轨用途**（`role`）可选人声（`vocal`）或音效（`sfx`），也可同时选两项或都不选。每个原素材最多各设一条**默认人声轨**和**默认音效轨**。 | `assets.listForSource`、`assets.tracks` |
 | **文本层** | 每个原素材的：**段**（说了什么：`text`、`speakers`、`start`/`end`）、**音效提示**、**区段标签**、**OP/ED** 区间。来自字幕或手动输入。 | `textLayer.list` |
 | **音素** | 原片时间线上的发音标注组，可关联台词，也可从选区建立。 | `speech.forAsset`、`speech.sample`、`speech.groups` |
 | **采样** | 在一条音轨上截取的一段声音（整季检索优先用随台词更新的字幕候选，见 `otto guide samples`。可逐句截取或保存选中的候选），有名称、**性质**（`speech` 语音、`pitched` 调谐单音、`unpitched` 非调谐单音、`unclassified` 未分类）、标签、星标、评分。采样读取与判定区间相交的已采用发音。 | `samples.list`、`samples.get`、`samples.ids` |
@@ -54,6 +54,6 @@ WAV 导出的结果直接带着这个文件的 `mapping`（文件秒 → 原素�
 
 ## 当前坐标与分析归属
 
-段和 OP/ED 用原片秒，采样 `start`/`end` 从音轨起点计秒，媒体文件内的位置用文件秒。音轨的 `mapping` 和导出 WAV 的 `mapping` 可不同，使用对应对象的映射。音素属于原素材的段时间线，所有有人声角色的轨道共享。未知说话人为空，不表示没有人；无标注行不继承上一行说话人。
+段和 OP/ED 用原片秒，采样 `start`/`end` 从音轨起点计秒，媒体文件内的位置用文件秒。音轨的 `mapping` 和导出 WAV 的 `mapping` 可不同，使用对应对象的映射。音素属于原素材的段时间线，勾选了「人声」的音轨共享。未知说话人为空，不表示没有人；无标注行不继承上一行说话人。
 
 任务的 succeeded 只表示至少一项成功，逐项结果仍须检查。用 `jobs.summaries` 看精简状态及排队数量，用 `jobs.get` 看单个完整任务。二进制的 JSON 是 base64，`otto run` 的 Python 返回原生 bytes。

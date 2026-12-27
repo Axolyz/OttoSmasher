@@ -217,7 +217,7 @@ class Core:
           lambda p: assets_mod.list_for_source(self.conn, p["sourceId"]))
         r("assets.listForSession", "read", T.SessionAssetsParams, T.SessionAssetsPage, "List tracks created by a session, excluding deleted tracks, in pages.", self._session_assets)
         r("assets.get", "read", T.IdParams, T.AssetRecord, "Get one audio track.", lambda p: assets_mod.get(self.conn, p["id"]))
-        r("assets.deletePreview", "read", T.IdParams, T.AssetDeletePreview, "What deleting a track would do: whether it can be deleted, samples on it, default roles, analyses, size.",
+        r("assets.deletePreview", "read", T.IdParams, T.AssetDeletePreview, "What deleting a track would do: whether it can be deleted, samples on it, default track settings, analyses, size.",
           lambda p: self.sources.asset_delete_preview(p["id"]))
         r("assets.unused", "read", T.NoParams, list[T.UnusedAsset], "Generated tracks with no samples on them that are not default tracks: candidates for cleanup.",
           lambda p: self.sources.unused_assets())
@@ -225,7 +225,7 @@ class Core:
           "Delete generated tracks, library files, measurements including shared phoneme versions measured on these tracks, and range tags (not undoable). Refused for original streams and tracks with samples on them.",
           lambda p: self.sources.delete_assets(list(p["ids"]), permanent=p.get("permanent") is True), danger=True)
         r("tracks.originalAsVocal", "write", T.SourceIdsParams, T.OriginalAsVocal,
-          "For sources without a default vocal track: give the original mix the vocal role and make it the default vocal track (one undoable edit).",
+          "For sources without a default vocal track: mark the original mix as Vocal and make it the default vocal track (one undoable edit).",
           lambda p: self.tracks.original_as_vocal(p))
         r("tracks.separatedVocals", "read", T.SourceIdsParams, list[T.SeparatedVocalOption],
           "Full-track vocal stems that exist among these sources, by model and stem, with how many sources have each (most first).",
@@ -234,14 +234,14 @@ class Core:
           "Make one model's vocal stem the default vocal track of every given source that has it (one undoable edit); others are left alone and counted as skipped.",
           lambda p: self.tracks.default_from_separation(p))
         r("tracks.setDefault", "write", T.TrackDefaultParams, T.EditApplied,
-          "Make a track the default track of a role (gives it the role if it lacks it), or clear the default with null; one undoable edit.",
+          "Set the default vocal or SFX track, enabling that use if needed. Pass null to clear the default. This edit is undoable.",
           lambda p: self.tracks.set_default(p))
         r("tracks.setRole", "write", T.TrackRoleParams, T.EditApplied,
-          "Turn a role on or off for a track; turning off the role of the current default track also clears that default (one undoable edit).",
+          "Enable or disable Vocal or SFX for a track. Disabling a use also clears its default if this track was selected. This edit is undoable.",
           lambda p: self.tracks.set_role(p))
         r("tracks.addExternal", "write", T.RelocateParams, T.ExternalTrackAdded, "Attach one zero-aligned external audio file of exactly the source's decoded duration.",
           lambda p: self.sources.add_external_track(p["id"], p["path"]))
-        r("assets.tracks", "read", T.SourceIdParams, T.Tracks, "Tracks that can be default tracks, with roles and current defaults.",
+        r("assets.tracks", "read", T.SourceIdParams, T.Tracks, "Tracks that can be default tracks, with Vocal and SFX settings and current defaults.",
           lambda p: assets_mod.tracks(self.conn, p["sourceId"]))
         r("playback.resolveSource", "read", T.ResolveSourceParams, T.SourceHandle, "Playback handle for the source player (file, audio track, external stem).",
           lambda p: playback_mod.resolve_source(self.conn, p["sourceId"], p.get("ordinal"), asset_id=p.get("assetId"), workspace_root=self.ws.root))
@@ -444,19 +444,19 @@ class Core:
           lambda p: self.speech.pitch.view(p["assetId"], float(p["start"]), float(p["end"])))
         r("speech.results", "read", T.JobIdParams, list[T.SpeechResultRow], "Per-item speech analysis results. candidateReason reports why a version was not activated at completion.", lambda p: self.speech.results(p["jobId"]))
         # ---- Voicebank workbenches
-        r("voiceLibrary.roles", "read", T.NoParams, list[T.VoiceLibraryRole], "List role libraries and their default sample scopes.",
+        r("voiceLibrary.roles", "read", T.NoParams, list[T.VoiceLibraryRole], "List voice libraries and their default sample scopes.",
           lambda p: self.voice_library.roles())
-        r("voiceLibrary.create", "write", T.VoiceLibraryCreate, T.VoiceLibraryRole, "Create an empty role library.",
+        r("voiceLibrary.create", "write", T.VoiceLibraryCreate, T.VoiceLibraryRole, "Create an empty voice library.",
           lambda p: self.voice_library.create(p))
-        r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to role settings.",
+        r("voiceLibrary.updateRole", "write", T.VoiceLibraryUpdateRole, T.VoiceLibraryRole, "Versioned update to voice library settings.",
           lambda p: self.voice_library.update_role(p))
         r("voiceLibrary.deleteRole", "write", T.VoiceLibraryRoleVersion, T.Deleted,
-          "Permanently delete an archived role library and its cell history at the given role version.", self._delete_voice_role)
-        r("voiceLibrary.overview", "read", T.VoiceLibraryOverviewParams, T.VoiceLibraryOverview, "Read the Japanese grid and role coverage.",
+          "Permanently delete an archived voice library and its cell history at the given library version.", self._delete_voice_role)
+        r("voiceLibrary.overview", "read", T.VoiceLibraryOverviewParams, T.VoiceLibraryOverview, "Read the Japanese grid and the library’s coverage.",
           lambda p: self.voice_library.overview(p["id"], p))
         r("voiceLibrary.entry", "read", T.VoiceLibraryCell, T.VoiceLibraryEntry, "Read a cell, retained recordings, the current result and any pending replacement.",
           lambda p: self.voice_library.entry(p["roleId"], p["key"]))
-        r("voiceLibrary.components", "read", T.IdParams, list[T.VoiceLibraryComponent], "List raw recordings available for same-role assembly.",
+        r("voiceLibrary.components", "read", T.IdParams, list[T.VoiceLibraryComponent], "List raw recordings available for assembly within this voice library.",
           lambda p: self.voice_library.components(p["id"]))
         r("voiceLibrary.search", "job", T.VoiceLibrarySearch, T.JobSummary, "Search specific cells, initialize missing ones or refresh existing results with their original scopes.",
           lambda p: self.voice_library.search(p))
@@ -471,7 +471,7 @@ class Core:
         r("voiceLibrary.retained", "read", T.VoiceRetainedParams, list[T.VoiceLibraryTake], "Filter retained recordings and optionally order them by pitch distance.",
           lambda p: self.voice_library.retained(p))
         r("voiceLibrary.exportUtau", "job", T.VoiceLibraryExportUtau, T.JobSummary,
-          "Export all saved role takes to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives.",
+          "Export all saved takes in this library to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives.",
           lambda p: self.voice_library.export_utau(p))
         r("voiceLibrary.exportWav", "write", T.VoiceLibraryExportWav, T.VoiceLibraryWav,
           "Export one original-speed cut or full mix to a persistent WAV without saving a take.",
@@ -560,7 +560,7 @@ class Core:
           lambda p: self.acoustic.prepare(p.get("scope")))
         r("search.pronunciation", "job", T.PronunciationParams, T.JobSummary, "Find contiguous phones using per-phone bounds. V matches one vowel, C one consonant, - V a vowel without a preceding consonant. saveResult opens a fixed sample result (no roleId). Rank by voiced for longest steady runs or target for targetMs and/or targetMidi.",
           lambda p: self.voice_library.pronunciation(p))
-        r("search.pronunciationResults", "read", T.PronunciationPageParams, T.PronunciationPage, "Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are in seconds from the start of the track.",
+        r("search.pronunciationResults", "read", T.PronunciationPageParams, T.PronunciationPage, "Page ranked sample groups or deduplicated voice library hits (offset >= 0, limit 1..100, default 20). Phone and cut times are in seconds from the start of the track.",
           lambda p: self.voice_library.pronunciation_results(p))
         r("search.pronunciationClip", "read", T.PronunciationRef, T.VoiceLibraryRaw, "Validate a hit and resolve its selected cut in seconds from the start of the track.",
           lambda p: self.voice_library.pronunciation_clip(p))
@@ -586,7 +586,7 @@ class Core:
         r("reimport.preview", "read", T.ReimportParams, T.ReimportPreview, "Reimport preview: file duration and the end it would land on (start fixed, end by file length).",
           lambda p: self.reimport.preview(p["assetId"], float(p["start"]), p["path"]))
         r("reimport.commit", "write", T.ReimportCommitParams, T.SampleRow,
-          "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting roles, new whole sample with optional local tags.",
+          "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting Vocal and SFX settings, new whole sample with optional local tags.",
           lambda p: self.reimport.commit(p["assetId"], float(p["start"]), p["path"], name=p.get("name"), nature=p.get("nature") or "unclassified", local_tags=self._sample_creation_tags(p)))
         r("storage.outputFolder", "write", T.OutputFolderParams, str, "Ensure the requested library output folder exists and return its path.",
           lambda p: self.storage.output_folder(p["area"]), layer="library")

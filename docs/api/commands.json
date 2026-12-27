@@ -108,7 +108,7 @@
    "name": "assets.deletePreview",
    "effect": "read",
    "layer": "library",
-   "summary": "What deleting a track would do: whether it can be deleted, samples on it, default roles, analyses, size.",
+   "summary": "What deleting a track would do: whether it can be deleted, samples on it, default track settings, analyses, size.",
    "params": {
     "$ref": "#/$defs/IdParams"
    },
@@ -159,7 +159,7 @@
    "name": "assets.tracks",
    "effect": "read",
    "layer": "library",
-   "summary": "Tracks that can be default tracks, with roles and current defaults.",
+   "summary": "Tracks that can be default tracks, with Vocal and SFX settings and current defaults.",
    "params": {
     "$ref": "#/$defs/SourceIdParams"
    },
@@ -997,7 +997,7 @@
    "name": "reimport.commit",
    "effect": "write",
    "layer": "library",
-   "summary": "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting roles, new whole sample with optional local tags.",
+   "summary": "Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting Vocal and SFX settings, new whole sample with optional local tags.",
    "params": {
     "$ref": "#/$defs/ReimportCommitParams"
    },
@@ -1464,7 +1464,7 @@
    "name": "search.pronunciationResults",
    "effect": "read",
    "layer": "library",
-   "summary": "Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are in seconds from the start of the track.",
+   "summary": "Page ranked sample groups or deduplicated voice library hits (offset >= 0, limit 1..100, default 20). Phone and cut times are in seconds from the start of the track.",
    "params": {
     "$ref": "#/$defs/PronunciationPageParams"
    },
@@ -2453,7 +2453,7 @@
    "name": "tracks.originalAsVocal",
    "effect": "write",
    "layer": "library",
-   "summary": "For sources without a default vocal track: give the original mix the vocal role and make it the default vocal track (one undoable edit).",
+   "summary": "For sources without a default vocal track: mark the original mix as Vocal and make it the default vocal track (one undoable edit).",
    "params": {
     "$ref": "#/$defs/SourceIdsParams"
    },
@@ -2480,7 +2480,7 @@
    "name": "tracks.setDefault",
    "effect": "write",
    "layer": "library",
-   "summary": "Make a track the default track of a role (gives it the role if it lacks it), or clear the default with null; one undoable edit.",
+   "summary": "Set the default vocal or SFX track, enabling that use if needed. Pass null to clear the default. This edit is undoable.",
    "params": {
     "$ref": "#/$defs/TrackDefaultParams"
    },
@@ -2492,7 +2492,7 @@
    "name": "tracks.setRole",
    "effect": "write",
    "layer": "library",
-   "summary": "Turn a role on or off for a track; turning off the role of the current default track also clears that default (one undoable edit).",
+   "summary": "Enable or disable Vocal or SFX for a track. Disabling a use also clears its default if this track was selected. This edit is undoable.",
    "params": {
     "$ref": "#/$defs/TrackRoleParams"
    },
@@ -2687,7 +2687,7 @@
    "name": "voiceLibrary.components",
    "effect": "read",
    "layer": "library",
-   "summary": "List raw recordings available for same-role assembly.",
+   "summary": "List raw recordings available for assembly within this voice library.",
    "params": {
     "$ref": "#/$defs/IdParams"
    },
@@ -2702,7 +2702,7 @@
    "name": "voiceLibrary.create",
    "effect": "write",
    "layer": "library",
-   "summary": "Create an empty role library.",
+   "summary": "Create an empty voice library.",
    "params": {
     "$ref": "#/$defs/VoiceLibraryCreate"
    },
@@ -2714,7 +2714,7 @@
    "name": "voiceLibrary.deleteRole",
    "effect": "write",
    "layer": "library",
-   "summary": "Permanently delete an archived role library and its cell history at the given role version.",
+   "summary": "Permanently delete an archived voice library and its cell history at the given library version.",
    "params": {
     "$ref": "#/$defs/VoiceLibraryRoleVersion"
    },
@@ -2750,7 +2750,7 @@
    "name": "voiceLibrary.exportUtau",
    "effect": "job",
    "layer": "library",
-   "summary": "Export all saved role takes to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives.",
+   "summary": "Export all saved takes in this library to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives.",
    "params": {
     "$ref": "#/$defs/VoiceLibraryExportUtau"
    },
@@ -2798,7 +2798,7 @@
    "name": "voiceLibrary.overview",
    "effect": "read",
    "layer": "library",
-   "summary": "Read the Japanese grid and role coverage.",
+   "summary": "Read the Japanese grid and the library’s coverage.",
    "params": {
     "$ref": "#/$defs/VoiceLibraryOverviewParams"
    },
@@ -2837,7 +2837,7 @@
    "name": "voiceLibrary.roles",
    "effect": "read",
    "layer": "library",
-   "summary": "List role libraries and their default sample scopes.",
+   "summary": "List voice libraries and their default sample scopes.",
    "params": {
     "$ref": "#/$defs/NoParams"
    },
@@ -2876,7 +2876,7 @@
    "name": "voiceLibrary.updateRole",
    "effect": "write",
    "layer": "library",
-   "summary": "Versioned update to role settings.",
+   "summary": "Versioned update to voice library settings.",
    "params": {
     "$ref": "#/$defs/VoiceLibraryUpdateRole"
    },
@@ -3290,7 +3290,7 @@
   },
   {
    "name": "voiceLibrary.changed",
-   "summary": "A role or one of its voice library cells changed.",
+   "summary": "A voice library or one of its cells changed.",
    "payload": {
     "$ref": "#/$defs/VoiceLibraryChanged"
    }
@@ -3456,14 +3456,14 @@
     "reason",
     "role"
    ],
-   "summary": "This track cannot be the default track for this role."
+   "summary": "This track cannot be the default for this use."
   },
   {
    "code": "default-track-missing",
    "args": [
     "role"
    ],
-   "summary": "No default track for this role."
+   "summary": "No default track for this use."
   },
   {
    "code": "desktop-unavailable",

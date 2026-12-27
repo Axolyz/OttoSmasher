@@ -228,7 +228,7 @@ def promote_batch(
     conn: sqlite3.Connection, sample_id: str, tags: list[str], *, role: str | None = None, start: float | None = None, end: float | None = None
 ) -> dict[str, Any]:
     """本地标签提升为区段标签的编辑批次（R5.6）。返回 {batch, scope, role, assetId, start, end, roles}；不写库。
-    作用域默认取资产的角色（一个角色 → 该角色；两个 → 必须选；没有 → 资产作用域，时间用资产局部秒）；时间默认 = 判定区间。"""
+    默认使用采样的判定区间。人声或音效用途只有一项时沿用该项，两项都有时须选一项。未指定用途时仅适用于当前音轨，从音轨起点计秒。"""
     s = conn.execute('SELECT id, asset_id, start, "end", tag_judge_start, tag_judge_end, version FROM active_sample WHERE id=?', (sample_id,)).fetchone()
     if s is None:
         raise CoreError("sample-not-found", id=sample_id)

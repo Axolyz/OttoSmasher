@@ -116,7 +116,7 @@ Want a drawn-out 「し」? Search for `sh i` and set a minimum duration for `i`
 
 ### Voice Typecase
 
-Pick `ka` in the [pronunciation grid](docs/user/how-to.md#活字声库), filter the candidates by pitch and duration, and save the best takes as favorites. Each cell remembers the last favorite you selected. Drag the cell to get that exact recording. To fill in the gaps in one go, open the **Voice menu** and choose **Search untouched cells**.
+Pick `ka` in the [pronunciation grid](docs/user/how-to.md#活字声库), filter the candidates by pitch and duration, and save the best takes as favorites. Each cell remembers the last favorite you selected. Drag the cell to get that exact recording. To fill in the gaps in one go, open the **Library menu** and choose **Search untouched cells**.
 
 Click a cell to hear your saved takes, or choose **Find more** for additional recordings. You can audition matches, listen to the original lines, keep several takes of the same sound or transition, and drag a WAV straight from a row, a waveform selection, or a mix.
 

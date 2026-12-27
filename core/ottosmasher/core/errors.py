@@ -128,8 +128,8 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "mapping-invalid": (("reason",), "Time mapping is invalid."),
     "range-invalid": (("duration", "end", "reason", "start"), "Time range is invalid or out of bounds."),
     "time-out-of-range": (("clock", "end", "start", "t"), "Time is outside the mapped range."),
-    "default-track-missing": (("role",), "No default track for this role."),
-    "default-track-invalid": (("asset", "reason", "role"), "This track cannot be the default track for this role."),
+    "default-track-missing": (("role",), "No default track for this use."),
+    "default-track-invalid": (("asset", "reason", "role"), "This track cannot be the default for this use."),
     # ---- 原片文件夹、作品、导入
     "root-invalid": (("other", "path", "reason"), "Folder cannot be a source folder."),
     "root-offline": (("path",), "Source folder is not reachable."),

@@ -4275,7 +4275,7 @@ export interface Commands {
   "app.quit": { params: QuitParams; result: Quit; effect: "app" };
   /** Delete generated tracks, library files, measurements including shared phoneme versions measured on these tracks, and range tags (not undoable). Refused for original streams and tracks with samples on them. */
   "assets.delete": { params: AssetDeleteParams; result: AssetsDeleted; effect: "write" };
-  /** What deleting a track would do: whether it can be deleted, samples on it, default roles, analyses, size. */
+  /** What deleting a track would do: whether it can be deleted, samples on it, default track settings, analyses, size. */
   "assets.deletePreview": { params: IdParams; result: AssetDeletePreview; effect: "read" };
   /** Get one audio track. */
   "assets.get": { params: IdParams; result: AssetRecord; effect: "read" };
@@ -4283,7 +4283,7 @@ export interface Commands {
   "assets.listForSession": { params: SessionAssetsParams; result: SessionAssetsPage; effect: "read" };
   /** All audio tracks for a source, full-length tracks first. */
   "assets.listForSource": { params: SourceIdParams; result: AssetInfo[]; effect: "read" };
-  /** Tracks that can be default tracks, with roles and current defaults. */
+  /** Tracks that can be default tracks, with Vocal and SFX settings and current defaults. */
   "assets.tracks": { params: SourceIdParams; result: Tracks; effect: "read" };
   /** Generated tracks with no samples on them that are not default tracks: candidates for cleanup. */
   "assets.unused": { params: NoParams; result: UnusedAsset[]; effect: "read" };
@@ -4415,7 +4415,7 @@ export interface Commands {
   "reaper.handoff": { params: ReaperParams; result: ReaperHandoff; effect: "write" };
   /** Write the same items as an .RTrackTemplate file; dropping it into REAPER gives items with stretch markers. */
   "reaper.template": { params: ReaperParams; result: ReaperTemplate; effect: "write" };
-  /** Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting roles, new whole sample with optional local tags. */
+  /** Reimport a processed file at the selection start: copy it into the library (lossless), new track inheriting Vocal and SFX settings, new whole sample with optional local tags. */
   "reimport.commit": { params: ReimportCommitParams; result: SampleRow; effect: "write" };
   /** Reimport preview: file duration and the end it would land on (start fixed, end by file length). */
   "reimport.preview": { params: ReimportParams; result: ReimportPreview; effect: "read" };
@@ -4489,7 +4489,7 @@ export interface Commands {
   "search.pronunciation": { params: PronunciationParams; result: JobSummary; effect: "job" };
   /** Validate a hit and resolve its selected cut in seconds from the start of the track. */
   "search.pronunciationClip": { params: PronunciationRef; result: VoiceLibraryRaw; effect: "read" };
-  /** Page ranked sample groups or deduplicated role hits (offset >= 0, limit 1..100, default 20). Phone and cut times are in seconds from the start of the track. */
+  /** Page ranked sample groups or deduplicated voice library hits (offset >= 0, limit 1..100, default 20). Phone and cut times are in seconds from the start of the track. */
   "search.pronunciationResults": { params: PronunciationPageParams; result: PronunciationPage; effect: "read" };
   /** Start a speech/rhythm search on a scope; finishes with event search.finished and a fixed result (all hits kept). */
   "search.speech": { params: SearchSpeechParams; result: SearchStarted; effect: "write" };
@@ -4643,13 +4643,13 @@ export interface Commands {
   "tracks.addExternal": { params: RelocateParams; result: ExternalTrackAdded; effect: "write" };
   /** Make one model's vocal stem the default vocal track of every given source that has it (one undoable edit); others are left alone and counted as skipped. */
   "tracks.defaultFromSeparation": { params: TrackDefaultFromSeparationParams; result: OriginalAsVocal; effect: "write" };
-  /** For sources without a default vocal track: give the original mix the vocal role and make it the default vocal track (one undoable edit). */
+  /** For sources without a default vocal track: mark the original mix as Vocal and make it the default vocal track (one undoable edit). */
   "tracks.originalAsVocal": { params: SourceIdsParams; result: OriginalAsVocal; effect: "write" };
   /** Full-track vocal stems that exist among these sources, by model and stem, with how many sources have each (most first). */
   "tracks.separatedVocals": { params: SourceIdsParams; result: SeparatedVocalOption[]; effect: "read" };
-  /** Make a track the default track of a role (gives it the role if it lacks it), or clear the default with null; one undoable edit. */
+  /** Set the default vocal or SFX track, enabling that use if needed. Pass null to clear the default. This edit is undoable. */
   "tracks.setDefault": { params: TrackDefaultParams; result: EditApplied; effect: "write" };
-  /** Turn a role on or off for a track; turning off the role of the current default track also clears that default (one undoable edit). */
+  /** Enable or disable Vocal or SFX for a track. Disabling a use also clears its default if this track was selected. This edit is undoable. */
   "tracks.setRole": { params: TrackRoleParams; result: EditApplied; effect: "write" };
   /** Remove imported reference subtitles at the specified revisions without touching files or dialogue. */
   "translations.clear": { params: TranslationClearParams; result: SourceIdsParams; effect: "write" };
@@ -4679,17 +4679,17 @@ export interface Commands {
   "visuals.prepare": { params: VisualPrepareParams; result: VisualPrepared; effect: "write" };
   /** Resolve cut or context audio, or cache an assembled audition. */
   "voiceLibrary.audition": { params: VoiceLibraryAudition; result: VoiceLibraryAudio; effect: "write" };
-  /** List raw recordings available for same-role assembly. */
+  /** List raw recordings available for assembly within this voice library. */
   "voiceLibrary.components": { params: IdParams; result: VoiceLibraryComponent[]; effect: "read" };
-  /** Create an empty role library. */
+  /** Create an empty voice library. */
   "voiceLibrary.create": { params: VoiceLibraryCreate; result: VoiceLibraryRole; effect: "write" };
-  /** Permanently delete an archived role library and its cell history at the given role version. */
+  /** Permanently delete an archived voice library and its cell history at the given library version. */
   "voiceLibrary.deleteRole": { params: VoiceLibraryRoleVersion; result: Deleted; effect: "write" };
   /** Apply an explicit, versioned recording or cell edit. */
   "voiceLibrary.edit": { params: VoiceLibraryEdit; result: VoiceLibraryEntry; effect: "write" };
   /** Read a cell, retained recordings, the current result and any pending replacement. */
   "voiceLibrary.entry": { params: VoiceLibraryCell; result: VoiceLibraryEntry; effect: "read" };
-  /** Export all saved role takes to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives. */
+  /** Export all saved takes in this library to a single UTAU voicebank using the plain alias for the first take and suffixes from 2 for alternatives. */
   "voiceLibrary.exportUtau": { params: VoiceLibraryExportUtau; result: JobSummary; effect: "job" };
   /** Export one original-speed cut or full mix to a persistent WAV without saving a take. */
   "voiceLibrary.exportWav": { params: VoiceLibraryExportWav; result: VoiceLibraryWav; effect: "write" };
@@ -4697,19 +4697,19 @@ export interface Commands {
   "voiceLibrary.handoff": { params: VoiceHandoffParams; result: VoiceHandoff; effect: "write" };
   /** Resolve a manually selected range and verify its source version. */
   "voiceLibrary.manual": { params: VoiceLibraryManual; result: VoiceLibraryRaw; effect: "read" };
-  /** Read the Japanese grid and role coverage. */
+  /** Read the Japanese grid and the library’s coverage. */
   "voiceLibrary.overview": { params: VoiceLibraryOverviewParams; result: VoiceLibraryOverview; effect: "read" };
   /** Page suggestions by recording (offset >= 0, limit 1..100, default 5). Use filter.ranking=target with targetMs and/or targetMidi, voiced for longest steady run. */
   "voiceLibrary.results": { params: VoiceLibraryResultParams; result: VoiceLibraryResults; effect: "read" };
   /** Filter retained recordings and optionally order them by pitch distance. */
   "voiceLibrary.retained": { params: VoiceRetainedParams; result: VoiceLibraryTake[]; effect: "read" };
-  /** List role libraries and their default sample scopes. */
+  /** List voice libraries and their default sample scopes. */
   "voiceLibrary.roles": { params: NoParams; result: VoiceLibraryRole[]; effect: "read" };
   /** Search specific cells, initialize missing ones or refresh existing results with their original scopes. */
   "voiceLibrary.search": { params: VoiceLibrarySearch; result: JobSummary; effect: "job" };
   /** Undo the last saved edit to this cell. */
   "voiceLibrary.undo": { params: VoiceLibraryVersion; result: VoiceLibraryEntry; effect: "write" };
-  /** Versioned update to role settings. */
+  /** Versioned update to voice library settings. */
   "voiceLibrary.updateRole": { params: VoiceLibraryUpdateRole; result: VoiceLibraryRole; effect: "write" };
   /** Archive or reopen a training corpus project. */
   "voicebanks.archive": { params: VoicebankArchiveParams; result: VoicebankProject; effect: "write" };
@@ -4799,7 +4799,7 @@ export interface Events {
   "subtitleQuality.changed": SourceIdParams;
   /** List thumbnails became available. */
   "thumbs.ready": ThumbsReady;
-  /** A role or one of its voice library cells changed. */
+  /** A voice library or one of its cells changed. */
   "voiceLibrary.changed": VoiceLibraryChanged;
   /** A training corpus project changed; read its latest version. */
   "voicebanks.changed": VoicebankVersionParams;

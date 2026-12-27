@@ -33,6 +33,7 @@
 | 采样、采样库 | サンプル、サンプルライブラリ | 从素材中截取、保存的片段。描述截取操作用「切り出し」。 | `layers.derived`、`nav.library`、`sources.clip` |
 | 音轨、音频 | トラック、音声 | 选择、绑定或删除一条音轨时用「トラック」。指听到的声音或音频内容时用「音声」。 | `tracks.deleteBlocked.asset-samples`、`error.flatten-asset-changed` |
 | 原混音、原声 | 元のミックス、原音 | 前者指分离前的混音轨，后者指试听或交接时未卡拍的声音。分离出的声轨也可以试听原声。 | `track.original`、`audition.original` |
+| 音轨用途、人声音轨、音效音轨 | トラックの用途、ボーカルトラック、効果音トラック | 同一条音轨可以兼用。 | `aliases.role`、`ann.scope.vocal`、`ann.scope.sfx` |
 | 人声分离、声部 | ボーカル分離、ステム | 分离输出的每一路称「ステム」。ボーカル、効果音是音轨的用途。 | `prep.separation`、`sep.stems`、`role.vocal`、`role.sfx` |
 | 台词、台词段、说话人 | セリフ、セリフ区間、話者 | 台词段有起止时间，话者指这段话是谁说的。 | `subtitle.kind.line`、`layers.sub`、`seg.speakers` |
 | 字幕质检、参考译文 | 字幕チェック、参考訳 | 前者检查字幕时间，后者供对照、搜索。译文不参与日语语音分析。 | `qc.title`、`translations.title` |
@@ -47,7 +48,8 @@
 | 活字声库、某个声库 | 人力素材、ライブラリ | [草箱的制作后记](https://note.com/6518q/n/n0787e0e050f9)用「人力素材」指从游戏台词取出的人力演唱素材。OttoSmasher 选它作导航名，具体的库用「ライブラリ」，可参考[なめうぇーぶ教程](https://note.com/walkingsushibox/n/n4f9061ba27c5)。 | `nav.voices`、`voices.name` |
 | 发音矩阵、格子 | 発音表、マス | 按辅音和元音选音的表格。一个格子可存多个录音（テイク）。 | `voices.expandGrid`、`voices.searchCell`、`voices.details` |
 | 过渡、前一元音 | 音のつながり、前の母音 | 这里的「前」指前一个音。选 `i` 后既可找 `i → k`（VC），也可找 `i → ka`（VCV），不宜统称「連続音」。 | `voices.transitions`、`voices.frontVowel` |
-| 收藏、拼合 | お気に入り、つなぎ合わせ | 收藏保留选好的录音。拼合把同一角色已收藏的原声片段接成一个音。 | `voices.retained`、`voices.compose` |
+| 声库、声库菜单 | ライブラリ、ライブラリメニュー | 声库可从多个人物取音。训练语料中的说话人用「話者」。 | `voices.name`、`voices.roleMenu`、`voicebank.speaker` |
+| 收藏、拼合 | お気に入り、つなぎ合わせ | 收藏保留选好的录音。拼合把同一声库已收藏的原声片段接成一个音。 | `voices.retained`、`voices.compose` |
 | 切入、切出 | 切り出し開始、切り出し終了 | 波形上保留这段声音的起止位置。 | `voices.mark.start`、`voices.mark.end` |
 | 先行发音、固定区末端 | 先行発声、固定範囲の終端 | 前者标出对拍位置，后者标出固定区的终点。界面调整的是位置，UTAU 参数会用到相对时长。参见 [UTAU 日文帮助](https://utau2008.xrea.jp/utauhelp/gamen06.html)。 | `voices.mark.onset`、`voices.mark.fixed` |
 | 拼合时的交叠、UTAU 重叠 | 前のパーツとの重なり、オーバーラップ | 拼合时调整前后两段录音重叠多少。UTAU 的重叠参数控制相邻音符的衔接，本软件[导出音源](user/how-to.md#导出-utau-音源)时设为 0 ms。 | `voices.join`、`voices.utauHint` |
