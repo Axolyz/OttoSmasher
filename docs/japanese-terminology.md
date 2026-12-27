@@ -20,9 +20,10 @@
 | 中文 | 日语 | 使用区别 | 文案键 |
 |---|---|---|---|
 | 原速卡拍 | 等速セリフ合わせ | 不指定 BPM 时，让整体语速尽量接近原速，局部仍按节奏伸缩。 | `audition.stretchedOriginal` |
-| 近快、近慢、倍快 | 速め、遅め、速めの倍 | 指定 BPM 后，近快选择不慢于原速且最接近原速的方案。近慢和倍快的每拍格数分别为近快的一半和两倍，见[方案生成](../core/ottosmasher/algo/stretch.py)。 | `rhythm.plan.near_fast`、`rhythm.plan.near_slow`、`rhythm.plan.double` |
-| 量化、占格、格/拍 | クオンタイズ、マス数、マス/拍 | 占格是一个音块占几格。格/拍表示一拍分几格。 | `rhythm.route.raw`、`rhythm.col.cells`、`rhythm.planLabel` |
-| 长音补格 | 長音のマス数を自動調整 | 根据长音的实际情况[调整格数](../core/ottosmasher/algo/rhythm.py)，避免暗示每个长音都固定加一格。 | `rhythm.longVowel` |
+| 近快、近慢、倍快 | 速め、遅め、速めの倍 | 指定 BPM 后，近快选择不慢于原速且最接近原速的方案。近慢和倍快的每拍份数分别为近快的一半和两倍，见[方案生成](../core/ottosmasher/algo/stretch.py)。 | `rhythm.plan.near_fast`、`rhythm.plan.near_slow`、`rhythm.plan.double` |
+| 节奏量化、相对时值、份/拍 | リズムのクオンタイズ、相対音価、単位/拍 | 相对时值用份数表示音块的节奏比例。份/拍表示卡拍方案的密度。 | `rhythm.route.raw`、`rhythm.col.cells`、`rhythm.planLabel` |
+| 每拍等分数 | 1拍の分割数 | 仅描述绘制网格的吸附精度。 | `search.speech.divisions` |
+| 长音时值补偿 | 長音の音価を補正 | 根据长音的实际情况[调整相对时值](../core/ottosmasher/algo/rhythm.py)，避免暗示每个长音都固定增加一份。 | `rhythm.longVowel` |
 
 ## 素材、台词与音素
 

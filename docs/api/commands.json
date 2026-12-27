@@ -1108,7 +1108,7 @@
    "name": "rhythm.setParams",
    "effect": "write",
    "layer": "library",
-   "summary": "Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, manual cells/cuts/merges); undoable.",
+   "summary": "Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, relative durations (cells), cuts and merges). Supports undo.",
    "params": {
     "$ref": "#/$defs/RhythmSetParams"
    },
@@ -1120,7 +1120,7 @@
    "name": "rhythm.view",
    "effect": "read",
    "layer": "library",
-   "summary": "Rhythm analysis of one sample: blocks, pauses, segments, cells and the three schemes at the global BPM (computed on demand, no model run).",
+   "summary": "Rhythm analysis of one sample: blocks, pauses, segments, relative durations (cells) and the three schemes at the global BPM (computed on demand, no model run).",
    "params": {
     "$ref": "#/$defs/RhythmViewParams"
    },
@@ -4123,7 +4123,7 @@
     "cells",
     "max"
    ],
-   "summary": "Manual cells must be 1-64 on an existing block."
+   "summary": "Set relative duration to 1–64 units on an existing block."
   },
   {
    "code": "rhythm-cut-invalid",

@@ -1,9 +1,9 @@
 import { AudioButton, type AudioFile } from "../components/AudioButton";
 // 舞台「节奏与卡拍」面板（UI_PLAN §3；原型 natPanel、drawMap；规格 09 §9.4–§9.5、03 §3.3）与语音面板里的「分组与停顿」小弹出（L20）。
-// - 卡拍方案直接可选（近快 / 近慢 / 倍快，带倍速与 n 格/拍）；映射图常驻（原句与卡拍同比例秒数轴 + 对应连线）；
+// - 卡拍方案直接可选（近快 / 近慢 / 倍快，带倍速与 n 份/拍）；映射图常驻（原句与卡拍同比例秒数轴 + 对应连线）；
 // - 试听（所有者 2026-10-08）：声音 原声 / 原声＋咔哒 / 纯咔哒 ×「▶ 不卡拍」「♩ 卡拍」；咔哒声与音块起音同步；
-// - 临时「按 mora」与「长音补格」（不保存，换采样回到关），「写进人工占格」把这套占格存下来；
-// - 小弹出：人工占格（改即保存，可撤销）、逐音属性；人工项属于旧的分析版本时提示「重新套用 / 清除」。
+// - 临时「按 mora」与「长音时值补偿」（不保存，换采样回到关），「保存为手动时值」把这套相对时值存下来；
+// - 小弹出：手动调整时值（改即保存，可撤销）、逐音属性；人工项属于旧的分析版本时提示「重新套用 / 清除」。
 // 只给语音与未分类（单音没有卡拍）；业务都在 Core（rhythm.view / rhythm.setParams / audio.render）。
 import { Music2, Play, Square } from "lucide-react";
 import { useEffect } from "react";
@@ -200,7 +200,7 @@ export function StageRhythm(props: { sample: SampleRow; playingKey: string | nul
               width={340}
               testId="rhythm-cells-panel"
               trigger={
-                <Button size="sm" variant="flat" data-testid="rhythm-cells">
+                <Button size="sm" variant="flat" aria-label={t("rhythm.cells")} title={t("rhythm.cellsHint")} data-testid="rhythm-cells">
                   {t("rhythm.cells")}
                 </Button>
               }
@@ -217,7 +217,7 @@ export function StageRhythm(props: { sample: SampleRow; playingKey: string | nul
                     label: t("rhythm.col.cells"),
                     width: "130px",
                     render: (r) => (
-                      <div className={s.cellEdit} data-manual={r.b.manual || undefined}>
+                      <div className={s.cellEdit} title={t("rhythm.cellsHint")} data-manual={r.b.manual || undefined}>
                         <NumberField value={r.b.cells} minValue={1} maxValue={64} step={1} label={t("rhythm.col.cells")} onChange={(v) => v !== r.b.cells && saveCell(r.i, v)} />
                         {r.b.manual ? (
                           <Button size="sm" variant="flat" onPress={() => saveCell(r.i, null)} title={t("rhythm.cellAuto")}>

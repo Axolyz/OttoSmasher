@@ -148,7 +148,7 @@ test("伪语言下没有写死的界面文字", async () => {
   await app.close();
 });
 
-// 节奏与卡拍（阶段 6）：有分析时的面板、分组与停顿、人工占格、逐音属性、⋯ → 交接、全局播放条的版本说明
+// 节奏与卡拍（阶段 6）：有分析时的面板、分组与停顿、手动调整时值、逐音属性、⋯ → 交接、全局播放条的版本说明
 test("伪语言：节奏与卡拍", async () => {
   const MODELS = resolve("dev-workspace/Models");
   test.skip(!existsSync(join(MODELS, "pydomino", "phoneme_transition_model.onnx")), "dev models missing");

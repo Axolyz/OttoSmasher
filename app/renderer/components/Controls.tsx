@@ -68,7 +68,7 @@ export interface SegOption<K extends string> {
 
 /**
  * 分段选择（单选，不可清空）：性质、覆盖层、方案等。variant="lens" 是顶栏用途切换那种无边框样式。
- * ``wrap``：选项文字长（例如卡拍方案带倍速与格/拍）时，窄窗口下换行而不撑出横向滚动。
+ * ``wrap``：选项文字长（例如卡拍方案带倍速与份/拍）时，窄窗口下换行而不撑出横向滚动。
  * 键盘：←→ 在选项间移动，Space/Enter 选中（React Aria ToggleButtonGroup，role=radiogroup）。
  */
 export function Segmented<K extends string>(props: {

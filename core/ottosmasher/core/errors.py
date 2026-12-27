@@ -229,7 +229,7 @@ ERRORS: dict[str, tuple[tuple[str, ...], str]] = {
     "rhythm-onsets-not-increasing": (("at",), "Block onsets must be strictly increasing."),
     "rhythm-param-invalid": (("field", "min", "max"), "Rhythm parameter is out of range."),
     "rhythm-cut-invalid": (("k", "count"), "A manual segment cut must be before block 1..n-1."),
-    "rhythm-cells-invalid": (("block", "count", "cells", "max"), "Manual cells must be 1-64 on an existing block."),
+    "rhythm-cells-invalid": (("block", "count", "cells", "max"), "Set relative duration to 1–64 units on an existing block."),
     "rhythm-map-not-monotonic": (("at",), "The time map is not strictly increasing."),
     "rhythm-output-too-long": (("seconds", "max"), "Stretched output would be longer than 10 minutes."),
     "rhythm-original-speed-impossible": (("error",), "Original speed cannot be kept under onset protection."),

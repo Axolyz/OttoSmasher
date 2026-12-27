@@ -2695,8 +2695,8 @@ class RhythmBlock(TypedDict):
     text: str
     strength: float | None
     pauseSegment: int
-    cells: int
-    restCells: int | None
+    cells: int  # 相对时值（份）
+    restCells: int | None  # 休止份数
     manual: bool
     duration: float
     rest: float
@@ -2719,7 +2719,7 @@ class RhythmPoint(TypedDict):
 
 
 class RhythmScheme(TypedDict):
-    density: float  # 每拍格数
+    density: float  # 卡拍密度（份/拍）
     bpm: float  # 原速卡拍时为求出的 BPM
     speed: float  # 语音播放速度（倍速）
     ratio: float
@@ -2777,7 +2777,7 @@ class RhythmSetParams(TypedDict):
     cells: NotRequired[dict[str, int | None] | None]
     cuts: NotRequired[list[int] | None]
     merges: NotRequired[list[int] | None]
-    # 把当前纯 mora 占格写进人工占格（所有者 2026-10-08）
+    # 把按 mora 推算的相对时值保存为手动值（所有者 2026-10-08）
     moraToCells: NotRequired[RhythmMoraToCells | None]
     clearManual: NotRequired[bool | None]
     reapply: NotRequired[bool | None]

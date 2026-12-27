@@ -10,8 +10,8 @@
 | [台本与字幕](features/subtitles.md) | 导入、改轴、翻译、说话人、质检、OP/ED | [音素与手修](features/speech-analysis.md) |
 | [采样](features/samples.md) | 保存、候选、判定范围、独立化 | [文件归属](architecture/storage.md) |
 | [采样库](features/sample-library.md) | 标签、固定结果与临时页、重新搜索和页内筛选 | [检索进程](architecture/processes.md) |
-| [语音分析](features/speech-analysis.md) | [已分析却不能卡拍](features/speech-analysis.md#已分析却不能卡拍)，重测会影响谁 | [音块、占格与卡拍](features/rhythm.md) |
-| [节奏检索](features/rhythm-search.md) | [占格怎样匹配拍位](features/rhythm-search.md#按查询反推密度)、偏差、速度和排序 | [普通卡拍](features/rhythm.md) |
+| [语音分析](features/speech-analysis.md) | [已分析却不能卡拍](features/speech-analysis.md#已分析却不能卡拍)，重测会影响谁 | [音块、相对时值与卡拍](features/rhythm.md) |
+| [节奏检索](features/rhythm-search.md) | [相对时值怎样匹配拍位](features/rhythm-search.md#按查询反推密度)、偏差、速度和排序 | [普通卡拍](features/rhythm.md) |
 | [发音检索](features/pronunciation-search.md) | 逐音条件、过渡和候选 | [活字声库与语料](features/voice-library.md) |
 | [音高与单音指标](features/pitch.md) | 测量、搜索、稳定段、未知值 | [拉平](features/flatten.md) |
 | [导出与交接](features/export.md) | 拖出、REAPER、画面、视频、反查 | [OT1 协议](protocols/ot1.md) |

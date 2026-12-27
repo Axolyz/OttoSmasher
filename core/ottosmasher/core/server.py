@@ -626,10 +626,10 @@ class Core:
         r("rhythm.setBpm", "ui", T.BpmParams, T.Bpm, "Set the global target BPM (20-400 or null); a working parameter, not undoable; broadcast as rhythm.bpm.",
           lambda p: self.rhythm.set_bpm(p.get("bpm")))
         r("rhythm.view", "read", T.RhythmViewParams, T.RhythmView,
-          "Rhythm analysis of one sample: blocks, pauses, segments, cells and the three schemes at the global BPM (computed on demand, no model run).",
+          "Rhythm analysis of one sample: blocks, pauses, segments, relative durations (cells) and the three schemes at the global BPM (computed on demand, no model run).",
           lambda p: self.rhythm.view(p["id"], bool(p.get("mora")), bool(p.get("longVowel"))))
         r("rhythm.setParams", "write", T.RhythmSetParams, T.RhythmEdited,
-          "Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, manual cells/cuts/merges); undoable.",
+          "Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, relative durations (cells), cuts and merges). Supports undo.",
           lambda p: self.rhythm.set_params(p["id"], int(p["version"]), {k: v for k, v in p.items() if k not in ("id", "version")}))
         r("audio.render", "write", T.AudioRenderParams, T.RhythmRendered,
           "Render a sample, music tempo or evidence-based hit for audition.", lambda p: self.output.render_audio(p))

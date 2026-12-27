@@ -7,7 +7,7 @@ import { captureFileDrags } from "./fileDrag";
 import { launch, refreshLists } from "./helpers";
 
 // 节奏与卡拍（规格 09 §9.3–§9.5、12 §12.1、§12.3、UI_PLAN §1、§3）：顶栏 BPM → 舞台「节奏与卡拍」面板（方案、映射图、试听：不卡拍/卡拍 ×
-// 原声/原声＋咔哒/纯咔哒）→ 全局播放条显示版本 → 分组与停顿（切分/合并，可撤销）→ 人工占格 → 临时纯 mora 与「写进人工占格」→ ⋯ → 交接
+// 原声/原声＋咔哒/纯咔哒）→ 全局播放条显示版本 → 分组与停顿（切分/合并，可撤销）→ 手动调整时值 → 临时纯 mora 与「保存为手动时值」→ ⋯ → 交接
 // （导出卡拍 WAV、复制 REAPER 交接：剪贴板 REAPERMedia）→ 列表播放按钮右键 = 卡拍；单音没有卡拍。
 const MODELS = resolve("dev-workspace/Models");
 const ONSETS = [1.0, 1.25, 1.5, 1.75, 2.5, 2.75];
@@ -110,7 +110,7 @@ test("右拖缩略图和舞台画面导出同步卡拍视频", async () => {
   } finally { await app.close(); }
 });
 
-test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格、交接", async () => {
+test("节奏与卡拍：BPM、面板、试听、分组与停顿、手动调整时值、交接", async () => {
   const { app, page, rows, base } = await rhythmFixture();
   // ---- 面板：没填 BPM = 原速卡拍；三个方案；映射图
   const panel = page.getByTestId("rhythm-panel");
@@ -129,7 +129,7 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格�
   await bpm.fill("180");
   await bpm.press("Enter");
   await expect(panel.getByTestId("rhythm-bpm")).toHaveText("BPM 180");
-  await expect(panel.getByTestId("rhythm-plan-near_fast")).toContainText("格/拍");
+  await expect(panel.getByTestId("rhythm-plan-near_fast")).toContainText("份/拍");
   await page.waitForTimeout(300);
   await page.screenshot({ path: ".cache/playwright-results/rhythm-panel.png" });
   await panel.scrollIntoViewIfNeeded();
@@ -193,9 +193,12 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格�
   await expect(page.getByTestId("rhythm-grouping-panel")).toContainText("2 个语段");
   await page.keyboard.press("Escape");
 
-  // ---- 人工占格：改即保存；面板里看得到
+  // ---- 手动调整时值：改即保存；面板里看得到
+  await expect(panel.getByTestId("rhythm-cells")).toHaveText("手动调整时值");
+  await expect(panel.getByTestId("rhythm-cells")).toHaveAttribute("title", /停顿另计/);
   await panel.getByTestId("rhythm-cells").click();
   const cells = page.getByTestId("rhythm-cells-panel");
+  await expect(cells).toContainText("相对时值");
   const first = cells.getByRole("textbox").first();
   await first.fill("3");
   await first.press("Enter");
@@ -203,10 +206,10 @@ test("节奏与卡拍：BPM、面板、试听、分组与停顿、人工占格�
   await cells.screenshot({ path: ".cache/playwright-results/rhythm-cells.png" });
   await page.keyboard.press("Escape");
 
-  // ---- 临时纯 mora → 写进人工占格
+  // ---- 临时纯 mora → 保存为手动时值
   await panel.getByTestId("rhythm-mora").click();
   await panel.getByTestId("rhythm-mora-save").click();
-  await expect(page.getByText("已把 mora 占格写进人工占格")).toBeVisible();
+  await expect(page.getByText("已将 mora 推算的相对时值保存为手动值")).toBeVisible();
 
   // ---- ⋯ → 交接：导出卡拍 WAV（文件名带“卡拍-180BPM”）；复制 REAPER 交接 → 剪贴板 REAPERMedia
   const before = await app.evaluate(async ({ clipboard }) => clipboard.readText());

@@ -142,7 +142,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(roll).toContainText("0:00.500");
   await expect(roll).toContainText("2.1");
   await expect(roll).toContainText("0:02.000");
-  const divisions = composer.getByLabel("每拍格数", { exact: true });
+  const divisions = composer.getByLabel("每拍等分数", { exact: true });
   await expect(divisions).toBeVisible();
   await divisions.fill("7");
   await divisions.press("Enter");
@@ -271,6 +271,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await chip.hover();
   const tip = page.getByTestId("hit-tip");
   await expect(tip).toContainText("BPM 180");
+  await expect(tip).toContainText(/每拍 [\d.]+ 份/);
   await expect(tip).toContainText("间隔偏差");
   await expect(tip).toContainText("局部拉伸代价");
   await expect(tip).toBeVisible();
@@ -301,7 +302,7 @@ test("三大搜索：浮层、准备索引、固定结果、命中、音高、�
   await expect(vd.getByTestId("video-bind")).toBeVisible();
   await vd.getByRole("button", { name: "取消" }).click();
 
-  // 人工占格改变后，旧排名保留，命中小卡和拖出方案失效。撤销后沿用原命中。
+  // 相对时值改变后，旧排名保留，命中小卡和拖出方案失效。撤销后沿用原命中。
   await page.getByTestId("rhythm-cells").click();
   const cells = page.getByTestId("rhythm-cells-panel");
   const lastCell = cells.getByRole("textbox").last();

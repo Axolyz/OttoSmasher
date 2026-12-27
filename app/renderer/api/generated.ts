@@ -4431,9 +4431,9 @@ export interface Commands {
   "rhythm.click": { params: NoParams; result: RhythmClick; effect: "ui" };
   /** Set the global target BPM (20-400 or null); a working parameter, not undoable; broadcast as rhythm.bpm. */
   "rhythm.setBpm": { params: BpmParams; result: Bpm; effect: "ui" };
-  /** Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, manual cells/cuts/merges); undoable. */
+  /** Edit per-sample rhythm parameters (pause sensitivity, segment threshold, splits, relative durations (cells), cuts and merges). Supports undo. */
   "rhythm.setParams": { params: RhythmSetParams; result: RhythmEdited; effect: "write" };
-  /** Rhythm analysis of one sample: blocks, pauses, segments, cells and the three schemes at the global BPM (computed on demand, no model run). */
+  /** Rhythm analysis of one sample: blocks, pauses, segments, relative durations (cells) and the three schemes at the global BPM (computed on demand, no model run). */
   "rhythm.view": { params: RhythmViewParams; result: RhythmView; effect: "read" };
   /** Add a source folder (adopts sources already inside, then scans). */
   "roots.add": { params: PathParams; result: RootAdded; effect: "write" };
