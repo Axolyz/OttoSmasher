@@ -29,10 +29,18 @@ export async function captureFileDrags(app: ElectronApplication, page: Page) {
 
   const revealed = () => app.evaluate(() => (globalThis as unknown as { __revealed: string[] }).__revealed);
   const drag = async (target: Locator, button: "left" | "right" = "left", alt = false) => {
-    await target.hover();
     const count = (await drags()).length;
-    const box = (await target.boundingBox())!;
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    // 后台任务插到列表顶部时，悬停过的按钮会移动。按下前重新定位并核对命中对象。
+    let x = 0, y = 0;
+    await expect.poll(async () => {
+      await target.hover();
+      const box = await target.boundingBox();
+      if (!box) return false;
+      x = box.x + box.width / 2;
+      y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      return target.evaluate((node, point) => node.contains(document.elementFromPoint(point.x, point.y)), { x, y });
+    }).toBe(true);
     if (alt) await page.keyboard.down("Alt");
     await page.mouse.down({ button });
     try {
