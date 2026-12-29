@@ -1,11 +1,11 @@
 import { useJobFinished } from "../../state/jobs";
 // 采样库标签页（DECISIONS §13）：浏览、固定检索结果、临时候选和反查结果。
 // 检索完成后加新标签；等待期间用户已继续浏览时，留在当前位置。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { restoreView, type SampleView } from "../sampleView";
-import { showFailure, CoreFailure, call, useCoreEvent } from "../../api/core";
-import type { ErrorWire, JobSummary, PronunciationParams, ResultHeader, SearchFinished } from "../../api/types";
-import { errorText, t } from "../../i18n";
+import { showFailure, messageOf, call, useCoreEvent } from "../../api/core";
+import type { JobSummary, PronunciationParams, ResultHeader, SearchFinished } from "../../api/types";
+import { t } from "../../i18n";
 import { useApp } from "../../state/store";
 
 export const BROWSE = "browse";
@@ -38,7 +38,7 @@ function isTemporaryTab(tab: unknown): tab is TemporaryTab {
 export interface Running {
   searchId: string;
   kind: ResultHeader["kind"];
-  position: string;
+  navigation: number;
   origin?: ScopeOrigin;
 }
 
@@ -58,13 +58,14 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
   const restored = temporary !== null;
   const savedTabs = useRef<TemporaryTab[] | null>(null);
   const tabChosen = useRef(false);
+  const starting = useRef(false);
   const runningRef = useRef<Running | null>(null);
-  runningRef.current = running;
   const position = JSON.stringify([active, view, navigationKey]);
   const activeRef = useRef(active);
   activeRef.current = active;
-  const currentPosition = useRef(position);
-  currentPosition.current = position;
+  // 途中离开又回到相同位置也算继续浏览，检索完成时不能抢回焦点。
+  const navigation = useRef(0);
+  useLayoutEffect(() => { navigation.current++; }, [position]);
   const finishedRef = useRef(onFinished);
   finishedRef.current = onFinished;
 
@@ -137,7 +138,7 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
     }
   };
 
-  const finish = (id: string, resultId?: string, error?: ErrorWire | null) => {
+  const finish = (id: string, resultId?: string, error?: unknown) => {
     const current = runningRef.current;
     if (current?.searchId !== id) return;
     runningRef.current = null;
@@ -151,12 +152,12 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
           void call("results.setUi", { id: resultId, uiState }).catch(showFailure);
         }
         setTabs((ts) => [...ts.filter((x) => x.id !== resultId), result]);
-        const activate = current.position === currentPosition.current;
+        const activate = current.navigation === navigation.current;
         if (activate) setActive(resultId);
         finishedRef.current(result, activate);
       }, (e) => showFailure(e));
     } else if (error) {
-      toast({ text: errorText(error), tone: "error" });
+      toast({ text: messageOf(error), tone: "error" });
     } else {
       toast({ text: t("search.cancelled") });
     }
@@ -176,21 +177,28 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
   useJobFinished(running?.kind === "pronunciation" ? running.searchId : null, onJob);
   useEffect(() => {
     if (!running || running.kind === "pronunciation") return;
-    void call("search.status", { searchId: running.searchId }).then(onSearch).catch((e) => {
-      if (e instanceof CoreFailure) finish(running.searchId, undefined, e.wire);
-    });
+    void call("search.status", { searchId: running.searchId }).then(
+      onSearch, error => finish(running.searchId, undefined, error),
+    );
   }, [running]);
 
   const start = useCallback(
     async (run: () => Promise<{ searchId: string }>, kind: ResultHeader["kind"]) => {
-      const position = currentPosition.current;
+      // 排队期间还没有可供取消的任务号，先挡住重复提交。
+      if (starting.current || runningRef.current) return false;
+      starting.current = true;
+      const startedAt = ++navigation.current;
       try {
         const r = await run();
-        setRunning({ searchId: r.searchId, kind, position, origin });
+        const next = { searchId: r.searchId, kind, navigation: startedAt, origin };
+        runningRef.current = next;
+        setRunning(next);
         return true;
       } catch (e) {
         showFailure(e);
         return false;
+      } finally {
+        starting.current = false;
       }
     },
     [origin],
@@ -204,8 +212,8 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
 
   const cancel = useCallback(() => {
     const r = runningRef.current;
-    if (r?.kind === "pronunciation") void call("jobs.cancel", { id: r.searchId });
-    else if (r) void call("search.cancel", { searchId: r.searchId });
+    if (r?.kind === "pronunciation") void call("jobs.cancel", { id: r.searchId }).catch(showFailure);
+    else if (r) void call("search.cancel", { searchId: r.searchId }).catch(showFailure);
   }, []);
 
   const close = useCallback(
@@ -215,7 +223,12 @@ export function useResults(ready: boolean, navigationKey: string, sourceName: st
         if (activeRef.current === id) setActive(BROWSE);
         return;
       }
-      await call("results.close", { id });
+      try {
+        await call("results.close", { id });
+      } catch (e) {
+        showFailure(e);
+        return;
+      }
       setTabs((ts) => ts.filter((x) => x.id !== id));
       if (activeRef.current === id) setActive(BROWSE);
     },

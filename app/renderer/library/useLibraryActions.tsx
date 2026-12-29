@@ -7,7 +7,7 @@ import { type AudioFile } from "../components/AudioButton";
 import { Folder, Star } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFailure, call } from "../api/core";
-import type { EffectiveTag, FacetCondition, SearchPitchParams, SpeechQueryInput, SampleRow, PronunciationParams, ResultHeader } from "../api/types";
+import type { EditBatch, EffectiveTag, FacetCondition, SearchPitchParams, SpeechQueryInput, SampleRow, PronunciationParams, ResultHeader } from "../api/types";
 import { Button } from "../components/Button";
 import { type MenuItems, type MenuSpec, useContextMenu } from "../components/Menu";
 import { NATURES, NATURE_KEYS } from "../components/NaturePicker";
@@ -35,7 +35,7 @@ import type { useLibraryBrowse } from "./useLibraryBrowse";
 export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse>) {
   const {
     ready, page, toast, purpose, setPurpose, bpm, composer, setComposer, pronDraft, speechDraft, pitchDraft,
-    find, setFind, currentTag, filters, applyProjectVersions, applyEdit, focus,
+    find, setFind, currentTag, filters, applyEdit, focus,
     setFocus, checked, setChecked, playing, playingVer, stageRhythm, focusRow, scope,
     reloadBrowse, loadFilters, refreshTick, reloadFocus, playRange, results,
     reloadActiveResult, rows,
@@ -182,18 +182,28 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
           { id: "rtt", label: t("handoff.rtt"), run: () => void reaperTemplate([r.id], opts) },
         ];
 
+  // 普通编辑和项目标签都只就地更新 Core 实际改过的采样。
+  const applySamples = async (batch: EditBatch, fields: Record<string, unknown>) => {
+    const { changes } = await call("edits.apply", { batch });
+    const versions = new Map<string, number>();
+    for (const change of changes) {
+      const op = batch.ops[change.index];
+      if (op?.entity === "sample" && op.id === change.id && op.version != null) versions.set(change.id, op.version);
+    }
+    if (versions.size) applyEdit(versions, fields);
+    return versions.size;
+  };
   const edit = async (ids: string[], fields: Record<string, unknown>, label: string) => {
     const targets = rows.filter((r) => ids.includes(r.id));
     const missing = ids.filter((id) => !targets.some((r) => r.id === id));
     try {
       const extra = await Promise.all(missing.map((id) => call("samples.get", { id })));
       const all = [...targets, ...extra];
-      await call("edits.apply", {
-        batch: { label: { code: label, args: { n: all.length } }, ops: all.map((r) => ({ entity: "sample", id: r.id, version: r.version, fields })) },
-      });
-      // 就地更新，不重排（改完该行留在原位，刷新后按新条件归位）
-      applyEdit(ids, fields);
-      toast({ text: t("library.edited", { n: all.length }), action: { label: t("common.undo"), run: () => void undo() } });
+      const n = await applySamples({
+        label: { code: label, args: { n: all.length } },
+        ops: all.map(r => ({ entity: "sample", id: r.id, version: r.version, fields })),
+      }, fields);
+      if (n) toast({ text: t("library.edited", { n }), action: { label: t("common.undo"), run: () => void undo() } });
     } catch (e) {
       showFailure(e);
       reloadFocus();
@@ -351,13 +361,8 @@ export function useLibraryActions(collection: ReturnType<typeof useLibraryBrowse
       const n = batch.ops.length;
       if (!n) return remove ? undefined : toast({ text: t("project.already") });
       const code = remove ? "batch-tags-remove" : "batch-tags-add";
-      await call("edits.apply", { batch: { ...batch, label: { code, args: { n, tag: currentTag } } } });
-      const versions = new Map<string, number>();
-      for (const op of batch.ops) {
-        if (op.id && op.version != null) versions.set(op.id, op.version);
-      }
-      applyProjectVersions(versions);
-      toast({ text: t("batch.done", { n }), action: { label: t("common.undo"), run: () => void undo() } });
+      const changed = await applySamples({ ...batch, label: { code, args: { n, tag: currentTag } } }, {});
+      if (changed) toast({ text: t("batch.done", { n: changed }), action: { label: t("common.undo"), run: () => void undo() } });
     } catch (e) {
       showFailure(e);
     }

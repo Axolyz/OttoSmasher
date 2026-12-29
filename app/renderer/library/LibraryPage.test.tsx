@@ -104,7 +104,55 @@ it("invalidates the same sample's glyphs after a nature edit", async () => {
     ? ok({ s: ++reads === 1 ? { note: "C#4" } : { blocks: [[0, 1]] } }) : normal(name, params));
   const { result } = renderHook(useLibraryBrowse);
   await waitFor(() => expect(result.current.glyphs.s?.note).toBe("C#4"));
-  act(() => result.current.applyEdit(["s"], { nature: "speech" }));
+  act(() => result.current.applyEdit(new Map([["s", 1]]), { nature: "speech" }));
   expect(result.current.glyphs.s?.note).toBeUndefined();
   await waitFor(() => expect(result.current.glyphs.s?.blocks).toEqual([[0, 1]]));
+});
+
+it("翻页迟到或失败时，页码和能操作的行必须对应，之后仍能重试", async () => {
+  const { result } = renderHook(useLibraryBrowse);
+  await waitFor(() => expect(result.current.rows[0]?.id).toBe("s"));
+  const pending: Array<(value: unknown) => void> = [];
+  const normal = request.getMockImplementation()!;
+  request.mockImplementation((name: string, params: unknown) =>
+    name === "samples.list" ? new Promise(resolve => pending.push(resolve)) : normal(name, params));
+  act(() => result.current.goto(2));
+  expect(result.current.pageNo).toBe(2);
+  expect(result.current.rows).toHaveLength(0);
+  expect(result.current.pages).toBe(5);
+  await waitFor(() => expect(pending).toHaveLength(1));
+  await act(async () => pending[0]!({ ok: false, e: { code: "core-not-ready", args: {} } }));
+  expect(result.current.pageNo).toBe(1);
+  expect(result.current.rows[0]?.id).toBe("s");
+  act(() => result.current.goto(2));
+  await waitFor(() => expect(pending.length).toBeGreaterThan(1));
+  const second = pending.at(-1)!;
+  act(() => result.current.goto(3));
+  await waitFor(() => expect(pending.at(-1)).not.toBe(second));
+  await act(async () => pending.at(-1)!(ok({ rows: [{ ...row, id: "third" }], total: 100 })));
+  await act(async () => second(ok({ rows: [{ ...row, id: "second" }], total: 100 })));
+  expect(result.current.pageNo).toBe(3);
+  expect(result.current.rows[0]?.id).toBe("third");
+});
+
+it.each([[0, 1], [1, 0]])("两次后台更新重叠，完成顺序 %i → %i，最终都保留较新版本", async (first, second) => {
+  const listeners = new Set<(event: unknown) => void>();
+  vi.stubGlobal("otto", { core: { request, onEvent: (fn: (event: unknown) => void) => {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  } } });
+  const { result } = renderHook(useLibraryBrowse);
+  await waitFor(() => expect(result.current.rows[0]?.id).toBe("s"));
+  vi.useFakeTimers();
+  const pending: Array<(value: unknown) => void> = [];
+  const normal = request.getMockImplementation()!;
+  request.mockImplementation((name: string, params: unknown) =>
+    name === "samples.rows" ? new Promise(resolve => pending.push(resolve)) : normal(name, params));
+  for (let i = 0; i < 2; i++) {
+    act(() => listeners.forEach(fn => fn({ e: "data.changed", d: { sample: ["s"] } })));
+    await act(() => vi.advanceTimersByTimeAsync(410));
+  }
+  expect(pending).toHaveLength(2);
+  for (const i of [first, second]) await act(async () => pending[i]!(ok([{ ...row, version: i + 2 }])));
+  expect(result.current.rows[0]?.version).toBe(3);
 });

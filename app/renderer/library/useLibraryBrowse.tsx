@@ -4,9 +4,10 @@ import { resultScope } from "./search/resultScope";
 import { blockWaveSwitch } from "../state/waveEdit";
 import { timelineChanged } from "../api/changes";
 import { usePageChanges, usePageRead, usePageSnapshot } from "../api/pageRead";
+import { useSnapshot } from "../api/useSnapshot";
 import { takeSample } from "../state/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { showFailure, call } from "../api/core";
+import { showFailure, call, useGeneration } from "../api/core";
 import type { FacetValues, SampleGlyph, ResultPage, SearchPitchParams, SamplePage, SampleRow, SavedFilter, ResultHeader } from "../api/types";
 import { t } from "../i18n";
 import { projectTag } from "../state/project";
@@ -19,6 +20,7 @@ import type { MetricsDraft } from "./search/MetricsComposer";
 import { newPitchDraft } from "./search/PitchComposer";
 import { newSpeechDraft } from "./search/SpeechComposer";
 import { BROWSE, useResults } from "./search/useResults";
+import { useBrowsePage, usePagedRead } from "./useBrowsePage";
 import { useLibrarySelection } from "./useLibrarySelection";
 import { PageSize, PAGE_SIZES, Sort, SORTS, Direction, defaultDirection, FIT_ROW_HEIGHT, HIT_CHIPS_HEIGHT, Purpose, SampleItem, Item, toItem } from "./libraryModel";
 
@@ -58,8 +60,7 @@ export function useLibraryBrowse() {
   const libraryScope = useApp((st) => st.libraryScope);
   const setLibraryScope = useApp((st) => st.setLibraryScope);
   const limit = pageSize === "fit" ? fitRows : pageSize;
-  const setAnchor = (anchor: number) => updateBrowse(v => ({ ...v, anchor }));
-  const offset = Math.floor(anchor / limit) * limit;
+  const setAnchor = useCallback((anchor: number) => updateBrowse(v => v.anchor === anchor ? v : { ...v, anchor }), []);
   const [focus, updateFocus] = useState<string | null>(null);
   const setFocus = useCallback((next: string | null) => {
     if (!blockWaveSwitch()) updateFocus(next);
@@ -68,44 +69,25 @@ export function useLibraryBrowse() {
   const playing = auditionRequest?.target.kind === "sample" ? auditionRequest.target.sampleId : null;
   const playingVer = playing != null && auditionRequest ? `${auditionRequest.version}:${auditionRequest.sound}` : null;
   const stageRhythm = useApp((st) => st.stageRhythm);
-  const [focusDetail, setFocusRow] = useState<SampleRow | null>(null);
-  const focusRow = focusDetail?.id === focus ? focusDetail : null;
   const [split, setSplit] = useState(0.5);
   const [browseRestored, setBrowseRestored] = useState(false);
   const browseStateRead = useRef(false);
 
   const query = useMemo(() => listFilters(browseView, currentTag), [browseView, currentTag]);
   const queryKey = JSON.stringify(query);
-  const [loaded, setLoaded] = useState<{ query: string; page: SamplePage } | null>(null);
-  const data = loaded?.query === queryKey ? loaded.page : null;
-
-  const browseRequest = useRef(0);
-  const load = useCallback(
-    async (off: number) => {
-      const request = ++browseRequest.current;
-      try {
-        let r = await call("samples.list", { ...query, sort, direction, offset: off, limit });
-        if (request !== browseRequest.current) return;
-        const last = Math.max(0, Math.ceil(r.total / limit) - 1) * limit;
-        if (off > last) {
-          r = await call("samples.list", { ...query, sort, direction, offset: last, limit });
-          if (request !== browseRequest.current) return;
-          setAnchor(last);
-        }
-        setLoaded({ query: queryKey, page: r });
-      } catch (e) {
-        if (request === browseRequest.current) showFailure(e);
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, sort, direction, limit],
-  );
-  const browse = useRef({ load, offset });
-  browse.current = { load, offset };
-  const reloadBrowse = useCallback(() => void browse.current.load(browse.current.offset), []);
+  const { data, offset, total: browseTotal, reloadBrowse, updateRows } = useBrowsePage({
+    ready: ready && browseRestored, query, sort, direction, anchor, limit, setAnchor,
+  });
 
   // 保存筛选器与分面的值（范围行「＋」聚焦时刷新计数）
-  const loadFilters = useCallback(() => void call("filters.list", {}).then(setFilters, () => {}), []);
+  const nextFilters = useGeneration(ready);
+  const loadFilters = useCallback(() => {
+    const current = nextFilters();
+    void call("filters.list", {}).then(
+      rows => { if (current()) setFilters(rows); },
+      error => { if (current()) showFailure(error); },
+    );
+  }, [nextFilters]);
   useEffect(() => {
     if (ready) loadFilters();
   }, [ready, loadFilters]);
@@ -162,58 +144,6 @@ export function useLibraryBrowse() {
   }, [browseView, sort, direction, pageSize, anchor, ready, browseRestored]);
 
   const refreshTick = useApp((st) => st.refreshTick);
-  const libraryVisible = page === "library";
-  // 只在真正更换筛选或排序时回第一页。尺寸变化、回到采样库、手动刷新都读当前位置。
-  const paging = useRef<{ key: string; sort: Sort; direction: Direction; limit: number; refreshTick: number } | null>(null);
-  useEffect(() => {
-    if (!ready || !browseRestored || !libraryVisible) return;
-    const prev = paging.current;
-    paging.current = { key: queryKey, sort, direction, limit, refreshTick };
-    const changed = !!prev && prev.key !== queryKey;
-    if (!prev) {
-      void load(offset);
-    } else if (changed || prev.sort !== sort || prev.direction !== direction) {
-      setAnchor(0);
-      void load(0);
-    } else if (prev.limit !== limit || prev.refreshTick !== refreshTick) {
-      reloadBrowse();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, browseRestored, queryKey, sort, direction, limit, libraryVisible, refreshTick]);
-
-  // 资料变了（任务完成、后台补分析、别处的编辑）：当前页已有的行就地换成最新状态（分析标识、名称、标签……），
-  // 不插入、不删除、不重排（P8；所有者 2026-11-05，DECISIONS §13）。新增的采样仍等「刷新浏览列表」。合并 400 毫秒。
-  const dataRef = useRef(data);
-  dataRef.current = data;
-  const patchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  usePageChanges("library", (d, resumed) => {
-    if (!Object.keys(d).some(k => k !== "setting" && k !== "saved_filter")) return;
-    if (patchTimer.current) clearTimeout(patchTimer.current);
-    patchTimer.current = null;
-    // Translation and candidate updates already reload both browse and fixed results below.
-    if (d.translation || d.subtitle_candidates || d.setting?.some(k => k.startsWith("subtitle.translation_"))) return;
-    if (resumed) return reloadBrowse();
-    patchTimer.current = setTimeout(() => {
-      if (useApp.getState().page !== "library") return;
-      patchTimer.current = null;
-      const page0 = dataRef.current;
-      if (!page0?.rows.length) return;
-      void call("samples.rows", { ids: page0.rows.map((r) => r.id) }).then((fresh) => {
-        const byId = new Map(fresh.map((r) => [r.id, r]));
-        // 期间整页重读过（换页、换条件、刷新）就不再合并：那份已经是最新的
-        setLoaded(cur => cur?.page === page0
-          ? { ...cur, page: { ...page0, rows: page0.rows.map(r => byId.get(r.id) ?? r) } } : cur);
-      }, () => {});
-    }, 400);
-  });
-  useEffect(() => {
-    if (libraryVisible && patchTimer.current) {
-      clearTimeout(patchTimer.current);
-      patchTimer.current = null;
-      reloadBrowse();
-    }
-  }, [libraryVisible, reloadBrowse]);
-  useEffect(() => () => void (patchTimer.current && clearTimeout(patchTimer.current)), []);
 
   // 截取、回导、相关采样等只打开详情，保留列表、标签和浏览位置。
   useEffect(() => {
@@ -223,10 +153,10 @@ export function useLibraryBrowse() {
     setOpenSample(null);
   }, [openSample, ready, setOpenSample]);
 
-  const reloadFocus = usePageRead("library",
-    focus && (!openSample || openSample === focus) && !focus.startsWith("asset:") && !focus.startsWith("gone:") ? focus : null,
-    async () => takeSample(focus!), setFocusRow, () => setFocusRow(null));
-  useEffect(() => { if (!focus) setFocusRow(null); }, [focus]);
+  const sampleId = focus && (!openSample || openSample === focus) && !focus.startsWith("asset:") && !focus.startsWith("gone:") ? focus : null;
+  const { data: focusRow = null, replace: setFocusRow, update: updateFocusRow } = useSnapshot<SampleRow>(sampleId);
+  const reloadFocus = usePageRead("library", sampleId,
+    async () => takeSample(sampleId!), setFocusRow, () => setFocusRow(undefined));
 
   /** 在舞台波形上播放资产的一段（光标处、选区、循环） */
   const playRange = (r: SampleRow, a: number, b: number, loop = false) =>
@@ -244,11 +174,16 @@ export function useLibraryBrowse() {
   const tracks = activeResult?.kind === "pitch" && (activeResult.query as SearchPitchParams).mode === "sources";
   const browsing = results.active === BROWSE;
   const facets = facetList?.tab === results.active ? facetList.values : null;
+  const nextFacets = useGeneration(results.active);
   const loadFacets = () => {
     if (tracks) return;
+    const current = nextFacets();
     const tab = results.active;
     void call("tags.facets", activeResult ? { resultId: activeResult.id } : candidates ? { orderedIds: candidates } : {})
-      .then(values => setFacetList({ tab, values }), showFailure);
+      .then(
+        values => { if (current()) setFacetList({ tab, values }); },
+        error => { if (current()) showFailure(error); },
+      );
   };
   const view = browsing || tracks ? browseView : results.view;
   const { find, purpose, projectOnly, metricsDraft } = view;
@@ -351,21 +286,16 @@ export function useLibraryBrowse() {
   const resultParams = { id: results.active, ...(inResult && filtered && { filters: pageFilters }) };
   const tabLimit = inResult ? resultLimit : temporaryLimit;
   const tabOffset = Math.floor(results.view.anchor / tabLimit) * tabLimit;
-  const tabKey = browsing ? null : JSON.stringify([selectionKey, tabOffset, tabLimit, refreshTick]);
-  const [loadedTab, setLoadedTab] = useState<{ key: string; data: SamplePage | ResultPage } | null>(null);
-  const tabPage = loadedTab?.key === tabKey ? loadedTab.data : null;
-  const temporaryPage = tabPage && !("result" in tabPage) ? tabPage : null;
-  const resPage = tabPage && "result" in tabPage ? tabPage : null;
   const moveTab = (anchor: number) => results.updateView(v => ({ ...v, anchor }));
-  const reloadActiveResult = usePageRead<SamplePage | ResultPage>("library", tabKey,
-    () => temporary
+  const { data: tabPage, total: tabTotal, reload: reloadActiveResult } = usePagedRead<SamplePage | ResultPage>({
+    scope: browsing ? null : selectionKey, offset: tabOffset, limit: tabLimit,
+    move: moveTab,
+    read: () => temporary
       ? call("samples.list", { ...sampleQuery, offset: tabOffset, limit: tabLimit })
       : call("results.page", { ...resultParams, offset: tabOffset, limit: tabLimit }),
-    page => {
-      const last = Math.max(0, Math.ceil(page.total / tabLimit) - 1) * tabLimit;
-      if (tabOffset > last) moveTab(last);
-      else setLoadedTab({ key: tabKey!, data: page });
-    });
+  });
+  const temporaryPage = tabPage && !("result" in tabPage) ? tabPage : null;
+  const resPage = tabPage && "result" in tabPage ? tabPage : null;
   useEffect(() => setFocusHit(null), [results.active]);
   const { checked, setChecked, checkAllMatching } = useLibrarySelection(selectionKey, sampleQuery, inResult ? resultParams : null);
   const [glyphRevision, refreshGlyphs] = useState(0);
@@ -400,22 +330,14 @@ export function useLibraryBrowse() {
   const glyphs = usePageSnapshot("library", glyphKey, JSON.stringify([refreshTick, glyphRevision]),
     () => call("samples.glyphs", { ids: glyphRows.map(r => r.id) }), () => {}) ?? NO_GLYPHS;
 
-  // 项目图标先于列表的 400ms 合并刷新更新。只推进刚写入的版本，避免紧接着打星用到旧版本。
-  const applyProjectVersions = (versions: Map<string, number>) => {
-    setLoaded(cur => {
-      if (!cur) return cur;
-      const rows = cur.page.rows.map(r => versions.get(r.id) === r.version ? { ...r, version: r.version + 1 } : r);
-      return { ...cur, page: { ...cur.page, rows } };
-    });
-  };
-
-  const applyEdit = (ids: string[], fields: Record<string, unknown>) => {
-    const patch = (r: SampleRow) => ids.includes(r.id) ? { ...r, ...fields, version: r.version + 1 } : r;
-    setLoaded(cur => cur && { ...cur, page: { ...cur.page, rows: cur.page.rows.map(patch) } });
-    setFocusRow(row => row && patch(row));
+  // 只推进 Core 确实修改、且本地仍停在提交版本的行。后台可能比保存回执更早到达。
+  const applyEdit = (versions: Map<string, number>, fields: Record<string, unknown>) => {
+    const patch = (r: SampleRow) => versions.get(r.id) === r.version ? { ...r, ...fields, version: r.version + 1 } : r;
+    updateRows(patch);
+    updateFocusRow(patch);
     reloadActiveResult();
   };
-  const total = inResult ? (resPage?.total ?? 0) : (samplePage?.total ?? 0);
+  const total = browsing ? browseTotal : tabTotal;
   const size = browsing ? limit : tabLimit;
   const pageOffset = browsing ? offset : tabOffset;
   const pages = Math.max(1, Math.ceil(total / size));
@@ -424,7 +346,6 @@ export function useLibraryBrowse() {
     const off = (Math.max(1, Math.min(pages, p)) - 1) * size;
     if (!browsing) return moveTab(off);
     setAnchor(off);
-    void load(off);
   };
   return {
     candidates, openTemporary, temporaryPage, browseRestored: browseRestored && results.restored, browseLoaded: data !== null,
@@ -433,7 +354,7 @@ export function useLibraryBrowse() {
     setPad, find, setFind, currentTag, projectOnly, setProjectOnly, tracks, filtered, replaceBrowse,
     sort, setSort, direction, setDirection, pageSize,
     setPageSize, filters, facets, plusRef, sampleGrid, total, pages, pageNo, goto,
-    offset: pageOffset, data: samplePage, applyProjectVersions, applyEdit, glyphs, focus,
+    offset: pageOffset, data: samplePage, applyEdit, glyphs, focus,
     setFocus, checked, setChecked, auditionRequest, playing, playingVer, stageRhythm, checkAllMatching, focusRow,
     split, setSplit, scope: activeScope, metrics: pageFilters.metrics, query: browsing ? query : activeScope, reloadBrowse, loadFilters, loadFacets, refreshTick,
     reloadFocus, playRange, results, setResultTab, hitPlaying, inResult, resPage,

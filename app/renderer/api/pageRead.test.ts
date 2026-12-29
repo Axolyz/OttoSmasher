@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useApp } from "../state/store";
-import { usePageChanges, usePageRead } from "./pageRead";
+import { usePageChanges, usePageRead, usePageSnapshot } from "./pageRead";
 
 afterEach(() => {
   cleanup();
@@ -42,4 +42,45 @@ it("ignores a late reply and loads the newest target upon return", async () => {
   await act(() => vi.advanceTimersByTimeAsync(1));
   expect(read.mock.calls).toEqual([["first"], ["third"]]);
   expect(accept.mock.calls).toEqual([["third"]]);
+});
+
+it("两页持有同一对象时，只刷新当前页，返回另一页时合并补读", async () => {
+  vi.useFakeTimers();
+  const subscribe = vi.fn((_listener: (e: unknown) => void) => () => {});
+  vi.stubGlobal("otto", { core: { onEvent: subscribe } });
+  useApp.setState({ page: "library" });
+  let version = 1;
+  function useShared(page: "library" | "sources") {
+    const read = usePageRead(page, "id", async () => version, value => accepted.push([page, value]));
+    usePageChanges(page, d => { if (d.source?.includes("id")) read(); });
+  }
+  const accepted: [string, number][] = [];
+  renderHook(() => { useShared("library"); useShared("sources"); });
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(subscribe).toHaveBeenCalledOnce();
+  const emit = subscribe.mock.calls[0]![0];
+  act(() => {
+    while (version < 20) {
+      version++;
+      emit({ e: "data.changed", d: { source: ["id"] } });
+    }
+  });
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  act(() => useApp.setState({ page: "sources" }));
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(accepted).toEqual([["library", 1], ["library", 20], ["sources", 20]]);
+});
+
+it("从 A 切到 B 再立即切回，不能用第一次的详情填补读取空档", async () => {
+  vi.useFakeTimers();
+  useApp.setState({ page: "library" });
+  const hook = renderHook(owner => usePageSnapshot("library", owner, "1", async () => owner),
+    { initialProps: "A" });
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(hook.result.current).toBe("A");
+  hook.rerender("B");
+  hook.rerender("A");
+  expect(hook.result.current).toBeUndefined();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(hook.result.current).toBe("A");
 });
