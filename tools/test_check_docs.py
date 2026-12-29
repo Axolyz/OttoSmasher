@@ -37,6 +37,18 @@ def test_links_anchors_examples_and_reachability(tmp_path):
     }
 
 
+def test_learning_lesson_must_be_linked_and_point_to_real_files(tmp_path):
+    entry = handbook(tmp_path)
+    lesson = tmp_path / "docs/learning/01-overview/startup.md"
+    lesson.parent.mkdir(parents=True)
+    lesson.write_text("[demo](startup.html)", encoding="utf-8")
+    assert {error.split(":")[0] for error in check(tmp_path)} == {"unreachable", "broken link"}
+    lesson.with_suffix(".html").write_text("<title>Startup</title>", encoding="utf-8")
+    with entry.open("a", encoding="utf-8") as f:
+        f.write("[lesson](learning/01-overview/startup.md)\n")
+    assert check(tmp_path) == []
+
+
 def test_history_is_for_provenance(tmp_path):
     entry = handbook(tmp_path)
     old = tmp_path / "docs/DECISIONS.md"

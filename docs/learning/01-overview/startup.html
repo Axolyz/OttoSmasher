@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>谁先准备好？ · OttoSmasher 第 01 课</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f5f5f0; color: #192c33; font: 16px/1.65 system-ui,sans-serif }
+main { max-width: 880px; margin: auto; padding: clamp(16px, 5vw, 48px) 20px }
+header { display: flex; justify-content: space-between; color: #46626b; font-size: 14px }
+h1 { font-size: clamp(26px, 5vw, 40px); line-height: 1.3; margin: 22px 0 6px; letter-spacing: -.03em }
+p { margin: 0 }
+nav, footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px }
+button { font: inherit; font-weight: 550; cursor: pointer; border-radius: 9px; padding: 8px 16px; border: 1px solid #bdcac9; background: transparent; color: inherit }
+button:focus-visible { outline: 3px solid #b65313; outline-offset: 2px }
+button:enabled:hover { box-shadow: 0 0 0 2px #96b8b8 }
+button[aria-pressed=true], #next { background: #155657; color: white; border-color: #155657 }
+button:disabled { opacity: .44; cursor: default }
+label:not([hidden]) { display: block; margin-top: 14px; font-size: 15px; cursor: pointer }
+input { width: 17px; height: 17px; vertical-align: -3px; accent-color: #155657 }
+article { background: white; border: 1px solid #d7dedb; border-radius: 16px; margin-top: 18px; overflow: hidden }
+section { background: #19343d; color: white; padding: 18px 24px; min-height: 150px }
+#counter { color: #91dacf; font: 600 14px/1.5 ui-monospace, monospace; letter-spacing: .08em }
+h2 { margin: 4px 0; font-size: 23px }
+#note { color: #e3efed }
+dl { margin: 0; padding: 0 22px }
+dl div { display: grid; grid-template-columns: 28% 1fr; gap: 10px; align-items: center; padding: 16px 0 }
+dl div + div { border-top: 1px solid #e1e8e5 }
+dt { font-weight: 650 }
+small { display: block; color: #526970; font-weight: 400 }
+dd { margin: 0; font-size: 18px }
+dd::before { content: '○'; margin-right: 10px; color: #647982 }
+dd.changed { color: #08675d; font-weight: 650 }
+dd.changed::before { content: '●' }
+aside { padding: 13px 22px; background: #e5efed; overflow-wrap: anywhere }
+code { font: 14px/1.6 ui-monospace, monospace }
+#next { margin-left: auto }
+.hint { font-size: 14px; color: #46626b; margin-top: 15px }
+@media(max-width:580px) {
+  nav { display: grid; grid-template-columns: 1fr 1fr }
+  button { font-size: 14px; padding: 8px 10px }
+  dl, section { padding-inline: 14px }
+  dl div { grid-template-columns: 1fr; gap: 3px; padding: 12px 0 }
+  small { display: inline; margin-left: 8px }
+  header, dt { font-size: 13px }
+  dd { font-size: 16px }
+}
+</style>
+<main>
+  <header><b>OttoSmasher　/　全景</b><span>第 01 课　·　启动</span></header>
+  <h1>页面和 Core，谁先准备好？</h1>
+  <p>切换启动顺序，逐步比较三个进程知道的事。实心圆标出这一步的变化。</p>
+  <nav aria-label="选择启动场景">
+    <button>页面先监听</button><button>Core 先就绪</button><button>首次打开</button><button>工作区被占用</button>
+  </nav>
+  <label><input type="checkbox" id="skip"> 只监听，不主动查询（假设删掉 status()）</label>
+  <article aria-live="polite" aria-atomic="true">
+    <section><div id="counter"></div><h2></h2><p id="note"></p></section>
+    <dl>
+      <div><dt>主进程<small>Electron</small></dt><dd></dd></div>
+      <div><dt>页面<small>React</small></dt><dd></dd></div>
+      <div><dt>后台<small>Python Core</small></dt><dd></dd></div>
+    </dl>
+    <aside>对照源码　<code></code></aside>
+  </article>
+  <footer>
+    <button id="prev">← 上一步</button><button id="reset">从头看</button><button id="next">下一步 →</button>
+  </footer>
+  <p class="hint">教学模拟，展示可能的先后顺序。每步只突出相关动作，不代表实际耗时。不会启动应用或读取资料。</p>
+</main>
+<script>
+const start = ["先找到工作区", "主进程检查上次打开的目录。此例假设目录检查通过。", "已选定工作区", "尚未加载", "尚未启动", "main.ts · app.whenReady()"];
+const launch = ["发起启动，接着建窗口", "主进程先启动 Python，再创建窗口。接下来，页面和 Core 可以各自往前走。", "记录 starting，创建窗口", "加载页面", "准备打开数据库", "main.ts · core.start() → createWindow()"];
+const listen = ["页面先开始监听", "页面查询主进程，得到 starting。同时登记监听，之后主进程有新消息就能收到。", "记录 starting", "显示启动提示，等待通知", "正在准备工作区", "App.tsx · status() + onStatus()"];
+const eventReady = ["通知到达页面", "Core 发出 core.ready。主进程更新状态并广播，已在监听的页面随之更新。", "记录 ready，通知页面", "监听收到 ready", "已就绪", "server.py · core.ready → main.ts · core:status"];
+const restore = ["读回上次的偏好", "页面获知 ready 后发出请求。假设上次保存的是浅色主题，读回后页面就能应用它。", "转发请求与答复", "恢复浅色主题", "读取 ui_state 表", "App.tsx · core.hello + ui.get → setTheme"];
+const listenOnly = ["页面只登记监听", "实验中删掉了主动查询。页面保留初始值 starting，等待主进程的下一次通知。", "记录 starting", "显示启动提示，等待通知", "正在准备工作区", "App.tsx · 仅保留 onStatus()"];
+const missed = ["页面错过了通知", "主进程已经记住 ready。只监听未来的变化，页面就可能一直显示启动提示，直到下一次状态变化。", "仍记着 ready", "仍是 starting，未请求偏好", "已就绪", "假设情形 · App.tsx 缺少 status()"];
+const cases = [
+  [start, launch, listen, eventReady, restore],
+  [start, launch,
+    ["就绪通知先到了", "Core 已经可以接收请求，主进程也记下了 ready。此时页面还没有登记监听，错过了这次广播。", "记录 ready，发出通知", "还没开始监听", "已就绪", "core-client.ts · onMessage() → setStatus()"],
+    ["主动问一次就知道了", "页面向主进程查询当前状态，并登记后续监听。即使错过了广播，也能从查询结果拿到 ready。", "答复 ready", "查询得到 ready", "已就绪", "preload.ts · status() → main.ts · core:status"], restore],
+  [["还没有选工作区", "发布版首次打开，没有指定目录，也没有历史记录。主进程先建窗口。", "进入欢迎流程", "加载页面", "尚未启动", "main.ts · if (!welcoming)"],
+    ["先显示欢迎页", "页面已经能让你选择工作区。如果此时退出，就不用为这次启动创建工作区。", "等待选择", "显示欢迎页", "尚未启动", "main.tsx · Startup → Welcome"],
+    ["确认目录", "假设你选择打开已有工作区，检查通过。欢迎流程会等待目标 Core 就绪。", "启动目标 Core", "等待打开完成", "打开所选工作区", "main.ts · workspace:begin → activateWorkspace"],
+    ["进入工作台", "目标 Core 就绪后，主进程记住目录。页面从欢迎页切到 App，再查询当前状态。", "记录 ready 和工作区", "查询得到 ready", "已就绪", "main.tsx · onReady → App"], restore],
+  [start, launch, listen,
+    ["这次没能拿到锁", "假设在目录检查之后，另一个 Core 先取得了工作区锁。本次打开失败，页面可以显示原因，无法恢复主题。", "保留 fatal 和错误原因", "提示核心服务无法启动", "报告 workspace-locked 后退出", "__main__.py · core.fatal → CoreBanner.tsx"]]
+];
+const select = selector => document.querySelector(selector);
+const tabs = [...document.querySelectorAll("nav button")];
+let scenario = 0;
+let index = 0;
+function draw() {
+  const toggle = select("#skip");
+  toggle.parentElement.hidden = scenario > 1;
+  const steps = [...cases[scenario]];
+  if (toggle.checked && scenario === 0) steps[2] = listenOnly;
+  if (toggle.checked && scenario === 1) steps.splice(3, 2, missed);
+  const current = steps[index];
+  tabs.forEach((button, i) => button.setAttribute("aria-pressed", String(i === scenario)));
+  select("#counter").textContent = `步骤 ${index + 1} / ${steps.length}　·　${tabs[scenario].textContent}`;
+  select("h2").textContent = current[0];
+  select("#note").textContent = current[1];
+  document.querySelectorAll("dd").forEach((cell, i) => {
+    cell.textContent = current[i + 2];
+    cell.classList.toggle("changed", index === 0 ? i === 0 : current[i + 2] !== steps[index - 1][i + 2]);
+  });
+  select("code").textContent = current[5];
+  select("#prev").disabled = select("#reset").disabled = index === 0;
+  select("#next").disabled = index === steps.length - 1;
+}
+tabs.forEach((button, i) => button.onclick = () => { scenario = i; index = 0; draw(); });
+select("#skip").onchange = () => { index = 0; draw(); };
+select("#prev").onclick = () => { index--; draw(); };
+select("#next").onclick = () => { index++; draw(); };
+select("#reset").onclick = () => { index = 0; draw(); };
+draw();
+</script>
+</html>

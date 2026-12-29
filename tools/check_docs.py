@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 ENTRY = "docs/README.md"
-TOPICS = ("features", "architecture", "development")
+TOPICS = ("features", "architecture", "development", "learning")
 ENTRY_POINTS = (
     "README.md", "README.en.md", "README.ja.md", "AGENTS.md", "CLAUDE.md",
     ".agents/skills/docs-audit/SKILL.md",
