@@ -278,18 +278,17 @@ class SampleService:
         return {"total": int(total), "rows": out}
 
     def rows_by_id(self, ids: list[str]) -> dict[str, dict[str, Any]]:
-        """现有采样的列表行（固定结果翻页用；已删除的不在里面）。"""
+        """按 ID 分批读采样摘要和人物，供浏览、固定结果和声库共用。已删除的采样不返回。"""
         self._memo = {}
         out: dict[str, dict[str, Any]] = {}
         for i in range(0, len(ids), 900):
             part = ids[i : i + 900]
+            people = effective_tags.people(self.conn, part)
             for r in self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.id IN ({','.join('?' * len(part))})", part):
                 d = self._row(r)
+                d["people"] = people.get(d["id"], [])
                 out[d["id"]] = d
         translations.attach_samples(self.conn, list(out.values()))
-        ppl = effective_tags.people(self.conn, list(out))
-        for k, d in out.items():
-            d["people"] = ppl.get(k, [])
         return out
 
     def _where(self, f: dict[str, Any]) -> tuple[str, list[Any]]:
@@ -297,7 +296,6 @@ class SampleService:
 
     def list(self, *, offset: int = 0, limit: int = 100, sort: str = "created", direction: str | None = None, **f: Any) -> dict[str, Any]:
         """一页摘要（不含分析资料，R8.9）+ 总数。条件见 ``sample_filter``：性质多选取并集，其余取交集。"""
-        self._memo = {}
         cond, args = self._where(f)
         fields = SORTS.get(sort)
         if not fields or direction not in (None, "asc", "desc"):
@@ -313,15 +311,11 @@ class SampleService:
             args.insert(0, json.dumps(f["orderedIds"]))
             order = "picked.ordinal"
         limit = max(1, min(int(limit), 500))
-        rows = self.conn.execute(
-            f"SELECT {self._COLUMNS}{self._FROM}{join}{cond} ORDER BY {order} LIMIT ? OFFSET ?", [*args, limit, max(0, int(offset))]
-        ).fetchall()
-        out = [self._row(r) for r in rows]
-        translations.attach_samples(self.conn, out)
-        ppl = effective_tags.people(self.conn, [r["id"] for r in out])
-        for r in out:
-            r["people"] = ppl.get(r["id"], [])
-        return {"total": total, "offset": offset, "rows": out}
+        # 排序或跳过深页时 SQLite 可能先对全部候选求值。先取有序 ID，只给这一页算语音状态。
+        sql = f"SELECT s.id{self._FROM}{join}{cond} ORDER BY {order} LIMIT ? OFFSET ?"
+        ids = [r[0] for r in self.conn.execute(sql, [*args, limit, max(0, int(offset))])]
+        rows = self.rows_by_id(ids)
+        return {"total": total, "offset": offset, "rows": [rows[sid] for sid in ids]}
 
     def rows(self, ids: list[str]) -> list[dict[str, Any]]:
         """这些采样的列表摘要（与 ``list`` 的行相同）：浏览列表就地更新状态用（P8：不插入、不重排）。找不到的（已删除）不返回。"""

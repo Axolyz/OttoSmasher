@@ -197,6 +197,43 @@ def test_rows_by_ids_match_list(db, svc, src):
     assert svc.rows([]) == []
 
 
+def test_paging_loads_summaries_only_for_the_selected_ids(db, svc, src, monkeypatch):
+    aid = asset(db, src)
+    ids = [make_sample(db, aid, name=f"n{i:03d}") for i in range(50)]
+    seen = []
+    db.create_function("observe_summary", 1, seen.append)
+    monkeypatch.setattr(svc, "_COLUMNS", svc._COLUMNS + ", observe_summary(s.id) AS observed")
+    page = svc.list(sort="name", direction="desc", offset=41, limit=5)
+    expected = ids[::-1][41:46]
+    assert page["total"] == len(ids) and page["offset"] == 41
+    assert [row["id"] for row in page["rows"]] == expected
+    assert sorted(seen) == sorted(expected)
+    seen.clear()
+    picked = [ids[2], ids[30], ids[1], ids[30], "missing", ids[8]]
+    page = svc.list(orderedIds=picked, sort="used", offset=1, limit=2)
+    assert page["total"] == 4
+    assert [row["id"] for row in page["rows"]] == [ids[30], ids[1]]
+    assert sorted(seen) == sorted([ids[30], ids[1]])
+    seen.clear()
+    assert svc.list(offset=len(ids), sort="rating")["rows"] == []
+    assert seen == []
+
+
+def test_bulk_rows_load_people_in_bounded_batches(db, svc, src):
+    aid = asset(db, src)
+    ids = [make_sample(db, aid) for _ in range(905)]
+    positions = (0, 899, 900, 904)
+    db.executemany(
+        "INSERT INTO sample_effective_tag(sample_id,tag,facet,provenance) VALUES (?,?,'person','local')",
+        [(ids[i], f"character:p{i}") for i in positions],
+    )
+    db.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 900)
+    rows = svc.rows_by_id([*ids, "absent", ids[0]])
+    assert len(rows) == len(ids)
+    assert [rows[ids[i]]["people"] for i in positions] == [[f"p{i}"] for i in positions]
+    assert rows[ids[1]]["people"] == []
+
+
 # R8.9 10,001 条按标题排序取第 101–200 条 < 3 秒；“选全部匹配”返回全部 ID
 def test_paging_10k(db, svc, src):
     aid = asset(db, src, duration=20000.0)

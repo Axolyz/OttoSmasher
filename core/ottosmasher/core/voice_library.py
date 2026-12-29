@@ -218,8 +218,8 @@ class VoiceLibrary:
         if exact is not None:
             exact = list(dict.fromkeys(exact))
             if not filters:
-                available = self.samples.rows_by_id(exact)
-                return [sid for sid in exact if sid in available]
+                # 这里只判断采样是否仍在范围内，无需加载人物、译文和语音状态。
+                filters = {"orderedIds": exact}
         ids = self.samples.ids(**filters)
         if exact is None:
             return ids

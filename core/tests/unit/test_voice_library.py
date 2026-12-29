@@ -47,6 +47,19 @@ def role(c, ids=None):
     return call(c, "create", name="Character", character="character:One", scope=scope)["id"]
 
 
+def test_explicit_scope_checks_membership_without_loading_sample_summaries(core, monkeypatch):
+    ids = [core.samples.create(core.aid, i, i + .5, name=str(i), nature="speech")["id"] for i in range(4)]
+    a, b, candidate, retired = ids
+    core.conn.executemany("UPDATE sample SET candidate_state=? WHERE id=?", [(1, candidate), (2, retired)])
+    core.conn.execute("UPDATE sample SET starred=1 WHERE id=?", (a,))
+    monkeypatch.setattr(core.samples, "rows_by_id", lambda _: pytest.fail("scope read full sample summaries"))
+    scope = {"sampleIds": ["gone", b, retired, a, b, candidate]}
+    assert core.voice_library._scope(scope) == [b, a, candidate]
+    assert core.voice_library._scope(scope | {"filters": {"starred": True}}) == [a]
+    assert core.voice_library._scope(scope | {"filters": {"orderedIds": [a, b]}}) == [b, a]
+    assert core.voice_library._scope({"sampleIds": []}) == []
+
+
 def seed(c, start, phones, speaker="One", pitch=None, end=None):
     end = end or start + 0.65
     sg = add_segment(c, start, end, speakers=[speaker])
