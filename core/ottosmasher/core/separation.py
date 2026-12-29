@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -221,22 +220,16 @@ class SeparationService:
             asset=asset, source_duration=src_dur, tracks_dir=tracks_dir, aliases=aliases,
             production=production, local_tags=params.get("localTags"),
         )
-        moved: list[Path] = []
         changes = ChangeSet()
-        try:
-            with transaction(self.conn):
-                for inp, item in zip(inputs, items, strict=True):
-                    self._adopt_one(batch, inp, item["stems"], moved=moved, changes=changes)
-        except Exception:
-            for p in moved:
-                p.unlink(missing_ok=True)
-            raise
+        with libdirs.publishing() as publish, transaction(self.conn):
+            for inp, item in zip(inputs, items, strict=True):
+                self._adopt_one(batch, inp, item["stems"], publish=publish, changes=changes)
         if self.on_change and changes.entities:
             changes.add("source", asset["source_id"])
             self.on_change(changes)
 
     def _adopt_one(self, batch: _SeparationBatch, inp: dict[str, Any], stems: list[dict[str, Any]],
-                   *, moved: list[Path], changes: ChangeSet) -> None:
+                   *, publish: libdirs.Publish, changes: ChangeSet) -> None:
         """一段输入的各声部：在调用方的事务里登记（任何一段失败整个任务都不登记）。"""
         asset, src_dur = batch.asset, batch.source_duration
         mapping = Mapping.of(asset["mapping"]).crop(inp["start"], inp["end"])
@@ -244,8 +237,7 @@ class SeparationService:
         for st in stems:
             mid, aid, ts = new_id(), new_id(), now_iso()
             target = batch.tracks_dir / f"{aid}.mp3"
-            shutil.move(st["mp3"], target)
-            moved.append(target)
+            publish(st["mp3"], target)
             pr = probe_mod.probe(target)
             rel = target.relative_to(self.ws.root).as_posix()
             self.conn.execute(

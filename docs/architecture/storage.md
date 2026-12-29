@@ -46,6 +46,7 @@ Exports、REAPER 和 DragOut 按需建立。设置页通过 `storage.outputFolde
 `storage.review` 按需扫描，提交时重新核对选择、文件身份和依赖。任务历史不限天数，保留重试依赖，清中间文件不动任务记录。0031 的 `removal_guard` 配合 `Data/.remove-<id>` 中的临时硬链接保护涉及数据库的文件删除。事务失败或重新打开时只补回未提交操作缺失的文件，遇同名冲突停止。永久删除须明确指定，默认由系统移到废纸篓。禁止失败后改用永久删除。
 
 - 原片目录名按 `<作品 集数> [<原片 ID 前 8 位>]` 在第一次生成文件时取（`core/libdirs.py`），之后按末尾的 `[id8]` 找回、不随改名移动。
+- 独立切片、分离、拉平和回导通过[库内文件登记](../../core/ottosmasher/core/libdirs.py)共用[同卷发布](../../core/ottosmasher/core/delivery.py)。库内目标不覆盖同名文件，目录不沿符号链接或联接点写入。登记事务失败时按文件身份清理本批产物，保留被别人换过的文件和回导原件。
 - **长期固定的目录名一律英文**（`Library/`、`Tracks/`、`Separation/`、`Flatten/`、`Reimport/`、`Independent/`、`DragOut/`、`Exports/`、`REAPER/`、`Models/`、`Data/` 及其下各目录）；按原片、按日期生成的子目录不受限制，可以用中日文（所有者 2026-10-06）。子目录与文件名都经过可移植处理。界面里每个原片/采样都有“打开所在目录”。
 - Core 生成导出文件名时用 NFC 合成可合成的假名和浊点（`domain/filename.py`），登记外部素材时保留原路径。REAPER 可在导出目录的 `peaks/` 里自行生成 `.reapeaks` 波形缓存，缓存名可能使用分解写法，即使对应 WAV 的文件名是 NFC。
 

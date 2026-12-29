@@ -255,3 +255,37 @@ def test_release_failure_rolls_back_slices(core, monkeypatch):
     independ(core, [keep], src)
     assert core.sources.get(src)["media_state"] == "released"
     assert len(list(core.ws.library.rglob("*.wav"))) == 1
+
+
+def test_existing_slice_is_never_replaced_or_removed_during_rollback(core):
+    from ottosmasher.core.libdirs import independent_dir
+
+    src, keep, other = release_plan(core)
+    folder = independent_dir(core.ws, core.conn, src)
+    existing = folder / f"other__{other[:12]}.wav"
+    existing.write_bytes(b"already here")
+    with pytest.raises(CoreError, match="export-exists"):
+        independ(core, [keep, other], src)
+    assert existing.read_bytes() == b"already here"
+    assert list(folder.iterdir()) == [existing]
+    assert core.sources.get(src)["media_state"] == "available"
+    assert not core.conn.execute("SELECT 1 FROM sample WHERE independent").fetchone()
+
+
+def test_rollback_does_not_delete_replaced_file(core, monkeypatch):
+    src, keep, _ = release_plan(core)
+    target = None
+
+    def fail(*args):
+        nonlocal target
+        target, = core.ws.library.rglob("*.wav")
+        replacement = target.with_suffix(".tmp")
+        replacement.write_bytes(b"replacement")
+        replacement.replace(target)
+        raise CoreError("storage-remove", path="busy")
+
+    monkeypatch.setattr(core.sources, "_collect_unreferenced", fail)
+    with pytest.raises(CoreError, match="storage-remove"):
+        independ(core, [keep], src)
+    assert target.read_bytes() == b"replacement"
+    assert core.sources.get(src)["media_state"] == "available"

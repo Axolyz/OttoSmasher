@@ -7,13 +7,63 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from ..domain import filename as fname
-from ..store.workspace import Workspace
+from ..store.removal import checked
+from ..store.workspace import Workspace, ensure_output, output_failure
+from . import delivery
+from .errors import CoreError
 
 KINDS = ("Separation", "Flatten", "Reimport")
+Publish = Callable[[str | Path, Path], None]
+log = logging.getLogger(__name__)
+
+
+def _discard(path: Path, identity: list[int]) -> None:
+    try:
+        if delivery.stamp(path) == identity:
+            path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        log.exception("Could not clean up %s", path)
+
+
+@contextmanager
+def publishing(*, copy: bool = False) -> Iterator[Publish]:
+    """包在登记事务外。回导保留输入原件，回滚只移除本批发布且身份未变的文件。"""
+    made: list[tuple[Path, list[int]]] = []
+
+    def publish(source: str | Path, target: Path) -> None:
+        staged = Path(source)
+        original = None if copy else delivery.stamp(staged)
+        try:
+            identity = delivery.publish_file(staged, target, copy=copy)
+        except OSError as exc:
+            raise output_failure(target.parent) from exc
+        made.append((target, identity))
+        if original is not None:
+            _discard(staged, original)  # 跨卷复制或硬链接时暂存文件仍在。
+
+    try:
+        yield publish
+    except BaseException:
+        for path, identity in made:
+            _discard(path, identity)
+        raise
+
+
+def _directory(ws: Workspace, folder: Path) -> Path:
+    try:
+        checked(ws.library, folder)
+    except CoreError as exc:
+        raise output_failure(folder) from exc
+    return ensure_output(folder)
 
 
 def source_key(ws: Workspace, conn: sqlite3.Connection, source_id: str, area: str = "Tracks") -> Path:
@@ -35,12 +85,8 @@ def source_key(ws: Workspace, conn: sqlite3.Connection, source_id: str, area: st
 def track_dir(ws: Workspace, conn: sqlite3.Connection, source_id: str, kind: str) -> Path:
     """原片的库内音轨目录（分离声部 / 拉平成品 / 回导成品）；不存在就建。"""
     assert kind in KINDS
-    d = source_key(ws, conn, source_id) / kind
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return _directory(ws, source_key(ws, conn, source_id) / kind)
 
 
 def independent_dir(ws: Workspace, conn: sqlite3.Connection, source_id: str) -> Path:
-    d = source_key(ws, conn, source_id, "Independent")
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return _directory(ws, source_key(ws, conn, source_id, "Independent"))

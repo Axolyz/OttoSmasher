@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
 from ..domain.filename import truncate_utf8, utf8_len
+from .clock import new_id
 from .errors import CoreError
 
 
@@ -23,6 +25,32 @@ def publish_new(src: Path, target: Path) -> None:
             raise OSError(err, os.strerror(err), str(target))
     else:
         os.link(src, target)
+
+
+def publish_file(staged: Path, target: Path, guard=None, *, copy: bool = False) -> list[int]:
+    """Publish from the target volume and return the identity of our file before the rename."""
+    src, tmp = staged, None
+    try:
+        if copy or staged.stat().st_dev != target.parent.stat().st_dev:
+            candidate = target.parent / f".{new_id()}.tmp"
+            with staged.open("rb") as source, candidate.open("xb") as output:
+                tmp = candidate  # Clean up only the temporary file we created.
+                shutil.copyfileobj(source, output)
+            src = tmp
+        identity = stamp(src)
+        if guard is not None:
+            if target.is_symlink() or not target.is_file() or stamp(target) != guard:
+                raise CoreError("export-modified", path=str(target))
+            os.replace(src, target)
+        else:
+            try:
+                publish_new(src, target)
+            except FileExistsError:
+                raise CoreError("export-exists", path=str(target)) from None
+        return identity
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 def drag_folder(ws, video=False):

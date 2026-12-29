@@ -10,8 +10,6 @@
 
 from __future__ import annotations
 
-import os
-import shutil
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -81,11 +79,8 @@ class ReimportService:
         target_dir = libdirs.track_dir(self.ws, self.conn, asset["source_id"], "Reimport")
         stem = fname.truncate_utf8(fname.portable(src.stem), 120).strip(" .") or "reimport"
         target = target_dir / f"{stem}__{aid[:12]}{src.suffix.lower()}"
-        # 原样复制（保持格式、无损）：先复制到同目录的隐藏临时名再改名，用户可见目录里不留半成品
-        tmp = target_dir / f".{target.name}.{new_id()[:8]}.tmp"
-        shutil.copyfile(src, tmp)
-        os.replace(tmp, target)
-        try:
+        with libdirs.publishing(copy=True) as publish:
+            publish(src, target)
             pr2 = probe_mod.probe(target)
             rel = target.relative_to(self.ws.root).as_posix()
             with transaction(self.conn):
@@ -109,9 +104,6 @@ class ReimportService:
                 sid = self.samples.insert_checked(aid, 0.0, dur, name=label, nature=nature, created_via="reimport",
                                                   local_tags=local_tags, origin={"kind": "reimport", "inputAsset": asset_id, "inputStart": start, "file": src.name})
                 effective_tags.refresh(self.conn, [sid])
-        except Exception:
-            target.unlink(missing_ok=True)
-            raise
         if self.on_change:
             cs = ChangeSet()
             cs.add("asset", aid)

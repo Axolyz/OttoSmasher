@@ -372,55 +372,48 @@ class FlattenService:
         rows = self.conn.execute("SELECT idx, result_ref FROM job_item WHERE job_id=? AND status='ok' ORDER BY idx", (job["id"],)).fetchall()
         item_dir = self.jobs.jobs_dir / job["id"] / "items"
         device = loads(job["device"])
-        moved: list[Path] = []
         created_samples: list[str] = []
         created_assets: list[str] = []
         f0_pending: list[tuple[str, dict[int, Path]]] = []
         ts = now_iso()
         cs = ChangeSet()
-        try:
-            with transaction(self.conn):
-                for r in rows:
-                    it = items.get(r["idx"])
-                    if it is None:
-                        continue
-                    res = json.loads((item_dir / r["result_ref"]).read_text(encoding="utf-8"))
-                    if self.conn.execute("SELECT 1 FROM sound_asset WHERE id=?", (it["asset"],)).fetchone() is None:
-                        continue  # 输入资产在任务期间被删了（原片被删）：不登记
-                    if res.get("reuse"):
-                        aid = res["reuse"]
-                        if self.conn.execute("SELECT 1 FROM sound_asset WHERE id=?", (aid,)).fetchone() is None:
-                            raise CoreError("flatten-asset-changed")
-                    else:
-                        aid = self._register_asset(job, params, it, res, ts, device, moved)
-                        created_assets.append(aid)
-                        f0_pending.append((aid, {int(k): item_dir / str(it["idx"]) / "f0" / f"{k}.npy" for k in res["f0Chunks"]}))
-                    sid = self._register_sample(job["id"], it, aid, ts, params.get("localTags", []))
-                    created_samples.append(sid)
-                    cs.add("sample", sid)
-                    cs.add("asset", aid)
-                # 成品 F0（身份依赖实际文件的快照，所以在资产与文件都就位之后算）
-                for aid, chunks in f0_pending:
-                    a = assets_mod.get(self.conn, aid)
-                    _, ident = self.speech.pitch.identity(aid, 0.0, float(a["duration"]))
-                    self.speech.pitch.record(aid, ident, chunks, job["id"], ts)
-        except Exception:
-            for p in moved:
-                p.unlink(missing_ok=True)
-            raise
+        with libdirs.publishing() as publish, transaction(self.conn):
+            for r in rows:
+                it = items.get(r["idx"])
+                if it is None:
+                    continue
+                res = json.loads((item_dir / r["result_ref"]).read_text(encoding="utf-8"))
+                if self.conn.execute("SELECT 1 FROM sound_asset WHERE id=?", (it["asset"],)).fetchone() is None:
+                    continue  # 输入资产在任务期间被删了（原片被删）：不登记
+                if res.get("reuse"):
+                    aid = res["reuse"]
+                    if self.conn.execute("SELECT 1 FROM sound_asset WHERE id=?", (aid,)).fetchone() is None:
+                        raise CoreError("flatten-asset-changed")
+                else:
+                    aid = self._register_asset(job, params, it, res, ts, device, publish)
+                    created_assets.append(aid)
+                    f0_pending.append((aid, {int(k): item_dir / str(it["idx"]) / "f0" / f"{k}.npy" for k in res["f0Chunks"]}))
+                sid = self._register_sample(job["id"], it, aid, ts, params.get("localTags", []))
+                created_samples.append(sid)
+                cs.add("sample", sid)
+                cs.add("asset", aid)
+            # 成品 F0（身份依赖实际文件的快照，所以在资产与文件都就位之后算）
+            for aid, chunks in f0_pending:
+                a = assets_mod.get(self.conn, aid)
+                _, ident = self.speech.pitch.identity(aid, 0.0, float(a["duration"]))
+                self.speech.pitch.record(aid, ident, chunks, job["id"], ts)
         record_probes(self.conn, result.get("probes") or [])
         shutil.rmtree(self.jobs.jobs_dir / job["id"] / "cache", ignore_errors=True)
         if self.on_change and cs.entities:
             self.on_change(cs)
 
     def _register_asset(self, job: dict[str, Any], params: dict[str, Any], it: dict[str, Any], res: dict[str, Any], ts: str,
-                        device: Any, moved: list[Path]) -> str:  # fmt: skip
+                        device: Any, publish: libdirs.Publish) -> str:  # fmt: skip
         inp = assets_mod.get(self.conn, it["asset"])
         mid, aid = new_id(), new_id()
         target_dir = libdirs.track_dir(self.ws, self.conn, inp["source_id"], "Flatten")  # L23
         target = target_dir / f"{aid}.mp3"
-        shutil.move(res["mp3"], target)
-        moved.append(target)
+        publish(res["mp3"], target)
         pr = probe_mod.probe(target)
         rel = target.relative_to(self.ws.root).as_posix()
         self.conn.execute(

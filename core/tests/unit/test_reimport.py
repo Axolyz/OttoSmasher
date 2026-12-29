@@ -89,3 +89,54 @@ def test_reimport_out_of_bounds_rejected(env, db, tmp_path) -> None:
         svc.commit(aid, 5.0, str(long))
     assert ei.value.code == "reimport-out-of-bounds"
     assert db.execute("SELECT COUNT(*) FROM sample").fetchone()[0] == n  # 不新增
+
+
+def test_reimport_conflict_keeps_both_files_and_leaves_no_temporary_copy(env, db, ws, tmp_path, monkeypatch):
+    from ottosmasher.core import reimport, libdirs
+
+    svc, _, aid, source = env
+    src = tmp_path / "ep.wav"
+    original = src.read_bytes()
+    chosen = "abc" * 10 + "ab"
+    monkeypatch.setattr(reimport, "new_id", lambda: chosen)
+    folder = libdirs.track_dir(ws, db, source, "Reimport")
+    target = folder / f"ep__{chosen[:12]}.wav"
+    target.write_bytes(b"existing")
+    with pytest.raises(CoreError, match="export-exists"):
+        svc.commit(aid, 0., str(src))
+    assert src.read_bytes() == original and target.read_bytes() == b"existing"
+    assert list(folder.iterdir()) == [target]
+    assert not db.execute("SELECT 1 FROM sound_asset WHERE origin='reimport'").fetchone()
+
+
+def test_reimport_copy_failure_keeps_input_and_cleans_incomplete_file(env, db, ws, tmp_path, monkeypatch):
+    def fail(source, output):
+        output.write(source.read(32))
+        raise OSError("disk full")
+
+    svc, _, aid, _ = env
+    src = tmp_path / "ep.wav"
+    before = src.read_bytes()
+    monkeypatch.setattr(shutil, "copyfileobj", fail)
+    with pytest.raises(CoreError, match="output-directory"):
+        svc.commit(aid, 0., str(src))
+    assert src.read_bytes() == before
+    assert not [p for p in ws.library.rglob("*") if p.is_file()]
+    assert not db.execute("SELECT 1 FROM sound_asset WHERE origin='reimport'").fetchone()
+
+
+def test_reimport_refuses_linked_library_directory(env, db, ws, tmp_path):
+    from ottosmasher.core import libdirs
+
+    svc, _, aid, source = env
+    target = libdirs.source_key(ws, db, source) / "Reimport"
+    target.parent.mkdir(parents=True)
+    outside = tmp_path / "other"
+    outside.mkdir()
+    try:
+        target.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("directory symlinks unavailable")
+    with pytest.raises(CoreError, match="output-directory"):
+        svc.commit(aid, 0., str(tmp_path / "ep.wav"))
+    assert target.is_symlink() and not list(outside.iterdir())

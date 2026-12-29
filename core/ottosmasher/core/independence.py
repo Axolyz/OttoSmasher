@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import math
-import shutil
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -130,58 +129,50 @@ class IndependenceService:
 
     def _adopt(self, job: dict[str, Any], result: dict[str, Any]) -> None:
         params = loads(job["params"])
-        made: list[Path] = []
         cs = ChangeSet()
         source = params.get("deleteSource")
         if source:
             self.sources.release_blockers(source, adopting=job["id"])
-        try:
-            scope = removal(self.conn, self.ws.root, params.get("permanent") is True) if source else transaction(self.conn)
-            with scope as remove:
-                for it in params["items"]:
-                    cur = self.conn.execute("SELECT asset_id, independent, candidate_state FROM sample WHERE id=?", (it["sample"],)).fetchone()
-                    if cur is not None and cur["candidate_state"]:
-                        # Saving the candidate may have been undone while the worker ran.
+        scope = removal(self.conn, self.ws.root, params.get("permanent") is True) if source else transaction(self.conn)
+        with libdirs.publishing() as publish, scope as remove:
+            for it in params["items"]:
+                cur = self.conn.execute("SELECT asset_id, independent, candidate_state FROM sample WHERE id=?", (it["sample"],)).fetchone()
+                if cur is not None and cur["candidate_state"]:
+                    # Saving the candidate may have been undone while the worker ran.
+                    raise CoreError("independ-invalid", reason="sample-changed", id=it["sample"])
+                if cur is None or cur["independent"] or cur["asset_id"] != it["asset"]:
+                    if source:
                         raise CoreError("independ-invalid", reason="sample-changed", id=it["sample"])
-                    if cur is None or cur["independent"] or cur["asset_id"] != it["asset"]:
-                        if source:
-                            raise CoreError("independ-invalid", reason="sample-changed", id=it["sample"])
-                        continue  # 期间被删或已独立化：不登记
-                    d = libdirs.independent_dir(self.ws, self.conn, it["source"])
-                    stem = fname.truncate_utf8(fname.portable(it["name"]), 100).strip(" .") or "sample"
-                    wav = d / f"{stem}__{it['sample'][:12]}.wav"
-                    shutil.move(it["wav"], wav)
-                    made.append(wav)
-                    pr = probe_mod.probe(wav)
-                    snap = {**probe_mod.snapshot(wav, pr), "from": it["from"]}
-                    mid, ts = new_id(), now_iso()
-                    self.conn.execute(
-                        "INSERT INTO media_file(id, path, location, file_snapshot, format, sample_rate, frames, created_at) VALUES (?, ?, 'library', ?, 'wav', ?, ?, ?)",
-                        (mid, wav.relative_to(self.ws.root).as_posix(), dumps(snap), it["file"]["sample_rate"], it["frames"][1] - it["frames"][0], ts),
-                    )
-                    self.conn.execute(
-                        "INSERT INTO asset_storage(asset_id, range_start, range_end, media_file_id, kind) VALUES (?, ?, ?, ?, 'materialized_slice')",
-                        (it["asset"], it["local"][0], it["local"][1], mid),
-                    )
-                    vid = None
-                    if it.get("video"):
-                        mp4 = d / f"{stem}__{it['sample'][:12]}.mp4"
-                        shutil.move(it["video"]["out"], mp4)
-                        made.append(mp4)
-                        vid = visuals.prepare(self.conn, "sample", it["sample"], str(mp4), mode="materialized_clip", offset=-float(it["video"]["s0"]),
-                                              location="library", root=self.ws.root)
-                    self.conn.execute(
-                        "UPDATE sample SET independent = 1, visual_binding_id = COALESCE(?, visual_binding_id), updated_at = ? WHERE id = ?",
-                        (vid, ts, it["sample"]),
-                    )
-                    cs.add("sample", it["sample"])
-                    cs.add("asset", it["asset"])
-                if source:
-                    self.sources.release_slices(source, remove, cs)
-        except Exception:
-            for p in made:
-                p.unlink(missing_ok=True)
-            raise
+                    continue  # 期间被删或已独立化：不登记
+                d = libdirs.independent_dir(self.ws, self.conn, it["source"])
+                stem = fname.truncate_utf8(fname.portable(it["name"]), 100).strip(" .") or "sample"
+                wav = d / f"{stem}__{it['sample'][:12]}.wav"
+                publish(it["wav"], wav)
+                pr = probe_mod.probe(wav)
+                snap = {**probe_mod.snapshot(wav, pr), "from": it["from"]}
+                mid, ts = new_id(), now_iso()
+                self.conn.execute(
+                    "INSERT INTO media_file(id, path, location, file_snapshot, format, sample_rate, frames, created_at) VALUES (?, ?, 'library', ?, 'wav', ?, ?, ?)",
+                    (mid, wav.relative_to(self.ws.root).as_posix(), dumps(snap), it["file"]["sample_rate"], it["frames"][1] - it["frames"][0], ts),
+                )
+                self.conn.execute(
+                    "INSERT INTO asset_storage(asset_id, range_start, range_end, media_file_id, kind) VALUES (?, ?, ?, ?, 'materialized_slice')",
+                    (it["asset"], it["local"][0], it["local"][1], mid),
+                )
+                vid = None
+                if it.get("video"):
+                    mp4 = d / f"{stem}__{it['sample'][:12]}.mp4"
+                    publish(it["video"]["out"], mp4)
+                    vid = visuals.prepare(self.conn, "sample", it["sample"], str(mp4), mode="materialized_clip", offset=-float(it["video"]["s0"]),
+                                          location="library", root=self.ws.root)
+                self.conn.execute(
+                    "UPDATE sample SET independent = 1, visual_binding_id = COALESCE(?, visual_binding_id), updated_at = ? WHERE id = ?",
+                    (vid, ts, it["sample"]),
+                )
+                cs.add("sample", it["sample"])
+                cs.add("asset", it["asset"])
+            if source:
+                self.sources.release_slices(source, remove, cs)
         if self.on_change and cs.entities:
             self.on_change(cs)
 

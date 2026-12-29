@@ -283,9 +283,22 @@ def test_unwritable_output_reports_directory(env, ws, db, monkeypatch):
     def deny(*args):
         raise PermissionError()
 
-    monkeypatch.setattr(env["svc"], "_publish_file", deny)
+    monkeypatch.setattr("ottosmasher.core.delivery.publish_file", deny)
     with pytest.raises(CoreError, match="output-directory") as exc:
         export(env)
     assert Path(exc.value.args_["reveal"]).parent == ws.library / "Exports"
     assert not db.execute("SELECT 1 FROM export_file").fetchall()
     assert not list(ws.staging.glob("*.wav"))
+
+
+def test_copy_publish_conflict_preserves_existing_temporary_name(tmp_path, monkeypatch):
+    from ottosmasher.core import delivery
+
+    source, target, temp = tmp_path / "a", tmp_path / "b", tmp_path / ".collision.tmp"
+    source.write_bytes(b"original")
+    temp.write_bytes(b"already here")
+    monkeypatch.setattr(delivery, "new_id", lambda: "collision")
+    with pytest.raises(FileExistsError):
+        delivery.publish_file(source, target, copy=True)
+    assert source.read_bytes() == b"original" and temp.read_bytes() == b"already here"
+    assert not target.exists()

@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 import sqlite3
 import unicodedata
@@ -303,37 +302,9 @@ class ExportService:
 
     def _publish(self, staged: Path, target: Path, guard=None) -> None:
         try:
-            self._publish_file(staged, target, guard)
+            delivery.publish_file(staged, target, guard)
         except OSError as exc:
             raise output_failure(target.parent) from exc
-
-    @staticmethod
-    def _publish_file(staged: Path, target: Path, guard=None) -> None:
-        """原子发布，不覆盖已有文件。"""
-        try:
-            same_volume = os.stat(staged).st_dev == os.stat(target.parent).st_dev
-        except FileNotFoundError:
-            same_volume = False
-        src = staged
-        tmp: Path | None = None
-        try:
-            if not same_volume:
-                tmp = target.parent / f".{new_id()}.tmp"
-                with staged.open("rb") as source, tmp.open("xb") as output:
-                    shutil.copyfileobj(source, output)
-                src = tmp
-            if guard is not None:
-                if target.is_symlink() or not target.is_file() or delivery.stamp(target) != guard:
-                    raise CoreError("export-modified", path=str(target))
-                os.replace(src, target)
-                return
-            try:
-                delivery.publish_new(src, target)
-            except FileExistsError:
-                raise CoreError("export-exists", path=str(target)) from None
-        finally:
-            if tmp is not None:
-                tmp.unlink(missing_ok=True)
 
 
 def bpm_text(bpm: float) -> str:
