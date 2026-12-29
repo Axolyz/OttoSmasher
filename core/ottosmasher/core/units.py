@@ -281,9 +281,16 @@ def _segs(s: str, a: str, *, full_range: bool = False) -> str:
     )
 
 
-def _interval(s: str, a: str, full_range: bool = False) -> str:
+def max_span_sql(a: str = "a") -> str:
+    """当前内容中最长的启用音素组，原片秒。只给索引扫描设下界，向外留浮点余量。"""
+    return f"(SELECT MAX(hi-lo) + {EPS} FROM phoneme_group WHERE enabled=1 AND content_id={base_sql(a)})"
+
+
+def _interval(s: str, a: str, full_range: bool = False, *, max_span: str | None = None) -> str:
     lo, hi = ("src_start", "src_end") if full_range else ("tag_judge_start", "tag_judge_end")
-    return f"g.enabled=1 AND g.content_id={base_sql(a)} AND g.lo<{s}.{hi} AND g.hi>{s}.{lo}"
+    overlap = f"g.enabled=1 AND g.content_id={base_sql(a)} AND g.lo<{s}.{hi} AND g.hi>{s}.{lo}"
+    # g.hi > start implies g.lo >= start - max_span. Still apply both strict overlap tests.
+    return overlap if max_span is None else f"{overlap} AND g.lo >= {s}.{lo} - {max_span}"
 
 
 def state_sql(s: str = "s", a: str = "a") -> str:
@@ -300,12 +307,13 @@ def state_sql(s: str = "s", a: str = "a") -> str:
         ) END)"""
 
 
-def reads_sql(s: str = "s", a: str = "a", *, full_range: bool = False) -> str:
+def reads_sql(s: str = "s", a: str = "a", *, full_range: bool = False,
+              voiced: str | None = None, max_span: str | None = None) -> str:
     """索引只依赖实际采用的版本及其说话人，忽略邻句的字幕留白。
     旧组保留原签名的格式，但取测量快照，以免未改变的已选录音因迁移失效。"""
-    return f"""(CASE WHEN {voiced_sql(a)} THEN (SELECT group_concat(x, ',') FROM (
+    return f"""(CASE WHEN {voiced or voiced_sql(a)} THEN (SELECT group_concat(x, ',') FROM (
         SELECT (CASE WHEN g.uid LIKE 'seg:%' THEN g.segment_id || '|' || g.seg_start || '|' || g.seg_end || '|' || g.seg_text
                      ELSE g.uid END) || '|' || COALESCE((SELECT group_concat(v.speakers,';') FROM
                      (SELECT speakers FROM phoneme_links WHERE group_id=g.uid ORDER BY start,"end",segment_id) v),'[]') || '|' || g.id || ':' || g.manual AS x
         FROM phoneme_current g
-        WHERE {_interval(s,a,full_range)} ORDER BY g.lo,g.hi,g.uid)) END)"""
+        WHERE {_interval(s, a, full_range, max_span=max_span)} ORDER BY g.lo,g.hi,g.uid)) END)"""

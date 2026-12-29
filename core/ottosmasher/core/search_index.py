@@ -13,6 +13,7 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Iterable, Sequence
+from functools import lru_cache
 from typing import Any
 
 import msgspec
@@ -48,23 +49,35 @@ def _chunks(ids: Sequence[str]) -> Iterable[list[str]]:
 # ---------------------------------------------------------------- 语音检索索引：失效键
 
 
-_KEY_SQL = """
+@lru_cache(maxsize=8)
+def _key_sql(count: int, full_range: bool) -> str:
+    """缓存 SQL 文本。整批共用音轨资料，单条直接连接，不为一次区间查询扫描整条时间线。"""
+    batch = count > 1
+    hint = "MATERIALIZED" if batch else "NOT MATERIALIZED"
+    reads = units.reads_sql(full_range=full_range, voiced="a.voiced", max_span="a.span" if batch else None)
+    # The outer column order is part of the existing key, including storage and role signatures.
+    return f"""
+WITH chosen AS {hint} (
+  SELECT id, asset_id, start, "end", rhythm, tag_judge_start, tag_judge_end, src_start, src_end
+  FROM sample WHERE id IN ({",".join("?" * count)})
+), tracks AS {hint} (
+  SELECT a.id, a.content_id, a.source_id, a.duration, src.file_snapshot AS src_snap, fr.result AS f0res,
+    {STORAGE_SIG_SQL.format(asset="a.id")} AS storage,
+    (SELECT COUNT(*) || ':' || COALESCE(MAX(rt.updated_at), '') FROM range_tag rt
+     WHERE rt.source_id = a.source_id AND rt.deleted = 0 AND rt.tags LIKE '%character:%') AS rtags,
+    (SELECT group_concat(role || state, ',') FROM asset_role WHERE asset_id = a.id) AS roles,
+    {units.voiced_sql()} AS voiced, {units.max_span_sql() if batch else "NULL"} AS span
+  FROM sound_asset a JOIN source src ON src.id = a.source_id
+  LEFT JOIN measure_head fh ON fh.owner_type = 'asset' AND fh.owner_id = a.id AND fh.kind = 'f0'
+  LEFT JOIN measure_run fr ON fr.id = fh.run_id
+  {"WHERE a.id IN (SELECT asset_id FROM chosen)" if batch else ""}
+)
 SELECT s.id, s.asset_id, s.start, s."end", s.rhythm,
-  {reads} AS reads,
-  {storage} AS storage,
-  src.file_snapshot AS src_snap,
-  fr.result AS f0res, a.duration AS adur,
-  a.source_id,
-  (SELECT COUNT(*) || ':' || COALESCE(MAX(rt.updated_at), '') FROM range_tag rt WHERE rt.source_id = a.source_id AND rt.deleted = 0 AND rt.tags LIKE '%character:%') AS rtags,
-  (SELECT group_concat(role || state, ',') FROM asset_role WHERE asset_id = s.asset_id) AS roles,
+  {reads} AS reads, a.storage, a.src_snap, a.f0res, a.duration AS adur, a.source_id, a.rtags, a.roles,
   (SELECT group_concat(tag, ',') FROM sample_tag WHERE sample_id = s.id AND tag LIKE 'character:%') AS chars,
   s.tag_judge_start, s.tag_judge_end
-FROM sample s
-JOIN sound_asset a ON a.id = s.asset_id
-JOIN source src ON src.id = a.source_id
-LEFT JOIN measure_head fh ON fh.owner_type = 'asset' AND fh.owner_id = s.asset_id AND fh.kind = 'f0'
-LEFT JOIN measure_run fr ON fr.id = fh.run_id
-WHERE s.id IN ({marks})
+-- Keep sample iteration outermost, as in the single-row lookup.
+FROM chosen s CROSS JOIN tracks a ON a.id = s.asset_id
 """
 
 
@@ -94,7 +107,7 @@ def speech_keys(conn: sqlite3.Connection, sample_ids: Sequence[str], *, full_ran
     versions = [KEY_VERSION, rh.ALGO_VERSION, st.ALGO_VERSION, ss.ALGO_VERSION, ss.INDEX_VERSION, penalty]
     out: dict[str, tuple[str, bool]] = {}
     for part in _chunks(list(dict.fromkeys(sample_ids))):
-        for r in conn.execute(_KEY_SQL.format(marks=",".join("?" * len(part)), storage=STORAGE_SIG_SQL.format(asset="s.asset_id"), reads=units.reads_sql("s", "a", full_range=full_range)), part):
+        for r in conn.execute(_key_sql(len(part), full_range), part):
             # 签名只含采用的标注。真实发音冲突在合并阶段检查。
             has = bool(r["reads"])
             # F0 只看采样范围所在的段（同一资产别处补测 F0 不让这条失效）

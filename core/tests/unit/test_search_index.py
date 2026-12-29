@@ -64,6 +64,43 @@ def test_keys_change_only_with_relevant_inputs(core):
     assert key(core, s)[0] not in (k1, k2, k3)
 
 
+@pytest.mark.parametrize("full_range", [False, True])
+def test_batched_keys_match_individual_signatures_and_playback_bindings(core, monkeypatch, full_range):
+    from conftest import make_asset, make_sample
+
+    for lo, hi in [(.1, 3.), (4., 4.5), (6., 9.)]:
+        align(core, start=lo, end=hi, ph=[{"label": "a", "start": lo, "end": hi, "mora": 0}])
+    wide = sample(core, .1, 7.)
+    core.edits.apply({"ops": [{"entity": "sample", "id": wide, "version": 1, "fields": {
+        "judge": [3., 4.], "local_tags": ["character:K"],
+    }}]})
+    # Same content, different role. A shared time range must not make the SFX track voiced.
+    src = core.conn.execute("SELECT source_id FROM sound_asset WHERE id=?", (core.aid,)).fetchone()[0]
+    other = make_asset(core.conn, src)
+    core.conn.execute("UPDATE sound_asset SET content_id=? WHERE id=?", (src, other))
+    core.conn.execute("INSERT INTO asset_role(asset_id,role,state) VALUES (?, 'sfx', 'on')", (other,))
+    sfx = make_sample(core.conn, other)
+    tail = sample(core, 8.99999, 9.3)
+    outside = sample(core, 9., 9.3)
+    ids = [wide, sfx, tail, outside, "missing", wide, sample(core, 2., 5.), sample(core, 4.5, 6.)]
+    monkeypatch.setattr(si, "_CHUNK", 3)
+
+    def compare():
+        expected, single = {}, {}
+        for sid in ids:
+            expected.update(si.speech_keys(core.conn, [sid], full_range=full_range, bindings=single))
+        batch = {}
+        got = si.speech_keys(core.conn, ids, full_range=full_range, bindings=batch)
+        assert got == expected and batch == single
+        assert got[wide][1] is full_range and not got[sfx][1] and not got[outside][1]
+        return got
+
+    assert compare()[tail][1]
+    # Repeating the same query after a change must recompute both the bound and the readings.
+    core.conn.execute("UPDATE phoneme_group SET enabled=0 WHERE lo=6")
+    assert not compare()[tail][1]
+
+
 def test_prepare_build_adopt_and_search(core, tmp_path):
     a = sample(core, name="a")
     b = sample(core, name="b")
