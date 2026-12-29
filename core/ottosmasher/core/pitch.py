@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from ..domain.mapping import FileWindow
+from ..domain.mapping import EPS, FileWindow
 from ..models import f0store, fcpe
 from ..store.workspace import Workspace
 from . import assets as assets_mod
@@ -20,6 +21,43 @@ def f0_sha() -> str:
     from ..models import registry
 
     return next(f.sha256 for f in registry.spec(fcpe.MODEL_ID).files if f.rel_path == fcpe.MODEL_FILE)
+
+
+def _storage_identity(asset: sqlite3.Row, row: sqlite3.Row, win: FileWindow, sha: str) -> str:
+    snap = loads(row["file_snapshot"]) if row["file_snapshot"] else {}
+    media = {
+        "media_file_id": row["mid"], "snapshot": snap,
+        "origin": snap.get("from") if row["kind"] == "materialized_slice" else None,
+        "ordinal": asset["stream_ordinal"] if asset["origin"] == "stream" else 0,
+    }
+    audio = {"asset": asset["id"], "mapping": loads(asset["mapping"]), **assets_mod.measured_as(media, win)}
+    return f0store.identity(audio, sha)
+
+
+def _range_identities(asset: sqlite3.Row, storage: list[sqlite3.Row], ranges: list[tuple[float, float]],
+                      sha: str) -> dict[tuple[float, float], str | None]:
+    """Assign the first covering file in playback order. Reuse its identity within this lookup only."""
+    out: dict[tuple[float, float], str | None] = dict.fromkeys(ranges)
+    remaining = len(out)
+    # For many independent slices, skip ranges whose start is outside this file's local window.
+    ordered = sorted(out) if len(storage) > 1 else list(out)
+    starts = [rg[0] for rg in ordered] if len(storage) > 1 else []
+    for row in storage:
+        if not remaining:
+            break
+        win = FileWindow(row["range_start"], row["range_end"])
+        candidates = ordered
+        if starts:
+            candidates = ordered[bisect_left(starts, win.local_start - EPS):bisect_right(starts, win.local_end + EPS)]
+        ident = None
+        for rg in candidates:
+            if out[rg] is not None or not win.covers(*rg):
+                continue
+            if ident is None:
+                ident = _storage_identity(asset, row, win, sha)
+            out[rg] = ident
+            remaining -= 1
+    return out
 
 
 def asset_identities(conn: sqlite3.Connection, ranges: dict[str, list[tuple[float, float]]], sha: str | None = None) -> dict[str, dict[str, Any]]:
@@ -40,22 +78,7 @@ def asset_identities(conn: sqlite3.Connection, ranges: dict[str, list[tuple[floa
         ):
             storage.setdefault(r["asset_id"], []).append(r)
         for a in rows:
-            idents: dict[tuple[float, float], str | None] = {}
-            for rg in ranges[a["id"]]:
-                ident = None
-                for s in storage.get(a["id"], []):
-                    if s["range_start"] - 1e-6 <= rg[0] and rg[1] <= s["range_end"] + 1e-6:
-                        snap = loads(s["file_snapshot"]) if s["file_snapshot"] else {}
-                        media = {
-                            "media_file_id": s["mid"], "snapshot": snap,
-                            "origin": snap.get("from") if s["kind"] == "materialized_slice" else None,
-                            "ordinal": a["stream_ordinal"] if a["origin"] == "stream" else 0,
-                        }
-                        win = FileWindow(s["range_start"], s["range_end"])
-                        audio = {"asset": a["id"], "mapping": loads(a["mapping"]), **assets_mod.measured_as(media, win)}
-                        ident = f0store.identity(audio, sha)
-                        break
-                idents[rg] = ident
+            idents = _range_identities(a, storage.get(a["id"], []), ranges[a["id"]], sha)
             out[a["id"]] = {"duration": float(a["duration"]), "identities": idents}
     return out
 

@@ -179,6 +179,25 @@ def test_parallel_build_equals_serial(core, tmp_path, monkeypatch):
     assert got == {r[0]: r[4] for r in serial}
 
 
+def test_pitch_coverage_computes_each_storage_identity_once_per_call(core, monkeypatch):
+    calls = []
+    origin = f0store.identity
+
+    def logged(audio, sha):
+        calls.append((audio["media"], sha))
+        return origin(audio, sha)
+
+    monkeypatch.setattr(f0store, "identity", logged)
+    ranges = [(n / 1000, n / 1000 + .1) for n in range(1000)]
+    batch = {core.aid: [*ranges, ranges[0], (9., 12.)]}
+    first = pitch.asset_identities(core.conn, batch, "model1")[core.aid]["identities"]
+    assert len(calls) == 1 and first[(9., 12.)] is None
+    assert list(first) == [*ranges, (9., 12.)]
+    assert len({first[rg] for rg in ranges}) == 1
+    second = pitch.asset_identities(core.conn, batch, "model2")[core.aid]["identities"]
+    assert len(calls) == 2 and first[ranges[0]] != second[ranges[0]]
+
+
 def test_f0_identity_from_db_equals_service_and_pitch_coverage(core):
     s = sample(core, start=2.0, end=5.6)
     ident_db = pitch.asset_identities(core.conn, {core.aid: [(2.0, 5.6)]})[core.aid]["identities"][(2.0, 5.6)]

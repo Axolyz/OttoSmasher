@@ -451,6 +451,7 @@ def test_release_checks_independent_video_without_requiring_external_pictures(co
 
 
 def test_slice_lookup_matches_file_window_at_epsilon_boundaries(core):
+    from ottosmasher.core.pitch import asset_identities
     from ottosmasher.domain.mapping import EPS, FileWindow
 
     src, keep, _ = release_plan(core)
@@ -458,9 +459,32 @@ def test_slice_lookup_matches_file_window_at_epsilon_boundaries(core):
     a = assets_mod.get(core.conn, core.aid)
     lo, hi = core.conn.execute("SELECT range_start,range_end FROM asset_storage WHERE asset_id=?", (core.aid,)).fetchone()
     win = FileWindow(lo, hi)
-    for delta in (0., EPS / 2, EPS, EPS * 2):
-        if win.covers(lo - delta, hi + delta):
-            assert assets_mod.locate(core.conn, core.ws.root, a, lo - delta, hi + delta)[1] == win
+    ranges = [(lo - d, hi + d) for d in (0., EPS / 2, EPS, EPS * 2, 5e-7)]
+    got = asset_identities(core.conn, {core.aid: ranges})[core.aid]["identities"]
+    for rg in ranges:
+        if win.covers(*rg):
+            assert assets_mod.locate(core.conn, core.ws.root, a, *rg)[1] == win
+            assert got[rg] == core.speech.pitch.identity(core.aid, *rg)[1]
         else:
             with pytest.raises(CoreError, match="media-released"):
-                assets_mod.locate(core.conn, core.ws.root, a, lo - delta, hi + delta)
+                assets_mod.locate(core.conn, core.ws.root, a, *rg)
+            assert got[rg] is None
+
+
+def test_pitch_coverage_needs_one_slice_covering_the_whole_range(core):
+    from ottosmasher.core.pitch import pitch_coverage
+    from ottosmasher.models import f0store
+
+    src, keep, other = release_plan(core)
+    ident = core.speech.pitch.identity(core.aid, 2., 5.6)[1]
+    path = core.ws.root / "frames.npy"
+    np.save(path, np.zeros((f0store.total_frames(10.), 3), dtype=np.float32))
+    f0store.adopt_chunk(core.ws.f0, core.aid, ident, 0, path, {})
+    # Opposite order to the stored slices. The third range spans both clips.
+    intervals = [(keep, core.aid, 2., 5.6), (other, core.aid, 7., 8.), ("across", core.aid, 3., 7.2)]
+    independ(core, [other, keep])
+    assert pitch_coverage(core.conn, core.ws.f0, intervals)["ready"] == [keep, other, "across"]
+    core.sources.delete(src, release=True)
+    after = pitch_coverage(core.conn, core.ws.f0, intervals)
+    assert after["ready"] == [keep, other] and after["pending"] == ["across"]
+    assert after["identities"][core.aid]["identities"] == {(2., 5.6): ident, (7., 8.): ident, (3., 7.2): None}
