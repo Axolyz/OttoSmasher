@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
 import subprocess
 
 import numpy as np
@@ -160,6 +161,24 @@ def release_plan(core):
     other = sample(core, 7.0, 8.0, name="other")
     src = core.conn.execute("SELECT source_id FROM sound_asset WHERE id=?", (core.aid,)).fetchone()[0]
     return src, keep, other
+
+
+def test_release_drops_many_samples_in_one_transaction(core):
+    from conftest import make_sample
+
+    src, keep, _ = release_plan(core)
+    independ(core, [keep])
+    for _ in range(24):
+        make_sample(core.conn, core.aid)
+    # 每份清单都装得下，两次展开待删除清单就超过限制。
+    old = core.conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 32)
+    try:
+        result = core.sources.delete(src, release=True)
+    finally:
+        core.conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, old)
+    assert result["released"] and result["keptSamples"] == 1
+    assert [r[0] for r in core.conn.execute("SELECT id FROM sample")] == [keep]
+    assert core.samples.get(keep)["detail"]["independent"]
 
 
 def test_release_defers_only_its_source_until_cancelled(core, tmp_path):

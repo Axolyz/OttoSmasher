@@ -1,10 +1,11 @@
 """采样：截取新建、建议名、性质预填、列表、删除（规格 16 R7.1–R7.5、R2.6、R8.9；04 §4.5）。"""
 
+import sqlite3
 import time
 
 import pytest
 
-from conftest import make_source
+from conftest import make_sample, make_source
 from ottosmasher.core.clock import new_id, now_iso
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.samples import SampleService
@@ -126,6 +127,42 @@ def test_delete_refuses_active_jobs(db, svc, src):
     with pytest.raises(CoreError) as ei:
         svc.delete([s["id"]])
     assert ei.value.code == "sample-has-active-jobs"
+
+
+def test_delete_over_sql_parameter_limit_checks_entire_selection_first(db, svc, src):
+    aid = asset(db, src)
+    ids = [make_sample(db, aid) for _ in range(68)]
+    untouched = make_sample(db, aid)
+    db.execute("UPDATE sample SET candidate_state=1 WHERE id=?", (ids[-1],))
+    db.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 32)
+    with pytest.raises(CoreError, match="subtitle-candidate-managed"):
+        svc.delete(ids)
+    db.execute("UPDATE sample SET candidate_state=0 WHERE id=?", (ids[-1],))
+    with pytest.raises(CoreError, match="sample-not-found"):
+        svc.delete(ids + ["missing"])
+    assert db.execute("SELECT COUNT(*) FROM sample").fetchone()[0] == len(ids) + 1
+    assert svc.delete(ids + ids[:3]) == {"deleted": len(ids)}
+    assert [r[0] for r in db.execute("SELECT id FROM sample")] == [untouched]
+
+
+def test_delete_rolls_back_sample_and_tags_if_visual_cleanup_fails(db, svc, src):
+    aid = asset(db, src)
+    ids = [make_sample(db, aid) for _ in range(40)]
+    db.execute("INSERT INTO sample_tag(sample_id,tag) VALUES (?, 'keep')", (ids[0],))
+    db.execute("INSERT INTO visual_binding(id,owner_type,owner_id,mode,created_at,updated_at)"
+               " VALUES ('pic','sample',?,'image',?,?)", (ids[-1], now_iso(), now_iso()))
+    db.execute("UPDATE sample SET visual_binding_id='pic' WHERE id=?", (ids[-1],))
+    db.execute("CREATE TRIGGER reject_picture BEFORE DELETE ON visual_binding"
+               " BEGIN SELECT RAISE(ABORT, 'picture busy'); END")
+    db.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 32)
+    with pytest.raises(sqlite3.IntegrityError, match="picture busy"):
+        svc.delete(ids)
+    assert db.execute("SELECT COUNT(*) FROM sample").fetchone()[0] == len(ids)
+    assert db.execute("SELECT tag FROM sample_tag").fetchone()[0] == "keep"
+    assert db.execute("SELECT id FROM visual_binding").fetchone()[0] == "pic"
+    db.execute("DROP TRIGGER reject_picture")
+    assert svc.delete(ids) == {"deleted": len(ids)}
+    assert not db.execute("SELECT 1 FROM visual_binding").fetchone()
 
 
 def test_list_filters_and_paging(db, svc, src):

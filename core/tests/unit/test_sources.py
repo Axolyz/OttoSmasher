@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import make_sample
+from conftest import make_sample, make_source
 from ottosmasher.core.clock import new_id, now_iso
 from ottosmasher.core import assets, playback
 from ottosmasher.core.edits import EditService
@@ -353,6 +353,29 @@ def _asset(db, source_id, origin="stream", input_asset=None):
         (aid, source_id, origin, input_asset, now_iso()),
     )
     return aid
+
+
+@pytest.mark.parametrize(("tracks", "samples", "runs"), [(1, 64, 1), (1, 1, 64), (64, 1, 1)])
+def test_delete_source_over_parameter_limit(db, svc, tracks, samples, runs):
+    source, other = make_source(db), make_source(db, path="/media/b.mkv")
+    keep = make_sample(db, _asset(db, other))
+    aid = _asset(db, source)
+    for _ in range(tracks - 1):
+        _asset(db, source, "flatten", aid)
+    for _ in range(samples):
+        make_sample(db, aid)
+    for _ in range(runs):
+        rid = new_id()
+        db.execute("INSERT INTO measure_run(id,kind,owner_type,owner_id,asset_id,inputs,status,created_at)"
+                   " VALUES (?,'f0','asset',?,?,'{}','ok',?)", (rid, aid, aid, now_iso()))
+    db.execute("INSERT INTO measure_head(owner_type,owner_id,kind,run_id) VALUES ('asset',?,'f0',?)", (aid, rid))
+    db.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 32)
+    preview = svc.delete_preview(source)
+    assert (preview["samples"], preview["independentSamples"]) == (samples, 0)
+    assert svc.delete(source) == preview
+    assert [r[0] for r in db.execute("SELECT id FROM sample")] == [keep]
+    assert not db.execute("SELECT 1 FROM measure_run").fetchone()
+    assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 
 @needs_ffmpeg

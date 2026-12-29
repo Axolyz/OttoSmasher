@@ -34,6 +34,7 @@ from .clock import new_id, now_iso
 from .edits import ChangeSet
 from .json_codec import dumps, loads
 from .errors import CoreError
+from .samples import delete_sample_rows, source_display_name
 
 SUBTITLE_EXTS = (".srt", ".ass")
 """同名字幕的查找顺序：两种都有时取 .srt（所有者 2026-10-07）。"""
@@ -510,15 +511,15 @@ class SourceService:
     def _owned(self, source_id: str) -> dict[str, list[str]]:
         q = self.conn.execute
         assets = [r[0] for r in q("SELECT id FROM sound_asset WHERE source_id=?", (source_id,))]
-        marks = ",".join("?" * len(assets))
-        samples = [r[0] for r in q(f"SELECT id FROM sample WHERE asset_id IN ({marks})", assets)] if assets else []
+        samples = [r[0] for r in q("SELECT id FROM sample WHERE asset_id IN (SELECT id FROM sound_asset WHERE source_id=?)", (source_id,))]
         return {"asset": assets, "sample": samples}
 
     def _active_jobs(self, source_id: str, owned: dict[str, list[str]]) -> list[str]:
         hits = []
+        targets = {k: set(v) for k, v in owned.items()}
         for jid, affects in self.conn.execute("SELECT id, affects FROM job WHERE status IN ('queued', 'running')"):
             a = loads(affects) if affects else {}
-            if source_id in a.get("source", []) or any(set(a.get(k, [])) & set(v) for k, v in owned.items()):
+            if source_id in a.get("source", []) or any(not ids.isdisjoint(a.get(k, [])) for k, ids in targets.items()):
                 hits.append(jid)
         return hits
 
@@ -528,14 +529,9 @@ class SourceService:
         owned = self._owned(source_id)
         q = self.conn.execute
         count = lambda sql, args: q(sql, args).fetchone()[0]  # noqa: E731
-        independent = (
-            count(
-                f"SELECT COUNT(*) FROM sample WHERE independent=1 AND id IN ({','.join('?' * len(owned['sample']))})",
-                owned["sample"],
-            )
-            if owned["sample"]
-            else 0
-        )
+        independent = count(
+            "SELECT COUNT(*) FROM sample WHERE independent=1 AND asset_id IN (SELECT id FROM sound_asset WHERE source_id=?)",
+            (source_id,))
         return {
             "sourceId": source_id,
             "rootId": src["root_id"],
@@ -587,14 +583,10 @@ class SourceService:
             return {**preview, "released": True, "keptSamples": preview["independentSamples"]}
         owned = self._owned(source_id)
         assets, samples = owned["asset"], owned["sample"]
-        am, sm = ",".join("?" * len(assets)), ",".join("?" * len(samples))
         library_files: list[str] = []
         with removal(self.conn, self.workspace_root, permanent) as remove:
             x = self.conn.execute
-            if samples:
-                # 固定结果里的成员保留采样 ID，界面据此显示“已删除”（规格 04 §4.5）
-                x(f"DELETE FROM visual_binding WHERE owner_type='sample' AND owner_id IN ({sm})", samples)
-                x(f"DELETE FROM sample WHERE id IN ({sm})", samples)
+            delete_sample_rows(self.conn, samples)
             x("DELETE FROM visual_binding WHERE owner_type='source' AND owner_id=?", (source_id,))
             media: set[str] = set()
             if assets:
@@ -622,23 +614,19 @@ class SourceService:
             raise CoreError("independ-invalid", reason="nothing", id=source_id)
         keep_assets = set(keep_samples.values())
         # 音素属于原素材时间线、和文本层一起留下（所有者 2026-10-12）：测它们用的音轨只留一条记录（和其他留下的一样去掉原存储）
-        if owned["asset"]:
-            keep_assets |= {r[0] for r in x(
-                f"SELECT DISTINCT asset_id FROM measure_run WHERE owner_type='asset_text' AND asset_id IN ({','.join('?' * len(owned['asset']))})", owned["asset"])}
+        keep_assets.update(r[0] for r in x(
+            "SELECT DISTINCT asset_id FROM measure_run WHERE owner_type='asset_text'"
+            " AND asset_id IN (SELECT id FROM sound_asset WHERE source_id=?)", (source_id,)))
         drop_samples = [s for s in owned["sample"] if s not in keep_samples]
         drop_assets = [a for a in owned["asset"] if a not in keep_assets]
-        keep_assets = sorted(keep_assets)
         library_files: list[str] = []
-        if drop_samples:
-            sm = ",".join("?" * len(drop_samples))
-            x(f"DELETE FROM visual_binding WHERE owner_type='sample' AND owner_id IN ({sm}) AND id NOT IN (SELECT visual_binding_id FROM sample WHERE visual_binding_id IS NOT NULL AND id NOT IN ({sm}))", drop_samples + drop_samples)
-            x(f"DELETE FROM sample WHERE id IN ({sm})", drop_samples)
-        media: set[str] = set()
-        km = ",".join("?" * len(keep_assets))
+        delete_sample_rows(self.conn, drop_samples)
         # 留下的资产：去掉原存储（原片文件 / 库内整轨），只留独立化切片
-        media |= {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE asset_id IN ({km}) AND kind='primary'", keep_assets)}
-        x(f"DELETE FROM asset_storage WHERE asset_id IN ({km}) AND kind='primary'", keep_assets)
-        x(f"UPDATE sound_asset SET media_file_id=NULL WHERE id IN ({km})", keep_assets)
+        kept = (dumps(sorted(keep_assets)),)
+        primary = "asset_id IN (SELECT value FROM json_each(?)) AND kind='primary'"
+        media = {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE {primary}", kept)}
+        x(f"DELETE FROM asset_storage WHERE {primary}", kept)
+        x("UPDATE sound_asset SET media_file_id=NULL WHERE id IN (SELECT value FROM json_each(?))", kept)
         if drop_assets:
             self._drop_assets(drop_assets, media, deleting_source=False)
         x("UPDATE source SET media_state='released', updated_at=? WHERE id=?", (now_iso(), source_id))
@@ -698,7 +686,6 @@ class SourceService:
 
     def unused_assets(self) -> list[dict[str, Any]]:
         """没有采样在用、也不是默认轨的音轨与成品（重复分离、删掉采样后留下的成品），给存储页清理。媒体已释放的原素材不列（它的音轨只留记录）。"""
-        from .samples import source_display_name
 
         active = self._active_asset_jobs()
         out = []
@@ -753,19 +740,17 @@ class SourceService:
     def _drop_assets(self, ids: list[str], media: set[str], *, deleting_source: bool) -> None:
         """只改事务内引用。整个原片删除时先断开待删资产自身的输入链。"""
         x = self.conn.execute
-        am = ",".join("?" * len(ids))
+        selected = (dumps(ids),)
+        assets = "(SELECT value FROM json_each(?))"
         link = "id" if deleting_source else "input_asset_id"
-        media |= {r[0] for r in x(f"SELECT media_file_id FROM sound_asset WHERE id IN ({am}) AND media_file_id IS NOT NULL", ids)}
-        media |= {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE asset_id IN ({am})", ids)}
-        runs = [r[0] for r in x(f"SELECT id FROM measure_run WHERE asset_id IN ({am})", ids)]
-        if runs:
-            rm = ",".join("?" * len(runs))
-            x(f"DELETE FROM measure_head WHERE run_id IN ({rm})", runs)
-            x(f"DELETE FROM measure_run WHERE id IN ({rm})", runs)
-        x(f"DELETE FROM range_tag WHERE scope_asset_id IN ({am})", ids)
-        x(f"DELETE FROM default_track WHERE asset_id IN ({am})", ids)
-        x(f"UPDATE sound_asset SET input_asset_id=NULL WHERE {link} IN ({am})", ids)  # 拿它加工出来的成品留下，只断开来源
-        x(f"DELETE FROM sound_asset WHERE id IN ({am})", ids)
+        media.update(r[0] for r in x(f"SELECT media_file_id FROM sound_asset WHERE id IN {assets} AND media_file_id IS NOT NULL", selected))
+        media.update(r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE asset_id IN {assets}", selected))
+        x(f"DELETE FROM measure_head WHERE run_id IN (SELECT id FROM measure_run WHERE asset_id IN {assets})", selected)
+        x(f"DELETE FROM measure_run WHERE asset_id IN {assets}", selected)
+        x(f"DELETE FROM range_tag WHERE scope_asset_id IN {assets}", selected)
+        x(f"DELETE FROM default_track WHERE asset_id IN {assets}", selected)
+        x(f"UPDATE sound_asset SET input_asset_id=NULL WHERE {link} IN {assets}", selected)  # 拿它加工出来的成品留下，只断开来源
+        x(f"DELETE FROM sound_asset WHERE id IN {assets}", selected)
 
     def _collect_unreferenced(self, media: set[str], library_files: list[str]) -> None:
         x = self.conn.execute

@@ -59,6 +59,17 @@ def insert_local_tags(conn: sqlite3.Connection, sample_id: str, tags: list[str])
         conn.executemany("INSERT INTO sample_tag(sample_id, tag) VALUES (?, ?)", [(sample_id, tag) for tag in tags])
 
 
+def delete_sample_rows(conn: sqlite3.Connection, ids: list[str]) -> None:
+    """在调用方已检查范围的事务中删除采样。保留仍被其他采样引用的画面和固定结果中的 ID。"""
+    if not ids:
+        return
+    selected = (dumps(ids),)
+    conn.execute("DELETE FROM sample WHERE id IN (SELECT value FROM json_each(?))", selected)
+    conn.execute(
+        "DELETE FROM visual_binding WHERE owner_type='sample' AND owner_id IN (SELECT value FROM json_each(?))"
+        " AND id NOT IN (SELECT visual_binding_id FROM sample WHERE visual_binding_id IS NOT NULL)", selected)
+
+
 class SampleService:
     def __init__(self, conn: sqlite3.Connection, *, on_change: Any = None, reader: Any = None) -> None:
         self.conn = conn
@@ -332,24 +343,23 @@ class SampleService:
         ids = list(dict.fromkeys(ids))
         if not ids:
             return {"deleted": 0}
-        marks = ",".join("?" * len(ids))
-        rows = self.conn.execute(f"SELECT s.id, s.candidate_state, a.source_id FROM sample s JOIN sound_asset a ON a.id=s.asset_id WHERE s.id IN ({marks})", ids).fetchall()
-        found = [r[0] for r in rows]
+        rows = self.conn.execute(
+            "SELECT s.id, s.candidate_state, a.source_id FROM sample s JOIN sound_asset a ON a.id=s.asset_id"
+            " WHERE s.id IN (SELECT value FROM json_each(?))", (dumps(ids),)).fetchall()
+        found = {r[0] for r in rows}
         if any(r["candidate_state"] for r in rows):
             raise CoreError("subtitle-candidate-managed")
         if len(found) != len(ids):
             raise CoreError("sample-not-found", id=next(i for i in ids if i not in found))
         active = []
         for jid, affects in self.conn.execute("SELECT id, affects FROM job WHERE status IN ('queued', 'running')"):
-            if set(loads(affects).get("sample", []) if affects else []) & set(ids):
+            if affects and not found.isdisjoint(loads(affects).get("sample", [])):
                 active.append(jid)
         if active:
             raise CoreError("sample-has-active-jobs", jobs=",".join(active))
         with transaction(self.conn):
-            x = self.conn.execute
             # 语音分析属于文本单元（所有者 2026-10-08），删采样不删分析（P9）
-            x(f"DELETE FROM visual_binding WHERE owner_type='sample' AND owner_id IN ({marks})", ids)
-            x(f"DELETE FROM sample WHERE id IN ({marks})", ids)  # 本地标签、有效标签级联
+            delete_sample_rows(self.conn, ids)
             from .subtitle_candidates import refresh
 
             changes = refresh(self.conn, {r["source_id"] for r in rows})
