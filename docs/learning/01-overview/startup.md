@@ -102,6 +102,25 @@ return window.otto.core.onStatus(st.setCore);
 
 这就回答了开头的问题。**前端能先画出启动提示。想恢复上次的主题，还要等 Core 打开相应工作区，查回偏好，再由前端应用它。**
 
+### 课堂追问　终端能直接敲命令，页面为什么要用 call？
+
+看同一个动作「列出原素材」。在终端输入 `otto call sources.list`，命令解释器会运行 `otto` 程序，把后面的词交给它。写在 [React 页面](../../../app/renderer/voices/ScopeFields.tsx)里则是 `call("sources.list")`。两边都有代码负责把命令名送到正在运行的 Core。
+
+| 从哪里发出 | 谁负责传话 | 结果交给谁 |
+| --- | --- | --- |
+| 页面 | [前端的 call](../../../app/renderer/api/core.ts) 经预加载脚本和 Electron 主进程发送请求 | 页面拿到原素材列表，可以用来画选项 |
+| 终端 | [命令行客户端](../../../core/ottosmasher/cli/client.py) 连接 Core 开放的本机接口 | 命令行程序把结果输出到终端 |
+
+**字符串怎么变成函数调用？** 在 [server.py](../../../core/ottosmasher/core/server.py) 搜 `r("sources.list"`。Core 初始化时把这个名字和 Python 函数 `self._sources_list` 登记在一起。再搜 `def dispatch`，看发来的命令如何被分派。下面摘录三行，省略了中间的参数和权限检查。
+
+```python
+method = msg.get("m")         # 取出名字，例如 "sources.list"
+cmd = self.api.get(method)    # 查到登记项，其中包含处理函数
+result = cmd.handler(params)  # 把参数交给这个函数
+```
+
+回到主题设置，`"ui.get"` 登记的函数是 `self._ui_get`。两种入口共用命令表，权限各有范围。[外部调用规则](../../architecture/agent.md)规定命令行不能直接调用这类界面命令。判断一条命令能不能在终端执行，还得看它的类别。
+
 ## 6　作为维护者，先缩小问题
 
 假设有人报告「软件能打开，但上次的浅色主题丢了」。先把可能性分开，下一步只查能区分它们的证据。
