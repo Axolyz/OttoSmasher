@@ -195,14 +195,13 @@ class SampleService:
 
     # ------------------------------------------------------------ 查询
 
-    _COLUMNS = (
+    _FIELDS = (
         's.id, s.asset_id, s.start, s."end", s.name, s.nature, s.starred, s.rating, s.language, s.created_via,'
         " s.src_start AS source_start, s.src_end AS source_end, s.created_at, s.version, s.independent, s.candidate_state,"
         " a.source_id, a.mapping, a.origin AS asset_origin, a.stream_ordinal,"
-        " src.work, src.episode, src.path AS source_path, src.original_bpm AS source_bpm, src.media_state,"
-        # 语音分析状态（所有者 2026-10-08：分析属于文本单元，采样按规则读取）：manual / ok / partial（◐）/ failed / none
-        f" {units.state_sql('s', 'a')} AS analysis"
+        " src.work, src.episode, src.path AS source_path, src.original_bpm AS source_bpm, src.media_state"
     )
+    _COLUMNS = f"{_FIELDS}, {units.state_sql()} AS analysis"
     _FROM = " FROM active_sample s JOIN sound_asset a ON a.id = s.asset_id JOIN source src ON src.id = a.source_id"
 
     def _row(self, r: sqlite3.Row) -> dict[str, Any]:
@@ -277,6 +276,24 @@ class SampleService:
             x["sample"]["people"] = ppl.get(x["sample"]["id"], [])
         return {"total": int(total), "rows": out}
 
+    def _rows_sql(self, count: int) -> str:
+        if count == 1:
+            return f"SELECT {self._COLUMNS}{self._FROM} WHERE s.id=?"
+        # 同一内容只扫描一次早于本批判定终点的音素组。再用最长跨度收窄每条采样的查找区间。
+        return f"""
+            WITH picked AS MATERIALIZED (
+                SELECT s.id, a.content_id, s.tag_judge_end
+                FROM active_sample s JOIN sound_asset a ON a.id=s.asset_id
+                WHERE s.id IN ({','.join('?' * count)})
+            ), spans AS MATERIALIZED (
+                SELECT b.content_id, {units.max_span_sql("b", before="b.stop")} AS span
+                FROM (SELECT content_id, MAX(tag_judge_end) AS stop FROM picked GROUP BY content_id) b
+            )
+            SELECT {self._FIELDS}, {units.state_sql(max_span="p.span")} AS analysis
+            {self._FROM} LEFT JOIN spans p ON p.content_id=a.content_id
+            WHERE s.id IN (SELECT id FROM picked)
+        """
+
     def rows_by_id(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         """按 ID 分批读采样摘要和人物，供浏览、固定结果和声库共用。已删除的采样不返回。"""
         self._memo = {}
@@ -284,7 +301,7 @@ class SampleService:
         for i in range(0, len(ids), 900):
             part = ids[i : i + 900]
             people = effective_tags.people(self.conn, part)
-            for r in self.conn.execute(f"SELECT {self._COLUMNS}{self._FROM} WHERE s.id IN ({','.join('?' * len(part))})", part):
+            for r in self.conn.execute(self._rows_sql(len(part)), part):
                 d = self._row(r)
                 d["people"] = people.get(d["id"], [])
                 out[d["id"]] = d

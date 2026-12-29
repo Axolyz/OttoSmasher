@@ -202,7 +202,7 @@ def test_paging_loads_summaries_only_for_the_selected_ids(db, svc, src, monkeypa
     ids = [make_sample(db, aid, name=f"n{i:03d}") for i in range(50)]
     seen = []
     db.create_function("observe_summary", 1, seen.append)
-    monkeypatch.setattr(svc, "_COLUMNS", svc._COLUMNS + ", observe_summary(s.id) AS observed")
+    monkeypatch.setattr(svc, "_FIELDS", svc._FIELDS + ", observe_summary(s.id) AS observed")
     page = svc.list(sort="name", direction="desc", offset=41, limit=5)
     expected = ids[::-1][41:46]
     assert page["total"] == len(ids) and page["offset"] == 41
@@ -232,6 +232,46 @@ def test_bulk_rows_load_people_in_bounded_batches(db, svc, src):
     assert len(rows) == len(ids)
     assert [rows[ids[i]]["people"] for i in positions] == [[f"p{i}"] for i in positions]
     assert rows[ids[1]]["people"] == []
+
+
+def test_batch_state_shares_a_long_timeline_and_keeps_strict_endpoints(db, svc, src):
+    aid = asset(db, src, duration=8000.)
+    ts = now_iso()
+    groups = [(f"g{i}", i * 3., i * 3. + 1.) for i in range(2000)]
+    groups.append(("long", 6000., 6030.))
+    db.executemany(
+        "INSERT INTO phoneme_group(id,source_id,content_id) VALUES (?,?,?)",
+        [(uid, src, src) for uid, _, _ in groups],
+    )
+    db.executemany(
+        "INSERT INTO measure_run(id,kind,owner_type,owner_id,asset_id,inputs,status,created_at,span_start,span_end)"
+        " VALUES (?, 'alignment','asset_text',?,?,'{}','ok',?,?,?)",
+        [(uid, uid, aid, ts, lo, hi) for uid, lo, hi in groups],
+    )
+    db.executemany(
+        "INSERT INTO measure_head(owner_type,owner_id,kind,run_id,version) VALUES ('asset_text',?,'alignment',?,1)",
+        [(uid, uid) for uid, _, _ in groups],
+    )
+    ids = [svc.create(aid, 6029.99999, 6031., name=str(i))["id"] for i in range(32)]
+    outside = svc.create(aid, 6030., 6031., name="outside")["id"]
+    ids.append(outside)
+    expected = {sid: svc.get(sid)["analysis"] for sid in ids}
+    assert expected[outside] == "none" and set(expected.values()) == {"none", "partial"}
+    ticks = 0
+
+    def progress():
+        nonlocal ticks
+        ticks += 1
+        return 0
+
+    db.set_progress_handler(progress, 1000)
+    try:
+        rows = svc.rows_by_id(ids)
+    finally:
+        db.set_progress_handler(None, 0)
+    assert {sid: row["analysis"] for sid, row in rows.items()} == expected
+    # One scan to find the longest group, not a scan of all preceding groups per sample.
+    assert ticks < 100
 
 
 # R8.9 10,001 条按标题排序取第 101–200 条 < 3 秒；“选全部匹配”返回全部 ID

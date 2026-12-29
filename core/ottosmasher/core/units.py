@@ -281,9 +281,10 @@ def _segs(s: str, a: str, *, full_range: bool = False) -> str:
     )
 
 
-def max_span_sql(a: str = "a") -> str:
-    """当前内容中最长的启用音素组，原片秒。只给索引扫描设下界，向外留浮点余量。"""
-    return f"(SELECT MAX(hi-lo) + {EPS} FROM phoneme_group WHERE enabled=1 AND content_id={base_sql(a)})"
+def max_span_sql(a: str = "a", *, before: str | None = None) -> str:
+    """当前内容中最长的启用音素组，原片秒。起点不早于整批判定终点的组不可能被读到。"""
+    bound = f" AND lo<{before}" if before is not None else ""
+    return f"(SELECT MAX(hi-lo) + {EPS} FROM phoneme_group WHERE enabled=1 AND content_id={base_sql(a)}{bound})"
 
 
 def _interval(s: str, a: str, full_range: bool = False, *, max_span: str | None = None) -> str:
@@ -293,13 +294,13 @@ def _interval(s: str, a: str, full_range: bool = False, *, max_span: str | None 
     return overlap if max_span is None else f"{overlap} AND g.lo >= {s}.{lo} - {max_span}"
 
 
-def state_sql(s: str = "s", a: str = "a") -> str:
+def state_sql(s: str = "s", a: str = "a", *, max_span: str | None = None) -> str:
     """采样状态由实际发音决定。只有完全没有可读标注时才显示台词准备状态。"""
     # SQLite 保持 CROSS JOIN 的顺序。先按原片和时间找段，再按组查历史，避免每个未分析采样扫描全库测量。
     return f"""(CASE WHEN NOT {voiced_sql(a)} THEN 'novoice' ELSE COALESCE(
         (SELECT CASE WHEN COUNT(*)=0 THEN NULL
           WHEN MAX(g.lo<{s}.src_start-{EPS} OR g.hi>{s}.src_end+{EPS}) THEN 'partial'
-          WHEN MAX(g.manual) THEN 'manual' ELSE 'ok' END FROM phoneme_current g WHERE {_interval(s,a)}),
+          WHEN MAX(g.manual) THEN 'manual' ELSE 'ok' END FROM phoneme_current g WHERE {_interval(s, a, max_span=max_span)}),
         (SELECT CASE WHEN MAX(r.status='ok') THEN 'stale' WHEN MAX(r.status='failed') THEN 'failed' ELSE 'none' END
          FROM text_segment t CROSS JOIN phoneme_group_segment l ON l.segment_id=t.id
          CROSS JOIN phoneme_group p ON p.id=l.group_id AND p.content_id={base_sql(a)}
