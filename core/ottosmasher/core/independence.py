@@ -42,6 +42,19 @@ def _int_lossless(codec: str | None, bits: int | None) -> bool:
     return (c.startswith("pcm_s16") or c.startswith("pcm_s24") or c in LOSSLESS) and (bits or 16) in (16, 24)
 
 
+def _snapshot(snapshot: dict[str, Any]) -> dict[str, int]:
+    return {k: snapshot[k] for k in ("size", "mtime_ns")}
+
+
+def _check_files(item: dict[str, Any]) -> None:
+    # Older jobs stored only the measurement identity, which can refer to a different file.
+    if "snapshot" in item["file"]:
+        assets_mod.check_media(item["file"])
+    video = item.get("video")
+    if video and video.get("snapshot"):
+        probe_mod.check_unchanged(video["picture"]["path"], video["snapshot"])
+
+
 class IndependenceService:
     def __init__(self, conn: sqlite3.Connection, ws: Workspace, jobs: Any, sources: Any, on_change: Any = None) -> None:
         self.conn = conn
@@ -95,16 +108,20 @@ class IndependenceService:
             a0 = max(round(win.to_file(win.local_start) * sr), round(win.to_file(start) * sr) - 1)
             b0 = min(round(win.to_file(win.local_end) * sr), round(win.to_file(end) * sr) + 1)
             fmt = "s24" if _int_lossless(ref.codec, _bits(self.conn, asset)) else "f32"
+            origin = assets_mod.measured_as(media, win)
             item: dict[str, Any] = {
                 "sample": sid, "asset": asset["id"], "source": asset["source_id"], "name": r["name"],
-                "file": {"path": ref.path, "ordinal": ref.ordinal, "sample_rate": sr, "channels": ref.channels, "codec": ref.codec, "format": ref.format_name},
+                "file": {"path": ref.path, "ordinal": ref.ordinal, "sample_rate": sr, "channels": ref.channels,
+                         "codec": ref.codec, "format": ref.format_name, "snapshot": _snapshot(media["snapshot"])},
                 "frames": [a0, b0], "local": [win.to_local(a0 / sr), win.to_local(b0 / sr)], "fmt": fmt,
-                "from": {**assets_mod.measured_as(media, win), "media_file_id": assets_mod.measured_as(media, win)["media"]},
+                "from": {**origin, "media_file_id": origin["media"]},
                 "wav": str(self.ws.staging / f"{new_id()}.wav"),
             }
             b = visuals.resolve(self.conn, sample_id=sid, root=self.ws.root)
             if b is not None and b["origin"] == "stream":
                 visuals.check_ok(b)
+                snap = loads(self.conn.execute("SELECT file_snapshot FROM source WHERE id=?", (asset["source_id"],)).fetchone()[0]) or {}
+                probe_mod.check_unchanged(b["path"], snap)
                 mapping = Mapping.of(asset["mapping"])
                 info = video_mod.info(b["path"], int(b["ordinal"]))
                 s0 = mapping.to_source(start)
@@ -114,6 +131,7 @@ class IndependenceService:
                     t = min(k / info.fps, end - start)
                     times.append(round(mapping.to_source(min(start + t, mapping.duration)), 6))
                 item["video"] = {"out": str(self.ws.staging / f"{new_id()}.mp4"), "frames": n, "fps": info.fps, "size": [info.width, info.height],
+                                 "snapshot": _snapshot(snap),
                                  "picture": {"kind": "video", "path": b["path"], "ordinal": int(b["ordinal"]), "start": info.start, "end": info.end},
                                  "times": times, "s0": s0, "duration": end - start}
             items.append(item)
@@ -121,11 +139,31 @@ class IndependenceService:
             raise CoreError("independ-invalid", reason="nothing")
         wait_for = self.sources.release_blockers(delete_source) if delete_source else ()
         self.ws.staging.mkdir(parents=True, exist_ok=True)
-        affects = {"sample": [i["sample"] for i in items], "source": sorted({i["source"] for i in items} | ({delete_source} if delete_source else set()))}
-        return self.jobs.submit(JOB_KIND, {"items": items, "deleteSource": delete_source, "permanent": permanent,
-                                           "cache": str(self.ws.data / "Cache")}, affects, wait_for=wait_for)
+        selected = [i["sample"] for i in items]
+        params = {"items": items, "deleteSource": delete_source, "permanent": permanent, "cache": str(self.ws.data / "Cache")}
+        if delete_source:
+            params["releaseKey"] = self.sources.deletion_key(delete_source, keep=selected)
+        affects = {"sample": list(dict.fromkeys(ids)) if delete_source else selected,
+                   "source": sorted({i["source"] for i in items} | ({delete_source} if delete_source else set()))}
+        return self.jobs.submit(JOB_KIND, params, affects, wait_for=wait_for)
 
     # ------------------------------------------------------------ 登记
+
+    def _check_inputs(self, item: dict[str, Any], sample: sqlite3.Row) -> None:
+        asset = assets_mod.get(self.conn, sample["asset_id"])
+        ref, win, media = assets_mod.locate(self.conn, self.ws.root, asset, sample["start"], sample["end"])
+        origin = assets_mod.measured_as(media, win)
+        if ref.path != item["file"]["path"] or any(item["from"].get(k) != v for k, v in origin.items()):
+            raise CoreError("independ-invalid", reason="sample-changed", id=item["sample"])
+        # Never overwrite a picture attached while the clip was being rendered.
+        binding = visuals.resolve(self.conn, sample_id=item["sample"], root=self.ws.root)
+        current = (binding["path"], binding["ordinal"]) if binding and binding["origin"] == "stream" else None
+        picture = (item.get("video") or {}).get("picture")
+        expected = (picture["path"], picture["ordinal"]) if picture else None
+        if current != expected:
+            raise CoreError("independ-invalid", reason="sample-changed", id=item["sample"])
+        assets_mod.check_media(media)
+        _check_files(item)
 
     def _adopt(self, job: dict[str, Any], result: dict[str, Any]) -> None:
         params = loads(job["params"])
@@ -133,10 +171,12 @@ class IndependenceService:
         source = params.get("deleteSource")
         if source:
             self.sources.release_blockers(source, adopting=job["id"])
+            if params.get("releaseKey") != self.sources.deletion_key(source, keep=(it["sample"] for it in params["items"])):
+                raise CoreError("sample-plan-stale")
         scope = removal(self.conn, self.ws.root, params.get("permanent") is True) if source else transaction(self.conn)
         with libdirs.publishing() as publish, scope as remove:
             for it in params["items"]:
-                cur = self.conn.execute("SELECT asset_id, independent, candidate_state FROM sample WHERE id=?", (it["sample"],)).fetchone()
+                cur = self.conn.execute('SELECT asset_id, start, "end", independent, candidate_state FROM sample WHERE id=?', (it["sample"],)).fetchone()
                 if cur is not None and cur["candidate_state"]:
                     # Saving the candidate may have been undone while the worker ran.
                     raise CoreError("independ-invalid", reason="sample-changed", id=it["sample"])
@@ -144,6 +184,7 @@ class IndependenceService:
                     if source:
                         raise CoreError("independ-invalid", reason="sample-changed", id=it["sample"])
                     continue  # 期间被删或已独立化：不登记
+                self._check_inputs(it, cur)
                 d = libdirs.independent_dir(self.ws, self.conn, it["source"])
                 stem = fname.truncate_utf8(fname.portable(it["name"]), 100).strip(" .") or "sample"
                 wav = d / f"{stem}__{it['sample'][:12]}.wav"
@@ -190,6 +231,7 @@ def run_job(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
     cache = Path(params["cache"])
     for i, it in enumerate(items):
         ctx.progress("slice", i, len(items))
+        _check_files(it)
         f = it["file"]
         ref = dec.StreamRef(f["path"], int(f["ordinal"]), int(f["sample_rate"]), int(f["channels"]), f["codec"], f["format"])
         pcm = dec.decode_frames(ref, int(it["frames"][0]), int(it["frames"][1]), cache=cache)

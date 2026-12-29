@@ -23,7 +23,7 @@
 
 - 默认情况下，外部连接调用危险命令 → Core 发 `agent.confirm`（命令、参数、影响预览、会话、秒数）→ 外壳弹确认框 → `agent.confirmReply`（ui 类，只有应用能调）。
   同意才执行；拒绝 → `agent-confirm-declined`；缺省 120 秒没人回答 → `agent-confirm-timeout`（`OTTO_AGENT_CONFIRM_SECONDS` 可改，0 = 不限时）；提问的连接断了 → 作废；这两种都记进“错过的请求”（`agent.missed`，本次运行内，最多 50 条）。
-  提问时记下可取得的影响预览，只有 sources.delete、samples.delete、samples.independ 另记对象版本。部分清理命令有预览，部分操作（如 assets.delete）没有，预览失败也可能继续询问。放行时重算已记录的依据，不同则带新预览重新问（`{"reasked": true}`）。设置 `agent.skip_confirm`（默认关）打开后普通请求直接执行，永久删除文件和删除升级备份仍要确认；这一项在 `settings.HUMAN_ONLY` 里，只有用户来源能改或撤销（否则 `setting-human-only`）。等待期间不占主线程；`agent.confirmClosed` 让其他窗口撤下框。
+  提问时记下可取得的影响预览，只有 sources.delete、samples.delete、samples.independ 另记对象版本。涉及删除原素材或释放媒体的，还要核对音轨和待删采样。删除原素材记录时也核对台词、音效提示、区段标签和 OP/ED 的版本。部分清理命令有预览，部分操作（如 assets.delete）没有，预览失败也可能继续询问。放行时重算已记录的依据，不同则带新预览重新问（`{"reasked": true}`）。设置 `agent.skip_confirm`（默认关）打开后普通请求直接执行，永久删除文件和删除升级备份仍要确认；这一项在 `settings.HUMAN_ONLY` 里，只有用户来源能改或撤销（否则 `setting-human-only`）。等待期间不占主线程；`agent.confirmClosed` 让其他窗口撤下框。
 
 ## 来源与撤回
 

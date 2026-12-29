@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from ottosmasher.domain.mapping import FileWindow, Mapping, hang_offset
+from ottosmasher.domain.mapping import EPS, FileWindow, Mapping, hang_offset
 from ottosmasher.media import decode as dec
 from ottosmasher.media import probe as probe_mod
 
@@ -135,12 +135,13 @@ def locate(
     conn: sqlite3.Connection, workspace_root: Path, asset: dict[str, Any], start: float, end: float
 ) -> tuple[dec.StreamRef, FileWindow, dict[str, Any]]:
     """资产局部区间 [start, end) → 存放它的文件、流与文件时间窗口（主存储优先）。找不到覆盖它的存储 → 报错。"""
+    # Match FileWindow.covers in asset-local seconds before loading media snapshots.
     rows = conn.execute(
         "SELECT s.range_start, s.range_end, m.id, m.path, m.location, m.file_snapshot, m.format, s.kind, m.measurement_snapshot"
         " FROM asset_storage s JOIN media_file m ON m.id = s.media_file_id WHERE s.asset_id=?"
-        " ORDER BY s.kind='primary' DESC",
-        (asset["id"],),
-    ).fetchall()
+        " AND s.range_start - ? <= ? AND s.range_end + ? >= ? ORDER BY s.kind='primary' DESC LIMIT 1",
+        (asset["id"], EPS, start, EPS, end),
+    )
     for r in rows:
         win = FileWindow(r[0], r[1])
         if not win.covers(start, end):

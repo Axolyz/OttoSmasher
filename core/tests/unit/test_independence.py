@@ -137,11 +137,16 @@ def test_independ_then_release_keeps_analysis(core):  # noqa: F811
     assert core.conn.execute("SELECT COUNT(*) FROM source WHERE id=?", (src[0],)).fetchone()[0] == 0
 
 
-def test_picture_clip_materialized_for_video_sources(core, tmp_path):  # noqa: F811
+def video_source(core, tmp_path):
     mkv = tmp_path / "v.mkv"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x36:rate=24:duration=4", "-f", "lavfi", "-i", "sine=sample_rate=16000:duration=4",
                     "-c:v", "libx264", "-c:a", "flac", str(mkv)], check=True)
     r = core.sources.add([str(mkv)])[0]
+    return mkv, r
+
+
+def test_picture_clip_materialized_for_video_sources(core, tmp_path):  # noqa: F811
+    _, r = video_source(core, tmp_path)
     aid = r["assets"][0]["assetId"]
     sid = core.samples.create(aid, 1.0, 2.0, name="画")["id"]
     assert IndependenceService(core.conn, core.ws, FakeJobs(), core.sources).plan([sid])[0]["picture"]
@@ -289,3 +294,173 @@ def test_rollback_does_not_delete_replaced_file(core, monkeypatch):
         independ(core, [keep], src)
     assert target.read_bytes() == b"replacement"
     assert core.sources.get(src)["media_state"] == "available"
+
+
+@pytest.mark.parametrize("change", ["add", "edit", "new-track"])
+def test_release_does_not_drop_changes_after_confirmation(core, change):
+    from conftest import make_asset
+
+    src, keep, other = release_plan(core)
+    job = core.independence.submit([keep], src)
+    row = dict(core.jobs._row(job["id"]))
+    result = run_job(json.loads(row["params"]), Ctx())
+    if change == "add":
+        other = sample(core, 5.8, 6.1, name="added later")
+    elif change == "edit":
+        core.edits.apply({"ops": [{"entity": "sample", "id": other, "version": 1, "fields": {"note": "later"}}]})
+    else:
+        make_asset(core.conn, src)
+    with pytest.raises(CoreError, match="sample-plan-stale"):
+        core.independence._adopt(row, result)
+    assert core.sources.get(src)["media_state"] == "available"
+    assert not core.samples.get(keep)["independent"] and core.samples.get(other)
+    assert not list(core.ws.library.rglob("*.wav"))
+
+
+def test_release_ignores_unrelated_changes_and_keeps_notes_on_selected_samples(core, tmp_path):
+    src, keep, other = release_plan(core)
+    job = core.independence.submit([keep], src)
+    row = dict(core.jobs._row(job["id"]))
+    result = run_job(json.loads(row["params"]), Ctx())
+    core.edits.apply({"ops": [{"entity": "sample", "id": keep, "version": 1, "fields": {"note": "later"}}]})
+    second = tmp_path / "second.wav"
+    wavfile.save_wav24(second, np.zeros((16000, 1), dtype=np.float32), 16000)
+    aid = core.sources.add([str(second)])[0]["assets"][0]["assetId"]
+    unaffected = core.samples.create(aid, .1, .2, name="unrelated")["id"]
+    core.independence._adopt(row, result)
+    assert core.sources.get(src)["media_state"] == "released"
+    assert core.samples.get(keep)["detail"]["note"] == "later" and core.samples.get(unaffected)
+    assert not core.conn.execute("SELECT 1 FROM sample WHERE id=?", (other,)).fetchone()
+
+
+def test_already_independent_selection_is_protected_while_releasing(core):
+    src, keep, other = release_plan(core)
+    independ(core, [keep, other])
+    job = core.independence.submit([keep], src)
+    with pytest.raises(CoreError, match="sample-has-active-jobs"):
+        core.samples.delete([keep])
+    core.jobs.cancel(job["id"])
+    assert core.samples.delete([keep]) == {"deleted": 1}
+
+
+@pytest.mark.parametrize("when", ["before-worker", "before-adoption"])
+def test_independence_rechecks_input_after_submit(core, when):
+    src, keep, _ = release_plan(core)
+    job = core.independence.submit([keep], src)
+    row = dict(core.jobs._row(job["id"]))
+    params = json.loads(row["params"])
+    path = params["items"][0]["file"]["path"]
+    if when == "before-adoption":
+        result = run_job(params, Ctx())
+    with open(path, "ab") as output:
+        output.write(b"changed")
+    with pytest.raises(CoreError, match="source-changed"):
+        if when == "before-worker":
+            run_job(params, Ctx())
+        else:
+            core.independence._adopt(row, result)
+    assert core.sources.get(src)["media_state"] == "available"
+    assert not core.samples.get(keep)["independent"]
+
+
+def test_independence_does_not_overwrite_a_new_picture_binding(core, tmp_path):
+    mkv, r = video_source(core, tmp_path)
+    sid = core.samples.create(r["assets"][0]["assetId"], 1., 2., name="video")["id"]
+    job = core.independence.submit([sid], r["sourceId"])
+    row = dict(core.jobs._row(job["id"]))
+    result = run_job(json.loads(row["params"]), Ctx())
+    vid = visuals.prepare(core.conn, "sample", sid, str(mkv), offset=.2)
+    core.edits.apply({"ops": [{"entity": "sample", "id": sid, "version": 1, "fields": {"visual_binding_id": vid}}]})
+    with pytest.raises(CoreError, match="independ-invalid"):
+        core.independence._adopt(row, result)
+    assert visuals.resolve(core.conn, sample_id=sid)["bindingId"] == vid
+    assert core.sources.get(r["sourceId"])["media_state"] == "available"
+
+
+@pytest.mark.parametrize("method", ["sources.delete", "samples.independ"])
+def test_deletion_confirmation_detects_changes_beyond_the_kept_selection(core, method):
+    src, keep, other = release_plan(core)
+    params = {"id": src} if method == "sources.delete" else {"ids": [keep], "deleteSource": src}
+
+    def state():
+        return core._danger_state(method, params, core._danger_preview(method, params))
+
+    before = state()
+    core.edits.apply({"ops": [{"entity": "sample", "id": other, "version": 1, "fields": {"note": "edited"}}]})
+    assert state() != before
+
+
+@pytest.mark.parametrize("release", [False, True])
+def test_delete_confirmation_checks_edits_to_annotations_only_when_deleting_them(core, release):
+    src, keep, _ = release_plan(core)
+    if release:
+        independ(core, [keep])
+    core.edits.apply({"ops": [{"entity": "segment", "op": "create", "fields": {
+        "source_id": src, "origin": "typed", "text": "initial", "start": 2., "end": 3.,
+    }}]})
+    segment = core.conn.execute("SELECT id FROM text_segment WHERE source_id=?", (src,)).fetchone()[0]
+
+    def state():
+        return core._danger_state("sources.delete", {"id": src}, core.sources.delete_preview(src))
+
+    before = state()
+    core.edits.apply({"ops": [{"entity": "segment", "id": segment, "version": 1, "fields": {"text": "edited"}}]})
+    assert (state() == before) is release
+
+
+@pytest.mark.parametrize("problem,code", [
+    ("missing", "asset-file-missing"), ("changed", "source-changed"), ("wrong-range", "asset-file-missing"),
+])
+def test_release_preserves_source_when_independent_audio_is_unavailable(core, problem, code):
+    src, keep, other = release_plan(core)
+    independ(core, [keep])
+    wav, = core.ws.library.rglob("*.wav")
+    if problem == "missing":
+        wav.unlink()
+    elif problem == "changed":
+        with wav.open("ab") as output:
+            output.write(b"changed")
+    else:
+        core.conn.execute("UPDATE asset_storage SET range_start=3.0 WHERE kind='materialized_slice'")
+    with pytest.raises(CoreError, match=code):
+        core.sources.delete(src, release=True)
+    assert core.sources.get(src)["media_state"] == "available"
+    assert core.samples.get(other)
+    assert len(pcm(core, core.aid, 7., 8.)) > 0
+    assert core.conn.execute("SELECT 1 FROM asset_storage WHERE kind='primary'").fetchone()
+
+
+def test_release_checks_independent_video_without_requiring_external_pictures(core, tmp_path):
+    _, r = video_source(core, tmp_path)
+    aid = r["assets"][0]["assetId"]
+    sid = core.samples.create(aid, 1., 2., name="video")["id"]
+    independ(core, [sid])
+    video, = core.ws.library.rglob("*.mp4")
+    video.unlink()
+    with pytest.raises(CoreError, match="file-missing"):
+        core.sources.delete(r["sourceId"], release=True)
+    assert core.sources.get(r["sourceId"])["media_state"] == "available"
+    # Explicitly bound external images are not part of the materialized clip.
+    image = tmp_path / "image.png"
+    image.write_bytes(b"external")
+    binding = visuals.prepare(core.conn, "sample", sid, str(image))
+    core.edits.apply({"ops": [{"entity": "sample", "id": sid, "version": 1, "fields": {"visual_binding_id": binding}}]})
+    image.unlink()
+    assert core.sources.delete(r["sourceId"], release=True)["keptSamples"] == 1
+    assert visuals.resolve(core.conn, sample_id=sid, root=core.ws.root)["bindingId"] == binding
+
+
+def test_slice_lookup_matches_file_window_at_epsilon_boundaries(core):
+    from ottosmasher.domain.mapping import EPS, FileWindow
+
+    src, keep, _ = release_plan(core)
+    independ(core, [keep], src)
+    a = assets_mod.get(core.conn, core.aid)
+    lo, hi = core.conn.execute("SELECT range_start,range_end FROM asset_storage WHERE asset_id=?", (core.aid,)).fetchone()
+    win = FileWindow(lo, hi)
+    for delta in (0., EPS / 2, EPS, EPS * 2):
+        if win.covers(lo - delta, hi + delta):
+            assert assets_mod.locate(core.conn, core.ws.root, a, lo - delta, hi + delta)[1] == win
+        else:
+            with pytest.raises(CoreError, match="media-released"):
+                assets_mod.locate(core.conn, core.ws.root, a, lo - delta, hi + delta)

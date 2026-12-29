@@ -523,6 +523,25 @@ class SourceService:
                 hits.append(jid)
         return hits
 
+    def deletion_key(self, source_id: str, *, keep: Iterable[str] | None = None) -> str:
+        """冻结可能丢失的资料。释放媒体时保留的采样允许继续编辑，后台测量不改变清单。"""
+        key = hashlib.sha256()
+        retained = set(keep or ())
+        for row in self.conn.execute("SELECT id, version FROM sound_asset WHERE source_id=? ORDER BY id", (source_id,)):
+            key.update(dumps(("asset", *row)).encode())
+        for sid, version, independent in self.conn.execute(
+            "SELECT s.id, s.version, s.independent FROM sample s JOIN sound_asset a ON a.id=s.asset_id"
+            " WHERE a.source_id=? AND s.candidate_state=0 ORDER BY s.id", (source_id,),
+        ):
+            if keep is not None and (independent or sid in retained):
+                continue
+            key.update(dumps(("sample", sid, version, independent)).encode())
+        if keep is None:
+            for table in ("text_segment", "sfx_hint", "range_tag", "oped"):
+                for row in self.conn.execute(f"SELECT id, version FROM {table} WHERE source_id=? ORDER BY id", (source_id,)):
+                    key.update(dumps((table, *row)).encode())
+        return key.hexdigest()
+
     def delete_preview(self, source_id: str) -> dict[str, Any]:
         """确认框列明影响（规格 04 §4.5）。"""
         src = self.get(source_id)
@@ -626,6 +645,8 @@ class SourceService:
         primary = "asset_id IN (SELECT value FROM json_each(?)) AND kind='primary'"
         media = {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE {primary}", kept)}
         x(f"DELETE FROM asset_storage WHERE {primary}", kept)
+        # 主存储已在本事务中摘下，磁盘文件尚未动。按播放时的选择复查，失败可完整回滚。
+        self._check_kept_slices(source_id)
         x("UPDATE sound_asset SET media_file_id=NULL WHERE id IN (SELECT value FROM json_each(?))", kept)
         if drop_assets:
             self._drop_assets(drop_assets, media, deleting_source=False)
@@ -635,6 +656,23 @@ class SourceService:
         cs.add("source", source_id)
         for s in owned["sample"]:
             cs.add("sample", s)
+
+    def _check_kept_slices(self, source_id: str) -> None:
+        from . import visuals  # visuals imports source discovery through imports.py
+
+        assets = {}
+        for sid, aid, start, end, mode in self.conn.execute(
+            'SELECT s.id, s.asset_id, s.start, s."end", v.mode FROM sample s JOIN sound_asset a ON a.id=s.asset_id'
+            " LEFT JOIN visual_binding v ON v.id=s.visual_binding_id WHERE s.independent=1 AND a.source_id=?", (source_id,),
+        ):
+            if aid not in assets:
+                assets[aid] = assets_mod.get(self.conn, aid)
+            assets_mod.locate(self.conn, self.workspace_root, assets[aid], start, end)
+            if mode == "materialized_clip":
+                binding = visuals.resolve(self.conn, sample_id=sid, root=self.workspace_root)
+                if not binding or binding["mode"] != mode:
+                    raise CoreError("independ-invalid", reason="sample-changed", id=sid)
+                visuals.check_ok(binding)
 
     # ---------- 删除单条音轨（所有者 2026-11-03：有采样在用的不让删，原混音不能删）
 

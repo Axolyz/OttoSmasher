@@ -998,7 +998,13 @@ class Core:
         for i in range(0, len(ids), 500):
             chunk = ids[i:i + 500]
             versions.update(dict(self.conn.execute(f"SELECT id, version FROM {table} WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall()))
-        return {"preview": preview, "versions": versions}
+        state = {"preview": preview, "versions": versions}
+        if method == "samples.independ" and params.get("deleteSource"):
+            state["deletion"] = self.sources.deletion_key(params["deleteSource"], keep=ids)
+        elif method == "sources.delete":
+            release = preview and preview["mediaState"] == "available" and preview["independentSamples"]
+            state["deletion"] = self.sources.deletion_key(params["id"], keep=() if release else None)
+        return state
 
     def _agent_skills(self, p: dict[str, Any]) -> dict[str, Any]:
         from ottosmasher.cli import skills
