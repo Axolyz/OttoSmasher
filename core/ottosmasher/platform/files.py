@@ -1,13 +1,27 @@
-"""File operations shared by final delivery and library measurements."""
+"""File operations for delivery, measurements and replaceable caches."""
 
 from __future__ import annotations
 
 import logging
 import os
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import BinaryIO
 
 log = logging.getLogger(__name__)
+
+
+@contextmanager
+def cache_writer(target: Path) -> Iterator[BinaryIO]:
+    """Each writer owns a temporary file. Publish only after a successful flush and close."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=target.parent, suffix=".tmp", delete_on_close=False) as tmp:
+        yield tmp
+        tmp.close()  # Windows cannot rename an open temporary file.
+        os.replace(tmp.name, target)
 
 
 def publish_new(src: Path, target: Path) -> None:

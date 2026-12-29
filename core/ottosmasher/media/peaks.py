@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from ottosmasher.core.errors import CoreError
+from ottosmasher.platform.files import cache_writer
 
 from .native import operation
 from .decode import audio_frames, FrameIndex, StreamRef, save_index
@@ -119,10 +120,7 @@ def build(ref: StreamRef, cache: Path, *, on_proc: Callable | None = None) -> Pe
         np.concatenate(mins).astype(np.float32) if mins else np.zeros(0, np.float32),
         np.concatenate(maxs).astype(np.float32) if maxs else np.zeros(0, np.float32),
     )
-    out = cache_path(cache, ref)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.name + f".{os.getpid()}.tmp.npz")
     qmin, qmax = _quant(pk.mins, up=False), _quant(pk.maxs, up=True)
-    np.savez(tmp, sample_rate=pk.sample_rate, bucket=pk.bucket, frames=pk.frames, mins=qmin, maxs=qmax)
-    os.replace(tmp, out)
+    with cache_writer(cache_path(cache, ref)) as out:
+        np.savez(out, sample_rate=pk.sample_rate, bucket=pk.bucket, frames=pk.frames, mins=qmin, maxs=qmax)
     return Peaks(pk.sample_rate, pk.bucket, pk.frames, _dequant(qmin), _dequant(qmax))

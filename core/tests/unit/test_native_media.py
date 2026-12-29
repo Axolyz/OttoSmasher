@@ -1,11 +1,63 @@
 """Runtime checks use in-memory fixtures or local files without command-line codecs."""
+import os
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
+from threading import Barrier
 
 import numpy as np
 import pytest
 
 from ottosmasher.media import decode, mp3, peaks, probe, stretch, thumbs, video, wavfile
 from ottosmasher.media.native import av
+
+
+def test_simultaneous_frame_index_writers(tmp_path, monkeypatch):
+    """A background waveform build and a detail request can finish the same index together."""
+    src = tmp_path / "media.mkv"
+    src.touch()
+    ref = decode.StreamRef(str(src), 0, 48000, 1, "flac", "matroska")
+    idx = decode.FrameIndex(np.array([0., .01]), np.array([0, 480]), 960)
+    ready = Barrier(2, timeout=10)
+    replace = os.replace
+
+    def together(staged, target):
+        ready.wait()
+        replace(staged, target)
+
+    monkeypatch.setattr(os, "replace", together)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writes = [pool.submit(decode.save_index, ref, tmp_path, idx) for _ in range(2)]
+        for write in writes:
+            write.result()
+    got = decode.frame_index(ref, tmp_path)
+    assert got.total == idx.total and np.array_equal(got.start, idx.start) and np.array_equal(got.pts_time, idx.pts_time)
+    assert len(list((tmp_path / "FrameIndex").iterdir())) == 1
+
+
+@pytest.mark.parametrize("cache", ["FrameIndex", "Peaks"])
+def test_cache_publish_failure_preserves_previous_file(tmp_path, monkeypatch, cache):
+    src = tmp_path / "audio.wav"
+    wavfile.save_wav24(src, np.zeros((960, 1), dtype=np.float32), 48000)
+    ref = decode.StreamRef(str(src), 0, 48000, 1, "pcm_s24le", "wav")
+
+    def build():
+        if cache == "Peaks":
+            peaks.build(ref, tmp_path)
+        else:
+            decode.save_index(ref, tmp_path, decode.FrameIndex(np.array([0.]), np.array([0]), 960))
+
+    build()
+    folder = tmp_path / cache
+    (previous,) = folder.iterdir()
+    contents = previous.read_bytes()
+
+    def fail(staged, target):
+        raise OSError("injected")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError, match="injected"):
+        build()
+    assert list(folder.iterdir()) == [previous] and previous.read_bytes() == contents
 
 
 def test_media_linkage():

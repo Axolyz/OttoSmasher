@@ -7,7 +7,6 @@ libavcodec 在指定时间取一帧视频，缩放裁切成固定尺寸（铺满
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
@@ -16,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from ottosmasher.core.errors import CoreError
+from ottosmasher.platform.files import cache_writer
 
 from .native import av, operation
 
@@ -25,8 +25,6 @@ WIDTH, HEIGHT = SIZES["list"]
 
 def grab(path: str, ordinal: int, t: float, out: Path, *, size: str = "list", on_proc: Callable[[Any], None] | None = None) -> None:
     w, h = SIZES[size]
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.name + f".{os.getpid()}.tmp")
     try:
         with operation(on_proc) as task, av.open(path, timeout=60) as f:
             stream = f.streams.video[ordinal]
@@ -50,10 +48,9 @@ def grab(path: str, ordinal: int, t: float, out: Path, *, size: str = "list", on
                 data = b"".join(bytes(p) for p in enc.encode(crop.reformat(format=enc.pix_fmt)) + enc.encode(None))
                 if not data:
                     raise ValueError("empty JPEG")
-                tmp.write_bytes(data)
-                os.replace(tmp, out)
+                with cache_writer(out) as dest:
+                    dest.write(data)
                 return
             raise ValueError("no frame at requested time")
     except (av.FFmpegError, OSError, IndexError, ValueError) as e:
-        tmp.unlink(missing_ok=True)
         raise CoreError("decode-failed", path=path, detail=str(e)[-400:]) from e

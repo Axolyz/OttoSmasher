@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from ottosmasher.core.errors import CoreError
+from ottosmasher.platform.files import cache_writer
 
 from .native import av
 
@@ -134,11 +135,8 @@ def frame_index(ref: StreamRef, cache: Path) -> FrameIndex:
 
 def save_index(ref: StreamRef, cache: Path, idx: FrameIndex) -> None:
     """原子写入（并发构建时后写的覆盖先写的，读者只会看到完整文件）。峰值生成时顺带建的索引也走这里。"""
-    p = _index_path(cache, ref)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + f".{os.getpid()}.tmp.npz")
-    np.savez_compressed(tmp, pts_time=idx.pts_time, start=idx.start, total=np.int64(idx.total))  # 帧大小几乎都一样，压缩后很小
-    os.replace(tmp, p)
+    with cache_writer(_index_path(cache, ref)) as out:
+        np.savez_compressed(out, pts_time=idx.pts_time, start=idx.start, total=np.int64(idx.total))
 
 
 # ---------------------------------------------------------------- 解码
