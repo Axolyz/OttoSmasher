@@ -17,7 +17,7 @@
   `--no-agent-link` 不开端点。一个工作区仍然只有一个 Core（工作区锁不变）；应用没开时命令行报 `app-not-running`，不另起无界面 Core。
 - 消息与 stdio 相同（msgpack 的 req / res / evt），握手先发 `hello` 声明 actor（kind 为 agent 或 script，另有 session）；**这个连接上的所有请求按握手的来源记**（`core/actor.py`），消息里的 `actor` 不理。
 - 请求进 Core 主线程的同一个队列串行处理，响应回到该连接；**事件广播给 stdio 与所有连接**。外部连接的请求不带请求标记，界面把它们的改动当作“别处的改动”（P8，底部“资料已更新”）。
-- 外部连接调用 ui / app / dev 类命令 → `agent-command-forbidden`；参数里有没声明的键 → `bad-request`（严格模式下界面也一样，原来会被静默丢掉）。
+- 外部连接调用 ui / app / dev 类命令 → `agent-command-forbidden`；参数里有没声明的键 → `bad-request`（严格模式下界面也一样）。[命令校验](../../core/ottosmasher/api/registry.py)复用固定的字段类型，逐项检查批量参数。严格模式还会检查每条返回记录。
 
 按[命令目录](../api/commands.json)的 danger 判断总是或有条件需要确认的命令，例如删资料、改作品目录、独立化并删除来源、存储清理。外部连接能通过受控的 desktop.context 和 desktop.action 请求界面上下文和动作，不能绕过 Core 直接调用 ui / app / dev。
 

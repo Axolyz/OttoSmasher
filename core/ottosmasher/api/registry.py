@@ -11,6 +11,7 @@ import types as pytypes
 import typing
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Literal
 
 import msgspec
@@ -88,15 +89,23 @@ class CommandSet:
         return name in self._by
 
 
+@lru_cache(maxsize=256)
+def _fields(tp: type) -> dict[str, Any]:
+    """命令的 TypedDict 定义固定，只缓存字段类型，不保存调用参数或结果。"""
+    return typing.get_type_hints(tp)
+
+
 def extra_keys(value: Any, tp: Any, path: str = "$") -> list[str]:
     """``value`` 里没在类型 ``tp`` 中声明的字典键（递归；只看 TypedDict）。"""
+    if not isinstance(value, (dict, list, tuple, set, frozenset)):
+        return []
     origin = typing.get_origin(tp)
     if origin is typing.Annotated:
         return extra_keys(value, typing.get_args(tp)[0], path)
     if typing.is_typeddict(tp):
         if not isinstance(value, dict):
             return []
-        hints = typing.get_type_hints(tp)
+        hints = _fields(tp)
         out = [f"{path}.{k}" for k in value if k not in hints]
         for k, v in value.items():
             if k in hints:
@@ -120,8 +129,6 @@ def extra_keys(value: Any, tp: Any, path: str = "$") -> list[str]:
             out += extra_keys(v, args[1], f"{path}.{k}")
         return out
     if origin in (typing.Union, pytypes.UnionType):
-        if value is None:
-            return []
         for arg in typing.get_args(tp):
             if arg is type(None):
                 continue

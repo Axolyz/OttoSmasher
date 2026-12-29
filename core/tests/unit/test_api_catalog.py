@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import typing
 from pathlib import Path
 from typing import Any, NotRequired, TypedDict
 
@@ -166,6 +167,26 @@ def test_strict_result_check_catches_wrong_types_and_undeclared_keys():
 def test_extra_keys_walks_dicts_and_lists():
     tp: Any = dict[str, list[_Item]]
     assert extra_keys({"k": [{"a": 1}, {"a": 2, "q": 3}]}, tp) == ["$.k[1].q"]
+
+
+def test_extra_keys_resolves_each_row_type_once_and_checks_the_entire_batch(monkeypatch):
+    class Row(TypedDict):
+        field: int
+
+    hints = typing.get_type_hints
+    calls = 0
+
+    def resolve(tp):
+        nonlocal calls
+        calls += 1
+        return hints(tp)
+
+    monkeypatch.setattr(typing, "get_type_hints", resolve)
+    batch = [{"field": i} for i in range(1000)]
+    batch[5]["first"] = 1
+    batch[-1]["last"] = 2
+    assert extra_keys(batch, list[Row]) == ["$[5].first", "$[999].last"]
+    assert calls == 1
 
 
 def test_registry_rejects_bad_definitions():
