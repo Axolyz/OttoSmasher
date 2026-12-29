@@ -19,7 +19,7 @@ from typing import Any
 
 from ..models import f0store
 from . import settings as settings_mod
-from .json_codec import loads
+from .json_codec import dumps
 from .errors import CoreError
 from .pitch import asset_identities, pitch_coverage
 from .units import analysis_track
@@ -51,6 +51,11 @@ class AutoPrepare:
         self._lock = threading.Lock()
         self.pending_index: dict[str, set[str]] = {}
         self.pending_f0: dict[str, set[tuple[str, str, int]]] = {}
+        # 工作期间又被编辑的采样、音素组，以及后来补了 F0 的音轨。只复查，不重测 F0。
+        self._recheck_index: set[str] = set()
+        self._recheck_units: dict[str, str] = {}
+        self._measured: dict[str, set[str]] = {}
+        self._pitch_assets: set[str] = set()
         self._deferred: dict[str, tuple[str, set[str]]] = {}
         jobs.finish_hooks.append(self._finished)
 
@@ -76,6 +81,10 @@ class AutoPrepare:
             self._all = True
         self._schedule()
 
+    def on_f0(self, jid: str, assets: set[str]) -> None:
+        """登记事务中只收集线索，等任务结束后按已提交的 F0 复查。"""
+        self._measured.setdefault(jid, set()).update(assets)
+
     def _schedule(self) -> None:
         with self._lock:
             if self._timer is not None:
@@ -90,9 +99,18 @@ class AutoPrepare:
                 self._timer.cancel()
 
     def _finished(self, jid: str, kind: str, status: str) -> None:
-        self.pending_index.pop(jid, None)
+        changed = self._recheck_index.intersection(self.pending_index.pop(jid, ()))
         self.pending_f0.pop(jid, None)
-        self.pending_units.pop(jid, None)
+        measured = self._measured.pop(jid, set())
+        segments = {self._recheck_units.pop(uid) for uid in self.pending_units.pop(jid, ()) if uid in self._recheck_units}
+        if status != "succeeded":
+            self._recheck_index -= changed  # 不能把取消或失败变成自动重试。
+        if measured or (status == "succeeded" and (changed or segments)):
+            with self._lock:
+                self._pitch_assets.update(measured)
+                if status == "succeeded":
+                    self._rerun.update(segments)
+            self._schedule()
         if deferred := self._deferred.pop(jid, None):
             # 成功后只补保留下来的采样，取消或失败也要恢复准备。
             source, segments = deferred
@@ -110,6 +128,8 @@ class AutoPrepare:
             self._samples, self._sources, self._all, self._all_speech = set(), set(), False, False
             rerun, src_speech = self._rerun, self._sources_speech
             self._rerun, self._sources_speech = set(), set()
+            pitch_assets, self._pitch_assets = self._pitch_assets, set()
+            recheck, self._recheck_index = self._recheck_index, set()
         if self.quality is not None:
             try:
                 self.quality.schedule(None if full or full_speech else sources | src_speech)
@@ -138,17 +158,22 @@ class AutoPrepare:
             return
         try:
             all_ids = [r[0] for r in self.conn.execute("SELECT id FROM active_sample") if r[0] not in held_samples] if (full or full_speech) else []
-            ids = all_ids if full else [r[0] for r in self._existing(samples - held_samples)]
-            by_src: list[str] = []
-            for sid in src_speech - blocked.keys():
-                by_src += [r[0] for r in self.conn.execute("SELECT s.id FROM active_sample s JOIN sound_asset a ON a.id = s.asset_id WHERE a.source_id = ?", (sid,))]
-            self._speech(all_ids if (full or full_speech) else list(dict.fromkeys(ids + by_src)))
+            existing = [] if full else self._existing(samples - held_samples)
+            ids = all_ids if full else [r[0] for r in existing]
+            if full or full_speech:
+                self._speech(all_ids)
+            else:
+                extra = {r[0] for r in self._existing(recheck - samples - held_samples)}
+                for sid in src_speech - blocked.keys():
+                    extra.update(self._source_samples(sid))
+                if pitch_assets:
+                    extra.update(r[0] for r in self.conn.execute(
+                        "SELECT id FROM active_sample WHERE asset_id IN (SELECT value FROM json_each(?))",
+                        (dumps(sorted(pitch_assets)),)) if r[0] not in held_samples)
+                self._speech(list(dict.fromkeys(ids + sorted(extra))))
             self._sample_f0(ids)
-            src = [r[0] for r in self.conn.execute("SELECT id FROM source WHERE media_state = 'available'")] if full else list(sources)
-            if not full:
-                src += [r[0] for r in self.conn.execute(
-                    f"SELECT DISTINCT a.source_id FROM sample s JOIN sound_asset a ON a.id = s.asset_id WHERE s.id IN ({','.join('?' * len(ids))})", ids)] if ids else []
-            self._track_f0(sorted(set(src) - blocked.keys()))
+            src = {r[0] for r in self.conn.execute("SELECT id FROM source WHERE media_state = 'available'")} if full else sources | {r[1] for r in existing}
+            self._track_f0(sorted(src - blocked.keys()))
         except Exception:  # noqa: BLE001 — 自动准备出错不影响别的；下次变化再试
             log.exception("auto prepare failed")
 
@@ -163,8 +188,11 @@ class AutoPrepare:
             if row is None or row["deleted"]:
                 continue
             # 拆分、合并的新台词没有原标注，不能自动制造一份与原有标注重叠的结果。
-            unit_ids.extend(r[0] for r in self.conn.execute(
-                "SELECT id FROM phoneme_group WHERE seed_segment_id=? AND enabled=1", (sid,)) if r[0] not in busy)
+            for (uid,) in self.conn.execute("SELECT id FROM phoneme_group WHERE seed_segment_id=? AND enabled=1", (sid,)):
+                if uid in busy:
+                    self._recheck_units[uid] = sid
+                else:
+                    unit_ids.append(uid)
         if not unit_ids:
             return
         try:
@@ -180,14 +208,17 @@ class AutoPrepare:
         lst = list(ids)
         for i in range(0, len(lst), 900):
             part = lst[i : i + 900]
-            out += self.conn.execute(f"SELECT id FROM active_sample WHERE id IN ({','.join('?' * len(part))})", part).fetchall()
+            out += self.conn.execute(
+                "SELECT s.id, a.source_id FROM active_sample s JOIN sound_asset a ON a.id=s.asset_id"
+                f" WHERE s.id IN ({','.join('?' * len(part))})", part).fetchall()
         return out
 
     def _speech(self, ids: list[str]) -> None:
         if not ids:
             return
         busy = set().union(*self.pending_index.values()) if self.pending_index else set()
-        stale = [s for s in self.search.index.status(ids)["stale"] if s not in busy]
+        self._recheck_index.update(busy.intersection(ids))
+        stale = self.search.index.status([s for s in ids if s not in busy])["stale"]
         ws, support = self.search.ws, self.search.support_dir
         for i in range(0, len(stale), INDEX_BATCH):
             part = stale[i : i + INDEX_BATCH]

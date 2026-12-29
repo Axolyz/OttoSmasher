@@ -720,6 +720,7 @@ class Core:
         self.quality = SubtitleQuality(self.conn, self.ws.root, self.post, self.emit)
         self.auto = AutoPrepare(self.conn, self.search, self.jobs, self.post, speech=self.speech)
         self.auto.quality = self.quality
+        self.speech.pitch.on_f0 = self.auto.on_f0
         self.acoustic = AcousticService(self.conn, self.ws, self.jobs, self.search, self.speech.pitch, self.support_dir, emit=self.emit)
         self.roots = RootService(self.conn, self.ws, self.jobs, self.sources, on_change=self._on_change, emit=self.emit)
         self.interrupted_on_start = self.jobs.recover()

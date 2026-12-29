@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -96,6 +96,7 @@ class PitchMeasurements:
     def __init__(self, conn: sqlite3.Connection, ws: Workspace) -> None:
         self.conn = conn
         self.ws = ws
+        self.on_f0: Callable[[str, set[str]], None] | None = None
 
     def plan(self, missing: dict[str, Any]) -> list[dict[str, Any]]:
         """覆盖缺口 → F0 测量计划（与语音分析里测 F0 同一格式：资产、身份、时长、文件、存储窗口、段号）。"""
@@ -138,6 +139,8 @@ class PitchMeasurements:
 
     def adopt(self, job_id: str, entries: list[dict[str, Any]], ts: str) -> None:
         self._adopt_files(job_id, entries, ts, {})
+        if entries and self.on_f0:
+            self.on_f0(job_id, {e["asset"] for e in entries})
 
     def _adopt_files(self, job_id: str, entries: list[dict[str, Any]], ts: str, files: dict[str, dict[int, Path]]) -> None:
         """``files``：资产 → {段号: 文件}；没给的按语音分析任务的布局（任务目录/f0/<资产>/<段号>.npy）。"""

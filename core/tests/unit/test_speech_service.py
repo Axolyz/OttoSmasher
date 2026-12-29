@@ -846,3 +846,23 @@ def test_alignment_defaults_preserve_explicit_workspace_value(db):
     saved = settings.read_all(db)
     assert saved[before]["value"] == 0.2
     assert saved[before]["default"] == saved[after]["value"] == 0.0
+
+
+def test_auto_rerun_keeps_latest_segment_edit_while_worker_is_busy(core):
+    from test_rhythm_service import set_setting
+
+    a = seg(core, 1., 2., "あ")
+    _run(core, [a], entry="segments")
+    set_setting(core, "analysis.auto_rerun_segments", True)
+    edit_seg(core, a, text="いえ")
+    core.auto.run()
+    first, = core.auto.pending_units
+    for text in ("うえ", "おい"):
+        edit_seg(core, a, text=text)
+        core.auto.run()
+        assert list(core.auto.pending_units) == [first]
+    core.jobs._finish(first, "succeeded")
+    core.auto.run()
+    second, = core.auto.pending_units
+    params = json.loads(core.conn.execute("SELECT params FROM job WHERE id=?", (second,)).fetchone()[0])
+    assert second != first and [it["text"] for it in params["items"]] == ["おい"]
