@@ -1,7 +1,7 @@
 """三大搜索的性能（规格 15 §15.2、09 §9.6.5、16 R14.15、R15.8；ARCHITECTURE §9.5）。
 
 只在设置了 ``OTTO_PERF_WS``（``tools/synth_library.py`` 生成的合成工作区）时运行；真进程池、端到端（含写固定结果）。
-每个查询跑 ``OTTO_PERF_RUNS`` 次（默认 3）：记录首轮和后续轮次中位数。报告写到 ``.cache/perf/report.json``。
+每个查询跑 ``OTTO_PERF_RUNS`` 次（默认 3），记录首轮和后续轮次中位数。报告目录 ``OTTO_PERF_OUT`` 默认为 ``.cache/perf``。
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import statistics
 import threading
 import time
 from pathlib import Path
@@ -18,6 +19,7 @@ import pytest
 WS = os.environ.get("OTTO_PERF_WS")
 pytestmark = pytest.mark.skipif(not WS, reason="set OTTO_PERF_WS to a workspace made by tools/synth_library.py")
 RUNS = int(os.environ.get("OTTO_PERF_RUNS", "3"))
+OUT = Path(os.environ.get("OTTO_PERF_OUT", Path(__file__).resolve().parents[3] / ".cache" / "perf"))
 LIMIT = 30.0
 
 XXX = [{"note": [0, 0.5]}, {"note": [1.0, 1.5]}, {"note": [1.5, 2.0]}]
@@ -73,27 +75,30 @@ def _run(c, start):
     return wall, r["stats"]
 
 
+def _measure(core, total, label, start):
+    times = []
+    counts = None
+    for _ in range(RUNS):
+        wall, stats = _run(core, start)
+        assert stats["searched"] == total > 0, stats
+        current = {k: stats[k] for k in ("hits", "samples", "searched")}
+        if counts is not None:
+            assert current == counts, label
+        counts = current
+        times.append(wall)
+    return {"query": label, "cold": times[0], "warm": statistics.median(times[1:]) if len(times) > 1 else None, **counts}
+
+
 def test_search_perf(core):
     report = {"machine": {"platform": platform.platform(), "cpu": os.cpu_count(), "python": platform.python_version()}, "queries": []}
     total = core.conn.execute("SELECT COUNT(*) FROM sample").fetchone()[0]
     report["samples"] = total
     for label, (q, bpm) in SPEECH.items():
         core.rhythm.set_bpm(bpm)
-        times, stats = [], None
-        for _ in range(RUNS):
-            wall, stats = _run(core, lambda: core.search.run_speech(q, {}))
-            assert stats["searched"] == total > 0, stats
-            times.append(wall)
-        report["queries"].append({"query": label, "cold": times[0], "warm": sorted(times[1:])[len(times[1:]) // 2] if len(times) > 1 else None,
-                                  "hits": stats["hits"], "samples": stats["samples"], "searched": stats["searched"]})
+        report["queries"].append(_measure(core, total, label, lambda: core.search.run_speech(q, {})))
     for label, (blocks, prm) in PITCH.items():
-        times, stats = [], None
-        for _ in range(RUNS):
-            wall, stats = _run(core, lambda: core.search.run_pitch(blocks, prm, "samples", {}))
-            times.append(wall)
-        report["queries"].append({"query": label, "cold": times[0], "warm": sorted(times[1:])[len(times[1:]) // 2] if len(times) > 1 else None,
-                                  "hits": stats["hits"], "samples": stats["samples"], "searched": stats["searched"]})
-    out = Path(__file__).resolve().parents[3] / ".cache" / "perf" / "report.json"
+        report["queries"].append(_measure(core, total, label, lambda: core.search.run_pitch(blocks, prm, "samples", {})))
+    out = OUT / "report.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     for q in report["queries"]:
@@ -129,7 +134,7 @@ def test_list_state_perf(core):
             fn()
             times.append(round(time.perf_counter() - t0, 3))
         out[label] = times
-    p = Path(__file__).resolve().parents[3] / ".cache" / "perf" / "list.json"
+    p = OUT / "list.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(out, ensure_ascii=False))

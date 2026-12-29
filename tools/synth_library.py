@@ -1,6 +1,6 @@
 """合成检索库（ARCHITECTURE §9.5）：约 3 万条 × 3 秒的语音采样，写进独立的临时工作区（默认 ``.cache/perf/ws``，不碰用户工作区）。
 
-用法：``.venv/bin/python tools/synth_library.py [--samples 30000] [--out .cache/perf/ws] [--seed 7]``
+用法：``tools/uv run python tools/synth_library.py [--samples 30000] [--out .cache/perf/ws] [--seed 7]``
 
 每 300 条采样共用一个 15 分钟的资产（共 100 个“原片”），采样首尾相接、各 3 秒。每条采样：
 - 合成对齐（约 8–12 个“辅音 + 元音”音节，偶尔一个停顿），写成采样自己的语音测量头；
@@ -24,10 +24,12 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "core"))
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT / "core"))
 
 from ottosmasher.algo import rhythm as rh  # noqa: E402
 from ottosmasher.algo import speech_search as ss  # noqa: E402
+from ottosmasher.algo import stretch as st  # noqa: E402
 from ottosmasher.core import units  # noqa: E402
 from ottosmasher.core.clock import new_id, now_iso  # noqa: E402
 from ottosmasher.core.edits import dumps  # noqa: E402
@@ -102,8 +104,11 @@ def build_row(args: tuple) -> tuple[str, bytes | None]:
     attrs = rh.block_attributes(blocks, phones, pseg, times, fr, have)
     thr = ss.active_threshold(fr[:, 2], have)
     sustain = [ss.sustain_end(b, pauses, times, fr[:, 2], have, thr, False) for b in blocks]
-    idx = ss.build_index(sid, phones, blocks, pauses, pseg, cuts, segs, dur, list(raw.cells or []), window, SR, attrs, sustain,
-                         [char] * len(blocks), {}, penalty)
+    analysis = ss.IndexAnalysis(
+        plan=st.Plan(blocks, dur, list(raw.cells or []), pauses, [c for c in cuts if not c.merged], window, SR),
+        phones=phones, pseg=pseg, segments=segs, manual_cells={}, penalty=penalty,
+    )
+    idx = ss.build_index(sid, analysis, attrs=attrs, sustain=sustain, characters=[char] * len(blocks))
     return sid, msgspec.msgpack.encode(ss.to_wire(idx, [b.members for b in blocks]))
 
 
@@ -115,7 +120,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2))
     args = ap.parse_args()
     out = Path(args.out).resolve()
-    if not str(out).startswith(str(ROOT / ".cache")):
+    if ROOT / ".cache" not in out.parents:
         sys.exit("refusing to write outside the repository's .cache/")
     if out.exists():
         shutil.rmtree(out)

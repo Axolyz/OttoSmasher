@@ -14,7 +14,7 @@ tools/npm run e2e -- e2e/search.spec.ts                                     # Pl
   pytest 或 `e2e/real-*.spec.ts`；需要模型的测试另要 `dev-workspace/Models`。
 - `OTTO_STRICT_API=1`：Core 核对每个命令的返回值与命令目录一致。
 - Core 命令改了之后：`tools/uv run python -m ottosmasher.api.catalog` 重新生成 `docs/api/commands.json` 与 `app/renderer/api/generated.ts`。
-- 3 万条合成库的性能测试：`OTTO_PERF_WS=.cache/perf/ws tools/uv run python -m pytest core/tests/perf -s`。
+- 3 万条合成库的性能测试先运行 `tools/uv run python tools/synth_library.py`。生成器会清空并重建目标子目录，默认是 `.cache/perf/ws`，只用专门的测试目录。再运行 `OTTO_PERF_WS=.cache/perf/ws tools/uv run python -m pytest core/tests/perf -s`。默认每项 3 轮，核对检索覆盖和各轮命中数，分别记录各查询首轮和后续轮次的中位数。各查询共用进程池。可用 `OTTO_PERF_RUNS` 指定轮数、`OTTO_PERF_OUT` 将报告写到单独目录（默认 `.cache/perf`）。
 
 | 改动 | 选择用例并核对 |
 |---|---|
