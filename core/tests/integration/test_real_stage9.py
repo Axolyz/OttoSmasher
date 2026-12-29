@@ -21,12 +21,13 @@ from pathlib import Path
 
 import pytest
 
+from real_media import COMPARE, yy1_episode
 from test_core_process import CoreProc
 from test_real_rhythm import wait
 
 FIXTURES = os.environ.get("OTTO_FIXTURES")
 MODELS = Path(os.environ.get("OTTO_DEV_MODELS", Path(__file__).resolve().parents[3] / "dev-workspace" / "Models"))
-OUT = Path(__file__).resolve().parents[3] / ".cache" / "compare" / "stage9"
+OUT = COMPARE / "stage9"
 pytestmark = pytest.mark.skipif(not FIXTURES, reason="needs OTTO_FIXTURES")
 WORDS = {"original": "原混音", "vocal": "人声", "stretch": "卡拍", "video": "视频", "originalSpeed": "原速画面", "fragment": " · 片段"}
 
@@ -52,7 +53,7 @@ def test_real_stage9(tmp_path):
     if (MODELS / "pydomino").exists():
         (root / "Models").symlink_to(MODELS)
     fx = Path(FIXTURES)
-    ep = fx / "episodes" / "YY1-01" / "[VCB-Studio] Yuru Yuri [01][Ma10p_1080p][x265_flac].mkv"
+    ep = yy1_episode(fx)
     mp4 = fx / "external_audio" / "千鹤弹吉他_消音.30775247570.mp4"
     report: dict = {}
     c = CoreProc(root)

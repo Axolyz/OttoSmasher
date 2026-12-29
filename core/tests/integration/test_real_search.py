@@ -15,12 +15,13 @@ from pathlib import Path
 
 import pytest
 
+from real_media import COMPARE, yy1_episode
 from test_core_process import CoreProc
 from test_real_rhythm import wait
 
 FIXTURES = os.environ.get("OTTO_FIXTURES")
 MODELS = Path(os.environ.get("OTTO_DEV_MODELS", Path(__file__).resolve().parents[3] / "dev-workspace" / "Models"))
-OUT = Path(__file__).resolve().parents[3] / ".cache" / "compare" / "search"
+OUT = COMPARE / "search"
 pytestmark = pytest.mark.skipif(not FIXTURES or not (MODELS / "pydomino").exists(),
                                 reason="needs OTTO_FIXTURES, dev models")
 
@@ -60,9 +61,7 @@ def test_real_three_searches(tmp_path):
     root = tmp_path / "ws"
     root.mkdir()
     (root / "Models").symlink_to(MODELS)
-    ep = Path(FIXTURES) / "episodes" / "YY1-01" / "[VCB-Studio] Yuru Yuri [01][Ma10p_1080p][x265_flac].mkv"
-    if os.environ.get("OTTO_YY1_EPISODE"):
-        ep = Path(os.environ["OTTO_YY1_EPISODE"])
+    ep = yy1_episode(FIXTURES)
     c = CoreProc(root)
     report: dict = {}
     try:

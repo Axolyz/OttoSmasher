@@ -15,11 +15,12 @@ import numpy as np
 import pytest
 from scipy.io import wavfile as sw
 
+from real_media import COMPARE, yy1_episode
 from test_core_process import CoreProc
 
 FIXTURES = os.environ.get("OTTO_FIXTURES")
 MODELS = Path(os.environ.get("OTTO_DEV_MODELS", Path(__file__).resolve().parents[3] / "dev-workspace" / "Models"))
-OUT = Path(__file__).resolve().parents[3] / ".cache" / "compare" / "s3"
+OUT = COMPARE / "s3"
 pytestmark = pytest.mark.skipif(
     not FIXTURES or not (MODELS / "pydomino").exists(), reason="needs OTTO_FIXTURES, dev models"
 )
@@ -51,7 +52,7 @@ def test_s3_stretch_on_real_lines(tmp_path):
     root = tmp_path / "ws"
     root.mkdir()
     (root / "Models").symlink_to(MODELS)
-    ep = Path(FIXTURES) / "episodes" / "YY1-01" / "[VCB-Studio] Yuru Yuri [01][Ma10p_1080p][x265_flac].mkv"
+    ep = yy1_episode(FIXTURES)
     c = CoreProc(root)
     try:
         sid = c.call("sources.add", paths=[str(ep)])["r"][0]["sourceId"]
@@ -76,7 +77,10 @@ def test_s3_stretch_on_real_lines(tmp_path):
             v = c.call("rhythm.view", id=i)["r"]
             nf, ns = v["schemes"]["near_fast"], v["schemes"]["near_slow"]
             assert nf["speed"] >= 1 - 1e-5 and ns["speed"] < 1
-            orig, sr = read(c.call("exports.samples", ids=[i], words=WORDS)["r"][0])
+            exported = c.call("exports.samples", ids=[i], words=WORDS)
+            assert exported["ok"], exported
+            original, = exported["r"]
+            orig, sr = read(original)
             ex = c.call("audio.export", target=dict(kind="sample", id=i, version="stretched"), words=WORDS)["r"]
             st, sr2 = read(ex["path"])
             assert sr2 == sr and "stretch-180BPM" in Path(ex["path"]).name
@@ -97,7 +101,7 @@ def test_s3_stretch_on_real_lines(tmp_path):
             shutil.copy(ex["path"], OUT / f"{name}_180bpm_near_fast.wav")
             r = c.call("audio.render", target=dict(kind="sample", id=i, version="stretched"), sound="voice+click")["r"]
             shutil.copy(root / "Data" / "Cache" / "rhythm" / f"{r['key']}.wav", OUT / f"{name}_180bpm_near_fast_click.wav")
-            shutil.copy(c.call("exports.samples", ids=[i], words=WORDS)["r"][0], OUT / f"{name}_original.wav")
+            shutil.copy(original, OUT / f"{name}_original.wav")
         (OUT / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     finally:
         c.p.stdin.close()

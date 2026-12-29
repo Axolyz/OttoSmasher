@@ -12,6 +12,8 @@ tools/npm run e2e -- e2e/search.spec.ts                                     # Pl
 
 - 真实素材（第三方版权内容，不复制进仓库、不进 Git，见 AGENTS §5）：设 `OTTO_FIXTURES=<素材目录>` 再跑
   pytest 或 `e2e/real-*.spec.ts`；需要模型的测试另要 `dev-workspace/Models`。
+- YY1-01 的节奏、检索、拉平和视频交接测试可用 `OTTO_YY1_EPISODE` 直接指向原片绝对路径。未指定时仍从 `OTTO_FIXTURES/episodes/YY1-01` 查找。用 `OTTO_REAL_OUT` 指定独立的对照输出目录，默认写到 `.cache/compare` 下的对应子目录。拉平用例只另存新成品，旧参考在 `OTTO_FIXTURES/reference/YY1-01_flatten` 原地对照。
+- [S4 拉平数值对照](../../core/tests/integration/test_real_flatten.py)沿用生成参考时的对齐窗口，前后各扩 0.65 秒。只在该测试的临时工作区设置。[现行默认容差](../features/speech-analysis.md)为 0，句尾元音边界可能不同，核对新库时要另记实际处理区间和音高。
 - 遇到 `test_range_equals_full_decode[m4a-indexed]` 失败，先记下生成斜坡素材的 `ffmpeg -version`。对照 [L89](../ROADMAP.md) 核对区间长度、偏移和幅值差。macOS arm64 上若已有仓库内的 9.0.1，可单次运行 `PATH="$PWD/third_party/media-tools/macos-arm64/bin:$PATH" tools/uv run python -m pytest core/tests/unit/test_decode.py`。两次结果分别记录，保留逐样本相等断言。
 - `OTTO_STRICT_API=1`：Core 核对每个命令的返回值与命令目录一致。
 - Core 命令改了之后：`tools/uv run python -m ottosmasher.api.catalog` 重新生成 `docs/api/commands.json` 与 `app/renderer/api/generated.ts`。

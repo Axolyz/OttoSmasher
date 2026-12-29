@@ -1,6 +1,6 @@
 """S4（规格 16）：YY1-01 becruily 人声轨上的三个拉平参考（「歳納京子！」G♯5、E5、D4），都用“仅元音 + 段内自动”。
-流程：整句采样做语音分析 → 参考区间截取的子采样借用覆盖它的测量 → 拉平。只核对 S4 写明的数值（原始 MIDI 79.5 ± 0.15，G5 或 G♯5 都可以），
-其余如实记下来（不调参凑旧值：旧版对齐来自别的模型）；成品复制到 .cache/compare/s4/ 供所有者与参考成品对比听感（含版权声音，只在本地）。
+流程：还原 S4 对照时的对齐窗口 → 整句采样做语音分析 → 局部采样借用覆盖它的测量 → 拉平。
+只核对 S4 写明的数值（原始 MIDI 79.5 ± 0.15，G5 或 G♯5 都可以），其余如实记录。成品默认写到 .cache/compare/s4/ 供本地对比听感。
 需要 OTTO_FIXTURES 与 dev-workspace/Models；真实素材不进仓库。"""
 
 from __future__ import annotations
@@ -13,11 +13,12 @@ from pathlib import Path
 
 import pytest
 
+from real_media import COMPARE, yy1_episode
 from test_core_process import CoreProc
 
 FIXTURES = os.environ.get("OTTO_FIXTURES")
 MODELS = Path(os.environ.get("OTTO_DEV_MODELS", Path(__file__).resolve().parents[3] / "dev-workspace" / "Models"))
-OUT = Path(__file__).resolve().parents[3] / ".cache" / "compare" / "s4"
+OUT = COMPARE / "s4"
 pytestmark = pytest.mark.skipif(not FIXTURES or not (MODELS / "flatten").exists(), reason="needs OTTO_FIXTURES and dev models")
 
 # (参考名, 整句台词区间与对齐文本, 参考成品的外选区)
@@ -42,9 +43,15 @@ def test_s4_flatten_references(tmp_path):
     root = tmp_path / "ws"
     root.mkdir()
     (root / "Models").symlink_to(MODELS)
-    ep = Path(FIXTURES) / "episodes" / "YY1-01" / "[VCB-Studio] Yuru Yuri [01][Ma10p_1080p][x265_flac].mkv"
+    ep = yy1_episode(FIXTURES)
     c = CoreProc(root)
     try:
+        # S4 数值来自 0420ac18，两侧各扩 0.65 秒。2026-12-21 起新库默认不扩，末尾元音的边界会不同。
+        settings = c.call("edits.apply", batch={"ops": [
+            {"entity": "setting", "id": key, "version": 0, "fields": {"value": 0.65}}
+            for key in ("analysis.tolerance_before", "analysis.tolerance_after")
+        ]})
+        assert settings["ok"], settings
         sid = c.call("sources.add", paths=[str(ep)])["r"][0]["sourceId"]
         vox = c.call("dev.registerStem", sourceId=sid, path=str(Path(FIXTURES) / "stems" / "YY1-01" / "becruily_deux_Vocals.mp3"))["r"]["assetId"]
         lines, subs = [], []
@@ -82,8 +89,9 @@ def test_s4_flatten_references(tmp_path):
             assert p["nature"] == "pitched" and p["name"] == op["name"]
             assert report[name]["tags"] == [f"pitch:{prod['target']['name']}"]
         (OUT / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        # The reference files stay in the fixture directory. Only export new renders.
         for ref in ("flatten_Gs5.mp3", "flatten_E5.mp3", "flatten_D4.mp3"):
-            shutil.copy(Path(FIXTURES) / "reference" / "YY1-01_flatten" / ref, OUT / f"old_{ref}")
+            assert (Path(FIXTURES) / "reference" / "YY1-01_flatten" / ref).is_file()
         # S4 写明的唯一数值：「歳納京子！」原始音高约 MIDI 79.5 ± 0.15，G5 或 G♯5 都可接受
         g = report["Gs5"]
         assert abs(g["originalMidi"] - 79.5) <= 0.15, report
