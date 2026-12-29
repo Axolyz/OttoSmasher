@@ -361,10 +361,48 @@ def test_cancel_after_workers_return_before_main_thread_saves(core, kind):
     finish = pending.get(timeout=10)
     assert core.search.cancel(sid)["cancelling"]
     finish()
+    finish()  # A late duplicate must not save the cancelled results or return the slot twice.
     state = core.search.status(sid)
     assert state["status"] == "cancelled" and state["resultId"] is None
     assert [data for name, data in events if name == "search.finished"] == [state]
     assert not core.search.results() and not core.search.cancel(sid)["cancelling"]
+    assert len(core.search.pool._free) == sw.SLOTS
+
+
+@pytest.mark.parametrize("cause", ["listener", "thread"])
+def test_failed_launch_returns_the_slot_and_reports_the_original_error(core, monkeypatch, cause):
+    events = []
+
+    def listener(name, data):
+        events.append((name, data))
+        if name == "search.started" and cause == "listener":
+            raise OSError("start event")
+        if name == "search.finished":
+            raise OSError("finish event")
+
+    def start_failed(self):
+        raise RuntimeError("thread unavailable")
+
+    core.search.emit = listener
+    pool = core.search._pool()
+    with monkeypatch.context() as patch:
+        patch.setattr(threading.Thread, "start", start_failed)
+        with pytest.raises(OSError if cause == "listener" else RuntimeError,
+                           match="start event" if cause == "listener" else "thread unavailable"):
+            core.search.run_speech({"blocks": [{}]}, {})
+    sid = events[0][1]["searchId"]
+    assert [name for name, _ in events] == ["search.started", "search.finished"]
+    assert core.search.status(sid)["status"] == "failed"
+    assert not core.search._active and len(pool._free) == sw.SLOTS and not core.search.results()
+    core.search.emit = None
+    pending = queue.Queue()
+    core.search.post = pending.put
+    retry = core.search.run_speech({"blocks": [{}]}, {})
+    complete = pending.get(timeout=10)
+    complete()
+    complete()
+    assert core.search.status(retry["searchId"])["status"] == "done"
+    assert len(core.search.results()) == 1 and len(pool._free) == sw.SLOTS
 
 
 def test_retired_subtitle_hit_and_inflight_search(core):
@@ -390,13 +428,17 @@ def test_retired_subtitle_hit_and_inflight_search(core):
     hit = {"start": 1.0, "end": 1.5}
     rid = core.search._write_set("speech", header["query"], header["scope"], header["params"], header["stats"],
                                  [(candidate, None, snapshot, [hit])])
-    revision = core.search.candidate_revision
+    pending = queue.Queue()
+    core.search.inline = False
+    core.search.post = pending.put
+    current = core.search.run_speech({"blocks": [{"vowel": "a"}]}, {})["searchId"]
+    complete = pending.get(timeout=10)
     change(core.conn, core.edits, "source", "source", sid, subtitle_candidates=False)
     assert core.search.page(rid)["rows"][0]["state"] == "stale"
     with pytest.raises(CoreError, match="hit-stale"):
         core.hits.resolve(rid, 0, 0)
-    core.search._finish("in-flight", [], None, {"kind": "speech", "candidateRevision": revision})
-    assert core.search.status("in-flight")["error"]["code"] == "subtitle-candidates-changed"
+    complete()
+    assert core.search.status(current)["error"]["code"] == "subtitle-candidates-changed"
 
 
 def test_sample_scope_from_api_to_jobs_and_fixed_results(core, tmp_path):

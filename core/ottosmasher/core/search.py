@@ -175,12 +175,17 @@ class SearchService:
             else:
                 self.post(done)
 
-        if self.emit:
-            self.emit("search.started", {"searchId": sid, "kind": kind})
-        if self.inline:
-            work()
-        else:
-            threading.Thread(target=work, name=f"search-{sid[:8]}", daemon=True).start()
+        try:
+            if self.emit:
+                self.emit("search.started", {"searchId": sid, "kind": kind})
+            if self.inline:
+                work()
+            else:
+                threading.Thread(target=work, name=f"search-{sid[:8]}", daemon=True).start()
+        except Exception as exc:
+            # No worker will complete a failed launch. Preserve the synchronous error for the caller.
+            self._finish(sid, None, exc, ctx)
+            raise
         return {"searchId": sid}
 
     def status(self, search_id: str) -> dict[str, Any]:
@@ -212,13 +217,15 @@ class SearchService:
 
     def _finish(self, sid: str, res: list[dict[str, Any]] | None, err: BaseException | None, ctx: dict[str, Any]) -> None:
         a = self._active.pop(sid, None)
-        if a is not None and self.pool is not None:
+        if a is None:
+            return  # A search can publish at most once, including cancellation and launch failure.
+        if self.pool is not None:
             # Cancellation can arrive while this callback is waiting in the Core queue.
             if self.pool.release(a["slot"]):
                 res = None
         if err is None and res is not None and ctx.get("candidateRevision", self.candidate_revision) != self.candidate_revision:
             err = CoreError("subtitle-candidates-changed")
-        ms = int(round((time.monotonic() - (a["t0"] if a else time.monotonic())) * 1000))
+        ms = int(round((time.monotonic() - a["t0"]) * 1000))
         out: dict[str, Any] = {"searchId": sid, "kind": ctx["kind"], "status": "done", "resultId": None, "stats": None, "error": None}
         if err is None and res is not None:
             write = self._write_speech if ctx["kind"] == "speech" else self._write_pitch
@@ -237,7 +244,10 @@ class SearchService:
         while len(self._done) > 64:
             self._done.pop(next(iter(self._done)))
         if self.emit:
-            self.emit("search.finished", out)
+            try:
+                self.emit("search.finished", out)
+            except Exception:
+                log.exception("failed to notify search completion: %s", sid)
 
     # ---- 语音检索
 
