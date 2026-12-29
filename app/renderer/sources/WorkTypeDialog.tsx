@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { messageOf, call } from "../api/core";
+import { useDialogSubmit } from "../api/dialog";
 import type { SourceRow, SourceStream } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox } from "../components/Controls";
@@ -37,7 +38,7 @@ export function WorkTypeDialog(props: { rows: SourceRow[]; onClose: () => void; 
   const [streams, setStreams] = useState<SourceStream[] | null>(null);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, submit } = useDialogSubmit(rows, props.onClose, e => setError(messageOf(e)));
   const inFolders = rows.filter((r) => r.root_id).length;
 
   useEffect(() => {
@@ -60,8 +61,8 @@ export function WorkTypeDialog(props: { rows: SourceRow[]; onClose: () => void; 
   const audioValid = streams?.some((stream) => String(stream.ordinal) === audio);
   const hasChanges = setWorkOn || setTypeOn || setBpmOn || setAudioOn || candidates !== "keep";
 
-  const apply = async () => {
-    if (busy || !hasChanges || (setAudioOn && !audioValid)) return;
+  const apply = () => {
+    if (!hasChanges || (setAudioOn && !audioValid)) return;
     setError(null);
     const originalBpm = parseOriginalBpm(bpm);
     if (setBpmOn && originalBpm === undefined) {
@@ -77,19 +78,13 @@ export function WorkTypeDialog(props: { rows: SourceRow[]; onClose: () => void; 
       const fields = setWorkOn && !row.root_id ? { ...shared, work: work.trim() } : shared;
       return Object.keys(fields).length ? [{ entity: "source" as const, id: row.id, version: row.version, fields }] : [];
     });
-    setBusy(true);
-    try {
+    return submit(async () => {
       const result = await call("edits.apply", { batch: { label: { code: "sources-meta", args: { n: ops.length } }, ops } });
       if (result.edit_id) {
         toast({ text: t("workType.done", { n: result.changes.length }), action: { label: t("common.undo"), run: () => void undo().then(props.onDone) } });
         props.onDone();
       }
-      props.onClose();
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (

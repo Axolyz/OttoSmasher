@@ -5,7 +5,8 @@
 // - 区段标签（时间上的属性，用户显式画的）：标签、说明、作用域（原片 / 人声 / 音效）、开始/结束；删除。
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { showFailure, call } from "../api/core";
+import { call } from "../api/core";
+import { useDialogSubmit } from "../api/dialog";
 import type { EditBatch, RangeTagRow, SegmentAddCheck, SegmentAddParams, SfxHint, TextSegment } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Chips, Segmented } from "../components/Controls";
@@ -49,8 +50,16 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
   const [draft, setDraft] = useState("");
   const [scope, setScope] = useState<Scope>("source");
   const [range, setRange] = useState<{ a: number; b: number }>({ a: 0, b: 0 });
-  const [check, setCheck] = useState<SegmentAddCheck | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [overlap, setOverlap] = useState<{ range: typeof range; value: SegmentAddCheck } | null>(null);
+  const check = overlap?.range === range ? overlap.value : null;
+  const { busy, submit } = useDialogSubmit(tg, (result: { check: SegmentAddCheck } | { added: string | null } | void) => {
+    if (result && "check" in result) {
+      setOverlap({ range, value: result.check });
+      return;
+    }
+    if (result?.added) props.onSegmentAdded?.(result.added);
+    props.onClose();
+  });
   const mode = tg?.mode ?? null;
   const isTag = mode === "edit-tag" || mode === "create-tag";
   const isSeg = mode === "edit-segment" || mode === "create-segment";
@@ -59,7 +68,7 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
   useEffect(() => {
     if (!tg) return;
     setDraft("");
-    setCheck(null);
+    setOverlap(null);
     if (tg.mode === "edit-tag") {
       setText(tg.tag.label);
       setTags(tg.tag.tags);
@@ -86,9 +95,6 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
     }
   }, [tg]);
 
-  // 改变待补录的时间后，旧的重叠列表不再适用。
-  useEffect(() => setCheck(null), [range.a, range.b]);
-
   const addDraft = () => {
     const v = draft.trim();
     if (!v) return;
@@ -97,41 +103,24 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
     setDraft("");
   };
 
-  const fail = (e: unknown) => showFailure(e);
-  const run = async (batch: EditBatch, done: string) => {
-    setBusy(true);
-    try {
-      await call("edits.apply", { batch: { ...batch, ops: await impact.guarded(batch.ops) } });
-      toast({ text: done, action: { label: t("common.undo"), run: () => void undo() } });
-      props.onClose();
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = (batch: EditBatch, done: string) => submit(async () => {
+    await call("edits.apply", { batch: { ...batch, ops: await impact.guarded(batch.ops) } });
+    toast({ text: done, action: { label: t("common.undo"), run: () => void undo() } });
+  });
 
   const names = draft.trim() && !speakers.includes(draft.trim()) ? [...speakers, draft.trim()] : speakers;
-  const addSegment = async (resolve: SegmentAddParams["resolve"]) => {
+  const addSegment = (resolve: SegmentAddParams["resolve"]) => {
     if (tg?.mode !== "create-segment") return;
-    setBusy(true);
-    try {
+    return submit(async () => {
+      const selection = { sourceId: tg.sourceId, start: range.a, end: range.b };
       if (resolve == null) {
-        const c = await call("segments.checkAdd", { sourceId: tg.sourceId, start: range.a, end: range.b });
-        if (c.conflicts.length) {
-          setCheck(c);
-          return;
-        }
+        const next = await call("segments.checkAdd", selection);
+        if (next.conflicts.length) return { check: next };
       }
-      const r = await call("segments.add", { sourceId: tg.sourceId, start: range.a, end: range.b, text, resolve, speakers: names });
+      const r = await call("segments.add", { ...selection, text, resolve, speakers: names });
       toast({ text: t("seg.added"), action: { label: t("common.undo"), run: () => void undo() } });
-      if (r.id) props.onSegmentAdded?.(r.id);
-      props.onClose();
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
+      return { added: r.id };
+    });
   };
 
   const save = () => {
@@ -168,24 +157,16 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
       return void run({ label: { code: "segment-edit", args: {} }, ops: [{ entity: "segment", id: a.id, version: a.version, fields }] }, t("seg.saved"));
     }
     if (tg.mode === "split-segment") {
-      setBusy(true);
-      void call("segments.split", { id: tg.seg.id, version: tg.seg.version, at, left: text, right })
-        .then(() => {
-          toast({ text: t("seg.splitDone"), action: { label: t("common.undo"), run: () => void undo() } });
-          props.onClose();
-        }, fail)
-        .finally(() => setBusy(false));
-      return;
+      return void submit(async () => {
+        await call("segments.split", { id: tg.seg.id, version: tg.seg.version, at, left: text, right });
+        toast({ text: t("seg.splitDone"), action: { label: t("common.undo"), run: () => void undo() } });
+      });
     }
     if (tg.mode === "create-hint") {
-      setBusy(true);
-      void call("hints.add", { sourceId: tg.sourceId, start: range.a, end: range.b, text })
-        .then(() => {
-          toast({ text: t("hint.added"), action: { label: t("common.undo"), run: () => void undo() } });
-          props.onClose();
-        }, fail)
-        .finally(() => setBusy(false));
-      return;
+      return void submit(async () => {
+        await call("hints.add", { sourceId: tg.sourceId, start: range.a, end: range.b, text });
+        toast({ text: t("hint.added"), action: { label: t("common.undo"), run: () => void undo() } });
+      });
     }
     const h = tg.hint;
     const fields: Record<string, unknown> = {};
@@ -206,28 +187,25 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
   };
 
   const split = mode === "split-segment" && tg?.mode === "split-segment" ? tg.seg : null;
-  const canSave = !busy && (split ? at > split.start && at < split.end && !!text.trim() && !!right.trim() : range.b > range.a) && (!isTag || tags.length > 0 || !!draft.trim()) && (isTag || !!text.trim());
+  const canSave = (split ? at > split.start && at < split.end && !!text.trim() && !!right.trim() : range.b > range.a) && (!isTag || tags.length > 0 || !!draft.trim()) && (isTag || !!text.trim());
   const seg = tg?.mode === "edit-segment" ? tg.seg : null;
   const impact = useAlignmentImpact(seg && range.b > range.a && !!text.trim() &&
     (text.trim() !== seg.text || range.a !== seg.start || range.b !== seg.end)
     ? [{ entity: "segment", id: seg.id, version: seg.version, fields: { start: range.a, end: range.b, text: text.trim() === seg.text ? seg.text : text } }]
     : []);
-  const title = !tg
-    ? ""
-    : t(
-        {
-          "edit-tag": "ann.editTagTitle",
-          "create-tag": "ann.createTitle",
-          "edit-segment": "seg.editTitle",
-          "create-segment": "seg.createTitle",
-          "split-segment": "seg.splitTitle",
-          "edit-hint": "hint.editTitle",
-          "create-hint": "hint.createTitle",
-        }[tg.mode],
-      );
+  if (!tg) return null;
+  const title = t({
+    "edit-tag": "ann.editTagTitle",
+    "create-tag": "ann.createTitle",
+    "edit-segment": "seg.editTitle",
+    "create-segment": "seg.createTitle",
+    "split-segment": "seg.splitTitle",
+    "edit-hint": "hint.editTitle",
+    "create-hint": "hint.createTitle",
+  }[tg.mode]);
   return (
     <DialogBox
-      isOpen={tg != null}
+      isOpen
       onClose={props.onClose}
       title={title}
       sub={seg?.raw ? <span lang="ja" data-user-data="">{seg.raw}</span> : split ? `${clock(split.start)}–${clock(split.end)}` : undefined}
@@ -236,7 +214,7 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
       footer={
         <>
           {mode === "edit-tag" || mode === "edit-segment" || mode === "edit-hint" ? (
-            <Button variant="flat" icon={<Trash2 />} onPress={remove} isDisabled={busy} data-testid="ann-delete">
+            <Button variant="flat" icon={<Trash2 />} onPress={remove} isPending={busy} data-testid="ann-delete">
               {t("ann.delete")}
             </Button>
           ) : null}
@@ -244,7 +222,7 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
           <Button variant="flat" onPress={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" onPress={save} isDisabled={!canSave || !!check} data-testid="ann-save">
+          <Button variant="primary" onPress={save} isPending={busy} isDisabled={!canSave || !!check} data-testid="ann-save">
             {mode === "split-segment" ? t("seg.split") : t("common.save")}
           </Button>
         </>
@@ -268,16 +246,16 @@ export function AnnotationDialog(props: { target: AnnTarget | null; duration: nu
             ))}
           </ul>
           <div className={s.overlapActions}>
-            <Button size="sm" variant="primary" onPress={() => void addSegment("keep")} isDisabled={busy || !canSave} data-testid="seg-keep">
+            <Button size="sm" variant="primary" onPress={() => void addSegment("keep")} isPending={busy} isDisabled={!canSave} data-testid="seg-keep">
               {t("seg.keep")}
             </Button>
-            <Button size="sm" variant="flat" onPress={() => void addSegment("replace")} isDisabled={busy || !canSave} data-testid="seg-replace">
+            <Button size="sm" variant="flat" onPress={() => void addSegment("replace")} isPending={busy} isDisabled={!canSave} data-testid="seg-replace">
               {t("seg.replace")}
             </Button>
-            <Button size="sm" variant="flat" onPress={() => void addSegment("cut")} isDisabled={busy || !canSave || !check.canCut} title={check.canCut ? undefined : t("seg.cutUnavailable")} data-testid="seg-cut">
+            <Button size="sm" variant="flat" onPress={() => void addSegment("cut")} isPending={busy} isDisabled={!canSave || !check.canCut} title={check.canCut ? undefined : t("seg.cutUnavailable")} data-testid="seg-cut">
               {t("seg.cut")}
             </Button>
-            <Button size="sm" variant="flat" onPress={() => setCheck(null)} data-testid="seg-cancel">
+            <Button size="sm" variant="flat" onPress={() => setOverlap(null)} data-testid="seg-cancel">
               {t("common.cancel")}
             </Button>
           </div>

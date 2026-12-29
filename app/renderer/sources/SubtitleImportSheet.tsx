@@ -5,9 +5,10 @@
 // OP/ED 规则有错时在页内逐对确认用途。任何改动都重新预览（匹配随勾选变化）；整次导入原子提交、可撤销（整批撤销）。
 // 多个原片：每个原片一行摘要，按默认选项各自导入，一个失败不影响其他。
 import { FileText } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { messageOf, showFailure, CoreFailure, call } from "../api/core";
-import type { SourceRow, SubtitleBatchRow, SubtitleConflict, SubtitleImportOptions, SubtitlePairRow, SubtitlePreview, SubtitleRow } from "../api/types";
+import { useMemo, useState } from "react";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
+import { messageOf, showFailure, CoreFailure, call, useGeneration } from "../api/core";
+import type { SourceRow, SubtitleBatchRow, SubtitleConflict, SubtitleImportOptions, SubtitlePairRow, SubtitleRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, EmptyState, Segmented, Stats } from "../components/Controls";
 import { Select, TimeField } from "../components/Fields";
@@ -86,73 +87,52 @@ function Conflicts(props: { list: SubtitleConflict[] }) {
   );
 }
 
-export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: () => void; onDone: () => void }) {
+type SheetActions = { onClose: () => void; onDone: () => void };
+
+export function SubtitleImportSheet({ source, ...actions }: SheetActions & { source: SourceRow | null }) {
+  return source ? <SubtitleImportForm key={source.id} source={source} {...actions} /> : null;
+}
+
+function SubtitleImportForm(props: SheetActions & { source: SourceRow }) {
   const toast = useApp((st) => st.toast);
   const undo = useUndo();
-  const [pv, setPv] = useState<SubtitlePreview | null>(null);
-  const [path, setPath] = useState<string | undefined>(undefined);
+  // 换文件（包括重选同一路径）立刻撤下旧行，调整同一文件的选项时保留表格。
+  const [file, setFile] = useState<{ path: string | null }>({ path: null });
+  const { path } = file;
   const [error, setError] = useState<string | null>(null);
   const [opts, setOpts] = useState<Opts>(DEFAULTS);
   const [tab, setTab] = useState<Tab>("segments");
   const [from, setFrom] = useState<number | null>(null);
   const [to, setTo] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [loadingPreview, setLoadingPreview] = useState(false);
   const [confirm, setConfirm] = useState<{ kind: "line"; row: SubtitleRow } | { kind: "pair"; row: SubtitlePairRow } | null>(null);
-  const seq = useRef(0);
-  const open = props.source != null;
-
-  const load = useCallback(
-    async (p: string | undefined, o: Opts) => {
-      if (!props.source) return null;
-      const my = ++seq.current;
-      setLoadingPreview(true);
-      setError(null);
-      try {
-        const r = await call("subtitles.preview", { sourceId: props.source.id, path: p ?? null, options: wire(o) });
-        if (my === seq.current) setPv(r);
-        return r;
-      } catch (e) {
-        if (my !== seq.current) return null;
-        setPv(null);
-        setError(messageOf(e));
-        return null;
-      } finally {
-        if (my === seq.current) setLoadingPreview(false);
-      }
-    },
-    [props.source],
-  );
+  const nextPick = useGeneration();
+  const { data: pv, pending: loadingPreview, reload } = useDialogRead(file, ({ path }) =>
+    call("subtitles.preview", { sourceId: props.source.id, path, options: wire(opts) }),
+    { failed: e => setError(messageOf(e)) });
   const change = (o: Opts) => {
     setOpts(o);
-    void load(path, o);
+    reload();
   };
 
-  useEffect(() => {
-    setPath(undefined);
-    setFrom(null);
-    setTo(null);
-    setTab("segments");
-    setOpts(DEFAULTS);
-    setPv(null);
-    if (open) void load(undefined, DEFAULTS);
-  }, [open, props.source?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const pick = async () => {
+    const current = nextPick();
     const [p] = await window.otto.files.pick("subtitle");
-    if (!p) return;
-    setPath(p);
-    // 换文件：逐行的勾选与强制按行号记，不能沿用
-    const o = { ...opts, exclude: new Set<number>(), force: new Set<number>(), opedForce: new Set<number>(), opedConfirm: new Map<number, Kind>() };
-    setOpts(o);
-    void load(p, o);
+    if (!p || !current()) return;
+    setError(null);
+    setConfirm(null);
+    setFile({ path: p });
+    // 逐行的勾选与强制按行号记，不能沿用。
+    setOpts({ ...opts, exclude: new Set(), force: new Set(), opedForce: new Set(), opedConfirm: new Map() });
   };
 
   const inRange = (r: { start: number; end: number }) => (from == null || r.end > from) && (to == null || r.start < to);
   const lines = useMemo<Line[]>(() => (tab === "oped" || !pv ? [] : pv[tab].filter(inRange).map((r) => ({ ...r, id: String(r.no) }))), [pv, tab, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
   const pairs = useMemo<Pair[]>(() => (pv?.oped.pairs ?? []).map((r) => ({ ...r, id: String(r.index) })), [pv]);
   const selectable = (r: SubtitleRow) => r.status !== "invalid" && r.reason !== "category-off";
-  const checked = useMemo(() => new Set(lines.filter((r) => selectable(r) && r.status !== "excluded").map((r) => r.id)), [lines]);
+  // 勾选由当前输入决定。上一次预览返回的状态可能还没反映刚才那次取消。
+  const checked = useMemo(() => new Set(lines
+    .filter(r => selectable(r) && r.reason !== "unreadable-file" && !opts.exclude.has(r.no))
+    .map(r => r.id)), [lines, opts.exclude]);
   const onChecked = (next: Set<string>) => {
     const ex = new Set(opts.exclude);
     for (const r of lines) {
@@ -178,11 +158,17 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
   const opedErrors = pv?.oped.errors ?? [];
   const replaceBlocked = opts.replaceAll && Boolean(pv?.problems.length);
 
-  const run = async () => {
-    if (!pv || !props.source || busy || loadingPreview || replaceBlocked) return;
-    setBusy(true);
-    try {
-      const r = await call("subtitles.import", { sourceId: props.source.id, token: pv.token, options: wire(opts), path: path ?? null });
+  const { busy, submit } = useDialogSubmit(file, props.onClose, e => {
+    if (e instanceof CoreFailure && e.wire.code === "subtitle-preview-stale") {
+      toast({ text: t("subimport.stale"), tone: "error" });
+      reload();
+    } else showFailure(e);
+  });
+  const run = () => {
+    const src = props.source;
+    if (!pv || loadingPreview || replaceBlocked) return;
+    return submit(async () => {
+      const r = await call("subtitles.import", { sourceId: src.id, token: pv.token, options: wire(opts), path });
       const removed = r.counts.segments.removed + r.counts.hints.removed + r.counts.oped.removed;
       const skipped = r.counts.segments.skip + r.counts.hints.skip + r.counts.oped.skip;
       toast({
@@ -196,18 +182,10 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
         action: r.editId ? { label: t("common.undo"), run: () => void undo() } : undefined,
       });
       props.onDone();
-      props.onClose();
-    } catch (e) {
-      if (e instanceof CoreFailure && e.wire.code === "subtitle-preview-stale") {
-        toast({ text: t("subimport.stale"), tone: "error" });
-        await load(path, opts);
-      } else showFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
-  const fileName = pv?.fileName ?? (path ? basename(path) : props.source?.subtitle_path ? basename(props.source.subtitle_path) : "");
+  const fileName = pv?.fileName ?? (path ? basename(path) : props.source.subtitle_path ? basename(props.source.subtitle_path) : "");
   const statusCell = (r: Line | Pair, force: (on: boolean) => void) => (
     <div className={s.statusCell}>
       <span className={s.lineStatus} data-status={r.status} data-testid="subimport-status">
@@ -229,10 +207,10 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
 
   return (
     <Sheet
-      isOpen={open}
+      isOpen
       onClose={props.onClose}
       title={t("subimport.title")}
-      sub={props.source ? `${displayTitle(props.source)} · ${fileName || t("subimport.noFile")}` : undefined}
+      sub={`${displayTitle(props.source)} · ${fileName || t("subimport.noFile")}`}
       testId="subtitle-import"
       actions={
         <Button variant="flat" icon={<FileText />} onPress={() => void pick()} data-testid="subimport-pick">
@@ -246,7 +224,7 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
           <Button variant="flat" onPress={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" isDisabled={!pv || busy || loadingPreview || replaceBlocked || (n === 0 && sum("removed") === 0)} onPress={() => void run()} data-testid="subimport-run">
+          <Button variant="primary" isPending={busy} isDisabled={!pv || loadingPreview || replaceBlocked || (n === 0 && sum("removed") === 0)} onPress={() => void run()} data-testid="subimport-run">
             {opts.replaceAll ? t("subimport.replaceRun") : t("subimport.run", { n })}
           </Button>
         </>
@@ -493,29 +471,24 @@ export function SubtitleImportSheet(props: { source: SourceRow | null; onClose: 
 /** 批量预览里可导入的一行（其余是 skipped 或 error） */
 type BatchOk = SubtitleBatchRow & Required<Pick<SubtitleBatchRow, "fileName" | "token" | "counts">>;
 
-export function SubtitleBatchSheet(props: { sources: SourceRow[]; onClose: () => void; onDone: () => void }) {
+export function SubtitleBatchSheet(props: SheetActions & { sources: SourceRow[] }) {
   const toast = useApp((st) => st.toast);
-  const [rows, setRows] = useState<SubtitleBatchRow[] | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
   const open = props.sources.length > 0;
+  const target = open ? props.sources : null;
+  const { busy, submit } = useDialogSubmit(target, props.onClose);
   const byId = useMemo(() => new Map(props.sources.map((r) => [r.id, r])), [props.sources]);
   const ok = (r: SubtitleBatchRow): r is BatchOk => "token" in r && r.counts != null;
   const total = (r: BatchOk, k: "new" | "unchanged" | "update" | "replace" | "skip" | "removed") => r.counts.segments[k] + r.counts.hints[k] + r.counts.oped[k];
   const usable = (r: SubtitleBatchRow) => ok(r) && (total(r, "new") + total(r, "replace") > 0 || total(r, "removed") > 0);
 
-  useEffect(() => {
-    if (!open) return setRows(null);
-    void call("subtitles.previewMany", { sourceIds: props.sources.map((r) => r.id) }).then((r) => {
-      setRows(r);
-      setChecked(new Set(r.filter(usable).map((x) => x.sourceId)));
-    });
-  }, [open, props.sources]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: rows } = useDialogRead(target,
+    sources => call("subtitles.previewMany", { sourceIds: sources.map(r => r.id) }),
+    { loaded: list => setChecked(new Set(list.filter(usable).map(x => x.sourceId))) });
 
-  const run = async () => {
-    if (!rows || busy) return;
-    setBusy(true);
-    try {
+  const run = () => {
+    if (!rows) return;
+    return submit(async () => {
       const items = rows.filter((r) => ok(r) && checked.has(r.sourceId)).map((r) => ({ sourceId: r.sourceId, token: r.token! }));
       const res = await call("subtitles.importMany", { items });
       const failed = res.filter((r) => r.error);
@@ -527,13 +500,9 @@ export function SubtitleBatchSheet(props: { sources: SourceRow[]; onClose: () =>
       });
       for (const f of failed) if (f.error) toast({ text: t("subimport.batchFailedOne", { name: displayTitle(byId.get(f.sourceId)!), error: errorText(f.error) }), tone: "error" });
       props.onDone();
-      props.onClose();
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
-  // 关闭时 sources 先清空、rows 要等 effect 才清：这一帧不能再渲染表格（byId 里已经没有这些原片）
   if (!open) return null;
   const n = rows ? rows.filter((r) => checked.has(r.sourceId) && usable(r)).length : 0;
   const tableRows = (rows ?? []).map((r) => ({ ...r, id: r.sourceId }));
@@ -551,7 +520,7 @@ export function SubtitleBatchSheet(props: { sources: SourceRow[]; onClose: () =>
           <Button variant="flat" onPress={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" isDisabled={!n || busy} onPress={() => void run()} data-testid="subimport-batch-run">
+          <Button variant="primary" isPending={busy} isDisabled={!n} onPress={() => void run()} data-testid="subimport-batch-run">
             {t("subimport.batchRun", { n })}
           </Button>
         </>

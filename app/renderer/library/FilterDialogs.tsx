@@ -4,6 +4,7 @@
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { messageOf, showFailure, call } from "../api/core";
+import { useDialogSubmit } from "../api/dialog";
 import type { EditLabel, EditOp, SavedFilter } from "../api/types";
 import { Button } from "../components/Button";
 import { TextField } from "../components/Fields";
@@ -25,27 +26,30 @@ export function SaveFilterDialog(props: { isOpen: boolean; scope: Scope; filters
   useEffect(() => {
     if (props.isOpen) setName("");
   }, [props.isOpen]);
-  const save = async () => {
-    const v = name.trim();
-    if (!v) return;
-    try {
+  const { busy, submit } = useDialogSubmit(props.isOpen || null, (id: string | null) => {
+    if (id) props.onSaved(id);
+    props.onClose();
+  });
+  const v = name.trim();
+  const valid = !!v && v.length <= 200 && !!scopeSize(props.scope);
+  const save = () => {
+    if (!valid) return;
+    return submit(async () => {
       const order = Math.max(-1, ...props.filters.map((f) => f.sortOrder)) + 1;
       const id = await apply({ code: "filter-save", args: { name: v } }, [
         { entity: "saved_filter", op: "create", fields: { name: v, conditions: props.scope, sort_order: order } },
       ]);
-      if (id) props.onSaved(id);
       toast({ text: t("scope.saved", { name: v }) });
-      props.onClose();
-    } catch (e) {
-      showFailure(e);
-    }
+      return id;
+    });
   };
   return (
     <ConfirmDialog
       isOpen={props.isOpen}
       title={t("scope.saveTitle")}
       confirmLabel={t("scope.saveOk")}
-      confirmDisabled={!name.trim() || name.trim().length > 200 || !scopeSize(props.scope)}
+      busy={busy}
+      confirmDisabled={!valid}
       onConfirm={() => void save()}
       onClose={props.onClose}
       testId="filter-save"

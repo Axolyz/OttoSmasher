@@ -3,9 +3,10 @@
 // 动图 = 循环，图片 = 静态），或去掉（回到下一级）。改动走统一编辑通道、可撤销；绑定文件记下大小和修改时间，之后变了会报错。
 // 另有原片批量「匹配同名画面」：同一文件夹里与原片同名的视频 / 动图 / 图片，预览后一次挂上。
 import { useEffect, useState } from "react";
-import { messageOf, call } from "../api/core";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
+import { messageOf, call, useGeneration } from "../api/core";
 import { useThumb } from "../api/thumbs";
-import type { MatchItem, VisualBinding } from "../api/types";
+import type { MatchItem } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Segmented } from "../components/Controls";
 import { NumberField } from "../components/Fields";
@@ -29,52 +30,35 @@ export function VisualDialog(props: { target: VisualTarget | null; onClose: () =
   const toast = useApp((st) => st.toast);
   const undo = useUndo();
   const tg = props.target;
-  const [cur, setCur] = useState<VisualBinding | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [mode, setMode] = useState<"sync" | "loop" | "image">("sync");
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const failed = (e: unknown) => setError(messageOf(e));
+  const { data: cur } = useDialogRead(tg, async target => target.ownerType === "sample"
+    ? (await call("visuals.forSample", { id: target.id })).binding
+    : call("visuals.forSource", { sourceId: target.id }), { failed });
+  const { busy, submit } = useDialogSubmit(tg, props.onClose, failed);
+  const nextPick = useGeneration(tg);
   const thumb = useThumb(tg?.ownerType ?? "sample", tg?.id ?? "", "list");
-
-  const load = async () => {
-    if (!tg) return;
-    try {
-      const b = tg.ownerType === "sample" ? (await call("visuals.forSample", { id: tg.id })).binding : await call("visuals.forSource", { sourceId: tg.id });
-      setCur(b);
-    } catch (e) {
-      setError(messageOf(e));
-    }
-  };
   useEffect(() => {
     setPick(null);
     setError(null);
     setOffset(0);
-    void load();
-  }, [tg?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tg]);
 
   const ext = (pick ?? "").split(".").pop()?.toLowerCase() ?? "";
   const kind = ["png", "jpg", "jpeg", "webp", "bmp"].includes(ext) ? "image" : ext === "gif" ? "anim" : "video";
   useEffect(() => setMode(kind === "image" ? "image" : kind === "anim" ? "loop" : "sync"), [kind, pick]);
 
   // 登记 + 挂上 / 摘下在 Core 里一次编辑完成（visuals.bind，命令行也用同一条）
-  const attach = async (path: string | null) => {
+  const attach = (path: string | null) => {
     if (!tg) return;
-    setBusy(true);
-    try {
+    return submit(async () => {
       await call("visuals.bind", { ownerType: tg.ownerType, ownerId: tg.id, path, mode: path ? mode : null, offset: mode === "sync" ? offset : 0 });
       toast({ text: t(path ? "visual.bound" : "visual.unbound"), action: { label: t("common.undo"), run: () => void undo().then(() => props.onDone?.()) } });
       props.onDone?.();
-      props.onClose();
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const bind = async () => {
-    if (!tg || !pick) return;
-    await attach(pick);
+    });
   };
 
   const own = cur && cur.origin === tg?.ownerType;
@@ -89,7 +73,7 @@ export function VisualDialog(props: { target: VisualTarget | null; onClose: () =
       footer={
         <>
           {own ? (
-            <Button variant="flat" onPress={() => void attach(null)} isDisabled={busy} data-testid="visual-unbind">
+            <Button variant="flat" onPress={() => void attach(null)} isPending={busy} data-testid="visual-unbind">
               {t(tg?.ownerType === "sample" ? "visual.unbindSample" : "visual.unbindSource")}
             </Button>
           ) : null}
@@ -97,7 +81,7 @@ export function VisualDialog(props: { target: VisualTarget | null; onClose: () =
           <Button variant="flat" onPress={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" onPress={() => void bind()} isDisabled={busy || !pick} data-testid="visual-bind">
+          <Button variant="primary" onPress={() => { if (pick) void attach(pick); }} isPending={busy} isDisabled={!pick} data-testid="visual-bind">
             {t("visual.bind")}
           </Button>
         </>
@@ -116,7 +100,7 @@ export function VisualDialog(props: { target: VisualTarget | null; onClose: () =
               {cur.state !== "ok" ? <div className={s.bad}>{t(`visual.state.${cur.state}`)}</div> : null}
             </>
           ) : (
-            <div className={s.muted}>{t("visual.none")}</div>
+            <div className={s.muted}>{cur === null ? t("visual.none") : error ? null : t("common.loading")}</div>
           )}
         </div>
       </div>
@@ -124,8 +108,9 @@ export function VisualDialog(props: { target: VisualTarget | null; onClose: () =
         <Button
           variant="secondary"
           onPress={async () => {
+            const current = nextPick();
             const [p] = await window.otto.files.pick("picture");
-            if (p) setPick(p);
+            if (p && current()) setPick(p);
           }}
           data-testid="visual-pick"
         >
@@ -164,23 +149,19 @@ export function VisualDialog(props: { target: VisualTarget | null; onClose: () =
 export function MatchPicturesDialog(props: { ids: string[] | null; onClose: () => void; onDone: () => void }) {
   const toast = useApp((st) => st.toast);
   const undo = useUndo();
-  const [plan, setPlan] = useState<MatchItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setPlan(null);
-    setError(null);
-    if (props.ids?.length) void call("visuals.matchPlan", { ids: props.ids }).then(setPlan, (e) => setError(messageOf(e)));
-  }, [props.ids]);
+  const failed = (e: unknown) => setError(messageOf(e));
+  const { data: plan } = useDialogRead(props.ids, ids => call("visuals.matchPlan", { ids }), { failed });
+  const { busy, submit } = useDialogSubmit(props.ids, props.onClose, failed);
+  useEffect(() => { setError(null); }, [props.ids]);
   const found = (plan ?? []).filter((x) => x.picture);
-  const apply = async () => {
-    try {
+  const apply = () => {
+    if (!found.length) return;
+    return submit(async () => {
       await call("visuals.matchApply", { items: found });
       toast({ text: t("visual.matched", { n: found.length }), action: { label: t("common.undo"), run: () => void undo().then(props.onDone) } });
       props.onDone();
-      props.onClose();
-    } catch (e) {
-      setError(messageOf(e));
-    }
+    });
   };
   return (
     <DialogBox
@@ -195,7 +176,7 @@ export function MatchPicturesDialog(props: { ids: string[] | null; onClose: () =
           <Button variant="flat" onPress={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" onPress={() => void apply()} isDisabled={!found.length} data-testid="match-apply">
+          <Button variant="primary" onPress={() => void apply()} isPending={busy} isDisabled={!found.length} data-testid="match-apply">
             {t("visual.matchApply", { n: found.length })}
           </Button>
         </>

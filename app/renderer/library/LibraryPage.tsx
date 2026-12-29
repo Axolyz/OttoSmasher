@@ -163,8 +163,8 @@ export function LibraryPage() {
         defaultWhole
         defaultNature={collection.importPurpose === "all" ? "unclassified" : collection.importPurpose}
         onClose={() => setImportPaths(null)}
+        onRefresh={reloadBrowse}
         onImported={(r) => {
-          reloadBrowse();
           if (r.sampleIds[0]) void showSample(r.sampleIds[0]);
         }}
       />

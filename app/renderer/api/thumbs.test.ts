@@ -24,8 +24,10 @@ it("retains a visible thumbnail during regeneration, then releases it and ignore
     .mockResolvedValueOnce({ ok: true, r: [{ ...item, state: "pending" }] })
     .mockImplementationOnce(() => new Promise(resolve => { complete = () => resolve(ready); }));
   vi.stubGlobal("otto", { core: { request, onEvent: (cb: typeof emit) => { emit = cb; } } });
-  const hook = renderHook(() => useThumb("sample", "s1"));
+  const hook = renderHook((id: string) => useThumb("sample", id), { initialProps: "" });
+  hook.rerender("s1");
   await waitFor(() => expect(hook.result.current).toBe("blob:1"));
+  expect(request).toHaveBeenCalledExactlyOnceWith("thumbs.get", { items: [item] });
   act(() => emit({ e: "data.changed", d: { source: ["source"] } }));
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   expect(hook.result.current).toBe("blob:1");

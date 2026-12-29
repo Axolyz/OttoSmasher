@@ -3,8 +3,10 @@
 // → 作品（统一设为 / 按文件名推断，预览给出分组；所有者 2026-10-07：文件夹导入的本意是把一批归到一个作品）、类型、同名画面绑定；「直接建立全长采样」勾上才选性质（不靠文件名或音高推断）→「导入 N 个」。
 // 所有者 2026-10-07：原片只有一种，两个入口唯一的区别是这个勾选的默认值（采样库勾、原片页不勾）；已登记过的文件不重复登记，勾了就再建一个全长采样。
 import { useEffect, useRef, useState } from "react";
-import { messageOf, showFailure, call, useCoreEvent } from "../api/core";
-import type { ImportPreview, ImportResult, JobSummary, Nature } from "../api/types";
+import { messageOf, call } from "../api/core";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
+import { useJobs } from "../state/jobs";
+import type { ImportResult, Nature } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, ProgressBar, Segmented } from "../components/Controls";
 import { TextField } from "../components/Fields";
@@ -16,9 +18,7 @@ import { useApp } from "../state/store";
 import s from "./Import.module.css";
 
 export type { ImportResult };
-type Preview = ImportPreview;
 const GROUPS_MAX = 6;
-type Job = JobSummary;
 const LIST_MAX = 20;
 
 export function ImportDialog(props: {
@@ -27,12 +27,12 @@ export function ImportDialog(props: {
   defaultWhole: boolean;
   defaultNature: Nature;
   onClose: () => void;
+  /** 写入成功后总要刷新。只有这次导入框仍打开时才定位到新素材。 */
+  onRefresh?: () => void;
   onImported: (r: ImportResult) => void;
 }) {
   const toast = useApp((st) => st.toast);
-  const [job, setJob] = useState<Job | null>(null);
-  const [pv, setPv] = useState<Preview | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [readError, setError] = useState<string | null>(null);
   const [work, setWork] = useState("");
   const [workMode, setWorkMode] = useState<"unified" | "infer">("unified");
   const workTouched = useRef(false);
@@ -40,12 +40,25 @@ export function ImportDialog(props: {
   const [nature, setNature] = useState<Nature>(props.defaultNature);
   const [bind, setBind] = useState(true);
   const [whole, setWhole] = useState(props.defaultWhole);
-  const [busy, setBusy] = useState(false);
+  const failed = (e: unknown) => setError(messageOf(e));
+  const { data: scan } = useDialogRead(props.paths, paths => call("imports.scan", { paths }), { failed });
+  // 进度事件可能早于扫描回执。复用全局任务列表，只订阅本次扫描的任务。
+  const latest = useJobs(rows => scan ? rows.find(row => row.id === scan.id) : undefined);
+  const job = latest ?? scan;
+  const error = readError ?? (job?.status === "failed" && job.error ? errorText(job.error)
+    : job?.status === "cancelled" ? t("import.cancelled") : null);
+  const { data: pv } = useDialogRead(job?.status === "succeeded" ? job.id : null,
+    jobId => call("imports.preview", { jobId }), {
+      loaded: preview => { if (!workTouched.current) setWork(preview.suggestedWork); },
+      failed,
+    });
+  const { busy, submit } = useDialogSubmit(props.paths, (result: ImportResult) => {
+    props.onImported(result);
+    props.onClose();
+  });
 
   useEffect(() => {
     if (!props.paths) return;
-    setJob(null);
-    setPv(null);
     setError(null);
     setNature(props.defaultNature);
     setBind(true);
@@ -53,53 +66,20 @@ export function ImportDialog(props: {
     setWork("");
     setWorkMode("unified");
     workTouched.current = false;
-    jobId.current = null;
-    void call("imports.scan", { paths: props.paths })
-      .then((j) => {
-        jobId.current = j.id;
-        onJob(seen.current.get(j.id) ?? j);
-      })
-      .catch((e) => setError(messageOf(e)));
   }, [props.paths]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 任务事件可能比 imports.scan 的返回先到：先记下来，拿到任务 ID 后补处理
-  const seen = useRef(new Map<string, Job>());
-  const jobId = useRef<string | null>(null);
-  const onJob = (j: Job) => {
-    setJob(j);
-    if (j.status === "succeeded") {
-      void call("imports.preview", { jobId: j.id })
-        .then((p) => {
-          setPv(p);
-          if (!workTouched.current) setWork(p.suggestedWork);
-        })
-        .catch((e) => setError(messageOf(e)));
-    } else if (j.status === "failed" && j.error) setError(errorText(j.error));
-    else if (j.status === "cancelled") setError(t("import.cancelled"));
-  };
-  useCoreEvent("job.updated", (d) => {
-    const j = d as Job;
-    seen.current.set(j.id, j);
-    if (j.id === jobId.current) onJob(j);
-  });
-
-  const commit = async () => {
-    if (!job || !pv || busy) return;
-    setBusy(true);
-    try {
+  const commit = () => {
+    if (!job || !pv) return;
+    return submit(async () => {
       const r = await call("imports.commit", { jobId: job.id, workMode, work, sourceType: type, wholeSample: whole, nature, bindPictures: bind });
       const parts = [t("import.doneSources", { n: r.created })];
       if (whole) parts.push(t("import.doneSamples", { n: r.sampleIds.length }));
       if (r.existing) parts.push(t(whole ? "import.doneExistingWhole" : "import.doneExisting", { n: r.existing }));
       toast({ text: parts.join(t("settings.subtitle.speakerSep")) });
       for (const f of r.failed.slice(0, 3)) toast({ text: t("import.failedOne", { name: basename(f.path), error: errorText(f.error) }), tone: "error" });
-      props.onImported(r);
-      props.onClose();
-    } catch (e) {
-      showFailure(e);
-    } finally {
-      setBusy(false);
-    }
+      props.onRefresh?.();
+      return r;
+    });
   };
 
   const scanning = !pv && !error;
@@ -121,7 +101,8 @@ export function ImportDialog(props: {
           </Button>
           <Button
             variant="primary"
-            isDisabled={!pv || !pv.importable || busy || (!whole && pv.existing === pv.importable)}
+            isPending={busy}
+            isDisabled={!pv || !pv.importable || (!whole && pv.existing === pv.importable)}
             onPress={() => void commit()}
             data-testid="import-submit"
           >

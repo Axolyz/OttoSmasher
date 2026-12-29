@@ -6,7 +6,7 @@ import { openSource, useSourceChecked } from "../state/navigation";
 // 界面状态（当前原片、展开的作品组、列表是否收起）记在 ui_state 里，重启恢复（规格 03 §3.1）。
 import { Clapperboard, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { showFailure, call, useCoreEvent } from "../api/core";
+import { showFailure, call, useCoreEvent, useGeneration } from "../api/core";
 import type { SourceRoot, SourceRow, WorkFolder } from "../api/types";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/Controls";
@@ -74,13 +74,18 @@ export function SourcesPage() {
   const [roots, setRoots] = useState<SourceRoot[]>([]);
   const [works, setWorks] = useState<WorkFolder[]>([]);
   const [workSettingsFor, setWorkSettingsFor] = useState<WorkFolder | null>(null);
+  const nextList = useGeneration(ready);
   const reload = useCallback(async () => {
+    const current = nextList();
     const [r, rs, ws] = await Promise.all([call("sources.list"), call("roots.list"), call("works.list")]);
-    setRows(r);
-    setRoots(rs);
-    setWorks(ws);
+    if (current()) {
+      setRows(r);
+      setRoots(rs);
+      setWorks(ws);
+    }
     return r;
-  }, []);
+  }, [nextList]);
+  const refresh = useCallback(() => { void reload().catch(showFailure); }, [reload]);
 
   useEffect(() => {
     if (!ready) return;
@@ -137,8 +142,8 @@ export function SourcesPage() {
 
   const refreshTick = useApp((st) => st.refreshTick);
   useEffect(() => {
-    if (refreshTick && ready) void reload();
-  }, [refreshTick, ready, reload]);
+    if (refreshTick && ready) refresh();
+  }, [refreshTick, ready, refresh]);
 
   // 跨页定位保留勾选，只剔除已从资料库删除的项目。
   useEffect(() => {
@@ -154,12 +159,12 @@ export function SourcesPage() {
   // 原片列表是本页的资料：别处改了（撤销、编辑）就刷新这一页
   usePageChanges("sources", (d) => {
     const c = d;
-    if (c.source || c.work_folder) void reload();
+    if (c.source || c.work_folder) refresh();
   });
   // 扫描原片文件夹完成（启动时 /「重新扫描」）：提示结果；有新原片时可以一键为它们建立全长采样
   useCoreEvent("sources.scanned", (d) => {
     const r = d as { new: number; moved: number; missing: number; newIds: string[]; byWork: Array<[string, number]>; offline: string[] };
-    void reload();
+    refresh();
     if (r.offline.length) toast({ text: t("roots.offlineToast", { list: r.offline.join(t("settings.subtitle.speakerSep")) }), tone: "error" });
     if (!r.new && !r.moved) return;
     const parts: string[] = [];
@@ -326,11 +331,11 @@ export function SourcesPage() {
     }
   };
 
-  const onDeleted = async (ids: string[]) => {
+  const onDeleted = (ids: string[]) => {
     setDeleteIds(null);
     setChecked(new Set());
-    if (current && ids.includes(current)) setCurrent(null);
-    await reload();
+    setCurrent(id => id && ids.includes(id) ? null : id);
+    refresh();
   };
 
   const currentRow = rows?.find((r) => r.id === current) ?? null;
@@ -535,22 +540,22 @@ export function SourcesPage() {
         />
       </TopSlot>
       <TracksDialog source={tracksFor} onClose={() => setTracksFor(null)} />
-      <VisualDialog target={visualFor} onClose={() => setVisualFor(null)} onDone={() => void reload()} />
-      <MatchPicturesDialog ids={matchFor} onClose={() => setMatchFor(null)} onDone={() => void reload()} />
-      <RelocateDialog req={relocateFor} rows={rows ?? []} onClose={() => setRelocateFor(null)} onDone={() => void reload()} />
+      <VisualDialog target={visualFor} onClose={() => setVisualFor(null)} onDone={refresh} />
+      <MatchPicturesDialog ids={matchFor} onClose={() => setMatchFor(null)} onDone={refresh} />
+      <RelocateDialog req={relocateFor} rows={rows ?? []} onClose={() => setRelocateFor(null)} onDone={refresh} />
       <ReplaceMediaDialog request={replaceFor} onClose={() => setReplaceFor(null)} />
       <OpedDialog source={opedFor?.row ?? null} initial={opedFor?.initial ?? null} canPreview={opedFor?.row.id === current} onClose={() => setOpedFor(null)} />
-      <SubtitleImportSheet source={importFor} onClose={() => setImportFor(null)} onDone={() => void reload()} />
-      <SubtitleBatchSheet sources={batchImport} onClose={() => setBatchImport([])} onDone={() => void reload()} />
+      <SubtitleImportSheet source={importFor} onClose={() => setImportFor(null)} onDone={refresh} />
+      <SubtitleBatchSheet sources={batchImport} onClose={() => setBatchImport([])} onDone={refresh} />
       {translationSources.length > 0 && <TranslationSheet sources={translationSources} onClose={() => setTranslationSources([])} />}
       <SubtitleClearDialog sourceIds={clearIds} onClose={() => setClearIds(null)} />
-      <SeparatedVocalDialog sourceIds={separatedFor} onClose={() => setSeparatedFor(null)} onDone={() => void reload()} />
-      <ImportDialog paths={importPaths} defaultWhole={false} defaultNature="unclassified" onClose={() => setImportPaths(null)} onImported={(r) => void onImported(r)} />
-      {workTypeFor ? <WorkTypeDialog rows={workTypeFor} onClose={() => setWorkTypeFor(null)} onDone={() => void reload()} /> : null}
+      <SeparatedVocalDialog sourceIds={separatedFor} onClose={() => setSeparatedFor(null)} onDone={refresh} />
+      <ImportDialog paths={importPaths} defaultWhole={false} defaultNature="unclassified" onClose={() => setImportPaths(null)} onImported={(r) => void onImported(r).catch(showFailure)} />
+      {workTypeFor ? <WorkTypeDialog rows={workTypeFor} onClose={() => setWorkTypeFor(null)} onDone={refresh} /> : null}
       <InputSettingsDialog
         sourceId={settingsFor}
         onClose={() => setSettingsFor(null)}
-        onSaved={() => void reload()}
+        onSaved={refresh}
         onWorkSettings={(rootId, work) => {
           const f = works.find((w) => w.rootId === rootId && w.name === work);
           if (f) {
@@ -562,10 +567,10 @@ export function SourcesPage() {
       <WorkSettingsDialog
         folder={workSettingsFor}
         onClose={() => setWorkSettingsFor(null)}
-        onDone={() => void reload()}
+        onDone={refresh}
         onRenamed={(from, to) => setExpanded((e) => (e.includes(from) ? [...e.filter((x) => x !== from), to] : e))}
       />
-      <DeleteDialog ids={deleteIds} rows={rows ?? []} onClose={() => setDeleteIds(null)} onDeleted={(ids) => void onDeleted(ids)} />
+      <DeleteDialog ids={deleteIds} rows={rows ?? []} onClose={() => setDeleteIds(null)} onDeleted={onDeleted} />
     </div>
   );
 }

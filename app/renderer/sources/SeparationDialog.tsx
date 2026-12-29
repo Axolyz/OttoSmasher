@@ -2,8 +2,9 @@
 // 范围（整片连续音轨 / 当前选区）→ 已下载的可用模型 → 保留声部（空 = 全部）→「排队分离」。
 // 输入与设备在提交时冻结；结果是新的声音资产，不自动保存为采样、不自动设为默认轨；点一次跑一次，不复用已有结果（DECISIONS §9）。
 import { useEffect, useState } from "react";
-import { messageOf, showFailure, call } from "../api/core";
-import type { SettingEntry, StudioModel } from "../api/types";
+import { messageOf, call } from "../api/core";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
+import type { StudioModel } from "../api/types";
 import { useStudioStatus } from "../api/useStudioStatus";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, RadioList, Segmented } from "../components/Controls";
@@ -18,25 +19,23 @@ type Scope = "full" | "sel";
 
 /** 分离确认框（挂在应用外壳上；原片页与舞台的动作条都通过 store.requestSeparation 打开） */
 export function SeparationDialog() {
-  const input = useApp((st) => st.separationRequest);
+  const inp = useApp((st) => st.separationRequest);
   const requestSeparation = useApp((st) => st.requestSeparation);
-  const props = { input, onClose: () => requestSeparation(null) };
+  const close = () => requestSeparation(null);
   const toast = useApp((st) => st.toast);
   const setTasksOpen = useApp((st) => st.setTasksOpen);
-  const inp = props.input;
   const { status } = useStudioStatus(!!inp);
   const [scope, setScope] = useState<Scope>("full");
   const [model, setModel] = useState<string | null>(null);
   const [stems, setStems] = useState<Set<string>>(new Set());
-  const [settings, setSettings] = useState<Record<string, SettingEntry>>({});
-  const [busy, setBusy] = useState(false);
+  const { data: settings = {} } = useDialogRead(inp, () => call("settings.list"));
+  const { busy, submit } = useDialogSubmit(inp, close);
 
   useEffect(() => {
     if (!inp) return;
     setScope(inp.batch?.kind === "samples" || (inp.scope === "sel" && inp.selection) ? "sel" : "full");
     setStems(new Set());
-    void call("settings.list").then(setSettings);
-  }, [inp]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inp]);
   const preferred = String(settings["studio.vocal_model"]?.value ?? "");
   const models = status?.models;
   const missingPreferred = preferred && models && !models.some((m) => m.name === preferred || m.aliases.includes(preferred));
@@ -65,18 +64,12 @@ export function SeparationDialog() {
       tone: failed.length ? "error" : "info",
       action: queued ? { label: t("sep.openTasks"), run: () => setTasksOpen(true) } : undefined,
     });
-    props.onClose();
   };
 
-  const submit = async () => {
-    if (!inp || !chosen || busy) return;
-    setBusy(true);
-    if (inp.batch) {
-      await submitBatch(inp.batch.jobs, chosen);
-      setBusy(false);
-      return;
-    }
-    try {
+  const run = () => {
+    if (!inp || !chosen) return;
+    return submit(async () => {
+      if (inp.batch) return submitBatch(inp.batch.jobs, chosen);
       const range = scope === "sel" && inp.selection ? { start: inp.selection.a, end: inp.selection.b } : {};
       await call("separation.submit", {
         assetId: inp.assetId,
@@ -86,12 +79,7 @@ export function SeparationDialog() {
         ...(scope === "sel" ? { localTags: autoProjectTags() } : {}),
       });
       toast({ text: t("sep.queued", { model: chosen.name }), action: { label: t("sep.openTasks"), run: () => setTasksOpen(true) } });
-      props.onClose();
-    } catch (e) {
-      showFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const aliases = (settings["separation.role_aliases"]?.value as Array<[string, string]> | undefined) ?? [];
@@ -110,7 +98,7 @@ export function SeparationDialog() {
   return (
     <DialogBox
       isOpen={inp != null}
-      onClose={props.onClose}
+      onClose={close}
       title={t("sep.title")}
       sub={inputText}
       width={600}
@@ -123,10 +111,10 @@ export function SeparationDialog() {
             {prefill.length ? ` · ${t("sep.prefill", { list: prefill.join(t("settings.subtitle.speakerSep")) })}` : ""}
           </span>
           <span className={s.grow} />
-          <Button variant="flat" onPress={props.onClose}>
+          <Button variant="flat" onPress={close}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" isDisabled={!chosen || busy} onPress={() => void submit()} data-testid="sep-submit">
+          <Button variant="primary" isPending={busy} isDisabled={!chosen} onPress={() => void run()} data-testid="sep-submit">
             {t("sep.submit")}
           </Button>
         </>

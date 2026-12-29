@@ -1,9 +1,10 @@
 // 人声／音效与默认轨（规格 05 §5.4、04 §4.2.3；UI_PLAN §5 确认框；原型 tracksModal）：
 // 只列容器音频流 + 完整覆盖原片且未变速的资产（同内容只显示一行）；角色可多选；每个角色一个默认轨；改动立即保存、可撤销。
 // 与原型的差异：原型把默认轨画成表里的两列单选；这里是表上方两个下拉（跨表格行的单选列做不成一个无障碍的单选组），功能相同。
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { showFailure, call, useCoreEvent } from "../api/core";
-import type { AssetDeletePreview, SourceDetail, SourceRow, TrackRow, Tracks } from "../api/types";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
+import type { SourceDetail, SourceRow, TrackRow, Tracks } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox, RemovalChoice } from "../components/Controls";
 import { Select } from "../components/Fields";
@@ -42,27 +43,21 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
   const toast = useApp((st) => st.toast);
   const undo = useUndo();
   const src = props.source;
-  const [data, setData] = useState<Tracks | null>(null);
-  const [detail, setDetail] = useState<SourceDetail | null>(null);
+  const id = src?.id ?? null;
+  const { data: snapshot, reload } = useDialogRead(id, sourceId =>
+    Promise.all([call("sources.get", { id: sourceId }), call("assets.tracks", { sourceId })]));
+  const [detail, data] = snapshot ?? [];
   const [permanent, setPermanent] = useState(false);
-  const [del, setDel] = useState<{ tr: TrackRow; pv: AssetDeletePreview } | null>(null);
+  const [deleting, setDeleting] = useState<{ sourceId: string; tr: TrackRow } | null>(null);
+  const { data: del } = useDialogRead(deleting?.sourceId === id ? deleting : null,
+    async ({ tr }) => ({ tr, pv: await call("assets.deletePreview", { id: tr.id }) }));
+  const { busy, submit } = useDialogSubmit(del, () => setDeleting(null));
   const setPage = useApp((st) => st.setPage);
   const setLibraryScope = useApp((st) => st.setLibraryScope);
 
-  const reload = useCallback(async () => {
-    if (!src) return;
-    const [d, tr] = await Promise.all([call("sources.get", { id: src.id }), call("assets.tracks", { sourceId: src.id })]);
-    setDetail(d);
-    setData(tr);
-  }, [src]);
-  useEffect(() => {
-    setDel(null);
-    if (src) void reload();
-    else setData(null);
-  }, [src?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useCoreEvent("data.changed", (d) => {
-    const c = d;
-    if (c.asset || c.source) void reload();
+  useEffect(() => { setDeleting(null); }, [id]);
+  useCoreEvent("data.changed", d => {
+    if (id && (d.asset || d.source)) reload();
   });
 
   // 角色与默认轨的规则在 Core（tracks.setRole / tracks.setDefault，命令行也用同一组）
@@ -73,7 +68,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
     } catch (e) {
       showFailure(e);
     }
-    await reload();
+    reload();
   };
 
   const toggleRole = (tr: TrackRow, role: Role, on: boolean) => {
@@ -96,24 +91,21 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
     );
   };
 
-  const askDelete = async (tr: TrackRow) => {
-    try {
-      setPermanent(false);
-      setDel({ tr, pv: await call("assets.deletePreview", { id: tr.id }) });
-    } catch (e) {
-      showFailure(e);
-    }
+  const askDelete = (tr: TrackRow) => {
+    setPermanent(false);
+    if (id) setDeleting({ sourceId: id, tr });
   };
-  const confirmDelete = async () => {
+  const confirmDelete = () => {
     if (!del) return;
-    try {
-      const r = await call("assets.delete", { ids: [del.tr.id], permanent });
-      toast({ text: t("tracks.deleted", { size: fileSize(r.bytes) }) });
-    } catch (e) {
-      showFailure(e);
-    }
-    setDel(null);
-    await reload();
+    return submit(async () => {
+      try {
+        const r = await call("assets.delete", { ids: [del.tr.id], permanent });
+        toast({ text: t("tracks.deleted", { size: fileSize(r.bytes) }) });
+      } catch (e) {
+        showFailure(e);
+      }
+      reload();
+    });
   };
 
   return (
@@ -152,7 +144,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
                   </Checkbox>
                 ))}
                 {tr.origin === "stream" ? null : (
-                  <Button size="sm" variant="flat" onPress={() => void askDelete(tr)} data-testid="track-delete">
+                  <Button size="sm" variant="flat" onPress={() => askDelete(tr)} isDisabled={busy} data-testid="track-delete">
                     {t("tracks.delete")}
                   </Button>
                 )}
@@ -173,7 +165,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
               )}
               <div className={s.sheetBar}>
                 <span className={s.grow} />
-                <Button size="sm" variant="flat" onPress={() => setDel(null)}>
+                <Button size="sm" variant="flat" onPress={() => setDeleting(null)}>
                   {t("common.cancel")}
                 </Button>
                 {del.pv.reason === "asset-samples" && src ? (
@@ -191,7 +183,7 @@ export function TracksDialog(props: { source: SourceRow | null; onClose: () => v
                   </Button>
                 ) : null}
                 {del.pv.deletable ? (
-                  <Button size="sm" variant="danger" onPress={() => void confirmDelete()} data-testid="track-delete-run">
+                  <Button size="sm" variant="danger" onPress={() => void confirmDelete()} isPending={busy} data-testid="track-delete-run">
                     {t("tracks.deleteRun")}
                   </Button>
                 ) : null}

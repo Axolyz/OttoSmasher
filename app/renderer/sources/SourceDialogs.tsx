@@ -1,7 +1,8 @@
 // 原片的两个确认框（UI_PLAN §5）：「作品与输入设置」（规格 05 §5.2，走可撤销编辑通道）与删除原片（写清删什么、不删什么）。
 import { useEffect, useState } from "react";
-import { messageOf, showFailure, call } from "../api/core";
-import type { DeletePreview, IndependItem, RelocateItem, SampleRow, SourceDetail, SourceMediaPlan, SourceRow, SourceStream } from "../api/types";
+import { messageOf, showFailure, call, useGeneration } from "../api/core";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
+import type { RelocateItem, SampleRow, SourceMediaPlan, SourceRow } from "../api/types";
 import { Button } from "../components/Button";
 import { Select, TextField, Switch } from "../components/Fields";
 import { RemovalChoice } from "../components/Controls";
@@ -26,41 +27,42 @@ export function InputSettingsDialog(props: {
 }) {
   const toast = useApp((st) => st.toast);
   const undo = useUndo();
-  const [d, setD] = useState<SourceDetail | null>(null);
   const [work, setWork] = useState("");
   const [episode, setEpisode] = useState("");
   const [type, setType] = useState("");
   const [subtitle, setSubtitle] = useState<string | null>(null);
   const [audio, setAudio] = useState(0);
-  const [audioStreams, setAudioStreams] = useState<SourceStream[]>([]);
   const [candidateEnabled, setCandidateEnabled] = useState(false);
-  const [candidateTrack, setCandidateTrack] = useState<string | null>(null);
   const [bpm, setBpm] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setD(null);
-    setError(null);
-    if (!props.sourceId) return;
-    let live = true;
-    void Promise.all([call("sources.get", { id: props.sourceId }), call("assets.listForSource", { sourceId: props.sourceId }), call("assets.tracks", { sourceId: props.sourceId })]).then(([x, assets, tracks]) => {
-      if (!live) return;
-      setD(x);
-      setCandidateEnabled(x.subtitle_candidates != null);
-      const track = tracks.tracks.find((tr) => tr.id === (x.subtitle_candidates?.assetId ?? tracks.defaults.vocal) && tr.roles.includes("vocal"));
-      setCandidateTrack(track ? trackName(track, x) : null);
-      setWork(x.work);
-      setEpisode(x.episode);
-      setType(x.source_type);
-      setSubtitle(x.subtitle_path);
-      setAudio(x.default_audio_stream);
-      setBpm(x.original_bpm == null ? "" : String(x.original_bpm));
-      setAudioStreams(analysisStreams(x, assets));
-    }, (e) => live && setError(messageOf(e)));
-    return () => { live = false; };
-  }, [props.sourceId]);
+  const id = props.sourceId;
+  const nextPick = useGeneration(id);
+  const failed = (e: unknown) => setError(messageOf(e));
+  const { busy, submit } = useDialogSubmit(id, props.onClose, failed);
+  const { data } = useDialogRead(id, async sourceId => {
+    const [source, assets, tracks] = await Promise.all([
+      call("sources.get", { id: sourceId }), call("assets.listForSource", { sourceId }), call("assets.tracks", { sourceId }),
+    ]);
+    const candidate = source.subtitle_candidates?.assetId ?? tracks.defaults.vocal;
+    const track = tracks.tracks.find(tr => tr.id === candidate && tr.roles.includes("vocal"));
+    return { source, streams: analysisStreams(source, assets), candidateTrack: track ? trackName(track, source) : null };
+  }, {
+    loaded: ({ source }) => {
+      setCandidateEnabled(source.subtitle_candidates != null);
+      setWork(source.work);
+      setEpisode(source.episode);
+      setType(source.source_type);
+      setSubtitle(source.subtitle_path);
+      setAudio(source.default_audio_stream);
+      setBpm(source.original_bpm == null ? "" : String(source.original_bpm));
+    },
+    failed,
+  });
+  useEffect(() => { setError(null); }, [id]);
+  const d = data?.source;
 
-  const save = async () => {
+  const save = () => {
     if (!d) return;
     const fields: Record<string, unknown> = {};
     if (work.trim() !== d.work) fields.work = work;
@@ -76,16 +78,13 @@ export function InputSettingsDialog(props: {
     }
     if (originalBpm !== d.original_bpm) fields.original_bpm = originalBpm;
     if (!Object.keys(fields).length) return props.onClose();
-    try {
+    return submit(async () => {
       await call("edits.apply", {
         batch: { label: { code: "source-settings", args: { name: displayName(d) } }, ops: [{ entity: "source", id: d.id, version: d.version, fields }] },
       });
       toast({ text: t("sources.settingsSaved"), action: { label: t("common.undo"), run: () => void undo() } });
       props.onSaved();
-      props.onClose();
-    } catch (e) {
-      setError(messageOf(e));
-    }
+    });
   };
 
   return (
@@ -93,6 +92,7 @@ export function InputSettingsDialog(props: {
       isOpen={!!props.sourceId}
       title={t("sources.settings")}
       confirmLabel={t("common.save")}
+      busy={busy}
       confirmDisabled={!d}
       onConfirm={() => void save()}
       onClose={props.onClose}
@@ -125,8 +125,8 @@ export function InputSettingsDialog(props: {
           <span className={s.formLabel}>{t("sources.subtitleCandidates")}</span>
           <div>
             <Switch isSelected={candidateEnabled} onChange={setCandidateEnabled} label={t("sources.subtitleCandidates")} />
-            {candidateEnabled ? <div className={s.muted}>{candidateTrack
-              ? t("sources.subtitleCandidateTrack", { track: candidateTrack })
+            {candidateEnabled ? <div className={s.muted}>{data.candidateTrack
+              ? t("sources.subtitleCandidateTrack", { track: data.candidateTrack })
               : t("sources.subtitleCandidateNoTrack")}</div> : null}
           </div>
           <span className={s.formLabel}>{t("sources.field.subtitle")}</span>
@@ -137,8 +137,9 @@ export function InputSettingsDialog(props: {
             <Button
               size="sm"
               onPress={async () => {
+                const current = nextPick();
                 const [p] = await window.otto.files.pick("subtitle");
-                if (p) setSubtitle(p);
+                if (p && current()) setSubtitle(p);
               }}
             >
               {t("sources.choose")}
@@ -152,7 +153,7 @@ export function InputSettingsDialog(props: {
             value={String(audio)}
             onChange={(v) => setAudio(Number(v))}
             label={t("sources.field.audio")}
-            options={audioStreams.map(analysisStreamOption)}
+            options={data.streams.map(analysisStreamOption)}
           />
         </div>
       ) : null}
@@ -218,37 +219,25 @@ export function ReplaceMediaDialog({ request, onClose }: { request: ReplacementR
 export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; onClose: () => void; onDeleted: (ids: string[]) => void }) {
   const toast = useApp((st) => st.toast);
   const [permanent, setPermanent] = useState(false);
-  const [previews, setPreviews] = useState<DeletePreview[] | null>(null);
-  const [busy, setBusy] = useState(false);
+  const ids = props.ids?.length ? props.ids : null;
+  const { data: previews, error } = useDialogRead(ids,
+    ids => Promise.all(ids.map(id => call("sources.deletePreview", { id }))));
+  const { busy, submit } = useDialogSubmit(ids, props.onDeleted);
   // 只删一个原片时可以先勾选要独立化的采样（规格 04 §4.8；原型 delSrcModal）
-  const one = props.ids?.length === 1 ? props.rows.find((r) => r.id === props.ids![0]) ?? null : null;
-  const canIndepend = !!one && one.media_state === "available";
-  const [samples, setSamples] = useState<SampleRow[]>([]);
+  const one = ids?.length === 1 ? props.rows.find(r => r.id === ids[0]) : null;
+  const canIndepend = one?.media_state === "available";
+  const { data: samples = [] } = useDialogRead(canIndepend ? one.id : null,
+    async sourceId => (await call("samples.list", { sourceId, limit: 500, sort: "created" })).rows);
   const [keep, setKeep] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
-  const [plan, setPlan] = useState<IndependItem[]>([]);
-
   useEffect(() => {
     setPermanent(false);
-    setPreviews(null);
     setKeep(new Set());
     setQ("");
-    setSamples([]);
-    if (!props.ids?.length) return;
-    let active = true;
-    void Promise.all(props.ids.map((id) => call("sources.deletePreview", { id })))
-      .then((rows) => { if (active) setPreviews(rows); })
-      .catch((e) => { if (active) showFailure(e); });
-    if (props.ids.length === 1) void call("samples.list", { sourceId: props.ids[0], limit: 500, sort: "created" })
-      .then((r) => { if (active) setSamples(r.rows); }, () => {});
-    return () => { active = false; };
-  }, [props.ids, toast]);
-  // 勾选的采样：切片大小与要不要生成画面片段
-  useEffect(() => {
-    if (!keep.size) return setPlan([]);
-    const id = setTimeout(() => void call("samples.independPlan", { ids: [...keep] }).then(setPlan, () => {}), 150);
-    return () => clearTimeout(id);
-  }, [keep]);
+  }, [ids]);
+  // 估算随勾选失效，等待新估算时不把旧大小或零当成结果。
+  const { data: plan, error: estimateError } = useDialogRead(canIndepend && keep.size ? keep : null,
+    checked => call("samples.independPlan", { ids: [...checked] }), { delayMs: 150 });
 
   const impact = deleteImpact(previews ?? [], canIndepend ? keep.size : 0);
   const blocked = previews?.some((p) => p.activeJobs.length > 0);
@@ -258,32 +247,34 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
     ? keep.size ? t("indep.andDelete", { n: keep.size }) : t("indep.releaseAction")
     : impact.released ? t("indep.deleteRecords") : t("sources.deleteAction");
   const shown = samples.filter((r) => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const bytes = plan.reduce((n, x) => n + x.bytes, 0);
+  const estimate = plan && t("indep.size", {
+    n: keep.size, mb: (plan.reduce((n, x) => n + x.bytes, 0) / 1048576).toFixed(1),
+    v: plan.filter(x => x.picture).length,
+  });
 
-  const run = async () => {
-    if (!props.ids) return;
-    setBusy(true);
-    const done: string[] = [];
-    let released = 0;
-    try {
-      if (canIndepend && keep.size) {
-        // 切片与释放媒体在同一任务中生效。
-        await call("samples.independ", { ids: [...keep], deleteSource: props.ids[0], permanent });
-        toast({ text: t("indep.queuedDelete", { n: keep.size }) });
-      } else {
-        for (const id of props.ids) {
-          const result = await call("sources.delete", { id, permanent });
-          if (result.released) released++;
-          done.push(id);
+  const run = () => {
+    if (!ids || !previews || blocked) return;
+    return submit(async () => {
+      const done: string[] = [];
+      let released = 0;
+      try {
+        if (canIndepend && keep.size) {
+          // 切片与释放媒体在同一任务中生效。
+          await call("samples.independ", { ids: [...keep], deleteSource: ids[0], permanent });
+          toast({ text: t("indep.queuedDelete", { n: keep.size }) });
+        } else {
+          for (const id of ids) {
+            const result = await call("sources.delete", { id, permanent });
+            if (result.released) released++;
+            done.push(id);
+          }
+          toast({ text: released ? t("sources.releaseDone", { n: released, removed: done.length - released }) : t("sources.deleted", { n: done.length }) });
         }
-        toast({ text: released ? t("sources.releaseDone", { n: released, removed: done.length - released }) : t("sources.deleted", { n: done.length }) });
+      } catch (e) {
+        showFailure(e);
       }
-    } catch (e) {
-      showFailure(e);
-    } finally {
-      setBusy(false);
-      props.onDeleted(done);
-    }
+      return done;
+    });
   };
 
   return (
@@ -339,14 +330,14 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
                 ]}
               />
               <div className={s.muted} data-testid="indep-size">
-                {keep.size ? t("indep.size", { n: keep.size, mb: (bytes / 1048576).toFixed(1), v: plan.filter((x) => x.picture).length }) : t("indep.none")}
+                {!keep.size ? t("indep.none") : estimateError ? messageOf(estimateError) : estimate ?? t("common.loading")}
               </div>
             </div>
           ) : null}
           {previews.some((p) => p.activeJobs.length) ? <div className={s.warn}>{t("error.source-has-active-jobs")}</div> : null}
         </>
       ) : (
-        <div>{t("common.loading")}</div>
+        <div>{error ? messageOf(error) : t("common.loading")}</div>
       )}
     </ConfirmDialog>
   );
@@ -355,29 +346,17 @@ export function DeleteDialog(props: { ids: string[] | null; rows: SourceRow[]; o
 /** 原片批量「重新定位」（ARCHITECTURE §4.10、UI_PLAN §8）：选一个新文件夹，按相对导入根文件夹的路径、再按唯一文件名一次找回；预览后应用 */
 export function RelocateDialog(props: { req: { ids: string[]; folder: string } | null; rows: SourceRow[]; onClose: () => void; onDone: () => void }) {
   const toast = useApp((st) => st.toast);
-  const [plan, setPlan] = useState<RelocateItem[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    setPlan(null);
-    if (props.req)
-      void call("sources.relocatePlan", { ids: props.req.ids, folder: props.req.folder }).then(setPlan, (e) =>
-        showFailure(e),
-      );
-  }, [props.req, toast]);
+  const { data: plan, error } = useDialogRead(props.req, req => call("sources.relocatePlan", req));
+  const { busy, submit } = useDialogSubmit(props.req, props.onClose);
   const found = (plan ?? []).filter((x) => x.path);
-  const apply = async () => {
-    setBusy(true);
-    try {
+  const apply = () => {
+    if (!found.length) return;
+    return submit(async () => {
       const r = await call("sources.relocateMany", { items: found });
       const changed = r.filter((x) => x.streamsChanged).length;
       toast({ text: t(changed ? "relocate.doneChanged" : "relocate.done", { n: r.length, c: changed }), tone: changed ? "error" : "info" });
       props.onDone();
-      props.onClose();
-    } catch (e) {
-      showFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   const nameOf = (id: string) => {
     const r = props.rows.find((x) => x.id === id);
@@ -388,7 +367,8 @@ export function RelocateDialog(props: { req: { ids: string[]; folder: string } |
       isOpen={!!props.req}
       title={t("relocate.title", { n: props.req?.ids.length ?? 0 })}
       confirmLabel={t("relocate.apply", { n: found.length })}
-      confirmDisabled={busy || !found.length}
+      busy={busy}
+      confirmDisabled={!found.length}
       onConfirm={() => void apply()}
       onClose={props.onClose}
       testId="relocate-dialog"
@@ -406,7 +386,7 @@ export function RelocateDialog(props: { req: { ids: string[]; folder: string } |
           ]}
         />
       ) : (
-        <div>{t("common.loading")}</div>
+        <div>{error ? messageOf(error) : t("common.loading")}</div>
       )}
     </ConfirmDialog>
   );

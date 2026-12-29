@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { showFailure, call } from "../api/core";
-import type { SourceRow, TranslationPreviewRow } from "../api/types";
+import { useMemo, useRef, useState } from "react";
+import { showFailure, call, useGeneration } from "../api/core";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
+import type { SourceRow } from "../api/types";
 import { Button } from "../components/Button";
 import { ConfirmDialog, Sheet } from "../components/Overlay";
 import { PagedTable } from "../components/PagedTable";
@@ -14,29 +15,24 @@ export function TranslationSheet({ sources, onClose }: { sources: SourceRow[]; o
   const toast = useApp((st) => st.toast);
   const changedPath = useRef<string | null>(null);
   const [paths, setPaths] = useState<Record<string, string>>({});
-  const [preview, setPreview] = useState<TranslationPreviewRow[]>([]);
+  const nextPick = useGeneration(sources);
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<"replace" | "remove" | null>(null);
-  const fail = (e: unknown) => showFailure(e);
-
-  useEffect(() => {
-    let live = true;
-    setBusy(true);
-    void call("translations.preview", { sourceIds: sources.map((x) => x.id), paths }).then((rows) => {
-      if (!live) return;
-      setPreview(rows);
+  const input = useMemo(() => ({ sourceIds: sources.map(x => x.id), paths }), [sources, paths]);
+  const { data: preview = [], pending, reload } = useDialogRead(input, params => call("translations.preview", params), {
+    loaded: rows => {
       const changed = changedPath.current;
-      setChecked((prev) => new Set(rows.filter((r) => (r.token || r.revision) &&
-        (changed === null || changed === r.sourceId ? !!r.token : prev.has(r.sourceId))).map((r) => r.sourceId)));
-    }, (e) => {
-      if (live) {
-        setPreview([]);
-        fail(e);
-      }
-    }).finally(() => { if (live) setBusy(false); });
-    return () => { live = false; };
-  }, [sources, paths, toast]);
+      setChecked(prev => new Set(rows.filter(r => (r.token || r.revision) &&
+        (changed === null || changed === r.sourceId ? !!r.token : prev.has(r.sourceId))).map(r => r.sourceId)));
+    },
+  });
+  const { busy: saving, submit } = useDialogSubmit(sources, onClose, e => {
+    showFailure(e);
+    setConfirm(null);
+    changedPath.current = "";
+    reload();
+  });
+  const busy = pending || saving;
 
   const names = new Map(sources.map((x) => [x.id, displayTitle(x)]));
   const rows = preview.map((r) => ({ ...r, id: r.sourceId }));
@@ -45,28 +41,18 @@ export function TranslationSheet({ sources, onClose }: { sources: SourceRow[]; o
     path && token && manual != null ? [{ sourceId, revision, path, manual, token }] : []);
   const removals = selected.flatMap(({ sourceId, revision }) => revision ? [{ sourceId, revision }] : []);
   const replacements = imports.filter((item) => item.revision).length;
-  const run = async (remove: boolean) => {
-    setBusy(true);
-    try {
-      const result = remove ? await call("translations.clear", { items: removals }) : await call("translations.import", { items: imports });
-      toast({ text: t(remove ? "translations.removed" : "translations.imported", { n: result.sourceIds.length }) });
-      onClose();
-    } catch (e) {
-      fail(e);
-      setConfirm(null);
-      changedPath.current = "";
-      setPaths({ ...paths });
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = (remove: boolean) => submit(async () => {
+    const result = remove ? await call("translations.clear", { items: removals }) : await call("translations.import", { items: imports });
+    toast({ text: t(remove ? "translations.removed" : "translations.imported", { n: result.sourceIds.length }) });
+  });
   const choose = (id: string, path: string) => {
     changedPath.current = id;
     setPaths({ ...paths, [id]: path });
   };
   const pick = async (id: string) => {
+    const current = nextPick();
     const [path] = await window.otto.files.pick("subtitle");
-    if (path) choose(id, path);
+    if (current() && path) choose(id, path);
   };
 
   return (
@@ -77,7 +63,7 @@ export function TranslationSheet({ sources, onClose }: { sources: SourceRow[]; o
         </Button>
         <span className={s.grow} />
         <Button variant="flat" onPress={onClose}>{t("common.cancel")}</Button>
-        <Button variant="primary" isDisabled={busy || !imports.length} onPress={() => replacements ? setConfirm("replace") : void run(false)} data-testid="translations-run">
+        <Button variant="primary" isPending={saving} isDisabled={pending || !imports.length} onPress={() => replacements ? setConfirm("replace") : void run(false)} data-testid="translations-run">
           {t("translations.import", { n: imports.length })}
         </Button>
       </>}>

@@ -117,6 +117,7 @@ export function useThumb(kind: ThumbKind, id: string, size: ThumbSize = "list"):
   const key = keyOf(kind, id, size);
   const [, bump] = useState(0);
   useEffect(() => {
+    if (!id) return;
     subscribe();
     const fn = () => bump((n) => n + 1);
     let set = listeners.get(key);
@@ -131,6 +132,6 @@ export function useThumb(kind: ThumbKind, id: string, size: ThumbSize = "list"):
       idle.add(key);
       if (idle.size > 2 * BATCH) invalidate(idle.values().next().value!);
     };
-  }, [key]);
+  }, [key, id]);
   return cache.get(key)?.url ?? null;
 }

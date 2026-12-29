@@ -1,5 +1,5 @@
 // 调 Core 的公开命令（经 preload 白名单）。失败统一抛 CoreFailure（错误码 + 参数）。
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { errorText, t } from "../i18n";
 import { useApp } from "../state/store";
 import type { CoreErrorWire, CoreEvent } from "../../shared/protocol";
@@ -108,11 +108,12 @@ export function useCoreEvent<K extends keyof Events>(name: K, cb: (data: Events[
   }, [name]);
 }
 
-/** 请求代次：只采纳最新一次请求的结果（规格 17 §17.1 #3：旧响应不能覆盖新选择）。 */
-export function useGeneration(): () => () => boolean {
+/** 手动发起的请求只采纳最后一次。切换对象、关窗或卸载时，未返回的结果也失效。 */
+export function useGeneration(owner?: unknown): () => () => boolean {
   const gen = useRef(0);
-  return () => {
+  useLayoutEffect(() => () => { gen.current++; }, [owner]);
+  return useCallback(() => {
     const mine = ++gen.current;
     return () => mine === gen.current;
-  };
+  }, []);
 }

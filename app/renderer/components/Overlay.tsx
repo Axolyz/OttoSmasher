@@ -135,7 +135,8 @@ export function ConfirmDialog(props: {
             <Button
               variant={props.danger ? "danger" : "primary"}
               onPress={props.onConfirm}
-              isDisabled={props.busy || props.confirmDisabled}
+              isPending={props.busy}
+              isDisabled={props.confirmDisabled}
               data-testid="confirm-ok"
             >
               {props.confirmLabel}

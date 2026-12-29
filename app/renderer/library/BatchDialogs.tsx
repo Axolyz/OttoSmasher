@@ -4,6 +4,7 @@
 // - 编辑资料：名称、性质、星标、评分、本地标签 + / −；留空 = 保持不变；预览是逐字段前后对比。
 import { useEffect, useMemo, useState } from "react";
 import { messageOf, call } from "../api/core";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
 import type { BatchEditFields, BatchEditPlan, Nature, SampleTagCount } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Controls";
@@ -47,16 +48,15 @@ export function BatchDialog(props: { kind: BatchKind | null; ids: string[]; onCl
   const kind = props.kind;
   const n = props.ids.length;
   const [tag, setTag] = useState("");
-  const [counts, setCounts] = useState<SampleTagCount[] | null>(null);
+  const ids = kind ? props.ids : null;
+  const { data: counts } = useDialogRead(kind === "tags-remove" ? ids : null, ids => call("tags.ofSamples", { ids }));
   const [remove, setRemove] = useState<Set<string>>(new Set());
   const [name, setName] = useState("");
   const [nature, setNature] = useState("keep");
   const [star, setStar] = useState("keep");
   const [rating, setRating] = useState("keep");
   const [tagOps, setTagOps] = useState("");
-  const [plan, setPlan] = useState<BatchEditPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!kind) return;
@@ -67,11 +67,9 @@ export function BatchDialog(props: { kind: BatchKind | null; ids: string[]; onCl
     setStar("keep");
     setRating("keep");
     setTagOps("");
-    setPlan(null);
     setError(null);
-    setCounts(null);
-    if (kind === "tags-remove") void call("tags.ofSamples", { ids: props.ids }).then(setCounts, () => setCounts([]));
-  }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
+    setRequested(null);
+  }, [kind, ids]);
 
   const fields = useMemo<BatchEditFields | null>(() => {
     if (kind === "tags-add") return tag.trim() ? { addTags: [tag.trim()] } : null;
@@ -93,38 +91,27 @@ export function BatchDialog(props: { kind: BatchKind | null; ids: string[]; onCl
     return Object.keys(f).length ? f : null;
   }, [kind, tag, remove, name, nature, star, rating, tagOps]);
 
-  // 条件一变，旧预览作废
-  useEffect(() => setPlan(null), [fields]);
-
-  const preview = async () => {
-    if (!fields) return;
-    setBusy(true);
-    try {
-      setPlan(await call("samples.batchEdit", { ids: props.ids, fields }));
-      setError(null);
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
+  // 预览只属于点击时的那次输入。改字段、换选区或关窗都立即作废。
+  const input = useMemo(() => ids && fields ? { ids, fields } : null, [ids, fields]);
+  const [requested, setRequested] = useState<typeof input>(null);
+  const failed = (error: unknown) => {
+    // 应用前版本不符也要重新预览（R9.1）
+    setRequested(null);
+    setError(messageOf(error));
   };
-  const apply = async () => {
+  const { data: plan, pending } = useDialogRead(requested === input ? requested : null,
+    params => call("samples.batchEdit", params), { loaded: () => setError(null), failed });
+  const { busy, submit } = useDialogSubmit(ids, props.onClose, failed);
+  const preview = () => { if (!busy) setRequested(input); };
+  const apply = () => {
     if (!plan) return;
-    setBusy(true);
-    try {
+    return submit(async () => {
       const n = plan.preview.changes.length;
       const label = kind === "tags-add" ? { code: "batch-tags-add", args: { n, tag: tag.trim() } } : kind === "tags-remove" ? { code: "batch-tags-remove", args: { n } } : plan.batch.label;
       if (plan.batch.ops.length) await call("edits.apply", { batch: { ...plan.batch, label } });
       toast({ text: t("batch.done", { n: plan.preview.changes.length }), action: { label: t("common.undo"), run: () => void undo().then(props.onDone) } });
       props.onDone();
-      props.onClose();
-    } catch (e) {
-      // 期间别处改过（版本不符）→ 整批拒绝，重新预览（R9.1）
-      setPlan(null);
-      setError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const title = kind === "tags-add" ? t("batch.addTitle", { n }) : kind === "tags-remove" ? t("batch.removeTitle", { n }) : t("batch.editTitle", { n });
@@ -144,11 +131,11 @@ export function BatchDialog(props: { kind: BatchKind | null; ids: string[]; onCl
             {t("common.cancel")}
           </Button>
           {plan ? (
-            <Button variant="primary" onPress={() => void apply()} isDisabled={busy || !plan.preview.changes.length} data-testid="batch-apply">
+            <Button variant="primary" onPress={() => void apply()} isPending={busy} isDisabled={!plan.preview.changes.length} data-testid="batch-apply">
               {t("batch.apply", { n: plan.preview.changes.length })}
             </Button>
           ) : (
-            <Button variant="primary" onPress={() => void preview()} isDisabled={busy || !fields} data-testid="batch-preview-btn">
+            <Button variant="primary" onPress={preview} isPending={pending || busy} isDisabled={!fields} data-testid="batch-preview-btn">
               {t("batch.previewBtn")}
             </Button>
           )}
@@ -156,7 +143,7 @@ export function BatchDialog(props: { kind: BatchKind | null; ids: string[]; onCl
       }
     >
       {kind === "tags-add" ? (
-        <TextField value={tag} onChange={setTag} onSubmit={() => void preview()} autoFocus label={t("batch.tagName")} placeholder={t("ann.tagHint")} testId="batch-tag" />
+        <TextField value={tag} onChange={setTag} onSubmit={preview} autoFocus label={t("batch.tagName")} placeholder={t("ann.tagHint")} testId="batch-tag" />
       ) : null}
       {kind === "tags-remove" ? (
         counts && !counts.length ? (

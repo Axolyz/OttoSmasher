@@ -1,10 +1,11 @@
 // OP/ED（规格 05 §5.6；UI_PLAN §4、§5 确认框；原型 opedModal）：
 // 规则说明 → 「从字幕识别」→ 出错时的错误与待确认配对（逐对改用途并「确认此区间」）→ 已登记区间（来源、删除）→ 手动标记（开始、用途、长度、预览、标记）。
 // 所有新建、删除都走统一编辑通道，可撤销；删除 / 撤销不删已有采样。
-import { useCallback, useEffect, useState } from "react";
-import { showFailure, call, useCoreEvent } from "../api/core";
+import { useEffect, useState } from "react";
+import { call, useCoreEvent } from "../api/core";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
 import type { IdentifyResult, Oped, SourceRow } from "../api/types";
-import { Button } from "../components/Button";
+import { Button, type ButtonProps } from "../components/Button";
 import { Callout, Segmented } from "../components/Controls";
 import { NumberField, TimeField } from "../components/Fields";
 import { DialogBox } from "../components/Overlay";
@@ -25,77 +26,70 @@ export function identifyText(r: IdentifyResult): string {
   return t("oped.identifyApplied", { n: r.applied, skipped: r.skippedOverlap });
 }
 
+// 每一行单独提交。等上一对写入时，仍然可以确认下一对。
+function IntervalChange({ sourceId, save, reload, ...button }: ButtonProps & {
+  sourceId: string | null;
+  save: () => Promise<void>;
+  reload: () => void;
+}) {
+  const { busy, submit } = useDialogSubmit(sourceId, reload);
+  return <Button size="sm" {...button} isPending={busy} onPress={() => void submit(save)} />;
+}
+
 export function OpedDialog(props: { source: SourceRow | null; initial?: IdentifyResult | null; canPreview: boolean; onClose: () => void }) {
   const toast = useApp((st) => st.toast);
   const undo = useUndo();
   const src = props.source;
-  const [rows, setRows] = useState<Oped[]>([]);
+  const id = src?.id ?? null;
+  const { data: rows, reload } = useDialogRead(id, sourceId => call("oped.list", { sourceId }));
   const [result, setResult] = useState<IdentifyResult | null>(null);
   const [kinds, setKinds] = useState<Record<number, Kind>>({});
-  const [markers, setMarkers] = useState<{ start: string[]; end: string[] }>({ start: [], end: [] });
+  const { data: markers } = useDialogRead(id, async () => {
+    const st = await call("settings.list");
+    return { start: st["subtitle.oped_start"]!.value as string[], end: st["subtitle.oped_end"]!.value as string[] };
+  });
   const [mStart, setMStart] = useState<number | null>(null);
   const [mKind, setMKind] = useState<Kind>("OP");
   const [mLen, setMLen] = useState(90);
-  const [busy, setBusy] = useState(false);
-
-  const reload = useCallback(async () => {
-    if (src) setRows(await call("oped.list", { sourceId: src.id }));
-  }, [src]);
-  useEffect(() => {
-    if (!src) return;
-    setResult(props.initial ?? null);
+  const { busy, submit } = useDialogSubmit<IdentifyResult>(id, r => {
+    setResult(r);
     setKinds({});
-    void reload();
-    void call("settings.list").then((st) =>
-      setMarkers({ start: st["subtitle.oped_start"]!.value as string[], end: st["subtitle.oped_end"]!.value as string[] }),
-    );
-  }, [src?.id, props.initial]); // eslint-disable-line react-hooks/exhaustive-deps
-  useCoreEvent("data.changed", (d) => {
-    if ((d as Record<string, string[]>).oped) void reload();
   });
 
-  const fail = (e: unknown) => showFailure(e);
+  useEffect(() => {
+    setResult(props.initial ?? null);
+    setKinds({});
+  }, [id, props.initial]);
+  useCoreEvent("data.changed", (d) => {
+    if (id && d.oped) reload();
+  });
+
   const done = (text: string) => toast({ text, action: { label: t("common.undo"), run: () => void undo() } });
 
-  const identify = async () => {
+  const identify = () => {
     if (!src) return;
-    setBusy(true);
-    try {
+    void submit(async () => {
       const r = await call("oped.identify", { sourceId: src.id });
-      setResult(r);
-      setKinds({});
       if (r.applied) done(identifyText(r));
       else toast({ text: identifyText(r), tone: r.errors.length ? "error" : "info" });
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
+      return r;
+    });
   };
 
   const add = async (kind: Kind, start: number, end: number, via: "confirm" | "mark", refs?: string[]) => {
     if (!src) return;
-    try {
-      await call("oped.add", { sourceId: src.id, kind, start, end, via, refs });
-      done(t(via === "confirm" ? "oped.confirmed" : "oped.marked", { kind }));
-      await reload();
-    } catch (e) {
-      fail(e);
-    }
+    await call("oped.add", { sourceId: src.id, kind, start, end, via, refs });
+    done(t(via === "confirm" ? "oped.confirmed" : "oped.marked", { kind }));
   };
 
   const remove = async (o: Oped) => {
-    try {
-      await call("oped.delete", { id: o.id });
-      done(t("oped.deleted", { kind: o.kind }));
-      await reload();
-    } catch (e) {
-      fail(e);
-    }
+    await call("oped.delete", { id: o.id });
+    done(t("oped.deleted", { kind: o.kind }));
   };
 
   const duration = src?.duration ?? 0;
-  const pending = (result?.errors.length ? result.pairs : []).map((p, i) => ({ ...p, i, taken: rows.some((o) => o.start < p.end && o.end > p.start) }));
+  const pending = rows && result?.sourceId === id && result.errors.length
+    ? result.pairs.map((p, i) => ({ ...p, i, taken: rows.some((o) => o.start < p.end && o.end > p.start) })) : [];
   const mEnd = mStart == null ? null : mStart + mLen;
   const mValid = mStart != null && mStart >= 0 && mLen > 0 && mEnd! <= duration + 1e-6;
 
@@ -104,13 +98,13 @@ export function OpedDialog(props: { source: SourceRow | null; initial?: Identify
       isOpen={src != null}
       onClose={props.onClose}
       title={t("oped.title")}
-      sub={t("oped.rule", { start: markers.start.join(" / "), end: markers.end.join(" / ") })}
+      sub={markers && t("oped.rule", { start: markers.start.join(" / "), end: markers.end.join(" / ") })}
       width={620}
       testId="oped-dialog"
     >
       <Callout>{t("oped.note")}</Callout>
       <div className={s.opedBar}>
-        <Button variant="secondary" onPress={() => void identify()} isDisabled={!src?.subtitle_path || busy} data-testid="oped-identify">
+        <Button variant="secondary" onPress={identify} isPending={busy} isDisabled={!src?.subtitle_path} data-testid="oped-identify">
           {t("oped.identify")}
         </Button>
         <span className={s.muted}>{src?.subtitle_path ? t("oped.identifyHint") : t("oped.noSubtitle")}</span>
@@ -145,16 +139,19 @@ export function OpedDialog(props: { source: SourceRow | null; initial?: Identify
               {p.taken ? (
                 <span className={s.muted}>{t("oped.taken")}</span>
               ) : (
-                <Button size="sm" variant="primary" onPress={() => void add(kinds[p.i] ?? p.suggest, p.start, p.end, "confirm", p.refs)}>
+                <IntervalChange
+                  sourceId={id} reload={reload} variant="primary"
+                  save={() => add(kinds[p.i] ?? p.suggest, p.start, p.end, "confirm", p.refs)}
+                >
                   {t("oped.confirm")}
-                </Button>
+                </IntervalChange>
               )}
             </div>
           ))}
         </div>
       ) : null}
       <div className={s.opedList} data-testid="oped-list">
-        {rows.length ? (
+        {rows?.length ? (
           rows.map((o) => (
             <div key={o.id} className={s.opedRow} data-testid="oped-row">
               <b>{o.kind}</b>
@@ -163,14 +160,12 @@ export function OpedDialog(props: { source: SourceRow | null; initial?: Identify
               <span className={s.opedVia} data-via={o.via}>
                 {t(`oped.via.${o.via}`)}
               </span>
-              <Button size="sm" variant="flat" onPress={() => void remove(o)}>
+              <IntervalChange sourceId={id} reload={reload} variant="flat" save={() => remove(o)}>
                 {t("oped.delete")}
-              </Button>
+              </IntervalChange>
             </div>
           ))
-        ) : (
-          <div className={s.muted}>{t("oped.empty")}</div>
-        )}
+        ) : rows ? <div className={s.muted}>{t("oped.empty")}</div> : null}
       </div>
       <div className={s.opedBar} data-testid="oped-mark">
         <span className={s.groupLabel}>{t("oped.manual")}</span>
@@ -200,9 +195,12 @@ export function OpedDialog(props: { source: SourceRow | null; initial?: Identify
         >
           {t("oped.preview")}
         </Button>
-        <Button size="sm" variant="primary" isDisabled={!mValid} onPress={() => void (mStart != null && add(mKind, mStart, mStart + mLen, "mark"))} data-testid="oped-add">
+        <IntervalChange
+          sourceId={id} reload={reload} variant="primary" isDisabled={!mValid} data-testid="oped-add"
+          save={() => add(mKind, mStart!, mEnd!, "mark")}
+        >
           {t("oped.mark")}
-        </Button>
+        </IntervalChange>
       </div>
       {src ? <div className={s.muted}>{t("oped.sourceIs", { name: displayTitle(src), duration: clock(duration) })}</div> : null}
     </DialogBox>

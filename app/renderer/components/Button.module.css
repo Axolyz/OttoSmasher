@@ -9,7 +9,7 @@
 .btn[data-hovered] { border-color: var(--faint); color: var(--text); }
 .btn[data-pressed] { transform: translateY(0.5px); }
 .btn[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 1px; }
-.btn[data-disabled] { opacity: 0.4; }
+.btn[data-disabled], .btn[data-pending] { opacity: 0.4; }
 .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .primary[data-hovered] { background: var(--accent2); border-color: var(--accent2); color: #fff; }
 .flat { border-color: transparent; }

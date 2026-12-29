@@ -2,7 +2,8 @@
 // - 作品名：改名 = 改磁盘上的文件夹名（同时改这些原片的路径与作品名）；改名不进撤销记录，改回去再改一次即可；已有同名作品 → 拒绝。
 // - 来源类型：整组一起设（新放进来的文件沿用）；同名画面自动绑定：新文件用。这两项走编辑通道，可撤销。
 import { useEffect, useState } from "react";
-import { showFailure, call } from "../api/core";
+import { call } from "../api/core";
+import { useDialogSubmit } from "../api/dialog";
 import type { WorkFolder } from "../api/types";
 import { Button } from "../components/Button";
 import { Callout, Checkbox } from "../components/Controls";
@@ -20,7 +21,7 @@ export function WorkSettingsDialog(props: { folder: WorkFolder | null; onClose: 
   const [name, setName] = useState("");
   const [type, setType] = useState("");
   const [bind, setBind] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const { busy, submit } = useDialogSubmit(f, props.onClose);
   useEffect(() => {
     if (!f) return;
     setName(f.name);
@@ -30,9 +31,7 @@ export function WorkSettingsDialog(props: { folder: WorkFolder | null; onClose: 
 
   const renaming = !!f && name.trim() !== "" && name.trim() !== f.name;
   const settingsChanged = !!f && (type.trim() !== f.sourceType || bind !== f.bindPictures);
-  const save = async () => {
-    if (!f || busy) return;
-    setBusy(true);
+  const write = async (f: WorkFolder) => {
     try {
       if (renaming) {
         await call("works.rename", { id: f.id, name: name.trim() });
@@ -48,15 +47,12 @@ export function WorkSettingsDialog(props: { folder: WorkFolder | null; onClose: 
           // 撤销只撤类型 / 画面开关；改名是文件操作，不进撤销记录
           action: settingsChanged ? { label: t("workSettings.undoSettings"), run: () => void undo().then(props.onDone) } : undefined,
         });
-      props.onDone();
-      props.onClose();
-    } catch (e) {
-      showFailure(e);
-      props.onDone();
     } finally {
-      setBusy(false);
+      // 改名与设置分两步提交，后一步失败也要刷新已改的路径。
+      props.onDone();
     }
   };
+  const save = () => f && submit(() => write(f));
 
   return (
     <DialogBox
@@ -72,7 +68,7 @@ export function WorkSettingsDialog(props: { folder: WorkFolder | null; onClose: 
           <Button variant="flat" onPress={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" isDisabled={busy || !name.trim() || (!renaming && !settingsChanged)} onPress={() => void save()} data-testid="work-settings-save">
+          <Button variant="primary" isPending={busy} isDisabled={!name.trim() || (!renaming && !settingsChanged)} onPress={() => void save()} data-testid="work-settings-save">
             {t("common.save")}
           </Button>
         </>

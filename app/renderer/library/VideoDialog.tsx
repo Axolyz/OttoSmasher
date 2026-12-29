@@ -4,7 +4,8 @@
 // 命中（12 §12.5“卡拍版只能导出完整采样或命中”）用同一个对话框：卡拍版按命中证据所选的方案（与命中卡拍试听 / WAV 相同），只有语音命中有。
 import { useEffect, useState } from "react";
 import { ExportCancelled } from "../state/delivery";
-import { CoreFailure, call } from "../api/core";
+import { CoreFailure, call, messageOf } from "../api/core";
+import { useDialogRead, useDialogSubmit } from "../api/dialog";
 import { Select } from "../components/Fields";
 import { clock } from "../format";
 import { evidenceLabel, type LookupUse } from "./lookupSegments";
@@ -13,7 +14,7 @@ import { Button } from "../components/Button";
 import { Callout, Checkbox, Segmented } from "../components/Controls";
 import { DialogBox } from "../components/Overlay";
 import { exportVideoClip, rhythmOptions, sampleSound } from "../state/sound";
-import { errorText, t } from "../i18n";
+import { t } from "../i18n";
 import { useApp } from "../state/store";
 import s from "./Library.module.css";
 
@@ -41,9 +42,17 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
   const [version, setVersion] = useState<"original" | "stretched" | "project">("original");
   const [picture, setPicture] = useState<"synced" | "original">("synced");
   const [audio, setAudio] = useState(true);
-  const [mode, setMode] = useState<string | null>(null);
   const [error, setError] = useState<{ text: string; none: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const failed = (e: unknown) => {
+    if (e instanceof ExportCancelled) return;
+    setError({ text: messageOf(e), none: e instanceof CoreFailure && e.wire.code === "visual-none" });
+  };
+  const { data } = useDialogRead(props.req, req => call("visuals.forSample", { id: req.sample.id }), {
+    loaded: p => { if (!p.binding) setError({ text: t("error.visual-none"), none: true }); },
+    failed,
+  });
+  const mode = data?.binding?.mode;
+  const { busy, submit } = useDialogSubmit(props.req, props.onClose, failed);
   useEffect(() => {
     if (!r) return;
     setUseIndex("0");
@@ -51,21 +60,11 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
     setPicture("synced");
     setAudio(true);
     setError(null);
-    setMode(null);
-    void call("visuals.forSample", { id: r.id }).then(
-      (p) => {
-        setMode(p.binding ? p.binding.mode : null);
-        if (!p.binding) setError({ text: t("error.visual-none"), none: true });
-      },
-      () => {},
-    );
-  }, [r?.id, segment]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.req]);
 
-  const go = async () => {
-    if (!r) return;
-    setBusy(true);
-    try {
-      if (version === "project" && !segment) return;
+  const go = () => {
+    if (!r || !mode || (version === "project" && !segment)) return;
+    return submit(async () => {
       const res = await exportVideoClip(segment
         ? { kind: "range", sampleId: r.id, assetId: r.asset_id, start: segment.start, end: segment.end, version,
             targetDuration: version === "project" ? usable[Number(useIndex)]?.duration : undefined, ...rhythmOptions(props.req ?? {}) }
@@ -75,14 +74,7 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
       if (res.reused && res.path) {
         toast({ text: t("video.reused"), action: { label: t("sources.reveal"), run: () => void window.otto.files.reveal(res.path!) } });
       } else toast({ text: t("video.queued", { name: hit ? hit.label : r.name }) });
-      props.onClose();
-    } catch (e) {
-      if (e instanceof ExportCancelled) return;
-      const wire = e instanceof CoreFailure ? e.wire : null;
-      setError({ text: wire ? errorText(wire) : String(e), none: wire?.code === "visual-none" });
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -98,7 +90,7 @@ export function VideoDialog(props: { req: VideoRequest | null; onClose: () => vo
           <Button variant="flat" onPress={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" onPress={() => void go()} isDisabled={busy || !mode} data-testid="video-go">
+          <Button variant="primary" onPress={() => void go()} isPending={busy} isDisabled={!mode} data-testid="video-go">
             {t("video.go")}
           </Button>
         </>
