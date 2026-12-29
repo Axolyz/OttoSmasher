@@ -20,7 +20,7 @@ from . import delivery
 from .errors import CoreError
 
 KINDS = ("Separation", "Flatten", "Reimport")
-Publish = Callable[[str | Path, Path], None]
+Publish = Callable[[str | Path, Path], list[int]]
 
 
 @contextmanager
@@ -28,7 +28,7 @@ def publishing(*, copy: bool = False) -> Iterator[Publish]:
     """包在登记事务外。回导保留输入原件，回滚只移除本批发布且身份未变的文件。"""
     made: list[tuple[Path, list[int]]] = []
 
-    def publish(source: str | Path, target: Path) -> None:
+    def publish(source: str | Path, target: Path) -> list[int]:
         staged = Path(source)
         original = None if copy else delivery.stamp(staged)
         try:
@@ -38,6 +38,7 @@ def publishing(*, copy: bool = False) -> Iterator[Publish]:
         made.append((target, identity))
         if original is not None:
             discard_unchanged(staged, original)  # 跨卷复制或硬链接时暂存文件仍在。
+        return identity
 
     try:
         yield publish

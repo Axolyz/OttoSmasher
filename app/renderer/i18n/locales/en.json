@@ -1424,6 +1424,8 @@
   "error.storage-remove": "Could not remove {path}. Check file access and Trash availability.",
   "error.storage-busy": "Jobs are queued or running. Wait for them to end before cleaning up",
   "error.independ-invalid": "Can't make independent this way: {reason}",
+  "reason.sample-changed": "The sample or its linked media changed. Review which samples to keep.",
+  "reason.slice-invalid": "A clip is incomplete or has changed. Keep the source media and check the clip.",
   "reason.nothing": "All selected samples are already independent",
   "error.reimport-out-of-bounds": "The re-imported file, placed from the selection start, runs past the end of the track (start {start} s + file duration → {end} s, track is only {duration} s). Not saved",
   "reason.no-audio": "The file has no audio",

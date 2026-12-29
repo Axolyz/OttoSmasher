@@ -1424,6 +1424,8 @@
   "error.storage-remove": "{path} を削除できません。ファイルが使用中でないか、権限があるか、ゴミ箱が使えるかを確認してください。",
   "error.storage-busy": "待機中または実行中のタスクがあります。完了してからクリーンアップしてください",
   "error.independ-invalid": "この方法では独立化できません：{reason}",
+  "reason.sample-changed": "サンプルまたはリンク先の素材が変更されました。残すサンプルをもう一度確認してください",
+  "reason.slice-invalid": "クリップが不完全な状態か、変更されています。元のメディアを残したままクリップを確認してください",
   "reason.nothing": "選択したサンプルはすべて独立化済みです",
   "error.reimport-out-of-bounds": "再読み込みするファイルを選択範囲の先頭から配置するとトラックの範囲を超えるため、保存しません（開始 {start} 秒 ＋ ファイルの長さ → {end} 秒、トラックの長さ {duration} 秒）",
   "reason.no-audio": "ファイルに音声がありません",

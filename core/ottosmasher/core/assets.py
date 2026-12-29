@@ -128,7 +128,18 @@ def rate_of(conn: sqlite3.Connection, asset: dict[str, Any]) -> int:
     raise CoreError("decode-failed", path=None, detail="unknown-sample-rate")
 
 
-_SLICE_PROBE: dict[tuple[Any, ...], tuple[Any, Any, Any]] = {}  # 切片文件（不可变）的格式，按路径 + 快照记住
+_SLICE_PROBE: dict[tuple[Any, ...], probe_mod.Probe] = {}  # 切片文件（不可变）的格式，按路径 + 快照记住
+
+
+def slice_audio(pr: probe_mod.Probe, rate: int, frames: int) -> probe_mod.Stream:
+    """核对独立切片实物。旧登记的帧数来自计划，文件快照匹配也不能证明当时写足了。"""
+    audio = pr.audio
+    if pr.format_name == "wav" and len(audio) == 1:
+        stream = audio[0]
+        if (rate and stream.sample_rate == rate and stream.channels and stream.duration is not None
+                and round(stream.duration * rate) == frames):
+            return stream
+    raise CoreError("independ-invalid", reason="slice-invalid")
 
 
 def locate(
@@ -137,7 +148,8 @@ def locate(
     """资产局部区间 [start, end) → 存放它的文件、流与文件时间窗口（主存储优先）。找不到覆盖它的存储 → 报错。"""
     # Match FileWindow.covers in asset-local seconds before loading media snapshots.
     rows = conn.execute(
-        "SELECT s.range_start, s.range_end, m.id, m.path, m.location, m.file_snapshot, m.format, s.kind, m.measurement_snapshot"
+        "SELECT s.range_start, s.range_end, m.id, m.path, m.location, m.file_snapshot, m.format, s.kind, m.measurement_snapshot,"
+        " m.sample_rate, m.frames"
         " FROM asset_storage s JOIN media_file m ON m.id = s.media_file_id WHERE s.asset_id=?"
         " AND s.range_start - ? <= ? AND s.range_end + ? >= ? ORDER BY s.kind='primary' DESC LIMIT 1",
         (asset["id"], EPS, start, EPS, end),
@@ -154,10 +166,9 @@ def locate(
             check_media({"path": path, "snapshot": snap})
             key = (path, snap.get("size"), snap.get("mtime_ns"))
             if key not in _SLICE_PROBE:
-                pr = probe_mod.probe(path)
-                _SLICE_PROBE[key] = (pr.audio[0].sample_rate, pr.audio[0].channels, pr.audio[0].codec)
-            rate, channels, codec = _SLICE_PROBE[key]
-            ref = dec.StreamRef(path, 0, rate, channels, codec, r[6])
+                _SLICE_PROBE[key] = probe_mod.probe(path)
+            stream = slice_audio(_SLICE_PROBE[key], r[9], r[10])
+            ref = dec.StreamRef(path, 0, r[9], stream.channels, stream.codec, r[6])
             return ref, win, {"media_file_id": r[2], "path": path, "snapshot": snap, "origin": snap.get("from")}
         if asset["origin"] == "stream":
             st = conn.execute(

@@ -1424,6 +1424,8 @@
   "error.storage-remove": "无法删除 {path}，请检查文件是否被占用、权限和废纸篓是否可用。",
   "error.storage-busy": "有任务在排队或运行，先等它们结束再清理",
   "error.independ-invalid": "无法另存为独立采样：{reason}",
+  "reason.sample-changed": "采样或绑定的素材已变，请重新核对要保留的采样",
+  "reason.slice-invalid": "切片不完整或已变，请保留原媒体并检查切片",
   "reason.nothing": "所选采样都已是独立采样",
   "error.reimport-out-of-bounds": "回导文件从选区起点开始后超出当前音频边界（起点 {start} 秒 + 文件时长 → {end} 秒，音频只有 {duration} 秒），不保存",
   "reason.no-audio": "文件里没有音频",

@@ -23,6 +23,7 @@ from ..media import decode as dec
 from ..media import probe as probe_mod
 from ..media import video as video_mod
 from ..media import wavfile
+from ..platform.files import stamp
 from ..store.db import transaction
 from ..store.removal import removal
 from ..store.workspace import Workspace
@@ -53,6 +54,16 @@ def _check_files(item: dict[str, Any]) -> None:
     video = item.get("video")
     if video and video.get("snapshot"):
         probe_mod.check_unchanged(video["picture"]["path"], video["snapshot"])
+
+
+def _check_output(path: str | Path, expected: list[int] | None, sample: str) -> None:
+    file = Path(path)
+    try:
+        if not file.is_symlink() and stamp(file) == expected:
+            return
+    except OSError as exc:
+        raise CoreError("independ-invalid", reason="slice-invalid", id=sample) from exc
+    raise CoreError("independ-invalid", reason="slice-invalid", id=sample)
 
 
 class IndependenceService:
@@ -167,6 +178,11 @@ class IndependenceService:
 
     def _adopt(self, job: dict[str, Any], result: dict[str, Any]) -> None:
         params = loads(job["params"])
+        # The handoff identities belong to this worker only, not the saved job summary.
+        outputs = result.pop("outputs", None)
+        if (not isinstance(outputs, list) or len(outputs) != len(params["items"]) or result.get("n") != len(outputs)
+                or any(not isinstance(entry, dict) for entry in outputs)):
+            raise CoreError("independ-invalid", reason="slice-invalid")
         cs = ChangeSet()
         source = params.get("deleteSource")
         if source:
@@ -175,7 +191,7 @@ class IndependenceService:
                 raise CoreError("sample-plan-stale")
         scope = removal(self.conn, self.ws.root, params.get("permanent") is True) if source else transaction(self.conn)
         with libdirs.publishing() as publish, scope as remove:
-            for it in params["items"]:
+            for it, written in zip(params["items"], outputs, strict=True):
                 cur = self.conn.execute('SELECT asset_id, start, "end", independent, candidate_state FROM sample WHERE id=?', (it["sample"],)).fetchone()
                 if cur is not None and cur["candidate_state"]:
                     # Saving the candidate may have been undone while the worker ran.
@@ -188,13 +204,20 @@ class IndependenceService:
                 d = libdirs.independent_dir(self.ws, self.conn, it["source"])
                 stem = fname.truncate_utf8(fname.portable(it["name"]), 100).strip(" .") or "sample"
                 wav = d / f"{stem}__{it['sample'][:12]}.wav"
-                publish(it["wav"], wav)
+                _check_output(it["wav"], written.get("wav"), it["sample"])
+                wav_identity = publish(it["wav"], wav)
                 pr = probe_mod.probe(wav)
+                rate, frames = it["file"]["sample_rate"], it["frames"][1] - it["frames"][0]
+                stream = assets_mod.slice_audio(pr, rate, frames)
+                codec = "pcm_s24le" if it["fmt"] == "s24" else "pcm_f32le"
+                if stream.channels != it["file"]["channels"] or stream.codec != codec:
+                    raise CoreError("independ-invalid", reason="slice-invalid", id=it["sample"])
                 snap = {**probe_mod.snapshot(wav, pr), "from": it["from"]}
+                _check_output(wav, wav_identity, it["sample"])
                 mid, ts = new_id(), now_iso()
                 self.conn.execute(
                     "INSERT INTO media_file(id, path, location, file_snapshot, format, sample_rate, frames, created_at) VALUES (?, ?, 'library', ?, 'wav', ?, ?, ?)",
-                    (mid, wav.relative_to(self.ws.root).as_posix(), dumps(snap), it["file"]["sample_rate"], it["frames"][1] - it["frames"][0], ts),
+                    (mid, wav.relative_to(self.ws.root).as_posix(), dumps(snap), rate, frames, ts),
                 )
                 self.conn.execute(
                     "INSERT INTO asset_storage(asset_id, range_start, range_end, media_file_id, kind) VALUES (?, ?, ?, ?, 'materialized_slice')",
@@ -203,9 +226,11 @@ class IndependenceService:
                 vid = None
                 if it.get("video"):
                     mp4 = d / f"{stem}__{it['sample'][:12]}.mp4"
-                    publish(it["video"]["out"], mp4)
+                    _check_output(it["video"]["out"], written.get("video"), it["sample"])
+                    video_identity = publish(it["video"]["out"], mp4)
                     vid = visuals.prepare(self.conn, "sample", it["sample"], str(mp4), mode="materialized_clip", offset=-float(it["video"]["s0"]),
                                           location="library", root=self.ws.root)
+                    _check_output(mp4, video_identity, it["sample"])
                 self.conn.execute(
                     "UPDATE sample SET independent = 1, visual_binding_id = COALESCE(?, visual_binding_id), updated_at = ? WHERE id = ?",
                     (vid, ts, it["sample"]),
@@ -229,6 +254,7 @@ def run_job(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
     """（任务进程）解码切片写 WAV；需要时生成画面片段。不碰数据库。"""
     items = params["items"]
     cache = Path(params["cache"])
+    outputs = []
     for i, it in enumerate(items):
         ctx.progress("slice", i, len(items))
         _check_files(it)
@@ -239,10 +265,13 @@ def run_job(params: dict[str, Any], ctx: Any) -> dict[str, Any]:
             wavfile.save_wav24(Path(it["wav"]), pcm, int(f["sample_rate"]))
         else:
             wavfile.save_wav_f32(Path(it["wav"]), pcm, int(f["sample_rate"]))
+        written = {"wav": stamp(Path(it["wav"]))}
         v = it.get("video")
         if v:
             times = [math.nan if x is None else float(x) for x in v["times"]]
             video_mod.render(Path(v["out"]), frames=int(v["frames"]), fps=float(v["fps"]), size=(int(v["size"][0]), int(v["size"][1])),
                              picture=v["picture"], times=times, audio=None, duration=float(v["duration"]))
+            written["video"] = stamp(Path(v["out"]))
+        outputs.append(written)
     ctx.progress("slice", len(items), len(items))
-    return {"n": len(items)}
+    return {"n": len(items), "outputs": outputs}

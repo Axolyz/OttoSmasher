@@ -7,6 +7,7 @@ import json
 import shutil
 import sqlite3
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -40,8 +41,9 @@ def independ(core, ids, delete_source=None):  # noqa: F811
     svc = IndependenceService(core.conn, core.ws, FakeJobs(), core.sources)
     svc.submit(ids, delete_source)
     params = svc.jobs.submitted[-1]
-    run_job(params, Ctx())
-    svc._adopt({"id": "job", "params": json.dumps(params)}, {"n": len(params["items"])})
+    result = run_job(params, Ctx())
+    svc._adopt({"id": "job", "params": json.dumps(params)}, result)
+    assert result == {"n": len(params["items"])}
     return svc
 
 
@@ -159,6 +161,18 @@ def test_picture_clip_materialized_for_video_sources(core, tmp_path):  # noqa: F
     # 声音切片是 24 位整数 WAV（FLAC 源 = 无损）
     mf = core.conn.execute("SELECT m.path FROM asset_storage s JOIN media_file m ON m.id=s.media_file_id WHERE s.asset_id=?", (aid,)).fetchone()[0]
     assert mf.endswith(".wav")
+
+
+@pytest.mark.parametrize("rate,channels,save", [(48000, 6, wavfile.save_wav24), (44100, 2, wavfile.save_wav_f32)])
+def test_independent_slice_matches_original_at_stream_end(core, tmp_path, rate, channels, save):
+    wav = tmp_path / "input.wav"
+    save(wav, np.random.default_rng(7).uniform(-0.9, 0.9, (rate, channels)).astype(np.float32), rate)
+    source = core.sources.add([str(wav)])[0]
+    aid = source["assets"][0]["assetId"]
+    sid = core.samples.create(aid, .25, 1., name="end")["id"]
+    before = pcm(core, aid, .25, 1.)
+    independ(core, [sid], source["sourceId"])
+    assert np.array_equal(pcm(core, aid, .25, 1.), before)
 
 
 def release_plan(core):
@@ -413,6 +427,97 @@ def test_independence_does_not_overwrite_a_new_picture_binding(core, tmp_path):
     assert core.sources.get(r["sourceId"])["media_state"] == "available"
 
 
+@pytest.mark.parametrize("change", ["truncated", "replaced", "missing", "incomplete-report"])
+def test_release_rejects_damaged_or_swapped_staging_file(core, change):
+    src, keep, other = release_plan(core)
+    second = sample(core, 8., 9., name="second")
+    job = core.independence.submit([keep, second], src)
+    row = dict(core.jobs._row(job["id"]))
+    params = json.loads(row["params"])
+    result = run_job(params, Ctx())
+    path = Path(params["items"][1]["wav"])
+    if change == "truncated":
+        with path.open("r+b") as out:
+            out.truncate(path.stat().st_size // 2)
+    elif change == "replaced":
+        rate, channels, _, frames = wavfile.info(path)
+        replacement = path.with_suffix(".tmp")
+        wavfile.save_wav24(replacement, np.zeros((frames, channels), np.float32), rate)
+        replacement.replace(path)
+    elif change == "missing":
+        path.unlink()
+    else:
+        result["outputs"].pop()
+    with pytest.raises(CoreError, match="independ-invalid"):
+        core.independence._adopt(row, result)
+    assert core.sources.get(src)["media_state"] == "available"
+    assert not core.samples.get(keep)["independent"] and not core.samples.get(second)["independent"]
+    assert core.samples.get(other)
+    assert not list(core.ws.library.rglob("*.wav"))
+
+
+@pytest.mark.parametrize("change", ["short", "rate", "channels", "format"])
+def test_independence_checks_written_audio_even_if_file_did_not_change(core, monkeypatch, change):
+    src, keep, other = release_plan(core)
+    save = wavfile.save_wav24
+
+    def bad_output(path, audio, rate):
+        if change == "short":
+            audio = audio[:-1]
+        elif change == "rate":
+            rate //= 2
+        elif change == "channels":
+            audio = np.repeat(audio, 2, axis=1)
+        else:
+            return wavfile.save_wav_f32(path, audio, rate)
+        save(path, audio, rate)
+
+    monkeypatch.setattr(wavfile, "save_wav24", bad_output)
+    with pytest.raises(CoreError, match="independ-invalid"):
+        independ(core, [keep], src)
+    assert core.sources.get(src)["media_state"] == "available"
+    assert not core.samples.get(keep)["independent"] and core.samples.get(other)
+    assert not list(core.ws.library.rglob("*.wav"))
+
+
+def test_independence_checks_staged_picture_before_release(core, tmp_path):
+    mkv, r = video_source(core, tmp_path)
+    sid = core.samples.create(r["assets"][0]["assetId"], 1., 2., name="video")["id"]
+    job = core.independence.submit([sid], r["sourceId"])
+    row = dict(core.jobs._row(job["id"]))
+    params = json.loads(row["params"])
+    result = run_job(params, Ctx())
+    shutil.copyfile(mkv, params["items"][0]["video"]["out"])
+    with pytest.raises(CoreError, match="independ-invalid"):
+        core.independence._adopt(row, result)
+    assert not core.samples.get(sid)["independent"]
+    assert core.sources.get(r["sourceId"])["media_state"] == "available"
+    assert not list(core.ws.library.rglob("*.mp4")) and not list(core.ws.library.rglob("*.wav"))
+
+
+def test_release_does_not_adopt_or_delete_a_replacement_at_the_destination(core, monkeypatch):
+    from ottosmasher.core import delivery
+
+    src, keep, other = release_plan(core)
+    publish = delivery.publish_file
+
+    def replace_after_move(staged, target, **kwargs):
+        identity = publish(staged, target, **kwargs)
+        rate, channels, _, frames = wavfile.info(target)
+        replacement = target.with_suffix(".tmp")
+        wavfile.save_wav24(replacement, np.zeros((frames, channels), np.float32), rate)
+        replacement.replace(target)
+        return identity
+
+    monkeypatch.setattr(delivery, "publish_file", replace_after_move)
+    with pytest.raises(CoreError, match="independ-invalid"):
+        independ(core, [keep], src)
+    assert core.sources.get(src)["media_state"] == "available"
+    assert not core.samples.get(keep)["independent"] and core.samples.get(other)
+    wav, = core.ws.library.rglob("*.wav")
+    assert not wavfile.load_wav24(wav)[0].any()
+
+
 @pytest.mark.parametrize("method", ["sources.delete", "samples.independ"])
 def test_deletion_confirmation_detects_changes_beyond_the_kept_selection(core, method):
     src, keep, other = release_plan(core)
@@ -464,6 +569,26 @@ def test_release_preserves_source_when_independent_audio_is_unavailable(core, pr
     assert core.samples.get(other)
     assert len(pcm(core, core.aid, 7., 8.)) > 0
     assert core.conn.execute("SELECT 1 FROM asset_storage WHERE kind='primary'").fetchone()
+
+
+def test_release_rejects_short_previously_registered_slice_even_when_snapshot_matches(core):
+    from ottosmasher.core.json_codec import dumps, loads
+    from ottosmasher.media import probe
+
+    src, keep, other = release_plan(core)
+    independ(core, [keep])
+    wav, = core.ws.library.rglob("*.wav")
+    # A prior version could register an already shortened WAV with the planned frame count.
+    mid, snap = core.conn.execute(
+        "SELECT m.id, m.file_snapshot FROM media_file m JOIN asset_storage s ON s.media_file_id=m.id WHERE s.kind='materialized_slice'"
+    ).fetchone()
+    wavfile.save_wav24(wav, np.zeros((1600, 1), np.float32), 16000)
+    current = {**loads(snap), **probe.snapshot(wav, probe.probe(wav))}
+    core.conn.execute("UPDATE media_file SET file_snapshot=? WHERE id=?", (dumps(current), mid))
+    with pytest.raises(CoreError, match="independ-invalid"):
+        core.sources.delete(src, release=True)
+    assert core.sources.get(src)["media_state"] == "available" and core.samples.get(other)
+    assert len(pcm(core, core.aid, 2., 5.6)) == 57600
 
 
 def test_release_checks_independent_video_without_requiring_external_pictures(core, tmp_path):
