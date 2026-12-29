@@ -178,8 +178,7 @@ def test_failed_export_records_each_clip_without_publishing_partial_pack(params,
     service = VoicebankExportService(db, ws, harness.s, projects=None)
     damaged = params["items"][1]
     damaged["audio"] = {**damaged["audio"], "snapshot": {"size": -1, "mtime_ns": 0}}
-    job = harness.s.submit(JOB_KIND, {**params, "target": "gpt-sovits"})
-    harness.s.add_items(job["id"], [(item["id"], "queued") for item in params["items"]])
+    job = harness.s.submit(JOB_KIND, {**params, "target": "gpt-sovits"}, items=[(item["id"], "queued") for item in params["items"]])
     try:
         harness.wait_status(job["id"], "failed")
         rows = service.results(job["id"])

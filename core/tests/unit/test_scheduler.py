@@ -5,16 +5,20 @@ from __future__ import annotations
 import json
 import os
 import queue
+import sqlite3
 import sys
+import threading
 import time
 from collections.abc import Callable
+from io import BytesIO
+from types import SimpleNamespace
 
 import pytest
 
 from ottosmasher.core import settings as settings_mod
 from ottosmasher.core.edits import EditService
 from ottosmasher.core.errors import CoreError
-from ottosmasher.core.scheduler import Scheduler
+from ottosmasher.core.scheduler import Scheduler, _Running
 
 
 class Harness:
@@ -147,14 +151,14 @@ def test_retry_creates_new_job_with_current_device(h):
 
 
 def test_retry_restores_batch_rows_without_old_results(h):
-    old = h.s.submit("selftest.sleep", {"seconds": 60})
-    h.s.add_items(old["id"], [("seg:a", "queued"), ("seg:b", "queued"), ("seg:c", "skipped")])
+    old = h.s.submit("selftest.sleep", {"seconds": 60}, items=[("seg:a", "queued"), ("seg:b", "queued"), ("seg:c", "skipped")])
     h.s._item(old["id"], {"idx": 0, "status": "ok", "ref": "old.json"})
     h.s._item(old["id"], {"idx": 1, "status": "failed", "error": {"code": "selftest-failed", "args": {}}})
     h.s.cancel(old["id"])
 
     new = h.s.retry(old["id"])
     assert new["items"] == {"total": 2, "ok": 0, "failed": 0}
+    assert [data for _, data in h.events if data["id"] == new["id"]] == [new]
     rows = h.db.execute("SELECT idx, target, status, error, result_ref FROM job_item WHERE job_id=? ORDER BY idx", (new["id"],)).fetchall()
     assert [tuple(r) for r in rows] == [(0, "seg:a", "queued", None, None), (1, "seg:b", "queued", None, None), (2, "seg:c", "skipped", None, None)]
     h.s._item(new["id"], {"idx": 0, "status": "ok", "ref": "new.json"})
@@ -186,8 +190,7 @@ def test_promote_moves_queued_job_to_front(h):
 # L51 有逐条工作、一条都没做成 = 失败；结果照样登记。有一条做成就是成功
 @pytest.mark.parametrize("statuses, expect", [(["failed", "failed"], "failed"), (["ok", "failed"], "succeeded")])
 def test_all_items_failed_fails_the_job(h, statuses, expect):
-    job = h.s.submit("selftest.sleep", {"seconds": 0.1})
-    h.s.add_items(job["id"], [("a", "queued"), ("b", "queued"), ("c", "skipped")])
+    job = h.s.submit("selftest.sleep", {"seconds": 0.1}, items=[("a", "queued"), ("b", "queued"), ("c", "skipped")])
     for i, st in enumerate(statuses):
         h.s._item(job["id"], {"idx": i, "status": st, "error": None if st == "ok" else {"code": "selftest-failed", "args": {}}})
     h.wait_status(job["id"], "succeeded", "failed")
@@ -315,3 +318,87 @@ def test_adoption_io_failure_releases_channel_and_dependents(h, ws):
     assert h.s.summary(first)["error"]["code"] == "internal-error"
     h.wait_status(other, "succeeded")
     assert h.s.running_count() == 0 and not h.s._waiting
+
+
+def test_retry_item_failure_does_not_queue_an_incomplete_job(h):
+    old = h.s.submit("selftest.sleep", {"seconds": 0}, items=[("a", "queued"), ("b", "skipped")])
+    h.s.cancel(old["id"])
+    h.events.clear()
+    h.db.execute("""CREATE TRIGGER reject_item BEFORE INSERT ON job_item WHEN NEW.idx = 1
+                    BEGIN SELECT RAISE(ABORT, 'item unavailable'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match="item unavailable"):
+        h.s.retry(old["id"])
+    assert h.s.active_count() == 0
+    assert h.s.list() == [h.s.summary(old["id"])]
+    assert not h.events
+
+
+def test_batch_counts_each_queued_item_once_and_keeps_skipped_items(h):
+    job = h.s.submit("selftest.sleep", {"seconds": 0}, items=[("a", "queued"), ("b", "skipped"), ("c", "queued")])
+    jid = job["id"]
+    for idx in (0, 0, 1, 2):
+        h.s._item(jid, {"idx": idx, "status": "failed", "error": {"code": "selftest-failed", "args": {}}})
+    assert h.s.summary(jid)["items"] == {"total": 2, "ok": 0, "failed": 2}
+    assert h.db.execute("SELECT status FROM job_item WHERE job_id=? AND idx=1", (jid,)).fetchone()[0] == "skipped"
+    h.wait_status(jid, "failed")
+    assert h.s.summary(jid)["error"]["args"]["failed"] == 2
+
+
+def test_item_and_summary_are_atomic(h):
+    job = h.s.submit("selftest.sleep", {"seconds": 0}, items=[("a", "queued")])
+    h.db.execute("""CREATE TRIGGER reject_count BEFORE UPDATE OF items_ok ON job
+                    BEGIN SELECT RAISE(ABORT, 'counter unavailable'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match="counter unavailable"):
+        h.s._item(job["id"], {"idx": 0, "status": "ok", "ref": "part.json"})
+    row = h.db.execute("SELECT status,result_ref FROM job_item WHERE job_id=?", (job["id"],)).fetchone()
+    assert tuple(row) == ("queued", None)
+    assert h.s.summary(job["id"])["items"] == {"total": 1, "ok": 0, "failed": 0}
+
+
+def test_update_notification_failure_does_not_strand_jobs(h):
+    def disconnected(name, data):
+        raise OSError("disconnected")
+
+    h.s.emit = disconnected
+    first = h.s.submit("selftest.sleep", {"seconds": 0})["id"]
+    second = h.s.submit("selftest.sleep", {"seconds": 0}, wait_for=(first,))["id"]
+    h.wait_status(second, "succeeded")
+    assert h.status(first) == "succeeded" and not h.s._running and not h.s._waiting
+
+
+@pytest.mark.parametrize("line", ["null", "[]", '{"type":"progress","total":"?"}', '{"type":"progress","done":"?","total":1}'])
+def test_worker_stdout_noise_does_not_lose_the_final_result(h, line):
+    stream = BytesIO((line + '\n{"type":"result","result":{"ok":true}}\n').encode())
+    tree = SimpleNamespace(popen=SimpleNamespace(stdout=stream, wait=lambda: 0), close=lambda: None)
+    log = BytesIO()
+    run = _Running(tree)
+    h.s._watch("stub", run, log)
+    assert run.result == {"ok": True} and log.closed
+    assert h.q.qsize() == 1
+
+
+def test_incomplete_batch_is_not_adopted_or_allowed_to_block_dependents(h):
+    adopted = []
+    h.s.adopters["selftest.sleep"] = lambda row, result: adopted.append(row["id"])
+    first = h.s.submit("selftest.sleep", {"seconds": 0}, items=[("missing", "queued")])["id"]
+    second = h.s.submit("selftest.sleep", {"seconds": 0}, wait_for=(first,))["id"]
+    h.wait_status(second, "succeeded")
+    assert h.status(first) == "failed"
+    assert h.s.summary(first)["error"]["code"] == "internal-error"
+    assert adopted == [second]
+
+
+def test_monitor_start_failure_stops_worker_and_releases_channel(h, monkeypatch):
+    first = h.s.submit("selftest.sleep", {"seconds": 60})["id"]
+    second = h.s.submit("selftest.sleep", {"seconds": 0}, wait_for=(first,))["id"]
+    start = threading.Thread.start
+
+    def fail_first(thread):
+        if thread.name == f"job-{first[:8]}":
+            raise RuntimeError("thread unavailable")
+        start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", fail_first)
+    h.wait_status(second, "succeeded")
+    assert h.s.summary(first)["error"]["code"] == "job-spawn-failed"
+    assert not h.s._waiting and not h.s._running

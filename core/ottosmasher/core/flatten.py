@@ -298,9 +298,8 @@ class FlattenService:
             "localTags": checked_local_tags(local_tags),
         }  # fmt: skip
         affects = {"sample": [it["sample"] for it in items if it.get("sample")], "asset": sorted({it["asset"] for it in items if it.get("asset")})}
-        job = self.jobs.submit(JOB_KIND, params, affects)
-        self.jobs.add_items(job["id"], [(it.get("sample") or it.get("asset") or "", "queued") for it in items])
-        return self.jobs.summary(job["id"])
+        targets = [(it.get("sample") or it.get("asset") or "", "queued") for it in items]
+        return self.jobs.submit(JOB_KIND, params, affects, items=targets)
 
     def submit(
         self, token: dict[str, Any], opts: dict[str, Any], name: str, sample_id: str | None = None, *,

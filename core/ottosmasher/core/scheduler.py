@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import sqlite3
 import sys
@@ -115,7 +116,7 @@ class Scheduler:
     # ---------- 提交、取消、重试
 
     def submit(self, kind: str, params: dict[str, Any], affects: dict[str, list[str]] | None = None, *, retry_of: str | None = None,
-               background: bool = False, wait_for: tuple[str, ...] = ()) -> dict[str, Any]:
+               background: bool = False, wait_for: tuple[str, ...] = (), items: list[tuple[str, str]] | None = None) -> dict[str, Any]:
         """``background``：自动准备之类的后台任务，同一通道里排在用户提交的任务后面。"""
         channel = channel_of(kind, dev=self.dev)
         if channel is None:
@@ -127,10 +128,12 @@ class Scheduler:
                 " VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)",
                 (jid, kind, channel, dumps(params), dumps(self.device_snapshot()), dumps(affects or {}), retry_of, now_iso(), int(background)),
             )
+            if items is not None:
+                self._insert_items(jid, items)
         if wait_for:
             self._waiting[jid] = set(wait_for)
         summary = self.summary(jid)
-        self.emit("job.updated", summary)
+        self._emit(jid, summary)
         self._schedule_pump()
         return summary
 
@@ -167,14 +170,11 @@ class Scheduler:
             params = {**params, "device": self.get_setting("studio.device"), "deviceId": self.get_setting("studio.device_id")}
         if prepare := self.retry_params.get(row["kind"]):
             params = prepare(params)
-        job = self.submit(row["kind"], params, loads(row["affects"]), retry_of=jid)
-        items = self.conn.execute("SELECT target, status FROM job_item WHERE job_id=? ORDER BY idx", (jid,)).fetchall()
-        if items:
-            # Workers report by frozen item index; retry needs a fresh result table
-            # for those updates and the adopter, including the original skipped rows.
-            self.add_items(job["id"], [(it["target"], "skipped" if it["status"] == "skipped" else "queued") for it in items])
-            self.emit("job.updated", self.summary(job["id"]))  # submit 时还没有条目，补发一次让任务抽屉显示条数
-        return self.summary(job["id"])
+        # Keep frozen item indices, including skipped rows, but never old results.
+        items = [(target, "skipped" if status == "skipped" else "queued") for target, status in self.conn.execute(
+            "SELECT target, status FROM job_item WHERE job_id=? ORDER BY idx", (jid,))]
+        return self.submit(row["kind"], params, loads(row["affects"]), retry_of=jid,
+                           items=items if items or row["items_total"] is not None else None)
 
     # ---------- 查询
 
@@ -222,8 +222,12 @@ class Scheduler:
             raise CoreError("job-not-found", id=jid)
         return row
 
-    def _emit(self, jid: str) -> None:
-        self.emit("job.updated", self.summary(jid))
+    def _emit(self, jid: str, summary: dict[str, Any] | None = None) -> None:
+        # A disconnected listener must not strand a queued job or its worker.
+        try:
+            self.emit("job.updated", summary if summary is not None else self.summary(jid))
+        except Exception:
+            log.exception("failed to notify job update: %s", jid)
 
     # ---------- 启动
 
@@ -277,55 +281,79 @@ class Scheduler:
         run = _Running(tree)
         self._running[jid] = run
         self._emit(jid)
-        threading.Thread(target=self._watch, args=(jid, run, logf), name=f"job-{jid[:8]}", daemon=True).start()
+        try:
+            threading.Thread(target=self._watch, args=(jid, run, logf), name=f"job-{jid[:8]}", daemon=True).start()
+        except RuntimeError as exc:
+            self._running.pop(jid, None)
+            tree.kill()
+            tree.close()
+            logf.close()
+            self._finish(jid, "failed", error={"code": "job-spawn-failed", "args": {"reason": str(exc)}})
 
     def _watch(self, jid: str, run: _Running, logf: Any) -> None:
         """监视线程：读子进程的事件行；不碰数据库，只投递回调。"""
-        stdout = run.tree.popen.stdout
-        assert stdout is not None
-        for raw in stdout:
-            try:
-                msg = json.loads(raw)
-            except ValueError:
-                continue
-            t = msg.get("type")
-            if t == "progress":
-                prog = {k: msg.get(k) for k in ("stage", "done", "total", "code", "args")}
-                total = prog.get("total") or 0
-                prog["percent"] = round(100 * (prog.get("done") or 0) / total, 1) if total else None
-                self.post(lambda p=prog: self._progress(jid, p))
-            elif t == "item":
-                self.post(lambda m=msg: self._item(jid, m))
-            elif t == "result":
-                run.result = msg.get("result") or {}
-            elif t == "error":
-                run.error = {"code": msg.get("code", "job-failed"), "args": msg.get("args", {})}
-        code = run.tree.popen.wait()
-        logf.close()
-        run.tree.close()
-        self.post(lambda: self._exited(jid, run, code))
+        code = -1
+        try:
+            stdout = run.tree.popen.stdout
+            assert stdout is not None
+            with logf, stdout:
+                for raw in stdout:
+                    try:
+                        msg = json.loads(raw)
+                    except (ValueError, RecursionError):
+                        continue
+                    if isinstance(msg, dict):
+                        self._worker_event(jid, run, msg)
+            code = run.tree.popen.wait()
+        except Exception as exc:
+            log.exception("failed to monitor job %s", jid)
+            run.error = CoreError("internal-error", method="job.watch", reason=repr(exc)).to_wire()
+            run.tree.kill()
+        finally:
+            run.tree.close()
+            self.post(lambda: self._exited(jid, run, code))
 
-    def add_items(self, jid: str, items: list[tuple[str, str]]) -> None:
-        """批量任务的逐条记录（target, 初始状态 queued / skipped），提交后立即写（规格 08 §8.4 结果表）。"""
-        with transaction(self.conn):
-            self.conn.executemany(
-                "INSERT INTO job_item(job_id, idx, target, status) VALUES (?, ?, ?, ?)", [(jid, i, t, st) for i, (t, st) in enumerate(items)]
-            )
-            self.conn.execute(
-                "UPDATE job SET items_total=?, items_ok=0, items_failed=0 WHERE id=?", (sum(1 for _, st in items if st == "queued"), jid)
-            )
+    def _worker_event(self, jid: str, run: _Running, msg: dict[str, Any]) -> None:
+        t = msg.get("type")
+        if t == "progress":
+            prog = {k: msg.get(k) for k in ("stage", "done", "total", "code", "args")}
+            done, total = prog["done"], prog["total"]
+            if any(v is not None and (type(v) not in (int, float) or not math.isfinite(v)) for v in (done, total)):
+                return
+            prog["percent"] = round(100 * (done or 0) / total, 1) if total else None
+            self.post(lambda: self._progress(jid, prog))
+        elif t == "item":
+            self.post(lambda: self._item(jid, msg))
+        elif t == "result" and isinstance(msg.get("result"), dict):
+            run.result = msg["result"]
+        elif t == "error" and isinstance(msg.get("code"), str) and isinstance(msg.get("args", {}), dict):
+            run.error = {"code": msg["code"], "args": msg.get("args", {})}
+        elif t in ("result", "error"):
+            run.error = CoreError("internal-error", method="job.watch", reason=f"Invalid worker {t}").to_wire()
+
+    def _insert_items(self, jid: str, items: list[tuple[str, str]]) -> None:
+        """在提交事务内冻结逐条记录，跳过的条目保留原序号，不计入待做总数。"""
+        self.conn.executemany(
+            "INSERT INTO job_item(job_id, idx, target, status) VALUES (?, ?, ?, ?)", ((jid, i, t, st) for i, (t, st) in enumerate(items))
+        )
+        self.conn.execute(
+            "UPDATE job SET items_total=?, items_ok=0, items_failed=0 WHERE id=?", (sum(1 for _, st in items if st == "queued"), jid)
+        )
 
     def _item(self, jid: str, msg: dict[str, Any]) -> None:
         """工作进程报告一条的结果：只记状态与原因；登记由任务结束时的采纳函数做（取消不留半成品登记）。"""
-        status = "ok" if msg.get("status") == "ok" else "failed"
+        status, idx = msg.get("status"), msg.get("idx")
+        if status not in ("ok", "failed") or type(idx) is not int:
+            return
         err = msg.get("error")
-        cur = self.conn.execute(
-            "UPDATE job_item SET status=?, error=?, result_ref=? WHERE job_id=? AND idx=?",
-            (status, dumps(err) if err else None, msg.get("ref"), jid, int(msg.get("idx", -1))),
-        )
-        if cur.rowcount:
-            col = "items_ok" if status == "ok" else "items_failed"
-            self.conn.execute(f"UPDATE job SET {col}=COALESCE({col}, 0) + 1 WHERE id=?", (jid,))
+        with transaction(self.conn):
+            cur = self.conn.execute(
+                "UPDATE job_item SET status=?, error=?, result_ref=? WHERE job_id=? AND idx=? AND status='queued'",
+                (status, dumps(err) if err else None, msg.get("ref"), jid, idx),
+            )
+            if cur.rowcount:
+                col = "items_ok" if status == "ok" else "items_failed"
+                self.conn.execute(f"UPDATE job SET {col}=COALESCE({col}, 0) + 1 WHERE id=?", (jid,))
 
     def _progress(self, jid: str, prog: dict[str, Any]) -> None:
         cur = self.conn.execute("UPDATE job SET progress=? WHERE id=? AND status='running'", (dumps(prog), jid))
@@ -350,6 +378,8 @@ class Scheduler:
         row = self._row(jid)
         kind = row["kind"]
         try:
+            if row["items_total"] is not None and row["items_ok"] + row["items_failed"] != row["items_total"]:
+                raise CoreError("internal-error", method=kind, reason="Incomplete worker item results")
             adopter = self.adopters.get(kind)
             if adopter is not None:
                 with actor_mod.acting(self.conn, row["actor_kind"], row["actor_session"]):
@@ -375,10 +405,7 @@ class Scheduler:
             "UPDATE job SET status=?, finished_at=?, error=?, result=? WHERE id=?",
             (status, now_iso(), None if error is None else dumps(error), None if result is None else dumps(result), jid),
         )
-        try:
-            self._emit(jid)
-        except Exception:
-            log.exception("failed to notify job completion: %s", jid)
+        self._emit(jid)
         kind = self.conn.execute("SELECT kind FROM job WHERE id=?", (jid,)).fetchone()[0]
         for hook in list(self.finish_hooks):
             try:

@@ -414,9 +414,8 @@ class SpeechService(SpeechReader):
         params["f0"] = self.pitch.plan_alignment(items)
         params["skipped"] = [{"owner": it["owner"], "ownerType": it["ownerType"], "name": it["name"], "candidate": it.get("candidate", False)} for it in fresh]
         affects = {"asset": sorted({it["asset"] for it in items})}
-        job = self.jobs.submit(JOB_KIND, params, affects, background=background)
-        self.jobs.add_items(job["id"], [(it["owner"], "queued") for it in items] + [(it["owner"], "skipped") for it in fresh])
-        return self.jobs.summary(job["id"])
+        targets = [(it["owner"], "queued") for it in items] + [(it["owner"], "skipped") for it in fresh]
+        return self.jobs.submit(JOB_KIND, params, affects, background=background, items=targets)
 
     # ------------------------------------------------------------ 人工修正（08 §8.7）：改的是“这段在这条轨上的分析”，所有读它的采样和原片页音素层同时生效
 

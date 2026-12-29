@@ -82,9 +82,8 @@ class PrimitiveService:
         }
 
     def _submit(self, kind: str, items: list[dict[str, Any]], extra: dict[str, Any]) -> dict[str, Any]:
-        job = self.jobs.submit(kind, {"items": items, **extra})
-        self.jobs.add_items(job["id"], [(str(i), "queued") for i in range(len(items))])
-        return self.jobs.summary(job["id"])
+        targets = [(str(i), "queued") for i in range(len(items))]
+        return self.jobs.submit(kind, {"items": items, **extra}, items=targets)
 
     # ------------------------------------------------------------ 命令
 

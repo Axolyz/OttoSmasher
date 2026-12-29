@@ -89,9 +89,8 @@ class VoicebankExportService:
             "source": sorted({item["sourceId"] for item in payload["items"]}),
             "sample": sorted({item["sampleId"] for item in payload["items"] if item["sampleId"]}),
         }
-        job = self.jobs.submit(JOB_KIND, payload, affects)
-        self.jobs.add_items(job["id"], [(item["id"], "queued") for item in payload["items"]])
-        return self.jobs.summary(job["id"])
+        targets = [(item["id"], "queued") for item in payload["items"]]
+        return self.jobs.submit(JOB_KIND, payload, affects, items=targets)
 
     def results(self, job_id: str) -> list[dict[str, Any]]:
         job = self.conn.execute("SELECT params, status FROM job WHERE id=? AND kind=?", (job_id, JOB_KIND)).fetchone()
