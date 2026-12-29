@@ -8,6 +8,7 @@ import pytest
 
 from ottosmasher.algo import rhythm as rh
 from ottosmasher.algo import speech_search as ss
+from ottosmasher.core.server import Core
 from tools import synth_library
 
 
@@ -19,6 +20,36 @@ def test_synthetic_index_is_searchable():
     assert batch.sample_ids == [sid]
     assert batch.row(0).plans[0].plan.window == (start, start + synth_library.SAMPLE_SECONDS)
     assert ss.search(batch, ss.parse_query({"blocks": [{}]}), None).hits
+
+
+def test_synthetic_library_can_be_listed_through_strict_api(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    monkeypatch.setattr(synth_library, "ROOT", root)
+    out = root / ".cache" / "ws"
+    monkeypatch.setattr(sys, "argv", ["synth_library.py", "--out", str(out), "--samples", "3", "--workers", "1"])
+    synth_library.main()
+    core = Core(out)
+    core.strict_api = True
+    core.open()
+
+    def read(method, **params):
+        response = core.dispatch({"id": 1, "m": method, "p": params})
+        assert response["ok"], response
+        return response["r"]
+
+    try:
+        source, = read("sources.list")
+        assert source["counts"]["speech"] == source["counts"]["analyzed"] == 3
+        detail = read("sources.get", id=source["id"])
+        stream, = detail["streams"]
+        assert stream["kind"] == "audio"
+        assert source["default_audio_stream"] == detail["default_audio_stream"] == stream["ordinal"] == 0
+        track, = read("assets.listForSource", sourceId=source["id"])
+        assert track["stream_ordinal"] == stream["ordinal"]
+        assert track["duration"] == stream["duration"] == source["duration"]
+        assert read("samples.list", limit=1)["total"] == 3
+    finally:
+        core.close()
 
 
 @pytest.mark.parametrize("folder", [".cache", ".cache-other"])

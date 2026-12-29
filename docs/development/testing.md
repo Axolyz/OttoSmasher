@@ -18,6 +18,7 @@ tools/npm run e2e -- e2e/search.spec.ts                                     # Pl
 - `OTTO_STRICT_API=1`：Core 核对每个命令的返回值与命令目录一致。
 - Core 命令改了之后：`tools/uv run python -m ottosmasher.api.catalog` 重新生成 `docs/api/commands.json` 与 `app/renderer/api/generated.ts`。
 - 3 万条合成库的性能测试先运行 `tools/uv run python tools/synth_library.py`。默认写入 `.cache/perf/ws`。生成器在同级临时目录建库，成功后**替换整个目标子目录**。新旧库会同时占用空间，目标只用专门的测试目录，不能经过符号链接。再运行 `OTTO_PERF_WS=.cache/perf/ws tools/uv run python -m pytest core/tests/perf -s`。默认每项 3 轮，核对检索覆盖和各轮命中数，分别记录各查询首轮和后续轮次的中位数。各查询共用进程池。可用 `OTTO_PERF_RUNS` 指定轮数、`OTTO_PERF_OUT` 将报告写到单独目录（默认 `.cache/perf`）。
+- 只检查合成工具和列表接口时，运行 `tools/uv run python -m pytest core/tests/perf/test_synth_library.py`。它用 3 条采样建临时库，通过严格类型检查读取原片列表、音频流和采样页，无需预建大库。
 
 | 改动 | 选择用例并核对 |
 |---|---|

@@ -177,14 +177,19 @@ def _populate(args: argparse.Namespace, ws: Workspace, conn: sqlite3.Connection)
             src, aid, mid = new_id(), new_id(), new_id()
             snap = {"size": 1000 + k, "mtime_ns": 1700000000000000000 + k}
             conn.execute(
-                "INSERT INTO source(id, path, work, episode, source_type, duration, file_snapshot, created_at, updated_at) VALUES (?, ?, ?, ?, '动画', ?, ?, ?, ?)",
+                "INSERT INTO source(id, path, work, episode, source_type, duration, file_snapshot, default_audio_stream, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, '动画', ?, ?, 0, ?, ?)",
                 (src, f"/synthetic/ep{k:03d}.mkv", "Synth", f"{k:03d}", asset_dur, dumps(snap), ts, ts),
             )
-            conn.execute("INSERT INTO source_stream(source_id, kind, ordinal, container_index, codec, sample_rate, channels) VALUES (?, 'audio', 1, 1, 'flac', ?, 2)", (src, SR))
+            conn.execute(
+                "INSERT INTO source_stream(source_id, kind, ordinal, container_index, codec, sample_rate, channels, duration)"
+                " VALUES (?, 'audio', 0, 0, 'flac', ?, 2, ?)",
+                (src, SR, asset_dur),
+            )
             conn.execute("INSERT INTO media_file(id, path, location, file_snapshot, format, sample_rate, created_at) VALUES (?, ?, 'external', ?, 'matroska', ?, ?)",
                          (mid, f"/synthetic/ep{k:03d}.mkv", dumps(snap), SR, ts))
             conn.execute(
-                "INSERT INTO sound_asset(id, source_id, origin, media_file_id, stream_ordinal, duration, mapping, created_at) VALUES (?, ?, 'stream', ?, 1, ?, ?, ?)",
+                "INSERT INTO sound_asset(id, source_id, origin, media_file_id, stream_ordinal, duration, mapping, created_at) VALUES (?, ?, 'stream', ?, 0, ?, ?, ?)",
                 (aid, src, mid, asset_dur, json.dumps([[0, 0], [asset_dur, asset_dur]]), ts),
             )
             conn.execute("INSERT INTO asset_storage(asset_id, range_start, range_end, media_file_id, kind) VALUES (?, 0, ?, ?, 'primary')", (aid, asset_dur, mid))
