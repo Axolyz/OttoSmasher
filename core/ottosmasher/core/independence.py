@@ -139,7 +139,10 @@ class IndependenceService:
             scope = removal(self.conn, self.ws.root, params.get("permanent") is True) if source else transaction(self.conn)
             with scope as remove:
                 for it in params["items"]:
-                    cur = self.conn.execute('SELECT asset_id, independent FROM sample WHERE id = ?', (it["sample"],)).fetchone()
+                    cur = self.conn.execute("SELECT asset_id, independent, candidate_state FROM sample WHERE id=?", (it["sample"],)).fetchone()
+                    if cur is not None and cur["candidate_state"]:
+                        # Saving the candidate may have been undone while the worker ran.
+                        raise CoreError("independ-invalid", reason="sample-changed", id=it["sample"])
                     if cur is None or cur["independent"] or cur["asset_id"] != it["asset"]:
                         if source:
                             raise CoreError("independ-invalid", reason="sample-changed", id=it["sample"])

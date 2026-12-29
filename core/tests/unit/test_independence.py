@@ -51,6 +51,46 @@ def pcm(core, aid, a, b):  # noqa: F811
     return dec.decode_frames(ref, round(win.to_file(a) * sr), round(win.to_file(b) * sr), cache=core.ws.data / "Cache")
 
 
+def saved_candidate(core):
+    from test_subtitle_candidates import change
+
+    src = core.conn.execute("SELECT source_id FROM sound_asset WHERE id=?", (core.aid,)).fetchone()[0]
+    change(core.conn, core.edits, "asset", "sound_asset", core.aid, roles=["vocal"])
+    change(core.conn, core.edits, "source", "source", src, default_vocal=core.aid)
+    core.edits.apply({"ops": [{"entity": "segment", "op": "create", "fields": {
+        "source_id": src, "origin": "typed", "text": "keep", "start": 2., "end": 3.,
+    }}]})
+    change(core.conn, core.edits, "source", "source", src, subtitle_candidates=True)
+    clip, = core.samples.ids(sourceId=src)
+    saved = change(core.conn, core.edits, "sample", "sample", clip, candidate_state=0)
+    return src, clip, saved["edit_id"]
+
+
+def test_release_cannot_lose_independent_sample_to_undo(core):
+    src, clip, saved = saved_candidate(core)
+    before = pcm(core, core.aid, 2., 3.)
+    independ(core, [clip], delete_source=src)
+    assert core.sources.get(src)["media_state"] == "released"
+    with pytest.raises(CoreError, match="edit-not-undoable"):
+        core.edits.undo_one(saved)
+    assert core.samples.get(clip)["independent"]
+    assert np.array_equal(before, pcm(core, core.aid, 2., 3.))
+
+
+def test_release_rechecks_saved_candidate_at_adoption(core):
+    src, clip, saved = saved_candidate(core)
+    job = core.independence.submit([clip], src)
+    row = dict(core.jobs._row(job["id"]))
+    result = run_job(json.loads(row["params"]), Ctx())
+    core.edits.undo_one(saved)
+    assert core.samples.get(clip)["subtitle_candidate"]
+    with pytest.raises(CoreError, match="independ-invalid"):
+        core.independence._adopt(row, result)
+    assert core.sources.get(src)["media_state"] == "available"
+    assert not core.samples.get(clip)["independent"]
+    assert not list(core.ws.library.rglob("*.wav"))
+
+
 def test_independ_then_release_keeps_analysis(core):  # noqa: F811
     keep = sample(core, 2.0, 5.6, name="残す")
     align(core, keep)

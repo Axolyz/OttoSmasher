@@ -172,7 +172,7 @@ Caught the end of someone else's line in your sample? If your subtitles are only
 
 OttoSmasher works well as both a sample library and a toolkit for making otoMAD with an LLM agent. The harness combines the CLI and skills to keep you in the loop. It exposes nearly all the app's features and data to the agent. In practice, your agent can read the data you see, perform the same operations you can, and script them in batches. It also has access to standalone audio tools.
 
-Ask Codex or Claude Code to find lines, analyze audio, or process samples. The results appear in the app, so you can listen and take over at any point. You can undo supported changes one at a time or by session. By default, your agent needs your approval before it performs a risky, irreversible operation such as deleting a source.
+Ask Codex or Claude Code to find lines, analyze audio, or process samples. The results appear in the app, so you can listen and take over at any point. You can undo supported changes [one at a time or by session](docs/user/agents.md#撤回-agent-的修改). Undo stops if it would overwrite a later edit. By default, your agent needs your approval before it performs a risky, irreversible operation such as deleting a source.
 
 Open **Settings → Command line & agent**, or run `otto status` or `otto guide skills`, to sync the built-in skills in the current workspace's `Agent/skills/` folder. Updates preserve [files you've edited](docs/user/agents.md#修改-skill-和约定).
 

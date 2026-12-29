@@ -604,10 +604,7 @@ class EditService:
                 cur_flag = self._read(spec, entity_id, [flag])
                 if cur_flag and not cur_flag[0][flag]:
                     diffs[flag] = (False, True)
-        if spec.name in ("segment", "sfx_hint", "range_tag", "oped") and ("start" in new or "end" in new):
-            self._check_range(i, spec, entity_id, new)
-        if spec.name == "range_tag" and ({"scope", "scope_role"} & set(new)):
-            self._check_scope(i, entity_id, new)
+        self._check_interval_update(i, spec, entity_id, new)
         if spec.name == "sample" and "judge" in new:
             self._check_judge(i, entity_id, new["judge"])
         if spec.name in ("sample", "source") and new.get("visual_binding_id"):
@@ -626,6 +623,12 @@ class EditService:
                 raise CoreError("speech-edit-conflict", expected=expected_heads, actual=impact["alignmentVersions"])
             update["impact"] = impact
         return update
+
+    def _check_interval_update(self, i: int, spec: EntitySpec, entity_id: str, new: dict[str, Any]) -> None:
+        if spec.name in ("segment", "sfx_hint", "range_tag", "oped") and ("start" in new or "end" in new):
+            self._check_range(i, spec, entity_id, new)
+        if spec.name == "range_tag" and ("scope" in new or "scope_role" in new):
+            self._check_scope(i, entity_id, new)
 
     def _check_defaults_keep_roles(self, plan: list[dict[str, Any]]) -> None:
         """移除某资产的角色时，它若是该角色的默认轨，同一批次必须同时改掉那个默认轨（默认轨必须带该角色）。"""
@@ -935,30 +938,96 @@ class EditService:
 
     # ---------- 撤销
 
-    def _undo_candidate(self) -> tuple[sqlite3.Row, list[sqlite3.Row]] | None:
+    def _undo_candidate(self) -> tuple[sqlite3.Row, list[dict[str, Any]]] | None:
         edits = self.conn.execute(
             "SELECT * FROM edit WHERE undo_of IS NULL AND undone_by IS NULL ORDER BY seq DESC"
-        ).fetchall()
+        )
         for e in edits:
             if e["label_code"] == "barrier":
                 return None  # 屏障之前的修改不再可撤销（迁移 0012）
-            changes = self.conn.execute("SELECT * FROM edit_change WHERE edit_id=? ORDER BY idx", (e["id"],)).fetchall()
-            if all(self._still_after(c) for c in changes):
-                return e, changes
+            plan = self._undo_plan(e)
+            if plan is not None:
+                return e, plan
         return None
 
-    def _still_after(self, c: sqlite3.Row) -> bool:
+    def _unchanged_since(self, spec: EntitySpec, c: sqlite3.Row, version: int, fields: set[str]) -> bool:
+        """Recover omitted fields from their first subsequent edit, including old sparse history."""
+        if not fields or version == c["version_after"]:
+            return True
+        expected = {}
+        previous = c["version_after"]
+        for row in self.conn.execute(
+            "SELECT version_before, version_after, before FROM edit_change"
+            " WHERE entity=? AND entity_id=? AND version_before>=? ORDER BY version_before",
+            (spec.name, c["entity_id"], previous),
+        ):
+            if row["version_before"] != previous:
+                return False
+            previous = row["version_after"]
+            for name, value in loads(row["before"]).items():
+                if name in fields:
+                    expected.setdefault(name, value)
+        if previous != version:
+            return False
+        if not expected:
+            return True
+        cur = self._read(spec, c["entity_id"], list(expected))
+        return cur is not None and cur[0] == expected
+
+    def _reverse_change(self, c: sqlite3.Row) -> dict[str, Any] | None:
         spec = ENTITIES.get(c["entity"])
         after = loads(c["after"])
         if spec is None or any(n not in spec.fields and n not in spec.creatable for n in after):
-            return False  # 已取消的对象或字段（旧的标注、字幕版本）
+            return None  # 已取消的对象或字段（旧的标注、字幕版本）
+        ident = c["entity_id"]
+        cur = self._read(spec, ident, list(after))
+        if cur is None or cur[0] != after:
+            return None
+        version = cur[1]
+        if c["op"] == "create":
+            if spec.soft_delete_column is None:
+                return None
+            before = {spec.soft_delete_column: True}
+        else:
+            before = loads(c["before"])
+        # A normal field edit can be undone independently. Hiding the row or turning
+        # a saved sample back into a transient candidate affects the whole object.
+        demote = spec.name == "sample" and before.get("candidate_state") == 1
+        if demote and self.conn.execute("SELECT independent FROM sample WHERE id=?", (ident,)).fetchone()[0]:
+            return None
+        protected = set(spec.fields) if demote or before.get("deleted") else set()
+        for flag, names in _AUTO_FLAGS.get(spec.name, ()):
+            if before.get(flag) is False:
+                protected.update(names)
+        if not self._unchanged_since(spec, c, version, protected - after.keys()):
+            return None
+        diffs = {n: (after[n], value) for n, value in before.items()}
+        return {"index": c["idx"], "entity": spec.name, "id": ident, "op": "update", "version": version, "diffs": diffs}
+
+    def _undo_plan(self, e: sqlite3.Row, barrier: int = -1) -> list[dict[str, Any]] | None:
+        """Read and validate one reverse batch for history, direct undo and session undo."""
+        if e["undo_of"] is not None or e["undone_by"] is not None or e["label_code"] == "barrier" or e["seq"] <= barrier:
+            return None
+        plan = []
         try:
-            cur = self._read(spec, c["entity_id"], list(after))
+            for c in self.conn.execute("SELECT * FROM edit_change WHERE edit_id=? ORDER BY idx", (e["id"],)):
+                change = self._reverse_change(c)
+                if change is None:
+                    return None
+                plan.append(change)
+            # Other edits may have changed the opposite endpoint or track assignment.
+            roles = {p["id"]: p["diffs"]["roles"][1] for p in plan if p["entity"] == "asset" and "roles" in p["diffs"]}
+            self._check_defaults_keep_roles(plan)
+            for p in plan:
+                spec = ENTITIES[p["entity"]]
+                values = {n: pair[1] for n, pair in p["diffs"].items()}
+                self._check_interval_update(p["index"], spec, p["id"], values)
+                if spec.name == "source":
+                    defaults = {k: v for k, v in values.items() if k in ("default_vocal", "default_sfx")}
+                    self._check_source(p["index"], p["id"], defaults, roles)
         except (CoreError, KeyError):
-            return False
-        if cur is None:
-            return False
-        return cur[0] == after
+            return None
+        return plan
 
     def peek_undo(self) -> dict[str, Any] | None:
         cand = self._undo_candidate()
@@ -972,32 +1041,17 @@ class EditService:
             cand = self._undo_candidate()
             if cand is None:
                 raise CoreError("undo-nothing-safe")
-            e, changes = cand
-            edit_id, label, plan, changes_set = self._undo_one(e, changes)
+            e, plan = cand
+            edit_id, label, changes_set = self._undo_one(e, plan)
         if self.on_change:
             self.on_change(changes_set)
         return {"edit_id": edit_id, "undone": e["id"], "label": label, "changes": [_wire(p) for p in plan]}
 
-    def _undo_one(self, e: sqlite3.Row, changes: list[sqlite3.Row]) -> tuple[str, dict[str, Any], list[dict[str, Any]], ChangeSet]:
-        """在调用方事务里撤一条编辑（调用方已确认每条改动仍是它写下的样子）。"""
-        plan: list[dict[str, Any]] = []
-        for c in changes:
-            spec = ENTITIES[c["entity"]]
-            after = loads(c["after"])
-            cur = self._read(spec, c["entity_id"], list(after))
-            assert cur is not None
-            _, version = cur
-            if c["op"] == "create":
-                col = spec.soft_delete_column
-                assert col is not None
-                diffs = {col: (False, True)}
-            else:
-                before = loads(c["before"])
-                diffs = {n: (after[n], before[n]) for n in before}
-            plan.append({"index": c["idx"], "entity": c["entity"], "id": c["entity_id"], "op": "update", "version": version, "diffs": diffs})
+    def _undo_one(self, e: sqlite3.Row, plan: list[dict[str, Any]]) -> tuple[str, dict[str, Any], ChangeSet]:
+        """在调用方事务内应用已校验的撤销批次。"""
         label = {"code": "undo", "args": {"of": e["label_code"], "of_args": loads(e["label_args"])}}
         edit_id, impact = self._write(plan, label, undo_of=e["id"])
-        return edit_id, label, plan, impact
+        return edit_id, label, impact
 
     # ---------- 按来源（命令行 / agent 会话，阶段 A）
 
@@ -1020,18 +1074,11 @@ class EditService:
             "label": {"code": r["label_code"], "args": loads(r["label_args"])},
             "actor": {"kind": r["actor_kind"], "session": r["actor_session"]},
             "undoOf": r["undo_of"], "undoneBy": r["undone_by"], "changes": r["n"],
-            "undoable": self._undoable(r, barrier),
+            "undoable": self._undo_plan(r, barrier) is not None,
         } for r in rows]
 
     def _barrier_seq(self) -> int:
         return self.conn.execute("SELECT MAX(seq) FROM edit WHERE label_code='barrier'").fetchone()[0] or -1
-
-    def _undoable(self, e: sqlite3.Row, barrier: int) -> bool:
-        """这一条现在能单独撤销：不是撤销本身、没被撤过、在屏障之后、改过的东西之后没被别的修改动过。"""
-        if e["undo_of"] is not None or e["undone_by"] is not None or e["label_code"] == "barrier" or e["seq"] <= barrier:
-            return False
-        changes = self.conn.execute("SELECT * FROM edit_change WHERE edit_id=? ORDER BY idx", (e["id"],)).fetchall()
-        return all(self._still_after(c) for c in changes)
 
     def latest_for_entity(self, entity: str, entity_id: str) -> tuple[str, bool] | None:
         row = self.conn.execute(
@@ -1040,7 +1087,7 @@ class EditService:
             " ORDER BY e.seq DESC LIMIT 1",
             (entity, entity_id),
         ).fetchone()
-        return None if row is None else (row["id"], self._undoable(row, self._barrier_seq()))
+        return None if row is None else (row["id"], self._undo_plan(row, self._barrier_seq()) is not None)
 
     def undo_one(self, edit_id: str) -> dict[str, Any]:
         """撤销指定的一条（操作历史面板）：只撤它改过、之后又没被别的修改动过的那条；否则说明为什么不行。"""
@@ -1048,12 +1095,13 @@ class EditService:
             e = self.conn.execute("SELECT * FROM edit WHERE id=?", (edit_id,)).fetchone()
             if e is None:
                 raise CoreError("edit-history-unknown", id=edit_id)
-            if not self._undoable(e, self._barrier_seq()):
+            barrier = self._barrier_seq()
+            plan = self._undo_plan(e, barrier)
+            if plan is None:
                 reason = ("is-undo" if e["undo_of"] is not None else "already-undone" if e["undone_by"] is not None
-                          else "before-barrier" if e["label_code"] == "barrier" or e["seq"] <= self._barrier_seq() else "changed-later")
+                          else "before-barrier" if e["label_code"] == "barrier" or e["seq"] <= barrier else "changed-later")
                 raise CoreError("edit-not-undoable", id=edit_id, reason=reason)
-            changes = self.conn.execute("SELECT * FROM edit_change WHERE edit_id=? ORDER BY idx", (edit_id,)).fetchall()
-            new_id, label, plan, impact = self._undo_one(e, changes)
+            new_id, label, impact = self._undo_one(e, plan)
         if self.on_change:
             self.on_change(impact)
         return {"edit_id": new_id, "undone": edit_id, "label": label, "changes": [_wire(p) for p in plan]}
@@ -1070,11 +1118,11 @@ class EditService:
                 " AND seq > ? ORDER BY seq DESC", (session, barrier),
             ).fetchall()
             for e in edits:
-                changes = self.conn.execute("SELECT * FROM edit_change WHERE edit_id=? ORDER BY idx", (e["id"],)).fetchall()
-                if not all(self._still_after(c) for c in changes):
+                plan = self._undo_plan(e, barrier)
+                if plan is None:
                     blocked = {"edit_id": e["id"], "label": {"code": e["label_code"], "args": loads(e["label_args"])}}
                     break
-                _, _, plan, impact = self._undo_one(e, changes)
+                _, _, impact = self._undo_one(e, plan)
                 undone.append(e["id"])
                 combined.merge(impact)
         if undone and self.on_change:

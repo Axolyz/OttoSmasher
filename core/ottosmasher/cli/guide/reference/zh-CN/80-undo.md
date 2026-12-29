@@ -2,9 +2,8 @@
 
 * 你做的每个修改都记在你的**会话**（`OTTO_AGENT_SESSION`）名下，来源是 `agent`。
 * `otto call edits.history '{"session": "<会话>"}'` 列出你的编辑，新的在前（`label`、`changes`、`undoneBy`）。
-* `otto call edits.undoSession '{"session": "<会话>"}'` 从新到旧全部撤销。遇到之后又被改过的那条
-  （用户或别的会话改的）就停下，在 `blocked` 里报告；`remaining` 是还剩几条。
-* `edits.undoOne {"editId"}` 撤销指定的一条（`edits.history` 标着 `undoable` 时：它改过的东西之后没被再改过）。
+* `otto call edits.undoSession '{"session": "<会话>"}'` 从新到旧撤销。遇到不能安全撤销的编辑就停下，在 `blocked` 里报告。`remaining` 是还剩几条。
+* `edits.undoOne {"editId"}` 撤销 `edits.history` 标为 `undoable` 的一条编辑。撤销改名会保留后来加的标签。撤销保存字幕候选会影响整条采样，后来加过备注或已独立化时不能撤销这次保存。
 * `edits.undo` 撤销任何人最近一条可以安全撤销的编辑；撤自己的工作优先用 `edits.undoSession`。
 * 用户在应用的「操作历史」面板里能看到这些（谁改了什么），也能在那里撤回你的会话。
 * **不在编辑记录里**（所以 `edits.undoSession` 撤不掉）：新建的采样、原素材与音轨

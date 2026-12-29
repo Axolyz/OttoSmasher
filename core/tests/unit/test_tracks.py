@@ -108,6 +108,34 @@ def test_role_aliases_and_user_removal_is_respected(db, src):
     assert roles(db, a) == ["vocal"]
 
 
+def test_selective_undo_cannot_leave_a_default_without_its_role(db, src):
+    edits = EditService(db)
+    mix = asset(db, src)
+    role = edits.apply({"ops": [{"entity": "asset", "id": mix, "version": 1, "fields": {"roles": ["vocal"]}}]})
+    default = set_default(edits, db, src, "vocal", mix)
+    assert not edits.history()[1]["undoable"]
+    with pytest.raises(CoreError, match="edit-not-undoable"):
+        edits.undo_one(role["edit_id"])
+    assert roles(db, mix) == ["vocal"]
+    edits.undo_one(default["edit_id"])
+    edits.undo_one(role["edit_id"])
+    assert roles(db, mix) == []
+
+
+def test_selective_undo_cannot_restore_an_ineligible_default(db, src):
+    edits = EditService(db)
+    mix = asset(db, src, roles=["vocal"])
+    set_default(edits, db, src, "vocal", mix)
+    cleared = set_default(edits, db, src, "vocal", None)
+    removed = edits.apply({"ops": [{"entity": "asset", "id": mix, "version": 1, "fields": {"roles": []}}]})
+    with pytest.raises(CoreError, match="edit-not-undoable"):
+        edits.undo_one(cleared["edit_id"])
+    assert not assets_mod.tracks(db, src)["defaults"]
+    edits.undo_one(removed["edit_id"])
+    edits.undo_one(cleared["edit_id"])
+    assert assets_mod.tracks(db, src)["defaults"] == {"vocal": mix}
+
+
 def test_changing_default_does_not_rebind_existing_samples(db, src):
     """R2.4：更换默认轨后，旧采样的绑定不变。"""
     a = asset(db, src, origin="separation", stem="vocals", snapshot="a", roles=["vocal"])

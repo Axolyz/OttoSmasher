@@ -5,6 +5,7 @@ import sqlite3
 import pytest
 
 from conftest import make_asset, make_sample, make_source
+from ottosmasher.core import actor
 from ottosmasher.core.edits import EditService
 from ottosmasher.core.errors import CoreError
 
@@ -108,6 +109,70 @@ def test_create_range_tag_preview_apply_undo(db, svc):
     assert r["deleted"] == 0 and r["tags"] == '["effect:door"]'
     svc.undo()
     assert row(db, "range_tag", tid)["deleted"] == 1
+
+
+@pytest.mark.parametrize("entity,table,fields,later", [
+    ("segment", "text_segment", {"text": "line", "origin": "typed"}, {"speakers": ["Alice"]}),
+    ("range_tag", "range_tag", {"scope": "source"}, {"label": "important", "tags": ["keep"]}),
+])
+def test_undo_creation_protects_later_edits_to_omitted_fields(db, svc, entity, table, fields, later):
+    actor.install(db)
+    fields = dict(fields, source_id=make_source(db), start=1., end=2.)
+    with actor.acting(db, "script", "create"):
+        created = svc.apply({"ops": [{"entity": entity, "op": "create", "fields": fields}]})
+    ident = created["changes"][0]["id"]
+    edited = svc.apply({"ops": [upd(entity, ident, 1, **later)]})
+    assert not svc.history(session="create")[0]["undoable"]
+    with pytest.raises(CoreError, match="edit-not-undoable"):
+        svc.undo_one(created["edit_id"])
+    assert svc.undo_session("create")["blocked"]["edit_id"] == created["edit_id"]
+    assert not row(db, table, ident)["deleted"]
+    svc.undo_one(edited["edit_id"])
+    assert svc.undo_session("create")["undone"] == 1
+    assert row(db, table, ident)["deleted"]
+
+
+def test_undo_one_rechecks_both_endpoints(db, svc):
+    src = make_source(db)
+    fields = {"source_id": src, "scope": "source", "start": 1., "end": 2.}
+    made = svc.apply({"ops": [{"entity": "range_tag", "op": "create", "fields": fields}]})
+    tag = made["changes"][0]["id"]
+    first = svc.apply({"ops": [upd("range_tag", tag, 1, end=4.)]})
+    second = svc.apply({"ops": [upd("range_tag", tag, 2, start=3.)]})
+    assert not svc.history()[1]["undoable"]
+    with pytest.raises(CoreError, match="edit-not-undoable"):
+        svc.undo_one(first["edit_id"])
+    assert row(db, "range_tag", tag)["end"] == 4.
+    svc.undo_one(second["edit_id"])
+    svc.undo_one(first["edit_id"])
+    assert row(db, "range_tag", tag)["end"] == 2.
+
+
+def test_undo_does_not_remove_protection_from_later_segment_edit(db, svc):
+    fields = {"source_id": make_source(db), "origin": "subtitle", "text": "old", "start": 1., "end": 2.}
+    ident = svc.apply({"ops": [{"entity": "segment", "op": "create", "fields": fields}]})["changes"][0]["id"]
+    first = svc.apply({"ops": [upd("segment", ident, 1, text="new")]})
+    second = svc.apply({"ops": [upd("segment", ident, 2, end=3.)]})
+    with pytest.raises(CoreError, match="edit-not-undoable"):
+        svc.undo_one(first["edit_id"])
+    assert row(db, "text_segment", ident)["edited"]
+    svc.undo_one(second["edit_id"])
+    svc.undo_one(first["edit_id"])
+    assert not row(db, "text_segment", ident)["edited"]
+
+
+def test_undo_separate_fields_and_revert_to_original_state(db, svc):
+    fields = {"source_id": make_source(db), "scope": "source", "start": 1., "end": 2.}
+    made = svc.apply({"ops": [{"entity": "range_tag", "op": "create", "fields": fields}]})
+    tag = made["changes"][0]["id"]
+    first = svc.apply({"ops": [upd("range_tag", tag, 1, label="a")]})
+    svc.apply({"ops": [upd("range_tag", tag, 2, tags=["b"])]})
+    svc.undo_one(first["edit_id"])
+    assert row(db, "range_tag", tag)["tags"] == '["b"]'
+    svc.apply({"ops": [upd("range_tag", tag, 4, tags=[])]})
+    assert svc.history()[-1]["undoable"]
+    svc.undo_one(made["edit_id"])
+    assert row(db, "range_tag", tag)["deleted"]
 
 
 def test_range_must_be_positive(db, svc):

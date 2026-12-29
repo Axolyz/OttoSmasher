@@ -1,5 +1,6 @@
 import pytest
 
+from ottosmasher.core import actor
 from ottosmasher.core.errors import CoreError
 from ottosmasher.core.samples import SampleService
 from ottosmasher.core.subtitle_candidates import collect
@@ -57,6 +58,26 @@ def test_segment_geometry_change_leaves_saved_clip(db, env):
     change(db, edits, "segment", "text_segment", segment, start=1.1)
     matches = [r for r in samples.list(sourceId=sid)["rows"] if r["name"] == clip["name"]]
     assert {r["subtitle_candidate"]: r["start"] for r in matches} == {True: 1.0, False: 0.9}
+
+
+def test_session_undo_does_not_discard_a_saved_clip_with_later_notes(db, env):
+    sid, edits, _ = env
+    vocal = asset(db, sid, roles=["vocal"])
+    set_default(db, edits, sid, "vocal", vocal)
+    change(db, edits, "source", "source", sid, subtitle_candidates=True)
+    samples = SampleService(db)
+    clip = samples.ids(sourceId=sid)[0]
+    actor.install(db)
+    with actor.acting(db, "agent", "select"):
+        saved = change(db, edits, "sample", "sample", clip, starred=True)
+    noted = change(db, edits, "sample", "sample", clip, note="keep")
+    change(db, edits, "source", "source", sid, subtitle_candidates=False)
+    assert edits.undo_session("select")["blocked"]["edit_id"] == saved["edit_id"]
+    assert samples.get(clip)["detail"]["note"] == "keep"
+    assert not samples.get(clip)["subtitle_candidate"]
+    edits.undo_one(noted["edit_id"])
+    assert edits.undo_session("select")["undone"] == 1
+    assert clip not in samples.ids(sourceId=sid)
 
 
 def test_retirement_keeps_frozen_job_reference_until_completion(db, env):
