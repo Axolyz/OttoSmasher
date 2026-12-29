@@ -212,10 +212,12 @@ class SearchService:
 
     def _finish(self, sid: str, res: list[dict[str, Any]] | None, err: BaseException | None, ctx: dict[str, Any]) -> None:
         a = self._active.pop(sid, None)
+        if a is not None and self.pool is not None:
+            # Cancellation can arrive while this callback is waiting in the Core queue.
+            if self.pool.release(a["slot"]):
+                res = None
         if err is None and res is not None and ctx.get("candidateRevision", self.candidate_revision) != self.candidate_revision:
             err = CoreError("subtitle-candidates-changed")
-        if a is not None and self.pool is not None:
-            self.pool.release(a["slot"])
         ms = int(round((time.monotonic() - (a["t0"] if a else time.monotonic())) * 1000))
         out: dict[str, Any] = {"searchId": sid, "kind": ctx["kind"], "status": "done", "resultId": None, "stats": None, "error": None}
         if err is None and res is not None:

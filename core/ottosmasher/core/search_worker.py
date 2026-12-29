@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import Any
 
@@ -141,11 +142,14 @@ class SearchPool:
         self._free = list(range(SLOTS))
         self._lock = threading.Lock()
         self._pool: ProcessPoolExecutor | None = None
+        self._closed = False
         if inline:
             _init(self.db, self.f0_root, self.flags)
 
     def _executor(self) -> ProcessPoolExecutor:
         with self._lock:
+            if self._closed:
+                raise RuntimeError("search pool is closed")
             if self._pool is None:
                 self._pool = ProcessPoolExecutor(
                     max_workers=self.workers, mp_context=self._ctx, initializer=_init, initargs=(self.db, self.f0_root, self.flags)
@@ -160,13 +164,18 @@ class SearchPool:
             self.flags[slot] = 0
             return slot
 
-    def release(self, slot: int) -> None:
+    def release(self, slot: int) -> bool:
+        """Return whether cancellation was requested up to the point of adoption."""
         with self._lock:
+            cancelled = bool(self.flags[slot])
             self.flags[slot] = 0
             self._free.append(slot)
+            return cancelled
 
     def run(self, fn: Callable[..., dict[str, Any]], shards: list[tuple[Any, ...]], slot: int) -> list[dict[str, Any]] | None:
         """跑完全部分片；被取消返回 None（2 秒内没退出的分片 → 强制结束并重建进程池）。"""
+        if self.flags[slot]:
+            return None
         if self.inline:
             out = []
             for args in shards:
@@ -178,19 +187,23 @@ class SearchPool:
                 out.append(r)
             return None if self.flags[slot] else out
         ex = self._executor()
-        futs: list[Future[dict[str, Any]]] = [ex.submit(fn, *args, slot) for args in shards]
-        while True:
-            if all(f.done() for f in futs):
-                break
-            if self.flags[slot]:
-                deadline = time.monotonic() + CANCEL_GRACE
-                while time.monotonic() < deadline and not all(f.done() for f in futs):
-                    time.sleep(0.02)
-                if not all(f.done() for f in futs):
-                    self._kill()
-                return None
-            time.sleep(0.01)
-        res = [f.result() for f in futs]
+        try:
+            futs: list[Future[dict[str, Any]]] = [ex.submit(fn, *args, slot) for args in shards]
+            while not all(f.done() for f in futs):
+                if self.flags[slot]:
+                    for f in futs:
+                        f.cancel()  # Pending shards need not wait for unrelated searches.
+                    deadline = time.monotonic() + CANCEL_GRACE
+                    while time.monotonic() < deadline and not all(f.done() for f in futs):
+                        time.sleep(0.02)
+                    if not all(f.done() for f in futs):
+                        self._kill(ex)
+                    return None
+                time.sleep(0.01)
+            res = [f.result() for f in futs]
+        except BrokenProcessPool:
+            self._kill(ex)
+            raise
         if self.flags[slot] or any(r.get("cancelled") for r in res):
             return None
         return res
@@ -198,8 +211,11 @@ class SearchPool:
     def cancel(self, slot: int) -> None:
         self.flags[slot] = 1
 
-    def _kill(self) -> None:
+    def _kill(self, expected: ProcessPoolExecutor | None = None) -> None:
         with self._lock:
+            # A late failure or cancellation must never tear down the replacement pool.
+            if expected is not None and self._pool is not expected:
+                return
             pool, self._pool = self._pool, None
         if pool is None:
             return
@@ -211,6 +227,8 @@ class SearchPool:
         pool.shutdown(wait=False, cancel_futures=True)
 
     def shutdown(self) -> None:
+        with self._lock:
+            self._closed = True
         self._kill()
 
 

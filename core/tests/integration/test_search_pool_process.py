@@ -6,9 +6,13 @@ Core 的单元测试多用内联模式，覆盖不到这里（这个问题曾让
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
+
+import pytest
 
 SCRIPT = r"""
 import faulthandler, os, sys, threading, time
@@ -51,3 +55,27 @@ def test_pool_starts_while_another_thread_reads_stdin(tmp_path: Path):
     finally:
         p.kill()
     assert p.returncode == 0 and out.strip() == "ok", f"rc={p.returncode}\nstdout={out}\nstderr={err}"
+
+
+def _exit_worker(slot):
+    os._exit(3)
+
+
+def test_next_search_recovers_from_worker_exit(tmp_path):
+    from ottosmasher.core import search_worker as sw
+    from ottosmasher.store.db import connect
+
+    db = tmp_path / "pool.db"
+    connect(db).close()
+    pool = sw.SearchPool(db, tmp_path, workers=1)
+    try:
+        slot = pool.acquire()
+        with pytest.raises(BrokenProcessPool):
+            pool.run(_exit_worker, [()], slot)
+        pool.release(slot)
+        slot = pool.acquire()
+        result = pool.run(sw.selftest_wait, [(0.01,)], slot)
+        assert result and not result[0]["cancelled"]
+        pool.release(slot)
+    finally:
+        pool.shutdown()

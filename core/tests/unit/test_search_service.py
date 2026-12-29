@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import queue
 import threading
 import time
 from pathlib import Path
@@ -323,8 +324,46 @@ def test_pool_cancel_and_rebuild(tmp_path):
         slot = pool.acquire()
         res = pool.run(sw.selftest_wait, [(0.05,)], slot)
         assert res and not res[0]["cancelled"]  # 新的进程池可用
+        replacement = pool._pool
+        pool._kill(old)  # Another search on the discarded pool reports its failure late.
+        assert pool._pool is replacement
+        pool.release(slot)
     finally:
         pool.shutdown()
+
+
+def test_delayed_search_cannot_start_workers_after_cancel_or_shutdown(db, ws):
+    pool = sw.SearchPool(ws.db_path, ws.f0, workers=1)
+    slot = pool.acquire()
+    pool.cancel(slot)
+    assert pool.run(sw.selftest_wait, [(1.0,)], slot) is None
+    assert pool._pool is None
+    pool.release(slot)
+    slot = pool.acquire()
+    pool.shutdown()
+    with pytest.raises(RuntimeError, match="closed"):
+        pool.run(sw.selftest_wait, [(1.0,)], slot)
+    assert pool._pool is None
+
+
+@pytest.mark.parametrize("kind", ["speech", "pitch"])
+def test_cancel_after_workers_return_before_main_thread_saves(core, kind):
+    pending = queue.Queue()
+    events = []
+    core.search.post = pending.put
+    core.search.emit = lambda name, data: events.append((name, data))
+    if kind == "speech":
+        started = core.search.run_speech({"blocks": [{}]}, {})
+    else:
+        started = core.search.run_pitch([{"seconds": .6, "low": "A4"}], {}, "samples", {})
+    sid = started["searchId"]
+    finish = pending.get(timeout=10)
+    assert core.search.cancel(sid)["cancelling"]
+    finish()
+    state = core.search.status(sid)
+    assert state["status"] == "cancelled" and state["resultId"] is None
+    assert [data for name, data in events if name == "search.finished"] == [state]
+    assert not core.search.results() and not core.search.cancel(sid)["cancelling"]
 
 
 def test_retired_subtitle_hit_and_inflight_search(core):
