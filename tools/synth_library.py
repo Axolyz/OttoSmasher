@@ -16,10 +16,13 @@ import json
 import math
 import os
 import shutil
+import sqlite3
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -34,6 +37,7 @@ from ottosmasher.core import units  # noqa: E402
 from ottosmasher.core.clock import new_id, now_iso  # noqa: E402
 from ottosmasher.core.edits import dumps  # noqa: E402
 from ottosmasher.models import f0store, fcpe  # noqa: E402
+from ottosmasher.platform.files import stamp  # noqa: E402
 from ottosmasher.store.db import connect, migrate, transaction  # noqa: E402
 from ottosmasher.store.workspace import Workspace  # noqa: E402
 
@@ -119,22 +123,51 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2))
     args = ap.parse_args()
-    out = Path(args.out).resolve()
-    if ROOT / ".cache" not in out.parents:
-        sys.exit("refusing to write outside the repository's .cache/")
-    if out.exists():
-        shutil.rmtree(out)
-    ws = Workspace(out)
-    ws.ensure()
-    conn = connect(ws.db_path)
-    migrate(conn, ws.backups)
+    if args.samples < 0 or args.seed < 0 or args.workers < 1:
+        ap.error("samples and seed must be non-negative, and workers must be positive")
+    out = Path(os.path.abspath(args.out))
+    if ROOT / ".cache" not in out.parents or out.resolve() != out:
+        sys.exit("refusing to write outside the repository's .cache/ or through a link")
+    if out.exists() and not out.is_dir():
+        sys.exit("refusing to replace a file with a workspace")
+    previous = stamp(out) if out.exists() else None
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out.parent, prefix=".synth-") as tmp:
+        ws = Workspace(Path(tmp) / "ws")
+        ws.ensure()
+        with closing(connect(ws.db_path)) as conn:
+            migrate(conn, ws.backups)
+            built, seconds = _populate(args, ws, conn)
+        _publish(ws.root, out, previous)
+    print(f"speech index: {built} rows in {seconds:.1f} s; workspace {out}", flush=True)
+
+
+def _publish(staged: Path, out: Path, previous: list[int] | None) -> None:
+    """Keep the last good workspace until its replacement has been built and closed."""
+    if out.resolve() != out or (stamp(out) if out.exists() else None) != previous:
+        sys.exit("refusing to replace an output directory changed during generation")
+    if previous is None:
+        staged.rename(out)
+        return
+    # Keep the backup outside the temporary directory in case restoring it fails too.
+    backup = out.with_name(f".synth-previous-{new_id()}")
+    out.rename(backup)
+    try:
+        staged.rename(out)
+    except BaseException:
+        if not os.path.lexists(out):
+            backup.rename(out)
+        raise
+    shutil.rmtree(backup)
+
+
+def _populate(args: argparse.Namespace, ws: Workspace, conn: sqlite3.Connection) -> tuple[int, float]:
     rng = np.random.default_rng(args.seed)
     t_start = time.time()
     n_assets = math.ceil(args.samples / PER_ASSET)
     asset_dur = PER_ASSET * SAMPLE_SECONDS
     ts = now_iso()
     jobs = []
-    f0_sha = None
     from ottosmasher.core.pitch import asset_identities, f0_sha as sha_of
     from ottosmasher.core.search_index import speech_keys
 
@@ -191,7 +224,7 @@ def main() -> None:
                 all_frames[i0 : i0 + 300] = frames
                 jobs.append((sid, phones, frames, t0, char, rh.DEFAULT_PENALTY))
             ident = asset_identities(conn, {aid: [(0.0, asset_dur)]}, f0_sha)[aid]["identities"][(0.0, asset_dur)]
-            tmp = out / "chunk.npy"
+            tmp = ws.root / "chunk.npy"
             for c in range(math.ceil(len(all_frames) / f0store.CHUNK_FRAMES)):
                 np.save(tmp, all_frames[c * f0store.CHUNK_FRAMES : (c + 1) * f0store.CHUNK_FRAMES])
                 f0store.adopt_chunk(ws.f0, aid, ident, c, tmp, {"model": f0_sha, "frontend": fcpe.FRONTEND_VERSION})
@@ -213,8 +246,7 @@ def main() -> None:
     with transaction(conn):
         conn.executemany("INSERT INTO speech_index(sample_id, input_key, status, reason, data, built_at) VALUES (?, ?, ?, ?, ?, ?)", rows)
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    conn.close()
-    print(f"speech index: {sum(1 for r in rows if r[2] == 'ok')} rows in {time.time() - t_db:.1f} s; workspace {out}", flush=True)
+    return sum(1 for r in rows if r[2] == "ok"), time.time() - t_db
 
 
 if __name__ == "__main__":

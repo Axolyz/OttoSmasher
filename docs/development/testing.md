@@ -12,9 +12,10 @@ tools/npm run e2e -- e2e/search.spec.ts                                     # Pl
 
 - 真实素材（第三方版权内容，不复制进仓库、不进 Git，见 AGENTS §5）：设 `OTTO_FIXTURES=<素材目录>` 再跑
   pytest 或 `e2e/real-*.spec.ts`；需要模型的测试另要 `dev-workspace/Models`。
+- 遇到 `test_range_equals_full_decode[m4a-indexed]` 失败，先记下生成斜坡素材的 `ffmpeg -version`。对照 [L89](../ROADMAP.md) 核对区间长度、偏移和幅值差。macOS arm64 上若已有仓库内的 9.0.1，可单次运行 `PATH="$PWD/third_party/media-tools/macos-arm64/bin:$PATH" tools/uv run python -m pytest core/tests/unit/test_decode.py`。两次结果分别记录，保留逐样本相等断言。
 - `OTTO_STRICT_API=1`：Core 核对每个命令的返回值与命令目录一致。
 - Core 命令改了之后：`tools/uv run python -m ottosmasher.api.catalog` 重新生成 `docs/api/commands.json` 与 `app/renderer/api/generated.ts`。
-- 3 万条合成库的性能测试先运行 `tools/uv run python tools/synth_library.py`。生成器会清空并重建目标子目录，默认是 `.cache/perf/ws`，只用专门的测试目录。再运行 `OTTO_PERF_WS=.cache/perf/ws tools/uv run python -m pytest core/tests/perf -s`。默认每项 3 轮，核对检索覆盖和各轮命中数，分别记录各查询首轮和后续轮次的中位数。各查询共用进程池。可用 `OTTO_PERF_RUNS` 指定轮数、`OTTO_PERF_OUT` 将报告写到单独目录（默认 `.cache/perf`）。
+- 3 万条合成库的性能测试先运行 `tools/uv run python tools/synth_library.py`。默认写入 `.cache/perf/ws`。生成器在同级临时目录建库，成功后**替换整个目标子目录**。新旧库会同时占用空间，目标只用专门的测试目录，不能经过符号链接。再运行 `OTTO_PERF_WS=.cache/perf/ws tools/uv run python -m pytest core/tests/perf -s`。默认每项 3 轮，核对检索覆盖和各轮命中数，分别记录各查询首轮和后续轮次的中位数。各查询共用进程池。可用 `OTTO_PERF_RUNS` 指定轮数、`OTTO_PERF_OUT` 将报告写到单独目录（默认 `.cache/perf`）。
 
 | 改动 | 选择用例并核对 |
 |---|---|
