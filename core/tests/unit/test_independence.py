@@ -168,6 +168,42 @@ def release_plan(core):
     return src, keep, other
 
 
+@pytest.mark.parametrize("deleted", [False, True])
+def test_release_keeps_track_local_tags_and_undo_without_keeping_the_audio(core, tmp_path, deleted):
+    src, keep, _ = release_plan(core)
+    original = tmp_path / "input.wav"
+    wavfile.save_wav24(original, np.zeros((16000, 1), dtype=np.float32), 16000)
+    clip = core.reimport.commit(core.aid, 4., str(original))
+    aid = clip["asset_id"]
+    # Even an old slice from a removed sample must not become permanent just because of a label.
+    independ(core, [clip["id"]])
+    core.samples.delete([clip["id"]])
+    paths = list(core.ws.library.rglob("*.wav"))
+    assert len(paths) == 2
+    tag = core.edits.apply({"ops": [{"entity": "range_tag", "op": "create", "fields": {
+        "source_id": src, "scope": "asset", "scope_asset_id": aid, "start": .1, "end": .4,
+        "label": "attack", "tags": ["effect:door"],
+    }}]})["changes"][0]["id"]
+    if deleted:
+        edit = core.edits.apply({"ops": [{"entity": "range_tag", "id": tag, "version": 1, "fields": {"deleted": True}}]})
+    independ(core, [keep])
+    core.sources.delete(src, release=True, permanent=True)
+    if deleted:
+        core.edits.undo_one(edit["edit_id"])
+    q = core.conn.execute
+    row = q('SELECT scope_asset_id, start, "end", label, tags, deleted FROM range_tag WHERE id=?', (tag,)).fetchone()
+    assert row and tuple(row) == (aid, .1, .4, "attack", '["effect:door"]', 0)
+    track = assets_mod.get(core.conn, aid)
+    assert track["mapping"] == [[0., 4.], [1., 5.]] and track["media_file_id"] is None
+    assert not q("SELECT 1 FROM asset_storage WHERE asset_id=?", (aid,)).fetchone()
+    assert original.exists() and not any(path.exists() for path in paths)
+    assert not q("PRAGMA foreign_key_check").fetchall()
+    core.sources.delete(src, release=True, permanent=True)
+    assert not q("SELECT 1 FROM range_tag WHERE id=?", (tag,)).fetchone()
+    assert not q("SELECT 1 FROM sound_asset WHERE id=?", (aid,)).fetchone()
+    assert original.exists() and not q("PRAGMA foreign_key_check").fetchall()
+
+
 def test_release_drops_many_samples_in_one_transaction(core):
     from conftest import make_sample
 

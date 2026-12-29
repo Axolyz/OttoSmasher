@@ -636,15 +636,21 @@ class SourceService:
         keep_assets.update(r[0] for r in x(
             "SELECT DISTINCT asset_id FROM measure_run WHERE owner_type='asset_text'"
             " AND asset_id IN (SELECT id FROM sound_asset WHERE source_id=?)", (source_id,)))
+        # 轨道区段标签（含可撤销的软删除）依赖该轨的局部时间和映射，不依赖声音文件。
+        tag_only = {r[0] for r in x(
+            "SELECT DISTINCT t.scope_asset_id FROM range_tag t JOIN sound_asset a ON a.id=t.scope_asset_id"
+            " WHERE a.source_id=? AND t.scope='asset'", (source_id,))} - keep_assets
+        keep_assets.update(tag_only)
         drop_samples = [s for s in owned["sample"] if s not in keep_samples]
         drop_assets = [a for a in owned["asset"] if a not in keep_assets]
         library_files: list[str] = []
         delete_sample_rows(self.conn, drop_samples)
-        # 留下的资产：去掉原存储（原片文件 / 库内整轨），只留独立化切片
+        # 标签单独引用的轨道只留记录，不能因此留下已删采样的旧切片。
         kept = (dumps(sorted(keep_assets)),)
-        primary = "asset_id IN (SELECT value FROM json_each(?)) AND kind='primary'"
-        media = {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE {primary}", kept)}
-        x(f"DELETE FROM asset_storage WHERE {primary}", kept)
+        detach = "asset_id IN (SELECT value FROM json_each(?)) AND (kind='primary' OR asset_id IN (SELECT value FROM json_each(?)))"
+        args = (*kept, dumps(sorted(tag_only)))
+        media = {r[0] for r in x(f"SELECT media_file_id FROM asset_storage WHERE {detach}", args)}
+        x(f"DELETE FROM asset_storage WHERE {detach}", args)
         # 主存储已在本事务中摘下，磁盘文件尚未动。按播放时的选择复查，失败可完整回滚。
         self._check_kept_slices(source_id)
         x("UPDATE sound_asset SET media_file_id=NULL WHERE id IN (SELECT value FROM json_each(?))", kept)

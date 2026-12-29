@@ -33,7 +33,7 @@
 
 ## 文本、采样、标注
 
-台词段、音效提示、区段标签与 OP/ED 都用原片秒。参考译文在 `translation_set` 和 `translation_cue`，`segment_translation` 随当前时间关联。查一条采样时按下列顺序定位。
+台词段、音效提示与 OP/ED 都用原片秒。[区段标签](../features/sample-library.md#有效标签从哪里来)按原片或音轨用途标注时也用原片秒。只标一条音轨时，`range_tag.scope_asset_id` 指向该轨，起止用该轨的局部秒。参考译文在 `translation_set` 和 `translation_cue`，`segment_translation` 随当前时间关联。查一条采样时按下列顺序定位。
 
 1. **实际声音**。`sample.asset_id` 和局部秒 `[start, end)` 确定播放范围，`src_start`、`src_end` 为对应的原片秒。列表通过 `active_sample` 排除退役候选。
 2. **读取范围**。`tag_judge_start`、`tag_judge_end` 是判定区间。`sample_tag` 只含本地选择，`sample_effective_tag` 还汇入[继承标签](../features/sample-library.md#有效标签从哪里来)。核对音轨用途、说话人和来源后再解释命中。
