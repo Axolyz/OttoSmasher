@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from ottosmasher.core.errors import CoreError
-from ottosmasher.store.db import Migration, bundled_migrations, connect, current_version, migrate
+from ottosmasher.store.db import Migration, bundled_migrations, connect, current_version, migrate, transaction
 from ottosmasher.store.workspace import FIXED_DIRS, Workspace, WorkspaceLock
 
 
@@ -16,6 +16,28 @@ def test_fresh_workspace_has_english_fixed_dirs(ws: Workspace):
 def test_ensure_is_idempotent(ws: Workspace):
     ws.ensure()
     ws.ensure()
+
+
+def test_failed_commit_rolls_back_before_next_write(db):
+    db.execute("CREATE TABLE node(id INTEGER PRIMARY KEY, parent INTEGER REFERENCES node(id) DEFERRABLE INITIALLY DEFERRED)")
+    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+        with transaction(db):
+            db.execute("INSERT INTO node VALUES (1, NULL), (2, 3)")
+            assert db.execute("SELECT count(*) FROM node").fetchone()[0] == 2
+    assert not db.in_transaction
+    with transaction(db):
+        db.execute("INSERT INTO node VALUES (1, NULL)")
+    assert db.execute("SELECT count(*) FROM node").fetchone()[0] == 1
+
+
+def test_automatic_rollback_keeps_original_error(db):
+    db.execute("CREATE TABLE node(id INTEGER PRIMARY KEY)")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        with transaction(db):
+            db.execute("INSERT INTO node VALUES (1)")
+            db.execute("INSERT OR ROLLBACK INTO node VALUES (1)")
+    assert not db.in_transaction
+    assert db.execute("SELECT count(*) FROM node").fetchone()[0] == 0
 
 
 def test_fresh_migration_no_backup(ws: Workspace):

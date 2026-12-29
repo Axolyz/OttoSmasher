@@ -68,11 +68,12 @@ def transaction(conn: sqlite3.Connection, *, immediate: bool = True) -> Iterator
     conn.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
     try:
         yield conn
-    except BaseException:
-        conn.execute("ROLLBACK")
-        raise
-    else:
         conn.execute("COMMIT")
+    except BaseException:
+        # COMMIT itself can fail, while some statement errors already roll back.
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
 
 
 def current_version(conn: sqlite3.Connection) -> int:
