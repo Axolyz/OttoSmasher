@@ -121,6 +121,18 @@ result = cmd.handler(params)  # 把参数交给这个函数
 
 回到主题设置，`"ui.get"` 登记的函数是 `self._ui_get`。两种入口共用命令表，权限各有范围。[外部调用规则](../../architecture/agent.md)规定命令行不能直接调用这类界面命令。判断一条命令能不能在终端执行，还得看它的类别。
 
+### 课堂追问　改名时，前端也得改吗？
+
+先问「改的是哪一层的名字」。`ui.get` 的输入是 `{ page: "shell" }`，前端从答复里读 `v.theme`。下面三种假设都从同一份浅色主题设置出发。
+
+| 后端改动 | 前端收到的对象（节选） | 原来的 `v.theme` |
+| --- | --- | --- |
+| 多返回一个缩放比例 | `{ theme: "light", zoom: 1.2 }` | 仍是 `"light"` |
+| 对外改名，去掉旧字段 | `{ colorTheme: "light" }` | 变成 `undefined`，跳过恢复 |
+| 库内改名，读写时转换，保留对外名称 | `{ theme: "light" }` | 仍是 `"light"` |
+
+前后端约定好的输入、输出和行为叫**接口契约**。当前 [Core 的偏好读写函数](../../../core/ottosmasher/core/server.py)直接沿用库里的键名。`theme` 是某行的 `key` 值，表的列名仍叫 `key`。第三种方案需要另外写转换逻辑，并处理已有设置。
+
 ## 6　作为维护者，先缩小问题
 
 假设有人报告「软件能打开，但上次的浅色主题丢了」。先把可能性分开，下一步只查能区分它们的证据。
@@ -130,6 +142,24 @@ result = cmd.handler(params)  # 把参数交给这个函数
 | `core.hello` 返回的工作区和预期不同 | 查主进程选目录的过程，确认读的是哪套资料 |
 | 工作区正确，`ui.get` 没返回 `theme` | 查上次切换主题时是否执行了 `ui.set`，以及保存和读取用的窗口、页面是否一致 |
 | 返回了 `light`，界面仍是深色 | 查 `setTheme`、根元素的 `data-theme` 和样式，留意之后有没有另一次更新 |
+
+### 推演　启动时谁先写入主题？
+
+在 [store.ts](../../../app/renderer/state/store.ts) 搜 `theme: "dark"`，这是页面的初始值。再回到 [App.tsx](../../../app/renderer/shell/App.tsx)，搜 `dataset.theme`。这里的 `useEffect` 在页面首次渲染后会执行，之后主题变化也会执行。
+
+```tsx
+useEffect(() => {
+  document.documentElement.dataset.theme = theme;
+  if (restored.current) void call("ui.set", { page: "shell", key: "theme", value: theme });
+}, [theme]);
+```
+
+第一行把当前主题应用到页面，第二行决定是否请求保存。`restored.current` 初始为 `false`，等 `ui.get` 和 `core.hello` 都成功、页面处理完返回的偏好后才设为 `true`。
+
+> [!question] 假如去掉这个条件
+> 库里保存的是浅色。假设 Core 已可以接收命令，初始深色的写入先于偏好读取成功执行。接下来 `ui.get` 会读到什么？这个假设用来分析改动风险，实际启动顺序还需验证。
+
+### 复核与回顾
 
 **动手复核**　不用启动软件。打开[进程测试](../../../core/tests/integration/test_core_process.py)，搜 `test_second_core_on_same_workspace_is_refused`。找出两个进程共用的目录，再找第二个进程发出的 `core.fatal` 和错误码 `workspace-locked`。这个测试证明了后端会拒绝第二次接管。横幅长什么样，要另看界面。
 
