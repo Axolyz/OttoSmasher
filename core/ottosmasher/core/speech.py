@@ -23,6 +23,7 @@ import math
 import shutil
 import sqlite3
 from collections.abc import Callable, Iterable
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -681,8 +682,8 @@ class SpeechService(SpeechReader):
                 self.conn.execute("UPDATE job_item SET result_ref=? WHERE job_id=? AND idx=?", (dumps(ref), job["id"], r["idx"]))
         if candidates:
             result.setdefault("warnings", []).append({"code": "speech-candidates", "args": {"n": candidates}})
-        with transaction(self.conn):
-            self.pitch.adopt(job["id"], result.get("f0") or [], ts)
+        with ExitStack() as published, transaction(self.conn):
+            self.pitch.adopt(job["id"], result.get("f0") or [], ts, published=published)
         record_probes(self.conn, result.get("probes") or [])
         # 成功后清理私有中间文件（逐条结果已进库）；失败的任务不会走到这里，证据保留
         shutil.rmtree(self.jobs.jobs_dir / job["id"] / "cache", ignore_errors=True)

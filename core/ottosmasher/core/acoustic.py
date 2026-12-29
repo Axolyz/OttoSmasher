@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -128,8 +129,8 @@ class AcousticService:
     def _adopt(self, job: dict[str, Any], result: dict[str, Any]) -> None:
         ts = now_iso()
         n = 0
-        with transaction(self.conn):
-            self.pitch.adopt(job["id"], result.get("f0") or [], ts)
+        with ExitStack() as published, transaction(self.conn):
+            self.pitch.adopt(job["id"], result.get("f0") or [], ts, published=published)
             import json
 
             rows = json.loads((self.jobs.jobs_dir / job["id"] / result["rows"]).read_text(encoding="utf-8")) if result.get("rows") else []

@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -160,35 +161,42 @@ class PitchMeasurements:
             {k: v for k, v in a.items() if k != "have"} | {"chunks": sorted(a["chunks"])} for a in by_asset.values() if a["chunks"]
         ]
 
-    def adopt(self, job_id: str, entries: list[dict[str, Any]], ts: str) -> None:
-        self._adopt_files(job_id, entries, ts, {})
-        if entries and self.on_f0:
-            self.on_f0(job_id, {e["asset"] for e in entries})
+    def adopt(self, job_id: str, entries: list[dict[str, Any]], ts: str, *, published: ExitStack) -> None:
+        # Write each manifest once, even if the worker returned several batches for one track.
+        groups: dict[tuple[str, str], dict[int, Path]] = {}
+        for entry in entries:
+            asset_id = entry["asset"]
+            src = self.ws.jobs / job_id / "f0" / asset_id
+            chunks = groups.setdefault((asset_id, entry["identity"]), {})
+            chunks.update((int(k), src / f"{int(k)}.npy") for k in entry["chunks"])
+        for (asset_id, identity), chunks in groups.items():
+            self.record(asset_id, identity, chunks, job_id, ts, published=published)
+        if groups and self.on_f0:
+            self.on_f0(job_id, {aid for aid, _ in groups})
 
-    def _adopt_files(self, job_id: str, entries: list[dict[str, Any]], ts: str, files: dict[str, dict[int, Path]]) -> None:
-        """``files``：资产 → {段号: 文件}；没给的按语音分析任务的布局（任务目录/f0/<资产>/<段号>.npy）。"""
-        for e in entries:
-            src = self.ws.jobs / job_id / "f0" / e["asset"]
-            if self.conn.execute("SELECT 1 FROM sound_asset WHERE id=?", (e["asset"],)).fetchone() is None:
-                continue
-            given = files.get(e["asset"], {})
-            for k in e["chunks"]:
-                f0store.adopt_chunk(
-                    self.ws.f0, e["asset"], e["identity"], int(k), given.get(int(k), src / f"{k}.npy"), {"model": f0_sha(), "frontend": fcpe.FRONTEND_VERSION}
-                )
-            have = sorted(f0store.present(self.ws.f0, e["asset"], e["identity"]))
-            rid = new_id()
-            self.conn.execute(
-                "INSERT INTO measure_run(id, kind, owner_type, owner_id, asset_id, inputs, status, manual, result, created_at)"
-                " VALUES (?, 'f0', 'asset', ?, ?, ?, 'ok', 0, ?, ?)",
-                (rid, e["asset"], e["asset"], dumps({"identity": e["identity"], "model": f0_sha(), "frontend": fcpe.FRONTEND_VERSION, "job": job_id}),
-                 dumps({"identity": e["identity"], "chunks": have}), ts),
-            )
-            head = self.conn.execute("SELECT 1 FROM measure_head WHERE owner_type='asset' AND owner_id=? AND kind='f0'", (e["asset"],)).fetchone()
-            if head is None:
-                self.conn.execute("INSERT INTO measure_head(owner_type, owner_id, kind, run_id, version) VALUES ('asset', ?, 'f0', ?, 1)", (e["asset"], rid))
-            else:
-                self.conn.execute("UPDATE measure_head SET run_id=?, version=version+1 WHERE owner_type='asset' AND owner_id=? AND kind='f0'", (rid, e["asset"]))
+    def record(self, asset_id: str, identity: str, chunks: dict[int, Path], job_id: str, ts: str, *, published: ExitStack) -> None:
+        """登记测量文件和记录。调用方必须让 published 的作用域覆盖数据库提交。"""
+        asset = self.conn.execute("SELECT duration FROM sound_asset WHERE id=?", (asset_id,)).fetchone()
+        if asset is None:
+            return
+        meta = {"model": f0_sha(), "frontend": fcpe.FRONTEND_VERSION}
+        published.enter_context(f0store.publishing(
+            self.ws.f0, asset_id, identity, chunks, meta,
+            duration=float(asset[0]),
+        ))
+        have = sorted(f0store.present(self.ws.f0, asset_id, identity))
+        rid = new_id()
+        self.conn.execute(
+            "INSERT INTO measure_run(id, kind, owner_type, owner_id, asset_id, inputs, status, manual, result, created_at)"
+            " VALUES (?, 'f0', 'asset', ?, ?, ?, 'ok', 0, ?, ?)",
+            (rid, asset_id, asset_id, dumps({"identity": identity, **meta, "job": job_id}),
+             dumps({"identity": identity, "chunks": have}), ts),
+        )
+        head = self.conn.execute("SELECT 1 FROM measure_head WHERE owner_type='asset' AND owner_id=? AND kind='f0'", (asset_id,)).fetchone()
+        if head is None:
+            self.conn.execute("INSERT INTO measure_head(owner_type, owner_id, kind, run_id, version) VALUES ('asset', ?, 'f0', ?, 1)", (asset_id, rid))
+        else:
+            self.conn.execute("UPDATE measure_head SET run_id=?, version=version+1 WHERE owner_type='asset' AND owner_id=? AND kind='f0'", (rid, asset_id))
 
     def identity(self, asset_id: str, start: float, end: float) -> tuple[dict[str, Any], str]:
         """存放 [start, end) 的那段声音的 F0 测量身份（f0store.identity）；读取与登记（拉平成品）共用。"""
@@ -210,10 +218,6 @@ class PitchMeasurements:
             raise CoreError("range-invalid", reason="out-of-bounds", start=start, end=end, duration=dur)
         _, ident = self.identity(asset_id, start, min(end, dur))
         return f0store.read(self.ws.f0, asset_id, ident, start, min(end, dur), dur)
-
-    def record(self, asset_id: str, identity: str, chunks: dict[int, Path], job_id: str, ts: str) -> None:
-        """把任务测好的 F0 段放进测量目录，并写测量记录（kind=f0、归属资产）。在调用方事务里执行。"""
-        self._adopt_files(job_id, [{"asset": asset_id, "identity": identity, "chunks": sorted(chunks)}], ts, {asset_id: chunks})
 
     def view(self, asset_id: str, start: float, end: float) -> dict[str, Any]:
         """资产区间的 F0 帧（读取没有副作用）；没测的帧标 missing。时间：资产局部秒，第一帧的中心为 ``t0``。"""

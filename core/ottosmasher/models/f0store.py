@@ -12,11 +12,16 @@ import hashlib
 import json
 import math
 import os
+import shutil
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
 
+from ..platform.files import discard_unchanged, publish_new, stamp
 from . import fcpe
 
 CHUNK_FRAMES = fcpe.SEGMENT_FRAMES
@@ -57,33 +62,90 @@ def asset_dir(root: Path, asset_id: str, ident: str) -> Path:
     return root / asset_id / ident
 
 
+def _manifest(raw: bytes, ident: str) -> dict[str, Any]:
+    man = json.loads(raw)
+    if (not isinstance(man, dict) or man.get("identity") != ident or not isinstance(man.get("chunks"), dict)
+            or any(not k.isdecimal() or str(int(k)) != k for k in man["chunks"])):
+        raise ValueError(f"Invalid F0 manifest for {ident}")
+    return man
+
+
 def present(root: Path, asset_id: str, ident: str) -> set[int]:
     d = asset_dir(root, asset_id, ident)
     try:
-        man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+        man = _manifest((d / "manifest.json").read_bytes(), ident)
     except (OSError, ValueError):
         return set()
-    return {int(k) for k in man.get("chunks", {}) if (d / f"{k}.npy").exists()}
+    return {int(k) for k in man["chunks"] if (d / f"{k}.npy").is_file()}
+
+
+def _load_chunk(path: Path, expected: int | None) -> np.ndarray:
+    frames = np.load(path, allow_pickle=False)
+    if not isinstance(frames, np.ndarray):
+        frames.close()
+        raise ValueError(f"Not an F0 array: {path.name}")
+    if (frames.dtype != np.float32 or frames.ndim != 2 or frames.shape[1] != 3
+            or not 0 < len(frames) <= CHUNK_FRAMES or (expected is not None and len(frames) != expected)):
+        raise ValueError(f"Invalid F0 chunk: {path.name} {frames.shape} {frames.dtype}")
+    return frames
+
+
+def _restore_manifest(path: Path, identity: list[int], previous: Path) -> None:
+    if path.exists() and stamp(path) == identity:
+        os.replace(previous, path)
+
+
+@contextmanager
+def publishing(root: Path, asset_id: str, ident: str, chunks: dict[int, Path], meta: dict[str, Any],
+               *, duration: float | None = None) -> Iterator[None]:
+    """一次登记同一身份的所有分段。外层数据库提交失败时恢复清单，只撤下本批新文件。"""
+    d = asset_dir(root, asset_id, ident)
+    d.mkdir(parents=True, exist_ok=True)
+    mp = d / "manifest.json"
+    # An unreadable manifest must never be replaced with an empty inventory.
+    original = stamp(mp) if mp.exists() else None
+    prior = mp.read_bytes() if original is not None else None
+    man = _manifest(prior, ident) if prior is not None else {"identity": ident, "meta": meta, "chunks": {}}
+
+    with TemporaryDirectory(dir=d, prefix=".adopt-", ignore_cleanup_errors=True) as tmp, ExitStack() as rollback:
+        staging = Path(tmp)
+        for k, src in chunks.items():
+            if k < 0:
+                raise ValueError(f"Invalid F0 chunk number: {k}")
+            expected = chunk_plan(k, duration)["frames"] if duration is not None else None
+            dst = d / f"{k}.npy"
+            if dst.exists():
+                n = len(_load_chunk(dst, expected))  # A previous measurement always wins.
+            else:
+                staged = staging / dst.name
+                shutil.copyfile(src, staged)
+                n = len(_load_chunk(staged, expected))
+                identity = stamp(staged)
+                publish_new(staged, dst)
+                rollback.callback(discard_unchanged, dst, identity)
+            man["chunks"][str(k)] = {"frames": n}
+
+        updated = staging / mp.name
+        updated.write_text(json.dumps(man, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        identity = stamp(updated)
+        if prior is None:
+            publish_new(updated, mp)
+            rollback.callback(discard_unchanged, mp, identity)
+        else:
+            previous = staging / "previous.json"
+            previous.write_bytes(prior)
+            if stamp(mp) != original:
+                raise OSError(f"F0 manifest changed: {mp}")
+            os.replace(updated, mp)
+            rollback.callback(_restore_manifest, mp, identity, previous)
+        yield
+        rollback.pop_all()
 
 
 def adopt_chunk(root: Path, asset_id: str, ident: str, k: int, src: Path, meta: dict[str, Any]) -> None:
-    """把任务算好的一段放进测量目录（已有就不覆盖）并更新清单（原子写）。"""
-    d = asset_dir(root, asset_id, ident)
-    d.mkdir(parents=True, exist_ok=True)
-    dst = d / f"{k}.npy"
-    if not dst.exists():
-        tmp = d / f".{k}.npy.tmp"
-        tmp.write_bytes(src.read_bytes())
-        os.replace(tmp, dst)
-    mp = d / "manifest.json"
-    try:
-        man = json.loads(mp.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        man = {"identity": ident, "meta": meta, "chunks": {}}
-    man["chunks"][str(k)] = {"frames": int(np.load(dst).shape[0])}
-    tmp = d / ".manifest.json.tmp"
-    tmp.write_text(json.dumps(man, ensure_ascii=False, sort_keys=True), encoding="utf-8")
-    os.replace(tmp, mp)
+    """独立调用时登记一段，已有测量不覆盖。"""
+    with publishing(root, asset_id, ident, {k: src}, meta):
+        pass
 
 
 def read(root: Path, asset_id: str, ident: str, start: float, end: float, duration: float) -> tuple[int, np.ndarray, np.ndarray]:
@@ -98,7 +160,7 @@ def read(root: Path, asset_id: str, ident: str, start: float, end: float, durati
         p = d / f"{k}.npy"
         try:
             # A full chunk is only 72 KB. Read it directly instead of mapping a file for each slice.
-            arr = np.load(p)
+            arr = _load_chunk(p, min(CHUNK_FRAMES, n - k * CHUNK_FRAMES))
         except FileNotFoundError:
             continue
         c0 = k * CHUNK_FRAMES

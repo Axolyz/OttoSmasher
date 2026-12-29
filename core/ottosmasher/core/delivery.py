@@ -3,28 +3,12 @@ from __future__ import annotations
 
 import os
 import shutil
-import sys
 from pathlib import Path
 
 from ..domain.filename import truncate_utf8, utf8_len
+from ..platform.files import publish_new, stamp
 from .clock import new_id
 from .errors import CoreError
-
-
-def publish_new(src: Path, target: Path) -> None:
-    """Atomically fail if another writer creates target after the conflict check."""
-    if os.name == "nt":
-        os.rename(src, target)
-    elif sys.platform == "darwin":
-        # sys/stdio.h RENAME_EXCL also works on volumes without hard links.
-        import ctypes
-        rename = ctypes.CDLL(None, use_errno=True).renamex_np
-        rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
-        if rename(os.fsencode(src), os.fsencode(target), 0x4):
-            err = ctypes.get_errno()
-            raise OSError(err, os.strerror(err), str(target))
-    else:
-        os.link(src, target)
 
 
 def publish_file(staged: Path, target: Path, guard=None, *, copy: bool = False) -> list[int]:
@@ -60,11 +44,6 @@ def drag_folder(ws, video=False):
         if path.is_symlink() or path.is_junction() or (path.exists() and not path.is_dir()):
             raise CoreError("export-exists", path=str(path))
     return folder
-
-
-def stamp(path):
-    st = path.lstat()
-    return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns]
 
 
 def destination(path: Path, policy: str):

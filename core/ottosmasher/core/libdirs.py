@@ -7,13 +7,13 @@
 
 from __future__ import annotations
 
-import logging
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 from ..domain import filename as fname
+from ..platform.files import discard_unchanged
 from ..store.removal import checked
 from ..store.workspace import Workspace, ensure_output, output_failure
 from . import delivery
@@ -21,17 +21,6 @@ from .errors import CoreError
 
 KINDS = ("Separation", "Flatten", "Reimport")
 Publish = Callable[[str | Path, Path], None]
-log = logging.getLogger(__name__)
-
-
-def _discard(path: Path, identity: list[int]) -> None:
-    try:
-        if delivery.stamp(path) == identity:
-            path.unlink()
-    except FileNotFoundError:
-        pass
-    except OSError:
-        log.exception("Could not clean up %s", path)
 
 
 @contextmanager
@@ -48,13 +37,13 @@ def publishing(*, copy: bool = False) -> Iterator[Publish]:
             raise output_failure(target.parent) from exc
         made.append((target, identity))
         if original is not None:
-            _discard(staged, original)  # 跨卷复制或硬链接时暂存文件仍在。
+            discard_unchanged(staged, original)  # 跨卷复制或硬链接时暂存文件仍在。
 
     try:
         yield publish
     except BaseException:
         for path, identity in made:
-            _discard(path, identity)
+            discard_unchanged(path, identity)
         raise
 
 

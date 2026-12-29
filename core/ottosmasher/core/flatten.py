@@ -20,6 +20,7 @@ import json
 import shutil
 import sqlite3
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -377,7 +378,7 @@ class FlattenService:
         f0_pending: list[tuple[str, dict[int, Path]]] = []
         ts = now_iso()
         cs = ChangeSet()
-        with libdirs.publishing() as publish, transaction(self.conn):
+        with libdirs.publishing() as publish, ExitStack() as published, transaction(self.conn):
             for r in rows:
                 it = items.get(r["idx"])
                 if it is None:
@@ -401,7 +402,7 @@ class FlattenService:
             for aid, chunks in f0_pending:
                 a = assets_mod.get(self.conn, aid)
                 _, ident = self.speech.pitch.identity(aid, 0.0, float(a["duration"]))
-                self.speech.pitch.record(aid, ident, chunks, job["id"], ts)
+                self.speech.pitch.record(aid, ident, chunks, job["id"], ts, published=published)
         record_probes(self.conn, result.get("probes") or [])
         shutil.rmtree(self.jobs.jobs_dir / job["id"] / "cache", ignore_errors=True)
         if self.on_change and cs.entities:

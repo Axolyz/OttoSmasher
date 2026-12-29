@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import queue
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -526,6 +527,71 @@ def test_pitch_hit_keeps_range_from_search_start(core, monkeypatch):
     assert row["state"] == "changed"
     core.conn.execute("UPDATE sample SET start=1 WHERE id=?", (sid,))
     assert core.search.page(st["resultId"])["rows"][0]["state"] == "ok"
+
+
+@pytest.mark.parametrize("fault", ["truncated", "wrong-columns", "short", "wrong-dtype", "db"])
+def test_failed_pitch_adoption_cannot_claim_coverage_or_poison_retry(core, fault):
+    sample(core)
+    _, ident = core.search.pitch.identity(core.aid, 0., 10.)
+    job = {"id": "staged"}
+    data = {"f0": [{"asset": core.aid, "identity": ident, "chunks": [0]}]}
+    folder = core.ws.jobs / job["id"] / "f0" / core.aid
+    folder.mkdir(parents=True)
+    src = folder / "0.npy"
+    expected = np.tile([440., .95, .01], (f0store.total_frames(10.), 1)).astype(np.float32)
+    np.save(src, expected)
+    if fault == "truncated":
+        src.write_bytes(src.read_bytes()[:500])
+    elif fault == "wrong-columns":
+        np.save(src, expected[:, :1])
+    elif fault == "short":
+        np.save(src, expected[:-1])
+    elif fault == "wrong-dtype":
+        np.save(src, expected.astype(np.float64))
+    else:
+        core.conn.execute("CREATE TEMP TRIGGER fail_f0 BEFORE INSERT ON measure_head WHEN NEW.kind='f0'"
+                          " BEGIN SELECT RAISE(ABORT, 'injected'); END")
+    with pytest.raises(sqlite3.IntegrityError if fault == "db" else ValueError):
+        core.search._adopt_f0(job, data)
+    assert not core.conn.execute("SELECT 1 FROM measure_run WHERE kind='f0'").fetchone()
+    assert not list(f0store.asset_dir(core.ws.f0, core.aid, ident).glob("*"))
+    assert core.search.coverage("pitch", {})["ready"] == 0
+    core.conn.execute("DROP TRIGGER IF EXISTS fail_f0")
+    np.save(src, expected)
+    core.search._adopt_f0(job, data)
+    assert core.search.coverage("pitch", {})["ready"] == 1
+    _, frames, have = core.search.pitch.frames(core.aid, 0., 10.)
+    assert have.all() and np.array_equal(frames, expected)
+
+
+def test_pitch_commit_failure_restores_prior_manifest_for_split_worker_batches(core):
+    from conftest import make_asset
+
+    db = core.conn
+    src = db.execute("SELECT source_id FROM sound_asset WHERE id=?", (core.aid,)).fetchone()[0]
+    aid, ident = make_asset(db, src), "f0-test"
+    job = {"id": "staged"}
+    folder = core.ws.jobs / job["id"] / "f0" / aid
+    folder.mkdir(parents=True)
+    for k in range(3):
+        np.save(folder / f"{k}.npy", np.full((6000, 3), k, dtype=np.float32))
+    f0store.adopt_chunk(core.ws.f0, aid, ident, 0, folder / "0.npy", {})
+    formal = f0store.asset_dir(core.ws.f0, aid, ident)
+    prior = {p.name: p.read_bytes() for p in formal.iterdir()}
+    data = {"f0": [{"asset": aid, "identity": ident, "chunks": keys} for keys in ([0, 1], [2])]}
+    # A deferred constraint fails at COMMIT, after all statements and file writes succeeded.
+    db.execute("CREATE TEMP TABLE parent(id INTEGER PRIMARY KEY)")
+    db.execute("CREATE TEMP TABLE child(id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED)")
+    db.execute("CREATE TEMP TRIGGER fail_commit AFTER INSERT ON measure_head WHEN NEW.kind='f0'"
+               " BEGIN INSERT INTO child VALUES (1); END")
+    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+        core.search._adopt_f0(job, data)
+    assert not db.in_transaction
+    assert {p.name: p.read_bytes() for p in formal.iterdir()} == prior
+    db.execute("DROP TRIGGER fail_commit")
+    core.search._adopt_f0(job, data)
+    assert f0store.present(core.ws.f0, aid, ident) == {0, 1, 2}
+    assert db.execute("SELECT COUNT(*) FROM measure_run WHERE kind='f0' AND asset_id=?", (aid,)).fetchone()[0] == 1
 
 
 def test_rhythm_attributes_follow_new_measurements_without_requantizing(core):

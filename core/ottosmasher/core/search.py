@@ -16,7 +16,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 from typing import Any
 
@@ -139,8 +139,8 @@ class SearchService:
             self.emit("search.coverage", {"mode": "speech", "adopted": n})
 
     def _adopt_f0(self, job: dict[str, Any], result: dict[str, Any]) -> None:
-        with transaction(self.conn):
-            self.pitch.adopt(job["id"], result.get("f0") or [], now_iso())
+        with ExitStack() as published, transaction(self.conn):
+            self.pitch.adopt(job["id"], result.get("f0") or [], now_iso(), published=published)
         record_probes(self.conn, result.get("probes") or [])
         if self.emit:
             self.emit("search.coverage", {"mode": "pitch", "adopted": len(result.get("f0") or [])})
