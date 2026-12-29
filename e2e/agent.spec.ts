@@ -205,11 +205,19 @@ test("反查和多组 Agent 候选独立开页，切换和重启保留顺序及�
     const { rows } = await call("materials.lookup", { paths: [path] });
     expect(rows[0].evidence).toBe("digest");
     expect(rows[0].candidates[0].sampleId).toBe(id);
-    const ids: string[] = [];
-    for (let i = 0; i < 22; i++) {
-      const sample = await call("samples.create", { assetId: track.id, start: 0.2, end: 1.4, name: "other-" + i });
-      ids.push(sample.id);
-    }
+    // 翻页用的样本直接走同一 Core，避免为准备数据重复启动 22 次 CLI。
+    // 首条采样的创建、反查、候选操作和上下文核对仍通过 CLI。
+    const ids = await page.evaluate(async (assetId: string) => {
+      const ids: string[] = [];
+      for (let i = 0; i < 22; i++) {
+        const sample = await window.otto.core.request<{ id: string }>("samples.create", {
+          assetId, start: 0.2, end: 1.4, name: "other-" + i,
+        });
+        if (!sample.ok) throw new Error(sample.e.code);
+        ids.push(sample.r.id);
+      }
+      return ids;
+    }, track.id);
     const context = () => call("desktop.context", {});
     const show = (ids: string[]) => call("desktop.action", { action: "candidates", ids });
     const next = () => page.getByTestId("library-pager").getByRole("button", { name: "下一页" }).click();
