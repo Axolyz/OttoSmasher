@@ -449,6 +449,81 @@ def test_results_table_counts_and_rerun_by_unit(core):
     assert prep["ok"] and prep["r"]["speech"] == {"ok": False, "speech": 2, "analyzed": 1, "unreadable": 0}
 
 
+def test_analyzed_counts_match_active_speech_samples_and_judgment_ranges(core):
+    first, second, off = [seg(core, t, t + 1) for t in (1., 3., 5.)]
+    _run(core, [first, second, off], entry="segments")
+    core.speech.save_manual(unit(core, first), 1, None, "1.0\t2.0\ta")
+    core.conn.execute("UPDATE phoneme_group SET enabled=0 WHERE id=?", (unit(core, off),))
+    whole = sample(core, .9, 2.1)
+    part = sample(core, 3.1, 3.9)
+    both = sample(core, .9, 4.1)
+    gap = sample(core, 1., 4.)
+    core.edits.apply({"ops": [{"entity": "sample", "id": gap, "version": 1, "fields": {"judge": [2., 3.]}}]})
+    sample(core, 5., 6.)  # disabled
+    candidate = sample(core, 3., 4.)
+    retired = sample(core, 1., 2.)
+    core.conn.executemany("UPDATE sample SET candidate_state=? WHERE id=?", [(1, candidate), (2, retired)])
+    core.samples.create(core.aid, 1., 2., name="music", nature="music")
+    assert [core.samples.get(s)["analysis"] for s in (whole, part, both, gap)] == ["manual", "partial", "manual", "none"]
+    # Multiple groups count once. Touching both endpoints of the gap counts neither.
+    assert core.speech.analyzed_counts() == {core.sid: {"speech": 6, "analyzed": 4}}
+    assert core.speech.analyzed_counts(core.sid) == core.speech.analyzed_counts()
+    assert core.speech.analyzed_counts("absent") == {}
+
+
+def test_analyzed_counts_share_phonemes_but_respect_track_roles_and_source_scope(core):
+    from conftest import make_asset, make_sample, make_source
+
+    _run(core, [seg(core, 1., 2.)], entry="segments")
+    sample(core, 1., 2.)
+    other = make_source(core.conn)
+    shared = make_asset(core.conn, core.sid)
+    core.conn.execute("UPDATE sound_asset SET content_id=? WHERE id=?", (core.sid, shared))
+    for asset in (shared, make_asset(core.conn, other)):
+        sid = make_sample(core.conn, asset)
+        core.conn.execute("UPDATE sample SET nature='speech' WHERE id=?", (sid,))
+    core.conn.execute("INSERT INTO asset_role(asset_id,role,state) VALUES (?, 'sfx', 'on')", (shared,))
+    counts = {core.sid: {"speech": 2, "analyzed": 1}, other: {"speech": 1, "analyzed": 0}}
+    assert core.speech.analyzed_counts() == counts
+    assert core.speech.analyzed_counts(other) == {other: counts[other]}
+    core.conn.execute("INSERT INTO asset_role(asset_id,role,state) VALUES (?, 'vocal', 'on')", (shared,))
+    assert core.speech.analyzed_counts(core.sid) == {core.sid: {"speech": 2, "analyzed": 2}}
+
+
+def test_list_status_does_not_scan_unrelated_alignment_history_for_every_sample(core):
+    stale, failed, unrelated = [seg(core, t, t + 1) for t in (1., 3., 15.)]
+    _run(core, [stale], entry="segments")
+    core.conn.execute("DELETE FROM measure_head WHERE owner_id=?", (unit(core, stale),))
+    _run(core, [failed, unrelated], entry="segments", status="failed")
+    expected = {sample(core, 1., 2.): "stale", sample(core, 3., 4.): "failed", sample(core, 2., 3.): "none"}
+
+    def page_work():
+        # Compare SQLite work, independent of machine speed and cache temperature.
+        ticks = 0
+
+        def progress():
+            nonlocal ticks
+            ticks += 1
+            return 0
+
+        core.conn.set_progress_handler(progress, 500)
+        try:
+            rows = core.samples.list()["rows"]
+        finally:
+            core.conn.set_progress_handler(None, 0)
+        assert {r["id"]: r["analysis"] for r in rows} == expected
+        return ticks
+
+    before = page_work()
+    uid = unit(core, unrelated)
+    core.conn.executemany(
+        "INSERT INTO measure_run(id,kind,owner_type,owner_id,asset_id,inputs,status,created_at)"
+        " VALUES (?, 'alignment','asset_text',?,?,'{}','failed',?)",
+        ((new_id(), uid, core.aid, now_iso()) for _ in range(2000)),
+    )
+    assert page_work() <= 2 * before + 10
+
+
 def test_prep_counts_unreadable_text_as_done(core):
     # 文字本身读不出音（例如只有“♪”）而失败的段：重跑也没用，准备清单算“读不了”，不挡“语音分析”这一项；改了文字就又算没分析
     a, b, c = seg(core, 1.0, 2.0, "一"), seg(core, 3.0, 4.0, "♪"), seg(core, 5.0, 6.0, "三")

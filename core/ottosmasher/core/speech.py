@@ -769,13 +769,17 @@ class SpeechService(SpeechReader):
 
     def analyzed_counts(self, source_id: str | None = None) -> dict[str, dict[str, int]]:
         """每个原片：语音性质采样数与“已分析”（有相交的采用标注，含 ◐）数。"""
-        q = (
-            f"SELECT a.source_id, COUNT(*), SUM(CASE WHEN {units.state_sql('s', 'a')} IN ('ok', 'manual', 'partial') THEN 1 ELSE 0 END)"
-            " FROM active_sample s JOIN sound_asset a ON a.id=s.asset_id WHERE s.nature='speech'"
-        )
-        args: list[Any] = []
-        if source_id:
-            q += " AND a.source_id=?"
-            args.append(source_id)
-        q += " GROUP BY a.source_id"
-        return {r[0]: {"speech": int(r[1]), "analyzed": int(r[2] or 0)} for r in self.conn.execute(q, args)}
+        scope = "AND a.source_id=:source" if source_id else ""
+        # 分离轨与成品可以共用一套音素。每种声音内容只计算一次区间扫描下界。
+        q = f"""
+            WITH spans AS MATERIALIZED (
+                SELECT a.content_id, {units.max_span_sql()} AS span
+                FROM sound_asset a WHERE a.content_id IS NOT NULL {scope} GROUP BY a.content_id
+            )
+            SELECT a.source_id, COUNT(*), COUNT(*) FILTER (WHERE {units.has_analysis_sql(max_span="p.span")})
+            FROM active_sample s JOIN sound_asset a ON a.id=s.asset_id
+            LEFT JOIN spans p ON p.content_id=a.content_id
+            WHERE s.nature='speech' {scope}
+            GROUP BY a.source_id
+        """
+        return {sid: {"speech": n, "analyzed": done} for sid, n, done in self.conn.execute(q, {"source": source_id})}

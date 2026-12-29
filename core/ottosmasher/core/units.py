@@ -295,16 +295,23 @@ def _interval(s: str, a: str, full_range: bool = False, *, max_span: str | None 
 
 def state_sql(s: str = "s", a: str = "a") -> str:
     """采样状态由实际发音决定。只有完全没有可读标注时才显示台词准备状态。"""
+    # SQLite 保持 CROSS JOIN 的顺序。先按原片和时间找段，再按组查历史，避免每个未分析采样扫描全库测量。
     return f"""(CASE WHEN NOT {voiced_sql(a)} THEN 'novoice' ELSE COALESCE(
         (SELECT CASE WHEN COUNT(*)=0 THEN NULL
           WHEN MAX(g.lo<{s}.src_start-{EPS} OR g.hi>{s}.src_end+{EPS}) THEN 'partial'
           WHEN MAX(g.manual) THEN 'manual' ELSE 'ok' END FROM phoneme_current g WHERE {_interval(s,a)}),
         (SELECT CASE WHEN MAX(r.status='ok') THEN 'stale' WHEN MAX(r.status='failed') THEN 'failed' ELSE 'none' END
-         FROM text_segment t JOIN phoneme_group_segment l ON l.segment_id=t.id JOIN phoneme_group p ON p.id=l.group_id AND p.content_id={base_sql(a)}
-         JOIN measure_run r ON r.owner_id=p.id AND r.owner_type='asset_text' AND r.kind='alignment'
+         FROM text_segment t CROSS JOIN phoneme_group_segment l ON l.segment_id=t.id
+         CROSS JOIN phoneme_group p ON p.id=l.group_id AND p.content_id={base_sql(a)}
+         CROSS JOIN measure_run r ON r.owner_id=p.id AND r.owner_type='asset_text' AND r.kind='alignment'
          WHERE {_segs(s,a)} AND p.enabled=1 AND NOT EXISTS
            (SELECT 1 FROM measure_head h WHERE h.owner_id=p.id AND h.owner_type='asset_text' AND h.kind='alignment'))
         ) END)"""
+
+
+def has_analysis_sql(s: str = "s", a: str = "a", *, max_span: str | None = None) -> str:
+    """等价于列表状态为 ok、manual 或 partial。只需找到一组采用标注，无需判断手修、裁切或未采用的原因。"""
+    return f"{voiced_sql(a)} AND EXISTS (SELECT 1 FROM phoneme_current g WHERE {_interval(s, a, max_span=max_span)})"
 
 
 def reads_sql(s: str = "s", a: str = "a", *, full_range: bool = False,
