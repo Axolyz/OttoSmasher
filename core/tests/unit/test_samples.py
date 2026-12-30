@@ -183,6 +183,20 @@ def test_list_filters_and_paging(db, svc, src):
         svc.list(sort="nope")
 
 
+def test_created_sort_keeps_insertion_order_across_pages_in_same_millisecond(db, svc, src, monkeypatch):
+    aid = asset(db, src)
+    monkeypatch.setattr("ottosmasher.core.samples.now_iso", lambda: "2026-12-30T00:00:00.123Z")
+    ids = [svc.create(aid, i, i + 0.5, name=f"clip-{i}")["id"] for i in range(5)]
+
+    def pages(**options):
+        return [row["id"] for offset in (0, 2, 4)
+                for row in svc.list(offset=offset, limit=2, **options)["rows"]]
+
+    assert pages(direction="asc") == ids
+    assert pages() == pages(direction="desc") == ids[::-1]
+    assert pages(orderedIds=ids[::2] + ids[1::2]) == ids[::2] + ids[1::2]
+
+
 # 浏览列表就地更新状态（所有者 2026-11-05）：按 ID 取与 list 相同的行，删掉的不返回
 def test_rows_by_ids_match_list(db, svc, src):
     aid = asset(db, src)

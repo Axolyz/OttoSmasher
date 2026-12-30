@@ -320,7 +320,9 @@ class SampleService:
         desc = direction == "desc" if direction else sort in ("created", "used", "rating")
         suffix = " DESC" if desc else " ASC"
         order = ", ".join(field + suffix + " NULLS LAST" for field in fields)
-        order += ", s.rowid" + (" DESC" if sort in ("used", "rating", "created") else "")
+        # 加入时间只有毫秒精度，同毫秒按插入顺序区分先后，翻转方向时一起翻转。
+        newest_first = desc if sort == "created" else sort in ("used", "rating")
+        order += ", s.rowid" + (" DESC" if newest_first else " ASC")
         join = " LEFT JOIN sample_usage u ON u.sample_id=s.id" if sort == "used" else ""
         total = self.conn.execute(f"SELECT COUNT(*){self._FROM}{cond}", args).fetchone()[0]
         if "orderedIds" in f:
