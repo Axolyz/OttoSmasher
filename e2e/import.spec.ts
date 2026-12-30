@@ -134,7 +134,9 @@ test("导入文件夹：预览（同名画面、读不了的）→ 导入 → �
   await wt.getByTestId("work-type-work-on").click();
   await wt.getByTestId("work-type-work").fill("游戏 C");
   await wt.getByTestId("work-type-ok").click();
+  await expect(wt).toHaveCount(0);
   await page.getByTestId("sources-search").fill("");
+  await expect(page.getByTestId("sources-search")).toHaveValue("");
   await expect(page.getByTestId("source-group").filter({ hasText: "游戏 C" })).toContainText("2");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(page.getByTestId("source-group").filter({ hasText: "游戏 C" })).toHaveCount(0);
